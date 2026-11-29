@@ -393,7 +393,13 @@
     }
     if (kind !== "pull" && kind !== "retry") {
       const mutate = mutationFor(request?.op);
-      return commitOwner(request?.ownerId, mutate);
+      const owner = await readOwner();
+      if (!store.sameUser(owner.ownerId, request.ownerId)
+        || (request.session !== undefined && request.session !== await root.STAuthSession.fingerprint(owner.auth))) {
+        return { ok: false, reason: "owner-changed" };
+      }
+      // 异步摘要先完成，队列写入时再用当前会话和权益同步核对，覆盖排队和计算期间的变更。
+      return commitOwner(owner.ownerId, mutate, { requireCustomNames: true, sessionKey: owner.sessionKey });
     }
     const stored = await readStorage([MODE_KEY, MEMBERSHIP_KEY, AUTH_KEY]);
     const owner = ownerFrom(stored);
@@ -431,7 +437,7 @@
         sendResponse({
           success: false,
           reason,
-          error: operation === "retry" || operation === "pull" ? "名称云同步未完成" : "名称本地保存失败",
+          error: reason === "entitlement-denied" ? "当前权益不包含自定义名称" : operation === "retry" || operation === "pull" ? "名称云同步未完成" : "名称本地保存失败",
           code: result?.code || reason,
         });
         return;

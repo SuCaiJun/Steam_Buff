@@ -6821,7 +6821,13 @@
     "message": "APPID 重复，请修改后再导入"
   },
   "steam_independentName_transfer_updated": {
-    "message": "目标内容或账号已更新，请重新选择文件预览。"
+    "message": "目标游戏的内容已更新，请重新选择文件预览。"
+  },
+  "steam_independentName_transfer_templateStarted": {
+    "message": "已发起模板下载"
+  },
+  "steam_independentName_transfer_accessChanged": {
+    "message": "账号或名称权限已变化，请重新打开名称窗口。"
   },
   "steam_independentName_transfer_failed": {
     "message": "文件操作失败，请重试。"

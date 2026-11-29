@@ -6821,7 +6821,13 @@
     "message": "APPID が重複しています。修正してください。"
   },
   "steam_independentName_transfer_updated": {
-    "message": "対象の内容またはアカウントが更新されました。ファイルを選び直してください。"
+    "message": "対象のゲームの内容が更新されました。ファイルを選び直してプレビューしてください。"
+  },
+  "steam_independentName_transfer_templateStarted": {
+    "message": "テンプレートのダウンロードを開始しました"
+  },
+  "steam_independentName_transfer_accessChanged": {
+    "message": "アカウントまたは名前の編集権限が変更されました。名前のウィンドウを開き直してください。"
   },
   "steam_independentName_transfer_failed": {
     "message": "ファイル操作に失敗しました。再試行してください。"

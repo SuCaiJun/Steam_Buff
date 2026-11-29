@@ -133,6 +133,7 @@
   const USER_NAMES_ATTR = "steamBuffUserNames";
   const USER_NAMES_SEARCH_ATTR = "steamBuffUserNameSearch";
   const USER_NAMES_HOLD_ATTR = "data-steam-buff-user-names-sync-hold";
+  const USER_NAMES_ACCESS_ATTR = "data-steam-buff-user-names-access-revision";
   const USER_NAMES_REQ_ATTR = "data-steam-buff-user-names-request";
   const USER_NAMES_RES_ATTR = "data-steam-buff-user-names-response";
   const API_NAME_REFERENCE = `${CFG.steamBuff("/store/names")}?sources=community`;
@@ -243,7 +244,7 @@
   let watchSettings = false;
   let watchNames = false;
   let watchUserNames = false;
-  let userNamesSyncing = false;
+  let userNamesSyncTask = null;
   let namesImportId = "";
   const IMPORT_CHUNK = 200;
   let watchLogs = false;
@@ -816,6 +817,7 @@
   }
 
   function customNamesAllowedFrom(membership) {
+    if (typeof membership?.permissions?.customNames === "boolean") return membership.permissions.customNames;
     return globalThis.STConfig.customNamesAllowed(membership);
   }
 
@@ -2269,7 +2271,7 @@
     return userNamesStore.sameUser(await readSignedOwner(), ownerId);
   }
 
-  async function commitNameSnapshot(ownerId, op, diagnostics = {}, { boundAuth, timeoutMs } = {}) {
+  async function commitNameSnapshot(ownerId, op, diagnostics = {}, { boundAuth, timeoutMs, accessRevision } = {}) {
     const response = await globalThis.STMessageBus.request({
       type: USER_NAMES_COMMIT,
       ownerId,
@@ -2283,7 +2285,8 @@
     }
     if (response?.success === true && response.snapshot) {
       const current = boundAuth ? await readNameState() : null;
-      if (current && (!userNamesStore.sameUser(current.ownerId, ownerId) || !authSession.sameLogin(current.auth, boundAuth))) {
+      if ((accessRevision !== undefined && accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) ||
+        (current && (!userNamesStore.sameUser(current.ownerId, ownerId) || !authSession.sameLogin(current.auth, boundAuth)))) {
         return null;
       }
       const snapshot = current?.snapshot || response.snapshot;
@@ -2328,17 +2331,21 @@
   }
 
   async function syncUserNamesSnapshot(options = {}) {
+    const access = root().getAttribute(USER_NAMES_ACCESS_ATTR);
+    if (userNamesSyncTask?.access === access) return userNamesSyncTask.promise;
+    const task = { access, promise: pullUserNamesSnapshot(options) };
+    userNamesSyncTask = task;
+    try { return await task.promise; }
+    finally { if (userNamesSyncTask === task) userNamesSyncTask = null; }
+  }
+
+  async function pullUserNamesSnapshot(options) {
     const settings = options.settings || steamSettingsFrom(await loadSettings(), await loadMembership());
     if (!independentModeOn(settings)) {
       writeUserNamesDataset({ items: {} });
       writeUserNamesHold(null);
       return { skipped: true, reason: "independent-off" };
     }
-    if (userNamesSyncing) {
-      await showSignedInNames();
-      return { skipped: true, reason: "busy" };
-    }
-    userNamesSyncing = true;
     const diagnostics = {
       operationId: options.operationId || "",
       requestId: options.requestId || "",
@@ -2383,8 +2390,6 @@
         meta: { reason: options.reason || "" },
       });
       return { ok: false, error: error?.message || String(error) };
-    } finally {
-      userNamesSyncing = false;
     }
   }
 
@@ -2432,15 +2437,21 @@
     return nativeNameOwner();
   }
 
-  async function saveIndependentName(item, diagnostics = {}) {
+  async function commitIndependentEdit(op, diagnostics, expectedOwner, expectedAccess) {
+    const accessRevision = root().getAttribute(USER_NAMES_ACCESS_ATTR);
+    if (expectedAccess !== undefined && expectedAccess !== accessRevision) throw ownerChangedError();
     const ownerId = await independentNameOwner();
-    const saved = await commitNameSnapshot(ownerId, {
-      op: "apply",
-      item,
-    }, diagnostics);
-    if (!saved) {
-      throw ownerChangedError();
-    }
+    const rt = await storageGet([MEMBERSHIP_KEY, AUTH_KEY]);
+    const boundAuth = rt[AUTH_KEY];
+    if ((expectedOwner !== undefined && expectedOwner !== ownerId) || accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)
+      || !userNamesStore.sameUser(userNamesStore.signedInUserId(rt[MEMBERSHIP_KEY], boundAuth), ownerId)) throw ownerChangedError();
+    const saved = await commitNameSnapshot(ownerId, op, diagnostics, { boundAuth, accessRevision });
+    if (!saved) throw ownerChangedError();
+    return saved;
+  }
+
+  async function saveIndependentName(item, diagnostics = {}, expectedOwner, expectedAccess) {
+    const saved = await commitIndependentEdit({ op: "apply", item }, diagnostics, expectedOwner, expectedAccess);
     log({
       level: "info",
       domain: "extension",
@@ -2453,13 +2464,11 @@
     return saved;
   }
 
-  async function saveIndependentNames(items, diagnostics = {}) {
+  async function saveIndependentNames(items, diagnostics = {}, expectedOwner, expectedAccess) {
     if (!Array.isArray(items) || !items.length) {
       throw new TypeError("批量保存需要非空名称列表");
     }
-    const ownerId = await independentNameOwner();
-    const saved = await commitNameSnapshot(ownerId, { op: "apply-many", items }, diagnostics);
-    if (!saved) throw ownerChangedError();
+    const saved = await commitIndependentEdit({ op: "apply-many", items }, diagnostics, expectedOwner, expectedAccess);
     log({
       level: "info", domain: "extension", feature: "library-independent-name",
       event: "user-names-local-batch-saved", message: "独立名称批量已写入本地，等待上传",
@@ -2607,12 +2616,16 @@
         return;
       }
       if (data.type === "snapshot") {
+        const access = root().getAttribute(USER_NAMES_ACCESS_ATTR);
         const snapshot = await syncUserNamesSnapshot({
           reason: "page-open",
           ...diagnostics,
         });
         const local = snapshot?.items ? snapshot : (await readNameState()).snapshot;
-        postUserNames({ type: "snapshot-result", rid, ok: true, data: local });
+        const ownerId = await independentNameOwner();
+        if (root().getAttribute(USER_NAMES_ACCESS_ATTR) !== access || (local.userId && local.userId !== ownerId)) throw ownerChangedError();
+        // 名册可保留撤权时的同步暂停状态；当前编辑权限由刚核实的登录账号和会员权益决定。
+        postUserNames({ type: "snapshot-result", rid, ok: true, data: { ...local, userId: ownerId, allowed: true } });
         return;
       }
       if (data.type === "retry-sync") {
@@ -2627,12 +2640,12 @@
         return;
       }
       if (data.type === "save") {
-        const saved = await saveIndependentName(data.item || {}, diagnostics);
+        const saved = await saveIndependentName(data.item || {}, diagnostics, data.ownerId, data.accessRevision);
         postUserNames({ type: "save-result", rid, ok: true, data: saved });
         return;
       }
       if (data.type === "save-all") {
-        const saved = await saveIndependentNames(data.items, diagnostics);
+        const saved = await saveIndependentNames(data.items, diagnostics, data.ownerId, data.accessRevision);
         postUserNames({ type: "save-all-result", rid, ok: true, data: saved });
         return;
       }
@@ -2769,12 +2782,20 @@
     }
     watchUserNamesStorage.bound = true;
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !Object.hasOwn(changes || {}, USER_NAMES_KEY)) {
+      if (area !== "local" || !(USER_NAMES_KEY in changes || AUTH_KEY in changes || MEMBERSHIP_KEY in changes)) {
         return;
       }
       if (globalThis.STPageContext?.snapshot?.().domain !== "steam") {
         return;
       }
+      // 只通知真实的登录或名称权限切换，续签 access token、额度和资料刷新不作废编辑窗口。
+      const auth = changes[AUTH_KEY], member = changes[MEMBERSHIP_KEY];
+      if ((auth && authSession.authKey(auth.oldValue) !== authSession.authKey(auth.newValue))
+        || (member && (userNamesStore.userIdOf(member.oldValue) !== userNamesStore.userIdOf(member.newValue)
+          || customNamesAllowedFrom(member.oldValue) !== customNamesAllowedFrom(member.newValue)))) {
+        root().setAttribute(USER_NAMES_ACCESS_ATTR, crypto.randomUUID());
+      }
+      if (!(USER_NAMES_KEY in changes)) return;
       const next = changes[USER_NAMES_KEY]?.newValue;
       Promise.all([
         loadSettings(),

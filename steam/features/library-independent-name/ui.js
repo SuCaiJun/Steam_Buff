@@ -19,6 +19,7 @@
   const REQ_ATTR = "data-steam-buff-user-names-request";
   const RES_ATTR = "data-steam-buff-user-names-response";
   const SYNC_HOLD_ATTR = "data-steam-buff-user-names-sync-hold";
+  const ACCESS_ATTR = "data-steam-buff-user-names-access-revision";
   const PINYIN_LIB = "vendor/pinyin-pro/index.js";
   const MNEMONIC_CORE = "steam/features/library-custom-name/mnemonic.js";
   const TABLE_LIB = "steam/shared/name-table.js";
@@ -149,7 +150,7 @@
         observer?.disconnect();
         signal?.removeEventListener("abort", onAbort);
         if (ok) resolve(payload);
-        else reject(new Error(payload?.error || i18n("steam.independentName.requestFailed", "名称请求失败")));
+        else reject(Object.assign(new Error(payload?.error || i18n("steam.independentName.requestFailed", "名称请求失败")), { code: payload?.code }));
       }
       function read() {
         try {
@@ -175,6 +176,8 @@
     });
   }
 
+  // 未保存的编辑只在本页面内按账号暂存，重新启用权益或切回原账号时可以继续编辑。
+  const accountDrafts = new Map();
   function start(api, _feature, _context, scope) {
     const old = window.__SteamBuffLibraryIndependentNameUi;
     if (old?.started) {
@@ -257,6 +260,7 @@
     };
     let painted = null;
     let syncHoldObserver = null;
+    let batchAccess = null, batchOwner = "", draftOwner = "", batchRefresh = null;
     let libsTask = null;
     let tableTask = null, prefsQueued = null, prefsSaving = null;
 
@@ -563,8 +567,29 @@
       for (const appid of state.selected) syncSelectedDraft(appid);
     }
 
+    function parkDrafts() {
+      if (!draftOwner) return;
+      if (state.drafts.size || state.nativeDirty.size) {
+        const sorts = new Map();
+        for (const id of state.nativeDirty) sorts.set(id, { ...state.nativeSort.get(id), loading: false });
+        accountDrafts.set(draftOwner, { names: state.drafts, sorts, selected: new Set(state.selectedDrafts) });
+      } else accountDrafts.delete(draftOwner);
+    }
+
     function adoptSnapshot(snapshot) {
       if (snapshot) {
+        const owner = snapshot.userId || "";
+        if (owner !== draftOwner) {
+          parkDrafts();
+          const edits = accountDrafts.get(owner);
+          accountDrafts.delete(owner);
+          state.drafts = edits?.names || new Map();
+          state.nativeSort = edits?.sorts || new Map();
+          state.nativeDirty = new Set(state.nativeSort.keys());
+          state.selected = edits?.selected || new Set();
+          state.importSelection.clear();
+          draftOwner = owner;
+        }
         state.snapshot = snapshot;
         if (snapshot.meta && typeof snapshot.meta === "object") state.meta = snapshot.meta;
       }
@@ -572,6 +597,17 @@
       state.dirtyRows = new Set([...state.drafts.keys(), ...state.nativeDirty]);
       syncSelectedDrafts();
       refreshSyncHold();
+    }
+
+    function captureBatchAccess() {
+      const owner = batchOwner, generation = state.batchGeneration, access = batchAccess;
+      return () => !!owner && state.started && generation === state.batchGeneration && owner === batchOwner && owner === state.snapshot.userId
+        && state.snapshot.allowed === true && access === document.documentElement.getAttribute(ACCESS_ATTR);
+    }
+    const accessMessage = () => i18n("steam.independentName.transfer.accessChanged", "账号或名称权限已变化，请重新打开名称窗口。");
+    function endBatchAccess() {
+      closeBatchModal();
+      void window.STFeedback.show(document.body, { message: accessMessage() });
     }
 
     function css() {
@@ -587,6 +623,9 @@
     function finishBatchClose() {
       state.batchGeneration++;
       state.batchOpening=false;
+      batchOwner = "";
+      batchRefresh = null;
+      state.batchSaving = false;
       syncHoldObserver?.disconnect();
       syncHoldObserver = null;
       state.syncRetry?.abort();
@@ -674,6 +713,7 @@
     }
 
     function closeSingleModal() {
+      state.currentGame?.accessObserver.disconnect();
       state.currentGame?.controller.abort();
       closeSingleReadingPreview();
       const run = state.singleAiRun;
@@ -733,8 +773,8 @@
     function singleModalHtml() {
       const game = state.currentGame || {};
       const appid = Number(game.appid) || 0;
-      const draft = draftOf(appid);
-      const status = appid ? syncStatus(appid) : { kind: "", text: "" };
+      const draft = game.owner ? draftOf(appid) : {};
+      const status = game.owner ? syncStatus(appid) : { kind: "", text: "" };
       const message = state.singleMessage || status.text || "";
       const disabled = state.singleBusy || !appid ? "disabled" : "";
       const original = Array.from(game.official_name || "");
@@ -984,9 +1024,17 @@
       // 排序草稿只属于本次窗口，不进入独立名称快照；关闭会丢弃它并取消尚未完成的回填。
       state.currentGame = {
         appid, official_name: officialName, controller: new AbortController(),
+        owner: "", access: document.documentElement.getAttribute(ACCESS_ATTR),
+        accessObserver: new MutationObserver(() => {
+          if (state.currentGame === currentGame && currentGame.access !== document.documentElement.getAttribute(ACCESS_ATTR)) {
+            closeSingleModal();
+            void window.STFeedback.show(document.body, { message: accessMessage() });
+          }
+        }),
         sort: { initial: null, value: "", edited: false, ready: false, loading: false, error: "", reload: false },
       };
       const currentGame = state.currentGame;
+      currentGame.accessObserver.observe(document.documentElement, { attributes: true, attributeFilter: [ACCESS_ATTR] });
       state.singleBusy = true;
       state.singleMessage = i18n("steam.independentName.loading", "正在加载...");
       state.aliasPending.delete(appid);
@@ -999,6 +1047,8 @@
         if (state.currentGame !== currentGame) {
           return;
         }
+        if (!snap.data?.userId || snap.data.allowed !== true || currentGame.access !== document.documentElement.getAttribute(ACCESS_ATTR)) throw new Error(accessMessage());
+        currentGame.owner = snap.data.userId;
         adoptSnapshot(snap.data);
         state.singleBusy = false;
         state.singleMessage = "";
@@ -1007,10 +1057,9 @@
         void loadSingleReference(currentGame);
       } catch (error) {
         if (state.currentGame !== currentGame) return;
-        state.singleBusy = false;
+        closeSingleModal();
         resultNotice(error?.message || String(error), true);
         log.warn("independent-name-open-failed", "独立版单游戏名称弹窗打开失败", { error, appid });
-        renderSingleModal();
       }
     }
 
@@ -1428,9 +1477,9 @@
       closeActionsMenu(false);
       const root = bulkRoot();
       const bulk = {
-        kind, tab: ["name","sort"].includes(kind) ? "replace" : "value", userId: state.snapshot.userId,
+        kind, tab: ["name","sort"].includes(kind) ? "replace" : "value", valid: captureBatchAccess(),
         operationId: `bulk-${Date.now()}-${Math.random().toString(36).slice(2)}`, startedAt: performance.now(),
-        rows: rows.map(row => ({ appid: row.appid, official_name: row.official_name, base: { ...draftOf(row.appid), aliases: draftOf(row.appid).aliases.slice(), native_sort_name: state.nativeSort.get(row.appid)?.value, native_sort_initial: state.nativeSort.get(row.appid)?.initial } })),
+        rows: rows.map(row => ({ appid: row.appid, official_name: row.official_name, base: transferBase(row.appid) })),
         params: { replace: { find: "", value: "" }, sequence: { type: "number", start: "1", prefix: "", suffix: "" }, insert: { insertType: "text", position: "before", value: "", type: "number", start: "1", prefix: "", suffix: "" }, manual: {}, value: { value: "" } },
         manual: new Map(), useOriginal: false, preview: [], revision: 0, frame: 0, ready: false, running: true, error: "", changed: 0, invalid: 0, clearedNames: 0,
         virtual: VIRTUAL.createVirtualWindow({ rowHeight: 80, viewportHeight: 320, overscan: 4 }),
@@ -1557,7 +1606,7 @@
       const step = () => {
         bulk.frame = 0;
         if (state.bulk !== bulk || !state.started || revision !== bulk.revision) return;
-        if (bulk.userId !== state.snapshot.userId) { bulk.running = false; bulk.error = bulkText("updated"); refreshBulkStatus(); return; }
+        if (!bulk.valid()) { bulk.running = false; bulk.error = accessMessage(); refreshBulkStatus(); return; }
         try {
           const end = Math.min(results.length + 16, bulk.rows.length);
           while (results.length < end) results.push(bulkRow(bulk.rows[results.length], results.length));
@@ -1633,7 +1682,7 @@
       log.error("independent-name-bulk-failed", "选中游戏批量操作失败", { error, operation: bulk?.kind, operationId: bulk?.operationId, count: bulk?.rows.length, durationMs: bulk ? Math.round(performance.now() - bulk.startedAt) : undefined });
     }
 
-    // 在独立 Map 中分批校验、合并；最后替换草稿集合，取消或账号变化不留下半批草稿。
+    // 分批准备目标补丁。最后复核目标，再合入最新草稿，等价刷新和无关编辑均可保留。
     async function applyBulkEditor() {
       const bulk = state.bulk;
       if (!bulk || bulk.running || bulk.composing || bulk.error || bulk.invalid || !bulk.changed) return;
@@ -1641,28 +1690,28 @@
       bulk.committing = true;
       refreshBulkStatus();
       if(bulk.kind === "sort") { await applySortBulk(bulk); return; }
-      const previousDrafts = state.drafts;
-      const nextDrafts = new Map(previousDrafts);
-      const unchanged = (row, base) => {
-        return sameNameDraft(draftOf(row.appid), base);
-      };
+      const prepared = [];
+      const unchanged = (appid, base) => sameNameDraft(draftOf(appid), base) && sameNameDraft(cloudOf(appid), base.saved);
       for (let index = 0; index < bulk.preview.length; index += 1) {
         if (state.bulk !== bulk || !state.started) return;
-        if (bulk.userId !== state.snapshot.userId || previousDrafts !== state.drafts) throw new Error(bulkText("updated"));
+        if (!bulk.valid()) throw new Error(accessMessage());
         const row = bulk.preview[index];
         if (row.changed) {
-          const current = draftOf(row.appid);
           const base = bulk.rows[index].base;
-          if (!unchanged(row, base)) throw new Error(bulkText("updated"));
-          nextDrafts.set(row.appid, { ...current, aliases: current.aliases.slice(), edited: true, conflict: false, base: previousDrafts.get(row.appid)?.base || cloudOf(row.appid), ...row.patch });
+          if (!unchanged(row.appid, base)) throw new Error(bulkText("updated"));
+          prepared.push({ row, base });
         }
         if ((index + 1) % 16 === 0) await new Promise(resolve => { bulk.commitFrame = { resolve, id: batchWindow().requestAnimationFrame(() => { bulk.commitFrame = null; resolve(); }) }; });
       }
       if (state.bulk !== bulk || !state.started) return;
-      if (bulk.userId !== state.snapshot.userId || previousDrafts !== state.drafts) throw new Error(bulkText("updated"));
-      // 分批等待期间的就地修改也必须拒绝；校验结束到替换 Map 之间没有异步间隙。
-      for (let index = 0; index < bulk.preview.length; index += 1) if (bulk.preview[index].changed && !unchanged(bulk.preview[index], bulk.rows[index].base)) throw new Error(bulkText("updated"));
-      state.drafts = nextDrafts;
+      if (batchRefresh) await batchRefresh;
+      if (state.bulk !== bulk || !state.started) return;
+      if (!bulk.valid()) throw new Error(accessMessage());
+      if (prepared.some(({row, base}) => !unchanged(row.appid, base))) throw new Error(bulkText("updated"));
+      for (const {row, base} of prepared) {
+        const current = draftOf(row.appid);
+        state.drafts.set(row.appid, { ...current, aliases: current.aliases.slice(), edited: true, base: current.base || base.saved, ...row.patch });
+      }
       syncSelectedDrafts();
       resultNotice(bulkText("applied", { n: bulk.changed }), false);
       log.info("independent-name-bulk-applied", "选中游戏批量修改已应用到草稿", { operation: bulk.kind, operationId: bulk.operationId, count: bulk.rows.length, changed: bulk.changed, durationMs: Math.round(performance.now() - bulk.startedAt) });
@@ -1679,7 +1728,7 @@
       };
       for(let index=0;index<bulk.preview.length;index++) {
         if(state.bulk!==bulk || !state.started) return;
-        if(bulk.userId!==state.snapshot.userId) throw new Error(bulkText("updated"));
+        if(!bulk.valid()) throw new Error(accessMessage());
         const row=bulk.preview[index];
         if(row.changed) {
           if(!unchanged(row)) throw new Error(bulkText("updated"));
@@ -1689,7 +1738,8 @@
         if((index+1)%16===0) await new Promise(resolve=>{bulk.commitFrame={resolve,id:batchWindow().requestAnimationFrame(()=>{bulk.commitFrame=null;resolve();})};});
       }
       if(state.bulk!==bulk || !state.started) return;
-      if(bulk.userId!==state.snapshot.userId || bulk.preview.some(row=>row.changed&&!unchanged(row))) throw new Error(bulkText("updated"));
+      if(!bulk.valid()) throw new Error(accessMessage());
+      if(bulk.preview.some(row=>row.changed&&!unchanged(row))) throw new Error(bulkText("updated"));
       for(const [appid,value] of prepared) { state.nativeSort.set(appid,value); syncNativeDirty(appid); }
       resultNotice(bulkText("applied",{n:prepared.size}), false);
       log.info("independent-name-sort-bulk-applied","Steam 排序名称批量修改已应用到草稿",{operationId:bulk.operationId,count:prepared.size});
@@ -1741,7 +1791,7 @@
       const modal = state.batchElement;
       const button = modal?.querySelector("[data-lin-save-all]");
       if (!button) return;
-      const locked = state.busy || !!state.referenceRun || !!state.bulk || !!state.transfer;
+      const locked = !batchOwner || state.busy || !!state.referenceRun || !!state.bulk || !!state.transfer;
       // 输入和滚动复用已维护的筛选内计数，三态同步不遍历整库或重建列表
       const selectAll = modal.querySelector("[data-lin-select-all]");
       selectAll.checked = state.filtered.length > 0 && state.filteredSelected === state.filtered.length;
@@ -1761,8 +1811,8 @@
       if (reset) reset.disabled = !state.tableReady || state.busy || state.batchSaving;
       const quota = Number(state.snapshot.quota);
       const quotaText = quota === -1 ? i18n("steam.independentName.quotaUnlimited", "额度不限") : i18n("steam.independentName.quotaUsed", "已用 $count$ / $quota$", { count: state.snapshot.count, quota });
-      modal.querySelector("[data-lin-stats]").textContent = `${i18n("steam.independentName.batchStats", "总 $total$ 款 · 筛选后 $filtered$ 款 · 已勾选 $selected$ 款 · 未保存修改 $dirty$ 款", { total: state.rows.length, filtered: state.filtered.length, selected: state.selected.size, dirty: state.dirtyRows.size })} · ${i18n("steam.independentName.nameQuota", "名称额度：")} ${quotaText}`;
-      modal.querySelector("[data-lin-selected-count]").textContent = i18n("steam.independentName.selectedCount", "已选 $n$ 款", { n: state.selected.size });
+      modal.querySelector("[data-lin-stats]").textContent = batchOwner ? `${i18n("steam.independentName.batchStats", "总 $total$ 款 · 筛选后 $filtered$ 款 · 已勾选 $selected$ 款 · 未保存修改 $dirty$ 款", { total: state.rows.length, filtered: state.filtered.length, selected: state.selected.size, dirty: state.dirtyRows.size })} · ${i18n("steam.independentName.nameQuota", "名称额度：")} ${quotaText}` : "";
+      modal.querySelector("[data-lin-selected-count]").textContent = batchOwner ? i18n("steam.independentName.selectedCount", "已选 $n$ 款", { n: state.selected.size }) : "";
       modal.querySelector("[data-lin-export]").disabled = locked || state.batchSaving;
       const reference = modal.querySelector("[data-lin-reference-many]");
       reference.disabled = locked || state.batchSaving || !state.selected.size;
@@ -2247,35 +2297,38 @@
       }
     }
 
-    async function loadRows() {
+    async function loadRows(generation) {
       if (!state.ch) {
         throw new Error(i18n("steam.independentName.channelMissing", "名称列表通道不可用"));
       }
-      state.rows = [];
-      state.rowsByAppid.clear();
       state.meta = { options: {}, capabilities: {} };
       let offset = 0;
       let done = false;
       while (!done) {
         const page = await new Promise((resolve, reject) => {
-          const rid = `${Date.now()}-${offset}`;
-          const timer = window.setTimeout(() => reject(new Error(i18n("steam.independentName.listTimeout", "名称列表读取超时"))), 15000);
+          const rid = `${Date.now()}-${generation}-${offset}`;
+          const channel = state.ch;
+          const timer = window.setTimeout(() => {
+            channel.removeEventListener("message", onMsg);
+            reject(new Error(i18n("steam.independentName.listTimeout", "名称列表读取超时")));
+          }, 15000);
           const onMsg = (event) => {
             const data = event.data;
             if (data?.script !== ID || data.type !== "list-result" || data.rid !== rid) {
               return;
             }
             window.clearTimeout(timer);
-            state.ch.removeEventListener("message", onMsg);
+            channel.removeEventListener("message", onMsg);
             if (data.ok !== true) {
               reject(new Error(data.error || i18n("steam.independentName.listFailed", "名称列表读取失败")));
               return;
             }
             resolve(data);
           };
-          state.ch.addEventListener("message", onMsg);
-          state.ch.postMessage({ script: ID, side: "ui", type: "list", rid, offset });
+          channel.addEventListener("message", onMsg);
+          channel.postMessage({ script: ID, side: "ui", type: "list", rid, offset });
         });
+        if (generation !== state.batchGeneration || !state.started) return;
         for (const row of page.rows || []) { row.tableIndex = state.rows.length; adoptNative(row); state.rows.push(row); }
         for (const row of page.rows || []) state.rowsByAppid.set(row.appid, row);
         if (page.meta && typeof page.meta === "object") {
@@ -2296,6 +2349,10 @@
       if (state.batchOpening) return;
       state.batchOpening=true;
       const generation = ++state.batchGeneration;
+      batchAccess = document.documentElement.getAttribute(ACCESS_ATTR);
+      batchOwner = "";
+      state.rows = []; state.rowsByAppid.clear();
+      state.filtered = []; state.filteredIds.clear(); state.filteredSelected = 0;
       state.tableControl?.stop(); state.tableControl = null; state.tableReady = false;
       css();
       let modal = state.batchElement;
@@ -2319,8 +2376,11 @@
       renderFilterChips();
       modal.hidden = false;
       syncHoldObserver?.disconnect();
-      syncHoldObserver = new MutationObserver(refreshSyncHold);
-      syncHoldObserver.observe(document.documentElement, { attributes: true, attributeFilter: [SYNC_HOLD_ATTR] });
+      syncHoldObserver = new MutationObserver(() => {
+        if (batchAccess !== document.documentElement.getAttribute(ACCESS_ATTR)) endBatchAccess();
+        else refreshSyncHold();
+      });
+      syncHoldObserver.observe(document.documentElement, { attributes: true, attributeFilter: [SYNC_HOLD_ATTR, ACCESS_ATTR] });
 
       const scroller = modal.querySelector("[data-lin-scroll]");
       scroller?.addEventListener("scroll", () => {
@@ -2348,24 +2408,29 @@
         if (!state.batchHost) state.batchHost=createBatchHost(trigger);
         await state.batchHost.open("batch",modal,()=>{attachTable(modal);});
         const [snap] = await Promise.all([snapshotTask, loadLibs(), layout]);
+        if (generation !== state.batchGeneration || !state.started) return;
         if (state.tableReady && state.batchHost.ready()) { state.tableControl?.update(state.tablePrefs); await state.batchHost.resize(state.tablePrefs.dialogWidth,state.tablePrefs.dialogHeight); }
         if (generation !== state.batchGeneration || !state.started) return;
         if(snap[0].status!=="fulfilled") throw snap[0].reason;
-        adoptSnapshot(snap[0].value.data);
-        await loadRows();
+        const snapshot = snap[0].value.data;
+        if (!snapshot?.userId || snapshot.allowed !== true || batchAccess !== document.documentElement.getAttribute(ACCESS_ATTR)) { endBatchAccess(); return; }
+        adoptSnapshot(snapshot);
+        await loadRows(generation);
         if (generation !== state.batchGeneration || !state.started) return;
+        if (batchAccess !== document.documentElement.getAttribute(ACCESS_ATTR) || snapshot.userId !== state.snapshot.userId || state.snapshot.allowed !== true) { endBatchAccess(); return; }
+        batchOwner = snapshot.userId;
         applySearch();
         state.message = "";
         state.busy = false;
         refreshSyncHold();
         renderTable();
       } catch (error) {
+        if (generation !== state.batchGeneration || !state.started) return;
         state.busy = false;
-        refreshSyncHold();
-        resultNotice(error?.message || String(error), false);
+        closeBatchModal();
+        void window.STFeedback.show(document.body, { message: error.message });
         log.warn("independent-name-open-failed", "独立版名称页打开失败", { error });
-        renderTable();
-      } finally { state.batchOpening=false; }
+      } finally { if (generation === state.batchGeneration) state.batchOpening=false; }
     }
 
     function savedItem(appid, value = draftOf(appid)) {
@@ -2397,8 +2462,10 @@
     async function saveRow(appid) {
       const game = state.currentGame;
       await loadLibs();
+      if (state.currentGame !== game || !game?.owner || game.owner !== state.snapshot.userId || game.access !== document.documentElement.getAttribute(ACCESS_ATTR)) throw new Error(accessMessage());
       const saved = savedItem(appid);
-      const result = await request("save", { item: saved });
+      const result = await request("save", { item: saved, ownerId: game.owner, accessRevision: game.access });
+      if (state.currentGame !== game || game.access !== document.documentElement.getAttribute(ACCESS_ATTR)) return;
       if (!result.data?.items || typeof result.data.items !== "object" || Array.isArray(result.data.items)) {
         throw new TypeError(i18n("steam.independentName.saveSnapshotMissing", "名称保存结果异常，请重新打开确认。"));
       }
@@ -2479,6 +2546,8 @@
 
     async function saveAllDrafts() {
       if (state.batchSaving || state.referenceRun || state.busy || !state.selectedDrafts.size) return;
+      const valid = captureBatchAccess(), ownerId = state.snapshot.userId;
+      if (!valid()) { endBatchAccess(); return; }
       const generation = state.batchGeneration;
       const items = [], native = [];
       for (const appid of state.selected) {
@@ -2498,7 +2567,8 @@
       refreshBatchSave();
       try {
         if (items.length) {
-          const result = await request("save-all", { items, operationId });
+          const result = await request("save-all", { items, operationId, ownerId, accessRevision: batchAccess });
+          if (!valid()) return;
           if (!result.data?.items || typeof result.data.items !== "object" || Array.isArray(result.data.items)) throw new TypeError("批量保存响应缺少名称快照");
           for (const item of items) {
             const current = state.drafts.get(item.appid);
@@ -2509,9 +2579,10 @@
           adoptSnapshot(result.data);
           namesSaved = true;
         }
-        if (!state.started || generation !== state.batchGeneration) return;
+        if (!valid()) return;
         if (native.length) {
           const result = await saveNativeBatch(native, operationId);
+          if (!valid()) return;
           if (result.cancelled) { resultNotice(tableText("batchCancelled", "已停止保存，已成功的内容已保留。"), false); return; }
           const success = new Set((result.items || []).filter(item => item.status === "success").map(item => item.appid));
           const remaining = native.filter(item => !success.has(item.appid)).length;
@@ -2526,9 +2597,7 @@
         if (generation === state.batchGeneration) resultNotice(namesSaved && native.length ? i18n("steam.nativeSortName.partial", "自定义名称已保存，Steam 排序名称保存失败：$error$", { error: detail }) : detail, false);
         log.error("independent-name-save-all-failed", "独立版自定义名称批量保存未全部完成", { error, count: total, namesSaved, nativeCount: native.length, operationId });
       } finally {
-        state.batchSaving = false;
-        if (state.started && generation === state.batchGeneration) renderTable();
-        else if (state.started) refreshBatchSave();
+        if (state.started && generation === state.batchGeneration) { state.batchSaving = false; renderTable(); }
       }
     }
 
@@ -2610,9 +2679,10 @@
     let transferUI=null, transferUITask=null;
     const transferBase=appid=>{
       const sort=state.nativeSort.get(appid);
-      return {...draftOf(appid),native_sort_name:sort?.value,native_sort_initial:sort?.initial,native_sort_ready:sort?.ready===true};
+      const draft=draftOf(appid);
+      return {...draft,aliases:draft.aliases.slice(),saved:cloudOf(appid),native_sort_name:sort?.value,native_sort_initial:sort?.initial,native_sort_ready:sort?.ready===true};
     };
-    const sameTransfer=(left,right)=>sameNameDraft(left,right)&&left.native_sort_name===right.native_sort_name&&left.native_sort_initial===right.native_sort_initial&&left.native_sort_ready===right.native_sort_ready;
+    const sameTransfer=(left,right)=>sameNameDraft(left,right)&&sameNameDraft(left.saved,right.saved)&&left.native_sort_name===right.native_sort_name&&left.native_sort_initial===right.native_sort_initial&&left.native_sort_ready===right.native_sort_ready;
     function closeTransfer(reason) { transferUI?.close(reason); }
     async function openTransfer(kind) {
       if(!window.SteamBuff.nameTransferUI) {
@@ -2628,14 +2698,20 @@
           mode:"independent",root:state.batchElement.querySelector("[data-lin-transfer]"),esc,i18n,setHtml,log,url:api.path.url,virtual:VIRTUAL,
           locked:()=>state.busy||state.batchSaving||state.referenceRun||state.bulk,
           beforeOpen(){window.clearTimeout(state.searchTimer);applySearch();closeActionsMenu(false);},
-          getRows:()=>state.rows,getSelected:()=>state.selected,official:row=>row?.official_name||"",
-          capture(){const snapshot=state.snapshot,userId=snapshot.userId,generation=state.batchGeneration;return()=>state.started&&state.snapshot===snapshot&&snapshot.userId===userId&&state.batchGeneration===generation;},
+          getRows:()=>state.rows,getRow:id=>state.rowsByAppid.get(id),hasSelected:()=>state.selected.size>0,getSelected:()=>state.selected,official:row=>row?.official_name||"",
+          capture:captureBatchAccess,
           getBase:transferBase,same:sameTransfer,
           emptyBase:()=>({custom_name:"",aliases:[],mnemonic:"",pinyin:"",mnemonic_locked:false,pinyin_locked:false,native_sort_name:"",native_sort_initial:"",native_sort_ready:false}),
-          getSaved(row,includeSort){
-            const saved=cloudOf(row.appid);
-            if(includeSort){const sort=state.nativeSort.get(row.appid);if(!sort?.ready||sort.error)throw new Error(tableText("sortUnavailable","部分 Steam 排序名称尚未读取成功，请先重新读取。"));saved.native_sort_name=sort.initial;}
-            return saved;
+          captureSaved(rows,includeSort){
+            const snapshot=state.snapshot;
+            if(!includeSort)return row=>cloudOf(row.appid,snapshot);
+            const names=new Map();
+            for(const row of rows){
+              const sort=state.nativeSort.get(row.appid);
+              if(!sort?.ready||sort.error)throw new Error(tableText("sortUnavailable","部分 Steam 排序名称尚未读取成功，请先重新读取。"));
+              names.set(row.appid,sort.initial);
+            }
+            return row=>({...cloudOf(row.appid,snapshot),native_sort_name:names.get(row.appid)});
           },
           hasDrafts:()=>state.drafts.size>0||state.nativeDirty.size>0,
           onState(io){state.transfer=io;refreshBatchSave();},
@@ -2645,13 +2721,14 @@
           async commit(rows,valid,yieldUI){
             const names=new Map(),sorts=new Map(),selected=new Set();
             for(let index=0;index<rows.length;index++){
-              if(!valid()||!sameTransfer(transferBase(rows[index].appid),rows[index].before))throw new Error(i18n("steam.independentName.transfer.updated","目标内容或账号已更新，请重新选择文件预览。"));
-              const row=rows[index],{native_sort_name,native_sort_ready,native_sort_initial,...name}=row.next;
-              if(!sameNameDraft(name,draftOf(row.appid)))names.set(row.appid,{...name,aliases:name.aliases.slice(),edited:true,importPrepared:true,conflict:false,base:state.drafts.get(row.appid)?.base||cloudOf(row.appid)});
+              if(!valid()||!sameTransfer(transferBase(rows[index].appid),rows[index].before))throw new Error(i18n("steam.independentName.transfer.updated","目标游戏的内容已更新，请重新选择文件预览。"));
+              const row=rows[index],{native_sort_name,native_sort_ready,native_sort_initial,saved,...name}=row.next;
+              if(!sameNameDraft(name,draftOf(row.appid)))names.set(row.appid,{...name,aliases:name.aliases.slice(),edited:true,importPrepared:true,base:state.drafts.get(row.appid)?.base||saved});
               if(native_sort_name!==row.before.native_sort_name){const current=state.nativeSort.get(row.appid);sorts.set(row.appid,{...current,value:native_sort_name,edited:native_sort_name!==current.initial});}
               selected.add(row.appid);if((index+1)%16===0)await yieldUI();
             }
-            if(!valid()||rows.some(row=>!sameTransfer(transferBase(row.appid),row.before)))throw new Error(i18n("steam.independentName.transfer.updated","目标内容或账号已更新，请重新选择文件预览。"));
+            if(batchRefresh)await batchRefresh;
+            if(!valid()||rows.some(row=>!sameTransfer(transferBase(row.appid),row.before)))throw new Error(i18n("steam.independentName.transfer.updated","目标游戏的内容已更新，请重新选择文件预览。"));
             const next=new Map(state.drafts);for(const [appid,draft]of names)next.set(appid,draft);state.drafts=next;
             for(const [appid,sort]of sorts){state.nativeSort.set(appid,sort);syncNativeDirty(appid);}
             state.selected=selected;state.importSelection=new Set(selected);syncSelectedDrafts();
@@ -3171,18 +3248,26 @@
         return;
       }
       const modal = state.batchElement;
-      if (!modal || modal.hidden !== false) {
+      if (!modal || modal.hidden !== false || state.busy || batchRefresh) {
         return;
       }
-      request("snapshot").then((snap) => {
-        if (state.started !== true || window.__SteamBuffLibraryIndependentNameUi !== state) {
-          return;
-        }
+      const generation = state.batchGeneration, before = state.snapshot;
+      const current = () => state.started && generation === state.batchGeneration && before === state.snapshot;
+      const refresh = request("snapshot").then((snap) => {
+        if (!current() || state.busy) return;
+        if (before.userId !== snap.data.userId || snap.data.allowed !== true) { endBatchAccess(); return; }
         adoptSnapshot(snap.data);
         // 新快照到达后丢掉上一次操作提示，横幅改看当前拒绝或额度
         state.message = "";
         renderTable();
-      }).catch(() => {});
+      });
+      batchRefresh = refresh;
+      refresh.catch(error => {
+        if (!current()) return;
+        if (error.code === 401 || error.code === 403 || error.code === "owner-changed") endBatchAccess();
+        else resultNotice(error.message);
+        log.warn("independent-name-refresh-failed", "重新读取名称快照失败", { error });
+      }).finally(() => { if (batchRefresh === refresh) batchRefresh = null; });
     }
 
     css();
@@ -3207,6 +3292,7 @@
       }
       closeSingleModal();
       closeBatchModal();
+      parkDrafts();
       if (!scope?.listener) {
         document.removeEventListener("contextmenu", onLibraryContextMenu, true);
       }

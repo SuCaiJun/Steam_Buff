@@ -6821,7 +6821,13 @@
     "message": "APPID가 중복됩니다. 수정 후 가져오세요."
   },
   "steam_independentName_transfer_updated": {
-    "message": "대상 내용이나 계정이 변경되었습니다. 파일을 다시 선택하세요."
+    "message": "대상 게임의 내용이 변경되었습니다. 파일을 다시 선택해 미리 보세요."
+  },
+  "steam_independentName_transfer_templateStarted": {
+    "message": "템플릿 다운로드를 시작했습니다"
+  },
+  "steam_independentName_transfer_accessChanged": {
+    "message": "계정 또는 이름 권한이 변경되었습니다. 이름 창을 다시 열어 주세요."
   },
   "steam_independentName_transfer_failed": {
     "message": "파일 작업에 실패했습니다. 다시 시도하세요."

@@ -1966,19 +1966,25 @@
         const editor=window.SteamBuff.nameTransferUI.create({
           mode:"steam-sort",root:layer,esc:attr,i18n,setHtml:setTrustedTemplate,log,url:window.SteamBuff.path.url,virtual:VIRTUAL_LIST,
           locked:()=>batch.busy||batch.saving||batch.selecting||batch.bulk,
-          beforeOpen:closeBatchMenu,getRows:()=>batch.rows,getSelected:()=>new Set(batch.rows.filter(row=>row.checked).map(row=>row.appid)),official:row=>row?.official||"",
+          beforeOpen:closeBatchMenu,getRows:()=>batch.rows,getRow:id=>batch.rowMap.get(id),hasSelected:()=>batch.selectedCount>0,getSelected:()=>new Set(batch.rows.filter(row=>row.checked).map(row=>row.appid)),official:row=>row?.official||"",
           capture(){const scope=s.scope,seq=batch.previewSeq;return()=>s.started&&s.scope===scope&&batch.previewSeq===seq;},
           getBase:transferBase,same:sameTransfer,emptyBase:()=>({native_sort_name:"",mnemonic:"",native_sort_initial:"",native_sort_ready:false}),
-          getSaved(row){return {native_sort_name:row.custom,mnemonic:window.SteamBuff.libraryCustomNameMnemonic.mnemonicCodes(row.custom).join(",")};},
+          captureSaved(rows){
+            const names=new Map(rows.map(row=>[row.appid,row.custom]));
+            return row=>{
+              const name=names.get(row.appid);
+              return {native_sort_name:name,mnemonic:window.SteamBuff.libraryCustomNameMnemonic.mnemonicCodes(name).join(",")};
+            };
+          },
           hasDrafts:hasDirtyRows,onState(io){batch.transfer=io;refreshSaveState();},onError(error){setMessage(error.message, "result");renderModal();},
           onApplied(message){batch.viewRows=null;refreshCounts();setMessage(message, "result");renderModal();},
           async commit(rows,valid,yieldUI){
             const prepared=[];
             for(let index=0;index<rows.length;index++){
-              const row=rows[index];if(!valid()||!sameTransfer(transferBase(row.appid),row.before))throw new Error(i18n("steam.independentName.transfer.updated","目标内容或账号已更新，请重新选择文件预览。"));
+              const row=rows[index];if(!valid()||!sameTransfer(transferBase(row.appid),row.before))throw new Error(i18n("steam.independentName.transfer.updated","目标游戏的内容已更新，请重新选择文件预览。"));
               prepared.push({row:batch.rowMap.get(row.appid),next:row.next.native_sort_name});if((index+1)%16===0)await yieldUI();
             }
-            if(!valid()||rows.some(row=>!sameTransfer(transferBase(row.appid),row.before)))throw new Error(i18n("steam.independentName.transfer.updated","目标内容或账号已更新，请重新选择文件预览。"));
+            if(!valid()||rows.some(row=>!sameTransfer(transferBase(row.appid),row.before)))throw new Error(i18n("steam.independentName.transfer.updated","目标游戏的内容已更新，请重新选择文件预览。"));
             const ids=new Set(rows.map(row=>row.appid));
             for(const row of batch.rows){row.checked=ids.has(row.appid);}
             for(const item of prepared){const row=item.row;row.want=item.next;row.clearDraft=!item.next&&!!row.custom;row.manual=true;row.mnemonicTouched=true;row.state="";row.error="";refreshRowSearch(row);keepRowState(row);}
