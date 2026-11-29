@@ -17,7 +17,7 @@
 
   const DEFAULT_TIMEOUT_MS = 12 * 1000;
   const MAX_IN_FLIGHT = 80;
-  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "CART_RESTORE_ITEMS"]);
+  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", "CART_RESTORE_ITEMS"]);
   const log = root.STLoggerFactory?.createLogger?.("shared", "message-bus") || {
     warn() {},
   };
@@ -43,6 +43,7 @@
     AI_GATEWAY_PERMISSION_COMPLETE: { timeoutMs: 10 * 1000, owner: "ai" },
     AI_GATEWAY_PERMISSION_RESULT: { timeoutMs: 0, owner: "ai" },
     AI_CHAT_COMPLETIONS: { timeoutMs: 20 * 1000, owner: "ai" },
+    AI_SEARCH_TEST: { timeoutMs: 20 * 1000, owner: "ai" },
     AUTOMATION: { timeoutMs: 120 * 1000, owner: "automation" },
     AI_TRANSLATE_CACHE_GET: { timeoutMs: 8 * 1000, owner: "translate" },
     AI_TRANSLATE_CACHE_SET: { timeoutMs: 8 * 1000, owner: "translate" },

@@ -510,6 +510,8 @@
         </fieldset>
         <footer class="form-footer">
           <span data-ai-search-status role="status"></span>
+          <button type="button" class="btn btn-secondary" data-ai-search-test disabled
+            title="${esc(uiText("settings_ai_search_test_hint", "进行一次真实搜索，可能消耗供应商额度。"))}">${esc(uiText("settings.thirdParty.test", "测试"))}</button>
           <button type="submit" class="btn btn-secondary" disabled>${esc(uiText("common.saveSettings", "保存设置"))}</button>
         </footer>
         <div class="ai-permission-wait" data-ai-permission-wait role="status" aria-label="${esc(uiText("settings_ai_permissionWaiting", "等待浏览器授权"))}" hidden>
@@ -518,12 +520,40 @@
       </form>`;
     }
 
+    function searchTestFailure(code, status, providerCode) {
+      if (code === "CHAT_SEARCH_ACCESS" && status === 401)
+        return uiText("settings_ai_search_test_auth", "密钥验证失败，请检查 API 密钥。");
+      if (code === "CHAT_SEARCH_HTTP" && Number.isInteger(status))
+        return uiText("settings_ai_search_test_http", "搜索请求失败（HTTP $status$）。", { status });
+      if (code === "CHAT_SEARCH_HTTP" && Number.isInteger(providerCode))
+        return uiText("settings_ai_search_test_provider_error", "搜索服务返回错误码 $code$。", { code: providerCode });
+      const messages = {
+        AI_SEARCH_TEST_NOT_ALLOWED: ["settings_ai_search_test_source", "当前页面无法测试搜索服务。"],
+        AI_SEARCH_TEST_KEY_INVALID: ["settings_ai_search_invalid_key", "请输入有效的 API 密钥。"],
+        AI_SEARCH_TEST_READ_FAILED: ["settings_ai_search_test_read_failed", "无法读取本机保存的搜索服务密钥，请重新打开设置后重试。"],
+        AI_HOST_PERMISSION_UNAVAILABLE: ["settings.ai.permissionFailed", "无法检查搜索服务域名授权。"],
+        AI_HOST_PERMISSION_CHECK_FAILED: ["settings.ai.permissionFailed", "无法检查搜索服务域名授权。"],
+        CHAT_SEARCH_CONFIG: ["settings_ai_search_invalid_config", "搜索服务配置无效，请重新配置或保存为未配置。"],
+        CHAT_SEARCH_CHANGED: ["settings_ai_search_changed", "搜索服务设置已更新，请检查当前配置。"],
+        CHAT_SEARCH_PERMISSION: ["settings_ai_search_test_permission", "搜索服务域名未授权，请重新测试并允许访问。"],
+        CHAT_SEARCH_ACCESS: ["ai_chat_search_access", "搜索服务拒绝访问，请检查 API 密钥、权限或余额。"],
+        CHAT_SEARCH_QUOTA: ["ai_chat_search_quota", "搜索服务余额或配额不足。"],
+        CHAT_SEARCH_RATE: ["ai_chat_search_rate", "搜索服务达到请求频率或配额限制。"],
+        CHAT_SEARCH_TIMEOUT: ["ai_chat_search_timeout", "搜索服务响应超时，请稍后重试。"],
+        CHAT_SEARCH_NETWORK: ["ai_chat_search_network", "无法连接搜索服务，请检查网络。"],
+        CHAT_SEARCH_RESPONSE: ["ai_chat_search_response", "搜索服务返回了无效或过大的响应。"],
+      };
+      return Object.hasOwn(messages, code) ? uiText(...messages[code])
+        : uiText("settings_ai_search_test_failed", "搜索测试失败，请查看诊断日志后重试。");
+    }
+
     async function loadSearchForm(shadow) {
       const form = shadow.querySelector("[data-ai-search-form]");
       if (!form) return;
       const fields = form.querySelector("fieldset");
       const provider = form.elements.namedItem("provider"), key = form.elements.namedItem("apiKey");
       const status = form.querySelector("[data-ai-search-status]");
+      const test = form.querySelector("[data-ai-search-test]");
       const save = form.querySelector('[type="submit"]');
       const saveFailed = () => uiText("settings_ai_chat_preferences_error", "读取或保存设置失败，请重试。");
       let saved;
@@ -541,9 +571,33 @@
       function sync() {
         key.disabled = !provider.value;
         root.STSettingsFields.showCredentialMask(key, provider.value === saved.provider ? saved.keyLength : 0);
+        test.disabled = fields.disabled || !provider.value;
         save.disabled = fields.disabled || (provider.value
           ? provider.value !== saved.provider && !key.value.trim() : !saved.provider && !saved.invalid);
       }
+
+      function lock(value) {
+        fields.disabled = value;
+        sync();
+      }
+
+      function applySaved(current) {
+        saved = current;
+        provider.value = saved.provider;
+      }
+
+      function readDraft() {
+        const selection = ai.searchProvider(provider.value);
+        const apiKey = key.value.trim();
+        const reuseKey = Boolean(selection && selection.id === saved.provider && !apiKey);
+        if (selection && !reuseKey && !ai.isSearchKey(apiKey)) {
+          status.textContent = uiText("settings_ai_search_invalid_key", "请输入有效的 API 密钥。");
+          key.focus();
+          return null;
+        }
+        return { selection, apiKey, reuseKey };
+      }
+
       sync();
       provider.addEventListener("change", () => {
         key.value = "";
@@ -554,28 +608,67 @@
         status.textContent = "";
         sync();
       });
+      test.addEventListener("click", async event => {
+        if (!event.isTrusted || test.disabled) return;
+        const draft = readDraft();
+        if (!draft?.selection) return;
+        const { selection, apiKey, reuseKey } = draft;
+        const operationId = root.STLoggerFactory.createOperationId();
+        status.textContent = uiText("common_testing", "测试中");
+        lock(true);
+        log.info("ai-search-test-start", "开始测试搜索服务", { operationId, provider: selection.id });
+        try {
+          await requestAiGatewayPermission({ enabled: true, host: selection.endpoint }, shadow, operationId, undefined, form);
+          if (!form.isConnected) return;
+          const reply = await root.STMessageBus.send({ type: "AI_SEARCH_TEST", operationId, provider: selection.id,
+            ...(reuseKey ? {} : { apiKey }) }, { logFailures: false });
+          if (!form.isConnected) return;
+          if (reply?.success === false) {
+            if (reply.errorCode === "CHAT_SEARCH_CHANGED") {
+              const current = await storage.getAiSearchState({ includeKeyLength: true }).catch(cause => {
+                throw Object.assign(new Error("重新读取搜索服务设置失败", { cause }), { code: "AI_SEARCH_TEST_READ_FAILED" });
+              });
+              if (!form.isConnected) return;
+              applySaved(current);
+            }
+            status.textContent = searchTestFailure(reply.errorCode, reply.status, reply.providerCode);
+            return;
+          }
+          if (reply?.success !== true || !Number.isSafeInteger(reply.count) || reply.count < 0)
+            throw new TypeError("后台未返回有效的搜索测试结果");
+          status.textContent = reply.count > 0
+            ? uiText("settings_ai_search_test_success", "测试成功，返回 $count$ 条结果。", { count: reply.count })
+            : uiText("settings_ai_search_test_empty", "搜索完成，未返回可用结果。");
+        } catch (error) {
+          if (error.code === "AI_HOST_PERMISSION_CANCELLED") {
+            status.textContent = uiText("settings_ai_search_test_cancelled", "已取消搜索测试。");
+            return;
+          }
+          log.error("ai-search-test-ui-failed", "搜索服务测试操作失败", { operationId, provider: selection.id, error });
+          if (error.code?.startsWith("AI_HOST_PERMISSION_")) status.textContent = error.message;
+          else if (error.code === "AI_SEARCH_TEST_READ_FAILED") status.textContent = searchTestFailure(error.code);
+          else if (error.name === "TimeoutError") status.textContent = searchTestFailure("CHAT_SEARCH_TIMEOUT");
+          else status.textContent = uiText("settings_ai_search_test_no_reply", "未收到有效的搜索测试结果，请重试。");
+        } finally {
+          if (form.isConnected) lock(false);
+        }
+      });
       form.addEventListener("submit", async event => {
         event.preventDefault();
         if (fields.disabled || save.disabled) return;
-        const selection = ai.searchProvider(provider.value);
-        const apiKey = key.value.trim();
-        const reuseKey = Boolean(selection && selection.id === saved.provider && !apiKey);
-        if (selection && !reuseKey && !ai.isSearchKey(apiKey)) {
-          status.textContent = uiText("settings_ai_search_invalid_key", "请输入有效的 API 密钥。");
-          key.focus();
-          return;
-        }
+        const draft = readDraft();
+        if (!draft) return;
+        const { selection, apiKey, reuseKey } = draft;
         const operationId = root.STLoggerFactory.createOperationId();
         status.textContent = "";
-        fields.disabled = save.disabled = true;
+        lock(true);
         try {
           if (selection) await requestAiGatewayPermission({ enabled: true, host: selection.endpoint }, shadow, operationId, undefined, form);
           if (!form.isConnected) return;
           if (reuseKey) {
             const current = await storage.getAiSearchState({ includeKeyLength: true });
             if (current.provider !== selection.id) {
-              saved = current;
-              provider.value = saved.provider;
+              applySaved(current);
               status.textContent = uiText("settings_ai_search_changed", "搜索服务设置已更新，请检查当前配置。");
               return;
             }
@@ -591,8 +684,7 @@
           log.error("ai-search-settings-save-failed", "保存搜索服务失败", { operationId, error });
           status.textContent = error.code?.startsWith("AI_HOST_PERMISSION_") ? error.message : saveFailed();
         } finally {
-          fields.disabled = false;
-          sync();
+          if (form.isConnected) lock(false);
         }
       });
     }

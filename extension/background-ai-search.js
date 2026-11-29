@@ -47,7 +47,8 @@
         if (!record(data) || data.code !== undefined && !Number.isInteger(data.code) ||
             data.data != null && !record(data.data) || data.data?.webPages != null && !record(data.data.webPages))
           throw invalidResponse();
-        if (data.code !== undefined && data.code !== 200) throw httpFailure("bocha", data.code);
+        if (data.code !== undefined && data.code !== 200)
+          throw Object.assign(searchFailure("bocha", data.code), { providerCode: data.code });
         return data.data?.webPages?.value ?? [];
       },
       page({ name, url, summary, snippet }) {
@@ -74,14 +75,14 @@
     },
   });
 
-  function httpFailure(provider, status) {
+  function searchFailure(provider, status) {
     if (status === 402 || provider === "tavily" && [432, 433, 434].includes(status))
       return fault("CHAT_SEARCH_QUOTA", "搜索服务余额或配额不足");
     if (status === 401 || status === 403)
       return fault("CHAT_SEARCH_ACCESS", "搜索服务拒绝访问，请检查密钥、权限和余额");
     if (status === 429) return fault("CHAT_SEARCH_RATE", "搜索服务达到请求频率或配额限制");
     if (status === 408 || status === 504) return fault("CHAT_SEARCH_TIMEOUT", "搜索服务响应超时");
-    return Object.assign(fault("CHAT_SEARCH_HTTP", "搜索服务请求失败"), { status });
+    return fault("CHAT_SEARCH_HTTP", "搜索服务请求失败");
   }
 
   async function readJson(response) {
@@ -148,7 +149,7 @@
         }).catch(error => { throw networkFailure(error); });
         if (!response.ok) {
           await response.body?.cancel();
-          throw httpFailure(provider.id, response.status);
+          throw Object.assign(searchFailure(provider.id, response.status), { status: response.status });
         }
         return normalizeResults(adapter, await readJson(response), apiKey);
       }, signal);

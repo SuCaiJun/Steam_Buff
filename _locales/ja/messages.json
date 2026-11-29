@@ -15808,6 +15808,51 @@
   "settings_ai_search_invalid_key": {
     "message": "有効な API キーを入力してください。"
   },
+  "settings_ai_search_test_hint": {
+    "message": "検索を 1 回実行します。提供元の利用枠を消費する場合があります。"
+  },
+  "settings_ai_search_test_success": {
+    "message": "テスト成功。$count$ 件の結果が見つかりました。",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_empty": {
+    "message": "検索は完了しましたが、利用可能な結果はありませんでした。"
+  },
+  "settings_ai_search_test_auth": {
+    "message": "認証に失敗しました。API キーを確認してください。"
+  },
+  "settings_ai_search_test_http": {
+    "message": "検索リクエストに失敗しました（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_provider_error": {
+    "message": "検索サービスからエラーコード $code$ が返されました。",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_read_failed": {
+    "message": "保存済みの検索 API キーを読み込めません。設定を開き直して再試行してください。"
+  },
+  "settings_ai_search_test_source": {
+    "message": "このページでは検索サービスをテストできません。"
+  },
+  "settings_ai_search_test_permission": {
+    "message": "検索サービスのドメインへのアクセスが許可されていません。再テストして許可してください。"
+  },
+  "settings_ai_search_test_failed": {
+    "message": "検索テストに失敗しました。診断ログを確認してから再試行してください。"
+  },
+  "settings_ai_search_test_no_reply": {
+    "message": "有効な検索テスト結果を受信できませんでした。再試行してください。"
+  },
+  "settings_ai_search_test_cancelled": {
+    "message": "検索テストをキャンセルしました。"
+  },
   "ai_chat_web_search": {
     "message": "ウェブ検索"
   },

@@ -15808,6 +15808,51 @@
   "settings_ai_search_invalid_key": {
     "message": "請輸入有效的 API 金鑰。"
   },
+  "settings_ai_search_test_hint": {
+    "message": "執行一次實際搜尋，可能會消耗供應商額度。"
+  },
+  "settings_ai_search_test_success": {
+    "message": "測試成功，找到 $count$ 筆結果。",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_empty": {
+    "message": "搜尋完成，未傳回可用結果。"
+  },
+  "settings_ai_search_test_auth": {
+    "message": "金鑰驗證失敗，請檢查 API 金鑰。"
+  },
+  "settings_ai_search_test_http": {
+    "message": "搜尋請求失敗（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_provider_error": {
+    "message": "搜尋服務傳回錯誤碼 $code$。",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_read_failed": {
+    "message": "無法讀取本機儲存的搜尋服務金鑰，請重新開啟設定後再試。"
+  },
+  "settings_ai_search_test_source": {
+    "message": "目前頁面無法測試搜尋服務。"
+  },
+  "settings_ai_search_test_permission": {
+    "message": "尚未授權搜尋服務網域，請重新測試並允許存取。"
+  },
+  "settings_ai_search_test_failed": {
+    "message": "搜尋測試失敗，請查看診斷記錄後再試。"
+  },
+  "settings_ai_search_test_no_reply": {
+    "message": "未收到有效的搜尋測試結果，請重試。"
+  },
+  "settings_ai_search_test_cancelled": {
+    "message": "已取消搜尋測試。"
+  },
   "ai_chat_web_search": {
     "message": "網路搜尋"
   },

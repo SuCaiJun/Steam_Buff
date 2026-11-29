@@ -1766,6 +1766,49 @@
     return isSettingsSender(sender) || (request.purpose === undefined && isTopOnboardingSender(sender));
   }
 
+  /** 使用指定供应商和临时密钥或本机凭据搜索一次，只返回可用结果数或明确失败 */
+  async function testAiSearch(request, sender, respond) {
+    if (sender.id !== chrome.runtime.id || !isSettingsSender(sender)) {
+      respond({ success: false, errorCode: "AI_SEARCH_TEST_NOT_ALLOWED" });
+      return;
+    }
+    const ai = globalThis.STAI;
+    const provider = ai.searchProvider(request.provider);
+    const { operationId } = request;
+    const signal = request.signal instanceof AbortSignal ? request.signal : new AbortController().signal;
+    const startedAt = Date.now();
+    const log = backgroundLogger("ai-search");
+    const meta = { operationId, provider: provider?.id };
+    try {
+      if (!provider) throw Object.assign(new Error("搜索服务提供商无效"), { code: "CHAT_SEARCH_CONFIG" });
+      let apiKey = request.apiKey;
+      if (apiKey === undefined) {
+        const saved = await globalThis.STSettings.storage.getAiSearch().catch(cause => {
+          if (cause?.code === "CHAT_SEARCH_CONFIG") throw cause;
+          throw Object.assign(new Error("读取本机搜索服务密钥失败", { cause }), { code: "AI_SEARCH_TEST_READ_FAILED" });
+        });
+        if (saved?.provider !== provider.id)
+          throw Object.assign(new Error("已保存的搜索服务已更改"), { code: "CHAT_SEARCH_CHANGED" });
+        apiKey = saved.apiKey;
+      }
+      if (!ai.isSearchKey(apiKey))
+        throw Object.assign(new Error("搜索服务 API 密钥无效"), { code: "AI_SEARCH_TEST_KEY_INVALID" });
+      signal.throwIfAborted();
+      if (!await hasAiGatewayPermission(provider.endpoint))
+        throw Object.assign(new Error("搜索服务域名未授权"), { code: "CHAT_SEARCH_PERMISSION" });
+      const results = await globalThis.STBackgroundAiSearch.search(provider, apiKey, "Steam Buff", signal);
+      log.info("ai-search-test-success", "搜索服务测试完成", { ...meta, resultCount: results.length, durationMs: Date.now() - startedAt });
+      respond({ success: true, count: results.length });
+    } catch (error) {
+      const status = Number.isInteger(error.status) ? error.status : undefined;
+      const providerCode = Number.isInteger(error.providerCode) ? error.providerCode : undefined;
+      if (error.name !== "AbortError")
+        log.error("ai-search-test-failed", "搜索服务测试失败", { ...meta, error, providerCode, durationMs: Date.now() - startedAt });
+      const errorCode = error.name === "TimeoutError" ? "CHAT_SEARCH_TIMEOUT" : error.code || "AI_SEARCH_TEST_FAILED";
+      respond({ success: false, errorCode, status, providerCode });
+    }
+  }
+
   function checkAiGatewayPermission(request, sender, sendResponse) {
     if (!isAiGatewayPermissionSender(request, sender)) {
       sendResponse({ success: false, code: "AI_HOST_PERMISSION_SENDER_REJECTED", error: "AI 网关权限检查来源无效" });
@@ -4121,7 +4164,7 @@
     globalThis.STBackgroundUserNamesSync.handleMessage(request, sendResponse);
   }
 
-  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS"]);
+  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS"]);
   const networkRequests = new Map();
 
   function networkRequestKey(request, sender, type = request.type) {
@@ -4299,6 +4342,7 @@
     [STEAM_ROOT_MENU_OPEN_CHROMIUM]: openSteamRootMenuChromiumRequest,
     [AI_GATEWAY_PERMISSION_COMPLETE]: completeAiGatewayPermission,
     AI_CHAT_COMPLETIONS: networkRoute(aiChat),
+    AI_SEARCH_TEST: networkRoute(testAiSearch),
     async STEAM_WEB_API_KEY_TEST(request, sender, respond) {
       if (!isSteamKeySettingsSender(sender)) {
         respond({ success: false, errorCode: "STEAM_API_TEST_NOT_ALLOWED" });

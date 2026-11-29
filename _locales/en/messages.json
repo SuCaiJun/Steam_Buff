@@ -15808,6 +15808,51 @@
   "settings_ai_search_invalid_key": {
     "message": "Enter a valid API key."
   },
+  "settings_ai_search_test_hint": {
+    "message": "Runs one search and may use your provider's quota."
+  },
+  "settings_ai_search_test_success": {
+    "message": "Search succeeded. Found $count$.",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_empty": {
+    "message": "Search completed with no usable results."
+  },
+  "settings_ai_search_test_auth": {
+    "message": "Authentication failed. Check the API key."
+  },
+  "settings_ai_search_test_http": {
+    "message": "Search request failed (HTTP $status$).",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_provider_error": {
+    "message": "The search service returned error code $code$.",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_read_failed": {
+    "message": "Couldn't read the saved search API key. Reopen Settings and try again."
+  },
+  "settings_ai_search_test_source": {
+    "message": "The search service cannot be tested from this page."
+  },
+  "settings_ai_search_test_permission": {
+    "message": "Search domain access is required. Test again and allow access."
+  },
+  "settings_ai_search_test_failed": {
+    "message": "Search test failed. Check the diagnostic logs and try again."
+  },
+  "settings_ai_search_test_no_reply": {
+    "message": "The extension returned no valid test result. Try again."
+  },
+  "settings_ai_search_test_cancelled": {
+    "message": "Search test canceled."
+  },
   "ai_chat_web_search": {
     "message": "Web search"
   },

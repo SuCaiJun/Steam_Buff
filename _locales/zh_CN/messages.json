@@ -15808,6 +15808,51 @@
   "settings_ai_search_invalid_key": {
     "message": "请输入有效的 API 密钥。"
   },
+  "settings_ai_search_test_hint": {
+    "message": "进行一次真实搜索，可能消耗供应商额度。"
+  },
+  "settings_ai_search_test_success": {
+    "message": "测试成功，返回 $count$ 条结果。",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_empty": {
+    "message": "搜索完成，未返回可用结果。"
+  },
+  "settings_ai_search_test_auth": {
+    "message": "密钥验证失败，请检查 API 密钥。"
+  },
+  "settings_ai_search_test_http": {
+    "message": "搜索请求失败（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_provider_error": {
+    "message": "搜索服务返回错误码 $code$。",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_read_failed": {
+    "message": "无法读取本机保存的搜索服务密钥，请重新打开设置后重试。"
+  },
+  "settings_ai_search_test_source": {
+    "message": "当前页面无法测试搜索服务。"
+  },
+  "settings_ai_search_test_permission": {
+    "message": "搜索服务域名未授权，请重新测试并允许访问。"
+  },
+  "settings_ai_search_test_failed": {
+    "message": "搜索测试失败，请查看诊断日志后重试。"
+  },
+  "settings_ai_search_test_no_reply": {
+    "message": "未收到有效的搜索测试结果，请重试。"
+  },
+  "settings_ai_search_test_cancelled": {
+    "message": "已取消搜索测试。"
+  },
   "ai_chat_web_search": {
     "message": "联网搜索"
   },
