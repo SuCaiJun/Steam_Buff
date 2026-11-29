@@ -21,6 +21,7 @@
   const log = window.STLoggerFactory.createLogger("steam", "ai-chat");
   const name = window.STConfig.aiChatName;
   const layout = window.STConfig.aiChatWindowLayout;
+  const MAIN_ENTRY_ROUTES = new Set(["/library/home", "/library/collections", "/library/downloads"]);
   const users = new Set();
   const MIN_WIDTH = 400;
   const MIN_HEIGHT = 400;
@@ -200,14 +201,29 @@
     };
   }
 
+  function mountMainEntry() {
+    if (!document.getElementById("popup_target")) throw new Error("Steam 主窗口挂载点不可用");
+    const router = api.contextRouter;
+    if (typeof router?.subscribe !== "function") throw new Error("Steam 主窗口路由订阅入口未加载");
+    const entry = launch(document, document.body, "main");
+    // 切换页面只更新头像显隐，已打开的独立对话窗由用户控制
+    const routeSubscription = router.subscribe(route => {
+      const display = MAIN_ENTRY_ROUTES.has(route) ? "" : "none";
+      if (entry.host.style.display !== display) entry.host.style.display = display;
+    });
+    return () => {
+      routeSubscription.dispose();
+      entry.dispose();
+    };
+  }
+
   /** 由 Steam registry 按开关启动，最后一个入口关闭时释放共享窗口 */
   function start(variant) {
-    if (variant === "main" && !document.getElementById("popup_target")) throw new Error("Steam 主窗口挂载点不可用");
     const dispose = variant === "friends"
       ? api.friendsList.register("ai-chat-friends", ({ doc, list, content }) => ({
         stop: launch(doc, list, "friends", content).dispose,
       }))
-      : launch(document, document.body, "main").dispose;
+      : mountMainEntry();
     users.add(variant);
     return { started: true, stop() {
       dispose();

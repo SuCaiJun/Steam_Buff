@@ -12455,7 +12455,7 @@
     "message": "AI chat in the Steam client"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "Show the AI chat button in the bottom-right corner of the main Steam window."
+    "message": "Show the AI chat button in the bottom-right corner of the Steam Library's Home, Collections, and Downloads pages."
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "Send shortcut"

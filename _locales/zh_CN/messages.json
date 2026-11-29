@@ -12455,7 +12455,7 @@
     "message": "客户端 AI 对话入口"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "在 Steam 客户端主窗口右下角显示 AI 对话入口"
+    "message": "在 Steam 库的主页、收藏和下载页面右下角显示 AI 对话入口"
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "发送快捷键"

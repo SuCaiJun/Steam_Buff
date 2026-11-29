@@ -12455,7 +12455,7 @@
     "message": "Steam クライアントの AI チャット"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "Steam メインウィンドウの右下に AI チャットを表示します。"
+    "message": "Steam ライブラリのホーム、コレクション、ダウンロードの各ページの右下に AI チャットを表示します。"
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "送信ショートカット"

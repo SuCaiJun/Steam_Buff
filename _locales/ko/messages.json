@@ -12455,7 +12455,7 @@
     "message": "Steam 클라이언트 AI 대화"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "Steam 기본 창의 오른쪽 아래에 AI 대화 버튼을 표시합니다."
+    "message": "Steam 라이브러리의 홈, 모음집, 다운로드 페이지 오른쪽 아래에 AI 대화 버튼을 표시합니다."
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "전송 단축키"
