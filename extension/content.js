@@ -2271,8 +2271,7 @@
     return userNamesStore.sameUser(await readSignedOwner(), ownerId);
   }
 
-  async function commitNameSnapshot(ownerId, op, diagnostics = {}, options = {}) {
-    const { boundAuth, timeoutMs, accessRevision = root().getAttribute(USER_NAMES_ACCESS_ATTR) } = options;
+  async function commitNameSnapshot(ownerId, op, diagnostics = {}, { boundAuth, timeoutMs, accessRevision } = {}) {
     const response = await globalThis.STMessageBus.request({
       type: USER_NAMES_COMMIT,
       ownerId,
@@ -2286,9 +2285,8 @@
     }
     if (response?.success === true && response.snapshot) {
       const current = boundAuth ? await readNameState() : null;
-      // 后台已校验写入权限，页面只需防止账号或名称权益变更后回填旧回执
-      if (accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR) ||
-        (current && !userNamesStore.sameUser(current.ownerId, ownerId))) {
+      if ((accessRevision !== undefined && accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) ||
+        (current && (!userNamesStore.sameUser(current.ownerId, ownerId) || !authSession.sameLogin(current.auth, boundAuth)))) {
         return null;
       }
       const snapshot = current?.snapshot || response.snapshot;
