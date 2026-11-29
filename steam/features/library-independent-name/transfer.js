@@ -49,10 +49,14 @@
     return output;
   }
 
-  function clean(value, field, max = 200) {
+  function fileText(value, field) {
     if (typeof value !== "string") throw new TypeError(uiText("nameImport.fieldText", "$field$必须是文本", { field }));
     if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) throw new Error(uiText("nameImport.control", "$field$包含非法控制字符", { field }));
-    const text = value.trim().replace(/\s+/gu, " ");
+    return value;
+  }
+
+  function clean(value, field, max = 200) {
+    const text = fileText(value, field).trim().replace(/\s+/gu, " ");
     if (Number.isFinite(max) && Array.from(text).length > max) throw new Error(uiText("nameImport.length", "$field$长度超过 $max$ 个字符", { field, max }));
     if (/[<>]|&(?:lt|gt);|&#(?:0*(?:60|62)|x0*3[ce]);/i.test(text)) throw new Error(uiText("nameImport.angles", "$field$不能包含尖括号", { field }));
     return text;
@@ -108,6 +112,7 @@
         const field = ["appid", ...fields][position];
         const cell = sheet[XLSX.utils.encode_cell({ r: row, c: col })];
         values[field] = cell ? cell.v : "";
+        if (!free && field === "native_sort_name" && typeof cell?.steamBuffRawText === "string") values[field] = cell.steamBuffRawText;
         if (cell && cell.v !== undefined && cell.v !== "") data = true;
         if (cell?.f) { data = true; issues.push({ field, message: uiText("nameImport.formula", "公式单元格请先转换为值，或在预览中修改") }); }
         else if (cell && !["s", "n", "z"].includes(cell.t)) issues.push({ field, message: uiText("nameImport.cellType", "单元格必须是文本或数字") });
@@ -135,9 +140,16 @@
     const normalized = {};
     for (const field of fields) if (own(values, field)) {
       try {
-        normalized[field] = field === "aliases"
-          ? normalizeAliases(typeof values[field] === "string" && (record.format === "xlsx" || own(manual, field)) ? parseAliases(values[field]) : values[field])
-          : clean(values[field], uiText("nameImport." + (field === "native_sort_name" ? "sortName" : field), headers[fields.indexOf(field) + 1]),field==="native_sort_name"?Infinity:200);
+        const value = values[field];
+        if (field === "aliases") {
+          normalized[field] = normalizeAliases(typeof value === "string" && (record.format === "xlsx" || own(manual, field)) ? parseAliases(value) : value);
+        } else if (field === "native_sort_name") {
+          const label = uiText("nameImport.sortName", "自定义排序名称");
+          // 捐赠版直接保存 Steam 原文，排序所用的空格和符号必须能往返。
+          normalized[field] = free ? clean(value, label, Infinity) : fileText(value, label);
+        } else {
+          normalized[field] = clean(value, uiText("nameImport." + field, headers[fields.indexOf(field) + 1]));
+        }
       } catch (error) { capture(error); }
     }
     for (const field of ["mnemonic_locked", "pinyin_locked"]) if (own(values, field) && !own(manual, field.replace("_locked", "")) && typeof values[field] !== "boolean") errors.push(uiText("nameImport.locked", "JSON 锁定状态必须是布尔值"));

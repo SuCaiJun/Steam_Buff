@@ -110,7 +110,7 @@
       if(selectedOption)selectedOption.disabled=options.getSelected().size===0;
       const primary=root.querySelector("[data-lin-io-primary]");primary.textContent=t(io.phase==="preview"?"apply":io.kind==="import"?"choose":"export");
       primary.disabled=locked||io.composing||!!io.error||(io.phase==="preview"&&(!io.changed||io.invalid>0&&!io.validOnly));
-      for(const control of root.querySelectorAll("input,select,[data-lin-io-generate],[data-lin-io-template],[data-lin-io-back]"))control.disabled=locked;
+      for(const control of root.querySelectorAll("input,textarea,select,[data-lin-io-generate],[data-lin-io-template],[data-lin-io-back]"))control.disabled=locked;
       const focus=doc.activeElement;
       if(!root.contains(focus)||focus.disabled||focus.closest("[hidden]"))root.querySelector(locked?"[data-lin-io-close]":"[data-lin-io-primary]").focus({preventScroll:true});
     }
@@ -158,8 +158,17 @@
       const io=active;if(!io||io.phase!=="preview"||io.composing)return;
       const scroll=root.querySelector("[data-lin-io-scroll]"),range=io.virtual.update({scrollTop:Math.max(0,scroll.scrollTop-32),viewportHeight:scroll.clientHeight||336}).range(io.rows.length);
       const focus=doc.activeElement,selection=focus?.matches("[data-lin-io-field]")?{row:focus.dataset.linIoRow,field:focus.dataset.linIoField,start:focus.selectionStart,end:focus.selectionEnd}:null;
-      const value=(row,field)=>field==="aliases"?io.core.quoteAliases(row.next.aliases):row.next[field]??"";
-      setHtml(root.querySelector("[data-lin-io-rows]"),`<div style="height:${range.before}px"></div>${io.rows.slice(range.start,range.end).map(row=>`<div class="st-lin-transfer-row" data-lin-io-preview-row="${row.index}" data-changed="${row.changed}">${["appid",...io.core.fields].map((field,col)=>`<label><input type="text" data-lin-io-field="${field}" data-lin-io-row="${row.index}" value="${esc(field==="appid"?io.manual.get(row.index)?.appid??row.appid:io.manual.get(row.index)?.[field]??value(row,field))}" aria-label="${esc(t("line",{n:row.line}))} ${esc(io.core.headers[col])}"><small title="${esc(field==="appid"?options.official(io.library.get(row.appid)):field==="aliases"?io.core.quoteAliases(row.before.aliases):row.before[field]??"")}">${esc(field==="appid"?t("line",{n:row.line}):t("before")+"："+(field==="aliases"?io.core.quoteAliases(row.before.aliases):row.before[field]??""))}</small></label>`).join("")}<p class="st-lin-transfer-row-status">${esc(row.errors.join("；"))}</p></div>`).join("")}<div style="height:${range.after}px"></div>`,"name-transfer-preview");
+      const valueOf=(source,field)=>field==="aliases"?io.core.quoteAliases(source.aliases):source[field]??"";
+      function renderField(row,field,col) {
+        const value=io.manual.get(row.index)?.[field]??(field==="appid"?row.appid:valueOf(row.next,field));
+        const line=t("line",{n:row.line}),before=field==="appid"?options.official(io.library.get(row.appid)):valueOf(row.before,field);
+        const attrs=`data-lin-io-field="${field}" data-lin-io-row="${row.index}" aria-label="${esc(line)} ${esc(io.core.headers[col])}"`;
+        const control=!free&&field==="native_sort_name"&&/[\r\n]/.test(value)
+          ? `<textarea rows="2" wrap="off" ${attrs}>\n${esc(value)}</textarea>`
+          : `<input type="text" ${attrs} value="${esc(value)}">`;
+        return `<label>${control}<small title="${esc(before)}">${esc(field==="appid"?line:t("before")+"："+before)}</small></label>`;
+      }
+      setHtml(root.querySelector("[data-lin-io-rows]"),`<div style="height:${range.before}px"></div>${io.rows.slice(range.start,range.end).map(row=>`<div class="st-lin-transfer-row" data-lin-io-preview-row="${row.index}" data-changed="${row.changed}">${["appid",...io.core.fields].map((field,col)=>renderField(row,field,col)).join("")}<p class="st-lin-transfer-row-status">${esc(row.errors.join("；"))}</p></div>`).join("")}<div style="height:${range.after}px"></div>`,"name-transfer-preview");
       if(selection){const input=root.querySelector(`[data-lin-io-row="${selection.row}"][data-lin-io-field="${selection.field}"]`);input?.focus({preventScroll:true});input?.setSelectionRange(selection.start,selection.end);}
     }
     async function exportFile(template=false) {

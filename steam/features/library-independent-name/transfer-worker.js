@@ -26,7 +26,7 @@ self.onmessage = async ({ data: { id, job, base, labels } }) => {
     let result;
     if (job.type === "read") {
       if (job.format === "json") result = { records: core.jsonRecords(JSON.parse((await job.file.text()).replace(/^\uFEFF/, "")),job.legacyMode || core.mode) };
-      else if (job.format === "xlsx") { workbook = XLSX.read(await job.file.arrayBuffer(), { type: "array", cellFormula: true, cellHTML: false }); result = { sheets: workbook.SheetNames }; }
+      else if (job.format === "xlsx") { workbook = XLSX.read(await job.file.arrayBuffer(), { type: "array", cellFormula: true, cellHTML: false, steamBuffRawText: core.mode === "independent" }); result = { sheets: workbook.SheetNames }; }
       else throw new Error(self.STNameTransfer.uiText("nameImport.fileFormat", "不支持的文件格式"));
     } else if (job.type === "sheet") {
       if (!workbook || !workbook.SheetNames.includes(job.name)) throw new Error(self.STNameTransfer.uiText("nameImport.missingSheet", "工作表不存在"));
@@ -36,11 +36,19 @@ self.onmessage = async ({ data: { id, job, base, labels } }) => {
       else if (job.format === "xlsx") {
         const fields=core.fields.filter(field=>core.mode!=="independent" || job.includeSort!==false || field!=="native_sort_name");
         const headers=["APPID",...fields.map(field=>core.headers[core.fields.indexOf(field)+1])];
-        const rows = [headers, ...job.items.map(item => [String(item.appid), ...fields.map(field=>field==="aliases"?core.quoteAliases(item.aliases):item[field])])];
+        const donorSort = core.mode === "independent" && fields.includes("native_sort_name");
+        let sharedStrings = false;
+        const rows = [headers, ...job.items.map(item => [String(item.appid), ...fields.map(field => {
+          const value = field === "aliases" ? core.quoteAliases(item.aliases) : item[field];
+          if (!donorSort || typeof value !== "string" || !/[<&\r]|_x[\da-f]{4}_/i.test(value)) return value;
+          // 共享字符串只解码一次；SpreadsheetML 保留字样中的下划线必须转义。
+          sharedStrings = true;
+          return value.replace(/_(?=x[\da-f]{4}_)/gi, "_x005F_");
+        })])];
         const sheet = XLSX.utils.aoa_to_sheet(rows);
         sheet["!cols"] = headers.map((_,index)=>({wch:index?34:14}));
         const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "自定义名称");
-        result = { blob: new Blob([XLSX.write(book, { type: "array", bookType: "xlsx", compression: true })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) };
+        result = { blob: new Blob([XLSX.write(book, { type: "array", bookType: "xlsx", compression: true, bookSST: sharedStrings })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) };
       } else throw new Error(self.STNameTransfer.uiText("nameImport.fileFormat", "不支持的文件格式"));
     } else throw new Error(self.STNameTransfer.uiText("nameImport.unsupportedJob", "不支持的文件处理任务"));
     self.postMessage({ id, result });

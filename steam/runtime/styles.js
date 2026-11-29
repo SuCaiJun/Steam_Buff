@@ -730,7 +730,7 @@
       ${NAME_BATCH_SELECTOR} .st-lin-transfer-options label,
       ${NAME_BATCH_SELECTOR} [data-lin-io-sheet-box] label { display: grid; min-width: 0; gap: 6px; font-size: 12px; }
       ${NAME_BATCH_SELECTOR} .st-lin-transfer-options label:has(input[type="checkbox"]) { display: flex; align-items: center; height: 32px; }
-      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog :where(input[type="text"], select) {
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog :where(input[type="text"], textarea, select) {
         box-sizing: border-box;
         height: 32px;
         min-width: 0;
@@ -761,7 +761,8 @@
       ${NAME_BATCH_SELECTOR} .st-lin-transfer-row label { display:block; min-width: 0; }
       ${NAME_BATCH_SELECTOR} .st-lin-transfer-row small { display: block; margin-top: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--st-color-text-secondary-alt); }
       ${NAME_BATCH_SELECTOR} .st-lin-transfer-mobile-label { display: none; }
-      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row[data-changed="true"] input { border-color: var(--st-color-steam-blue); }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row textarea { display:block; height:40px; padding:1px 8px; line-height:17px; resize:none; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row[data-changed="true"] :is(input, textarea) { border-color: var(--st-color-steam-blue); }
       ${NAME_BATCH_SELECTOR} .st-lin-transfer-row .st-lin-transfer-row-status { grid-column: 1 / -1; color: var(--st-color-danger-soft-text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       @media (max-width: 600px) {
         ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog { padding: 12px; gap: 8px; }
