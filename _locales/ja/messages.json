@@ -11895,6 +11895,99 @@
   "ai_chat_automation_reset": {
     "message": "自動化の初期設定を復元しています。完了後に再試行してください。"
   },
+  "ai_chat_tool_continue": {
+    "message": "次の操作"
+  },
+  "ai_chat_steam_open_store": {
+    "message": "Steam ストアを開く"
+  },
+  "ai_chat_steam_store_page_required": {
+    "message": "ログイン済みの Steam ストアページを開いて、もう一度お試しください。"
+  },
+  "ai_chat_steam_cart_page_required": {
+    "message": "現在のアカウントでログイン済みの Steam カートを開いてください。"
+  },
+  "ai_chat_steam_store_login_required": {
+    "message": "Steam ストアにログインして、もう一度お試しください。"
+  },
+  "ai_chat_steam_store_changed": {
+    "message": "Steam のページ、アカウント、地域、または確認済みの商品が変更されました。もう一度確認してください。"
+  },
+  "ai_chat_steam_cart_busy": {
+    "message": "現在のアカウントで別のカート操作が進行中です。しばらくしてからお試しください。"
+  },
+  "ai_chat_steam_store_rate_limited": {
+    "message": "Steam のリクエスト制限に達しました。しばらくしてからお試しください。"
+  },
+  "ai_chat_steam_cart_read_failed": {
+    "message": "Steam から確認できるカートデータが返されませんでした。"
+  },
+  "ai_chat_steam_cart_read_timeout": {
+    "message": "Steam カートの読み取りがタイムアウトしました。しばらくしてからお試しください。"
+  },
+  "ai_chat_steam_cart_read_network": {
+    "message": "Steam ストアに接続できませんでした。接続を確認して、もう一度お試しください。"
+  },
+  "ai_chat_steam_cart_read_http": {
+    "message": "Steam カートのリクエストに失敗しました（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_store_precheck_expired": {
+    "message": "Steam 操作の確認期限が切れました。もう一度確認してください。"
+  },
+  "ai_chat_steam_cart_price_changed": {
+    "message": "Steam カートの価格が変更されました。もう一度確認してください。"
+  },
+  "ai_chat_steam_store_unconfirmed": {
+    "message": "Steam で変更結果を確認できませんでした。再試行する前にストアで確認してください。"
+  },
+  "ai_chat_steam_game_page_required": {
+    "message": "ログイン済みの Steam ストアのゲームページを開いて、もう一度お試しください。"
+  },
+  "ai_chat_steam_wishlist_read_failed": {
+    "message": "Steam から確認できるウィッシュリストの状態が返されませんでした。"
+  },
+  "ai_chat_steam_wishlist_write_failed": {
+    "message": "Steam がウィッシュリストの変更を拒否しました。"
+  },
+  "ai_chat_steam_license_read_failed": {
+    "message": "Steam から確認できる無料入手資格が返されませんでした。"
+  },
+  "ai_chat_steam_license_write_failed": {
+    "message": "Steam が今回の無料入手を拒否しました。"
+  },
+  "ai_chat_steam_wallet_read_failed": {
+    "message": "Steam から確認できるウォレットデータが返されませんでした。"
+  },
+  "ai_chat_steam_cart_read_result": {
+    "message": "Steam カートのリクエストに失敗しました（EResult $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_cart_read_page_unavailable": {
+    "message": "拡張機能が選択した Steam ストアページにアクセスできません。ページを再読み込みして、拡張機能のサイトアクセス権限を確認してください。"
+  },
+  "ai_chat_steam_wallet_read_timeout": {
+    "message": "Steam ウォレットの読み取りがタイムアウトしました。しばらくしてから再試行してください。"
+  },
+  "ai_chat_steam_wallet_read_network": {
+    "message": "Steam ウォレットに接続できません。ネットワーク接続を確認してから再試行してください。"
+  },
+  "ai_chat_steam_wallet_read_http": {
+    "message": "Steam ウォレットのリクエストに失敗しました（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_steam_connection_unavailable": {
     "message": "Steam データに接続できません。Steam のライブラリを開いてから再試行してください。"
   },

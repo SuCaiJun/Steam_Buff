@@ -1,6 +1,6 @@
 {
   ".name": "查询 Steam 购物车",
-  ".note": "读取当前 Steam 账号的购物车，单列暂存信息。请先打开已登录的 Steam 购物车页面。",
-  ".description": "读取当前 Steam 账号的购物车，单列暂存信息。请先打开已登录的 Steam 购物车页面。",
+  ".note": "通过当前已登录的 Steam 商店页面读取购物车和暂存信息，无需打开购物车。",
+  ".description": "通过当前已登录的 Steam 商店页面读取购物车和暂存信息，无需打开购物车。",
   ".variables.result": "结果"
 }

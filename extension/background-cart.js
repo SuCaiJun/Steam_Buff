@@ -17,6 +17,7 @@
   const origin = globalThis.STConfig.vendors.steamStore.origin;
   const running = new Set();
   const log = globalThis.STLoggerFactory.createLogger("store", "cart-select");
+  const readFailure = (code, message, extra) => Object.assign(new Error(message), { code, aiToolFailure: true, ...extra });
   let writes = Promise.resolve();
 
   // Steam BrowserAPI uses binary protobuf and binds auth to the Store document's cookies.
@@ -136,9 +137,88 @@
       throw Object.assign(new Error("购物车请求已取消", { cause: signal.reason }), { beforeRequest: true });
     }
     const [injection] = await execScript({
-      target: { tabId: sender.tab.id, documentIds: [sender.documentId] }, world: "MAIN",
-      args: [origin, account, method ? methods[method] : null, country || null, body || null, claimLegacy, commerce ?? null],
+      target: { tabId: sender.tab.id, ...(sender.documentId && { documentIds: [sender.documentId] }) }, world: "MAIN",
+      args: [origin, account ?? null, method ? methods[method] : null, country || null, body || null, claimLegacy, commerce ?? null],
       func: async (expectedOrigin, account, path, country, body, claimLegacy, commerce) => {
+        let requestOptions;
+        const options = () => requestOptions ??= {
+          credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000),
+        };
+        const steamSession = () => document.cookie.match(/(?:^|;\s*)sessionid=([^;]+)/)?.[1];
+        function sessionFailure(error) {
+          // 注入结果不能传递 Error 对象，保留栈帧和安全的诊断描述
+          const message = error.name === "SyntaxError" ? "Steam 购物车会话格式无效" : error.message;
+          return { beforeRequest: true, transportError: { name: error.name, message, frames: error.stack?.split("\n").slice(1) } };
+        }
+        async function loadSession() {
+          const response = await fetch(new URL("/cart/", expectedOrigin), {
+            ...options(),
+            headers: { "x-valve-request-type": "routeData", "x-valve-loader-index": "0" },
+          });
+          if (!response.ok || response.headers.get("x-valve-response-type") !== "routeData")
+            return { status: response.status, beforeRequest: true };
+          return { config: JSON.parse(await response.text()) };
+        }
+        async function loadCart(region, payload) {
+          const url = new URL(path, expectedOrigin);
+          const headers = { Accept: "application/octet-stream" };
+          if (payload) headers["Content-Type"] = "application/octet-stream";
+          else url.searchParams.set("input_protobuf_encoded", btoa("\x0a\x02" + region));
+          const response = await fetch(url, { ...options(), headers, ...(payload && { method: "POST", body: Uint8Array.from(payload) }) });
+          const steamResult = response.headers.get("x-eresult");
+          if (!response.ok || steamResult !== "1" || !response.headers.get("content-type")?.startsWith("application/octet-stream"))
+            return { status: response.status, ...(steamResult !== "1" && /^\d{1,5}$/.test(steamResult) && { steamResult: Number(steamResult) }) };
+          return { bytes: Array.from(new Uint8Array(await response.arrayBuffer())) };
+        }
+        function readRows() {
+          return Array.from(document.querySelectorAll("#StoreTemplate section.jGMVnjZbmZM- [data-st-cart-line-id]"), row => {
+            const { stCartLineId, stCartKind, stCartItemId, stCartName, stCartPrice, stCartCents } = row.dataset;
+            const amount = stCartCents === undefined ? null : Number(stCartCents);
+            return { lineId: stCartLineId, kind: stCartKind, itemId: stCartItemId, name: stCartName,
+              ...(stCartPrice && { price: { formatted: stCartPrice, amount: Number.isSafeInteger(amount) && amount >= 0 ? amount : null } }) };
+          });
+        }
+
+        if (commerce?.storeRead) {
+          const route = location.pathname;
+          const original = steamSession();
+          const key = Symbol.for("SteamBuff.cart-store-read-session");
+          const binding = window[key];
+          const current = () => location.origin === expectedOrigin && location.pathname === route && steamSession() === original;
+          if (!current() || (commerce.binding && (binding?.id !== commerce.binding || !binding.current()))) return { changed: true };
+          if (!original) return { loginRequired: true };
+          if (!path && commerce.binding && !commerce.verifyAccount) return { country: binding.country };
+          async function storeSession() {
+            const result = await loadSession().catch(sessionFailure);
+            if (!current()) return { changed: true };
+            if (result.beforeRequest) return result;
+            const steamId = result.config?.steamid, region = result.config?.storeBrowseContext?.country;
+            if (steamId == null || steamId === "" || steamId === "0") return { loginRequired: true };
+            if (typeof steamId !== "string" || !/^\d{17}$/.test(steamId) || typeof region !== "string" || !/^[A-Z]{2}$/i.test(region))
+              return { invalidSession: true };
+            const storeCountry = region.toUpperCase();
+            if (account && steamId !== account || country && storeCountry !== country) return { changed: true };
+            return { steamId, country: storeCountry };
+          }
+          const identity = await storeSession();
+          if (!identity.country) return identity;
+          if (!path) {
+            if (commerce.binding) return window[key] === binding && binding.current() ? identity : { changed: true };
+            if (!binding?.current() || binding.steamId !== identity.steamId || binding.country !== identity.country) {
+              Object.defineProperty(window, key, { configurable: true,
+                value: { ...identity, id: crypto.randomUUID(), current } });
+            }
+            return { ...identity, binding: window[key].id };
+          }
+          const result = await loadCart(country, null).catch(sessionFailure);
+          if (!result.bytes) return result;
+          // 在同一时限内复核 Steam 账号，避免别的窗口切号后把购物车交给旧会话
+          const latest = await storeSession();
+          if (!latest.country) return latest;
+          if (window[key] !== binding || !binding.current()) return { changed: true };
+          return { ...result, country, rows: /^\/cart\/?$/.test(route) ? readRows() : [] };
+        }
+
         const currentCountry = () => {
           const user = window.UserConfig;
           if (location.origin !== expectedOrigin || !/^\/cart\/?$/.test(location.pathname)
@@ -149,19 +229,12 @@
         const initialCountry = currentCountry();
         if (!initialCountry || (country && country !== initialCountry)) return { changed: true, beforeRequest: true };
         if (!path) return { country: initialCountry };
-        const options = { credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000) };
         const proofKey = Symbol.for("SteamBuff.cart-preflight");
-        const steamSession = () => document.cookie.match(/(?:^|;\s*)sessionid=([^;]+)/)?.[1];
         const initialSession = commerce && steamSession();
         const binding = commerce && window[Symbol.for("SteamBuff.cart-commerce-session")];
         const current = () => currentCountry() === initialCountry && (!commerce || binding?.id === commerce.binding &&
           binding.current() && steamSession() === initialSession);
         if (!current()) return { changed: true, beforeRequest: true };
-        function sessionFailure(error) {
-          // The injection result cannot carry an Error object. Keep its frames without copying response text.
-          const message = error.name === "SyntaxError" ? "Steam 购物车会话格式无效" : error.message;
-          return { beforeRequest: true, transportError: { name: error.name, message, frames: error.stack?.split("\n").slice(1) } };
-        }
         let legacyProof = null;
         if (commerce?.commit) {
           const proof = window[proofKey];
@@ -171,14 +244,7 @@
           if (!proof.current()) return { changed: true, beforeRequest: true };
         } else {
           // UserConfig in a background tab can outlive a Steam sign-in change in another tab.
-          const session = await (async () => {
-            const page = await fetch(new URL("/cart/", expectedOrigin), {
-              ...options,
-              headers: { "x-valve-request-type": "routeData", "x-valve-loader-index": "0" },
-            });
-            if (!page.ok || page.headers.get("x-valve-response-type") !== "routeData") return { status: page.status, beforeRequest: true };
-            return { config: JSON.parse(await page.text()) };
-          })().catch(sessionFailure);
+          const session = await loadSession().catch(sessionFailure);
           if (session.beforeRequest) return session;
           const { config } = session;
           if (config?.steamid !== account || config.storeBrowseContext?.country?.toUpperCase() !== initialCountry || !current()) {
@@ -189,21 +255,8 @@
             legacyProof = Array.from(new Uint8Array(digest)).join(",");
           }
         }
-        const url = new URL(path, expectedOrigin);
-        const headers = { Accept: "application/octet-stream" };
-        options.headers = headers;
-        if (body) {
-          headers["Content-Type"] = "application/octet-stream";
-          options.method = "POST";
-          options.body = Uint8Array.from(body);
-        } else {
-          // GetCart request contains only field 1 (user_country).
-          url.searchParams.set("input_protobuf_encoded", btoa(`\x0a\x02${initialCountry}`));
-        }
-        const response = await fetch(url, options);
-        if (!response.ok || response.headers.get("x-eresult") !== "1"
-          || !response.headers.get("content-type")?.startsWith("application/octet-stream")) return { status: response.status };
-        const bytes = Array.from(new Uint8Array(await response.arrayBuffer()));
+        const response = await loadCart(initialCountry, body);
+        if (!response.bytes) return response;
         if (!current()) return { changed: true };
         if (commerce?.prepare) {
           if (!initialSession) return { sessionRequired: true, beforeRequest: true };
@@ -215,15 +268,14 @@
             if (window[proofKey] === proof) delete window[proofKey];
           }, { once: true });
         }
-        const rows = commerce?.readRows && Array.from(
-          document.querySelectorAll("#StoreTemplate section.jGMVnjZbmZM- [data-st-cart-line-id]"), row => {
-            const { stCartLineId, stCartKind, stCartItemId, stCartName, stCartPrice, stCartCents } = row.dataset;
-            const amount = stCartCents === undefined ? null : Number(stCartCents);
-            return { lineId: stCartLineId, kind: stCartKind, itemId: stCartItemId, name: stCartName,
-              ...(stCartPrice && { price: { formatted: stCartPrice, amount: Number.isSafeInteger(amount) && amount >= 0 ? amount : null } }) };
-          });
-        return { bytes, country: initialCountry, legacyProof, rows };
+        const rows = commerce?.readRows && readRows();
+        return { ...response, country: initialCountry, legacyProof, rows };
       },
+    }).catch(cause => {
+      signal?.throwIfAborted();
+      if (commerce?.storeRead)
+        throw readFailure("STEAM_CART_READ_PAGE_UNAVAILABLE", "扩展无法访问选中的 Steam 商店页面", { cause });
+      throw cause;
     });
     signal?.throwIfAborted();
     const reply = injection?.result;
@@ -231,7 +283,25 @@
       const { name, message, frames } = reply.transportError;
       const cause = Object.assign(new Error(message), { name });
       if (frames?.length) cause.stack = [`${name}: ${message}`, ...frames].join("\n");
+      if (commerce?.storeRead) {
+        if (name === "TimeoutError") throw readFailure("STEAM_CART_READ_TIMEOUT", "读取 Steam 购物车超时", { cause });
+        if (name === "TypeError") throw readFailure("STEAM_CART_READ_NETWORK", "无法连接 Steam 商店读取购物车", { cause });
+        throw readFailure("STEAM_CART_READ_FAILED", "Steam 购物车返回的会话无法核对", { cause });
+      }
       throw Object.assign(new Error("Steam 购物车会话读取失败", { cause }), { beforeRequest: true });
+    }
+    if (commerce?.storeRead) {
+      if (reply?.loginRequired) throw readFailure("STEAM_LOGIN_REQUIRED", "请在当前 Steam 商店登录后重试");
+      if (reply?.changed) throw readFailure("STEAM_COMMERCE_CHANGED", "Steam 页面、账号或地区已变化，请重新查询");
+      if (reply?.status === 429) throw readFailure("STEAM_RATE_LIMITED", "Steam 限制了购物车读取频率", { status: 429 });
+      if (reply?.status >= 400)
+        throw readFailure("STEAM_CART_READ_HTTP", "Steam 购物车请求失败（HTTP " + reply.status + "）", { status: reply.status });
+      if (Number.isInteger(reply?.steamResult))
+        throw readFailure("STEAM_CART_READ_RESULT", "Steam 购物车请求失败（EResult " + reply.steamResult + "）", { steamResult: reply.steamResult });
+      if (!injection?.documentId || (sender.documentId && injection.documentId !== sender.documentId))
+        throw readFailure("STEAM_CART_READ_PAGE_UNAVAILABLE", "扩展无法核对 Steam 商店页面，请刷新后重试");
+      if (!reply?.country)
+        throw readFailure("STEAM_CART_READ_FAILED", "Steam 未返回可核对的购物车会话或数据");
     }
     if (reply?.changed) throw Object.assign(new Error("Steam 购物车账号或地区已变更"), { beforeRequest: reply.beforeRequest, accountChanged: true });
     if (reply?.expired) throw Object.assign(new Error("Steam 购物车预检已过期，请重新确认"), { beforeRequest: true, expired: true });
@@ -239,7 +309,8 @@
     if (!reply?.country || (method && !Array.isArray(reply.bytes))) {
       throw Object.assign(new Error("Steam 未确认购物车请求"), { status: reply?.status, beforeRequest: reply?.beforeRequest });
     }
-    return method ? { country: reply.country, ...decode(reply.bytes, method === "add" ? 2 : 1, reply.rows), legacyProof: reply.legacyProof } : reply;
+    if (method) return { country: reply.country, ...decode(reply.bytes, method === "add" ? 2 : 1, reply.rows), legacyProof: reply.legacyProof };
+    return commerce?.storeRead ? { ...reply, documentId: injection.documentId } : reply;
   }
 
   async function openForCommerce(execScript, expectedSteamId, signal) {
@@ -284,6 +355,39 @@
       isCurrent: () => checkDocument(false),
       refresh: () => checkDocument(true),
     };
+  }
+
+  /** 绑定已存在的 Steam 商店文档用于只读查询，缺少会话时报告实际失败 */
+  async function openForRead(execScript, expectedSteamId, signal, sourceTab) {
+    const isStore = tab => Number.isInteger(tab?.id) && tab.id >= 0 && tab.url?.startsWith(origin + "/");
+    const isCart = tab => /^\/cart\/?$/.test(new URL(tab.url).pathname);
+    const sameProfile = tab => Boolean(tab.incognito) === Boolean(sourceTab?.incognito);
+    const usable = tab => isStore(tab) && sameProfile(tab) && !tab.pendingUrl;
+    const priority = tab => Number(tab.id === sourceTab?.id) * 4 + Number(isCart(tab)) * 2 + Number(Boolean(tab.active));
+    const candidates = (await chrome.tabs.query({ url: origin + "/*" })).filter(usable);
+    signal.throwIfAborted();
+    let [tab] = candidates.sort((a, b) => priority(b) - priority(a));
+    // Steam CEF 的内置商店页不会出现在 tabs.query 中，可用已验证的 TargetInfo.tabId 定位
+    if (!tab && !sourceTab?.incognito && typeof chrome.debugger?.getTargets === "function") {
+      const targets = (await chrome.debugger.getTargets()).filter(target => target.type === "page")
+        .map(target => ({ id: target.tabId, url: target.url })).filter(isStore);
+      const ids = new Set(targets.map(target => target.id));
+      const checked = await Promise.allSettled([...ids].map(id => chrome.tabs.get(id)));
+      signal.throwIfAborted();
+      [tab] = checked.flatMap(result => result.status === "fulfilled" && usable(result.value) ? [result.value] : [])
+        .sort((a, b) => priority(b) - priority(a));
+      const failed = !tab && checked.find(result => result.status === "rejected");
+      if (failed) throw readFailure("STEAM_CART_READ_PAGE_UNAVAILABLE", "扩展无法访问选中的 Steam 商店页面", { cause: failed.reason });
+    }
+    if (!usable(tab))
+      throw readFailure("STEAM_CART_STORE_PAGE_REQUIRED", "请打开一个已登录的 Steam 商店页面后重试");
+    const { steamId, country, documentId, binding } = await requestCart(execScript, { tab }, expectedSteamId, signal,
+      null, null, null, false, { storeRead: true });
+    const sender = { tab, documentId };
+    const call = (method, verifyAccount) => requestCart(execScript, sender, steamId, signal, method, country, null, false,
+      { storeRead: true, binding, verifyAccount: verifyAccount === true });
+    return { steamId, country, storeRead: true, target: { tabId: tab.id, documentIds: [documentId] },
+      read: () => call("get"), assertCurrent: verifyAccount => call(null, verifyAccount) };
   }
 
   function transaction(country, method, item) {
@@ -559,5 +663,5 @@
     });
   }
 
-  globalThis.STBackgroundCart = Object.freeze({ handle, openForCommerce, transaction, holds, withAccount, sameLines });
+  globalThis.STBackgroundCart = Object.freeze({ handle, openForRead, openForCommerce, transaction, holds, withAccount, sameLines });
 })();

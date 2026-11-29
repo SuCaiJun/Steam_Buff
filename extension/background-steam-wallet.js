@@ -17,10 +17,10 @@
   const changed = () => fault("STEAM_COMMERCE_CHANGED", "Steam 商店登录会话或地区已变化，请重新核对");
 
   // 钱包请求和完整兑换码只进入扩展的 ISOLATED world。
-  async function inStorePage({ origin, redeemPage, redeemSubmit, operation, binding, expected, proofId, code }) {
+  async function inStorePage({ origin, redeemPage, redeemSubmit, operation, binding, expected, proofId, code, storeRead }) {
     const path = location.pathname;
     const onWallet = /^\/account\/redeemwalletcode\/?$/.test(path);
-    const cartRead = /^\/cart\/?$/.test(path) && (operation === "bind" || operation === "read");
+    const cartRead = (operation === "bind" || operation === "read") && (storeRead === true || /^\/cart\/?$/.test(path));
     if (location.origin !== origin || !onWallet && !cartRead)
       return { changed: true, sent: false };
     const key = Symbol.for("SteamBuff.wallet-session");
@@ -98,12 +98,21 @@
       return { status: "uncertain", sent: true };
     }
 
-    const response = await fetch(redeemPage, { ...request, redirect: "manual" });
-    if (!response.ok || !response.headers.get("content-type")?.startsWith("text/html"))
-      return { status: "unavailable", httpStatus: response.status, balance: null, currency: null };
-    const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+    let response, html;
+    try {
+      response = await fetch(redeemPage, { ...request, redirect: "manual" });
+      if (response.ok && response.headers.get("content-type")?.startsWith("text/html")) html = await response.text();
+    } catch (error) {
+      if (!storeRead || !["TimeoutError", "TypeError"].includes(error.name)) throw error;
+      if (!matches()) return { changed: true, sent: false };
+      return { status: "unavailable", balance: null, currency: null,
+        code: error.name === "TimeoutError" ? "STEAM_WALLET_READ_TIMEOUT" : "STEAM_WALLET_READ_NETWORK" };
+    }
+    if (!matches()) return { changed: true, sent: false };
+    if (html === undefined) return { status: "unavailable", httpStatus: response.status, balance: null, currency: null };
+    const doc = new DOMParser().parseFromString(html, "text/html");
     const user = account(doc.getElementById("application_config")?.dataset);
-    if (!matches() || user && !sameAccount(user)) return { changed: true, sent: false };
+    if (user && !sameAccount(user)) return { changed: true, sent: false };
     if (!user) return { status: "unavailable", balance: null, currency: null };
     const balance = money(doc.getElementById("wallet_current_balance")?.textContent);
     const currency = balance?.match(/(?:^|\s)([A-Z]{3})(?=\s|$)/)?.[1] ?? null;
@@ -144,16 +153,16 @@
   }
 
   async function bind(session, signal, execScript) {
-    const { steamId, country, target } = session;
-    const result = await call(execScript, target, { operation: "bind", expected: { steamId, country } }, signal);
+    const { steamId, country, target, storeRead } = session;
+    const result = await call(execScript, target, { operation: "bind", expected: { steamId, country }, storeRead }, signal);
     if (result.changed) throw changed();
-    return { steamId, country, target, binding: result.binding };
+    return { steamId, country, target, binding: result.binding, storeRead };
   }
 
   async function read(session, signal, execScript, proofId) {
     const result = await call(execScript, session.target, {
       operation: proofId ? "prepare" : "read", expected: { steamId: session.steamId, country: session.country },
-      binding: session.binding, proofId,
+      binding: session.binding, proofId, storeRead: session.storeRead,
     }, signal);
     if (result.changed) throw changed();
     return result;

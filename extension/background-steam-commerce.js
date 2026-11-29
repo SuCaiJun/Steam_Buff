@@ -60,6 +60,7 @@
     try { return await session.read(prepare); }
     catch (cause) {
       signal.throwIfAborted();
+      if (cause.aiToolFailure) throw cause;
       if (cause.accountChanged) throw fault("STEAM_COMMERCE_CHANGED", changed, { cause });
       if (cause.status === 429) throw fault("STEAM_RATE_LIMITED", "Steam 限制了购物车读取频率", { cause, status: cause.status });
       throw fault("STEAM_CART_READ_FAILED", "Steam 未返回可核对的当前账号购物车", { cause, status: cause.status });
@@ -261,7 +262,9 @@
   async function cartTool(tool, args, signal, approval, execScript) {
     const { operation } = args;
     if (operation) cartArguments(args);
-    const session = await cart.openForCommerce(execScript, approval.expectedSteamId, signal);
+    const session = tool.kind === "cart_read"
+      ? await cart.openForRead(execScript, approval.expectedSteamId, signal, approval.sourceTab)
+      : await cart.openForCommerce(execScript, approval.expectedSteamId, signal);
     if (!session) throw fault("STEAM_CART_PAGE_REQUIRED", "请打开当前 Steam 账号已登录的商店购物车页面");
     await authorizeRead("cart", session, approval, signal);
     const initial = await cartLock(session, async () => ({

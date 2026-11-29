@@ -349,6 +349,8 @@
       const walletOutcome = value?.status === "native_checkout" ? "native_checkout" : count === 0 ? "empty_cart" : undefined;
       return { count, walletOutcome };
     }
+    if (storeTool?.kind === "checkout_preview")
+      return { count: value?.items?.length, walletIssue: value?.walletIssue };
     if (storeTool?.kind === "wallet_redeem") {
       const status = value?.status;
       if (status === "native_required" || status === "uncertain") return { walletOutcome: status };
@@ -463,11 +465,15 @@
     return { status: "ok", results };
   }
 
-  async function generate(deps, service, messages, toolIds, mode, signal, emit, approve, receipts, reasoning, owner, requests, search) {
+  async function generate(deps, service, messages, toolIds, mode, signal, emit, approve, receipts, reasoning, owner, requests, search, sourceTab) {
     const storage = root.STSettings.storage, model = root.STAutomation;
     const available = toolIds.length ? (await storage.getWorkflow()).tools.filter(tool => tool.enabled && toolIds.includes(tool.id)) : [];
     const selected = new Map(available.map(tool => [tool.id, tool]));
-    const definitions = root.STAI.CHAT_TOOLS.filter(tool => selected.has(tool.id)).map(tool => model.toolSchema(selected.get(tool.id)));
+    const definitions = root.STAI.CHAT_TOOLS.filter(tool => selected.has(tool.id)).map(tool => {
+      const saved = selected.get(tool.id);
+      const liveDescription = tool.kind === "cart_read" || tool.kind === "checkout_preview";
+      return model.toolSchema(liveDescription && model.isOriginalProviderTool(saved) ? { ...saved, description: tool.description } : saved);
+    });
     const explicitToolIds = available.filter(model.hasExplicitWrites).map(tool => tool.id);
     const { library, wishlist, wishlist_game, game_batch, wishlist_change } = root.STAI.PROVIDER_TOOL_IDS;
     const structuredToolIds = [...explicitToolIds, ...[library, wishlist, wishlist_game, game_batch, wishlist_change].filter(id => selected.has(id))];
@@ -480,7 +486,7 @@
     const steps = [];
     const reasoningSteps = [];
     const declined = new Map();
-    const steamSession = { names: new Map() };
+    const steamSession = { names: new Map(), sourceTab: sourceTab && { id: sourceTab.id, incognito: sourceTab.incognito } };
     const turnStart = messages.length;
     let hasReasoning = false, transientSearchUsed = false, toolBudgetExhausted = false;
     for (let round = 0; round <= TOOL_ROUNDS; round++) {
@@ -636,6 +642,8 @@
               !["ACCOUNT_CHANGED", "AI_TOOL_RESPONSE_INVALID", "STEAM_LOGIN_REQUIRED", "STEAM_DATA_UNAVAILABLE", "CHAT_TOOL_INVALID",
                 "WORKFLOW_CONFIG_INVALID", "WORKFLOW_SCRIPT_TIMEOUT", "AUTOMATION_NAME_ACCESS"].includes(error.code))) throw error;
             value = { status: "failed", code: oldQuery ? "WORKFLOW_QUERY_RECONFIGURE" : error.code || "STEAM_DATA_UNAVAILABLE", reason: error.message };
+            if (error.code === "STEAM_CART_READ_HTTP" && Number.isInteger(error.status)) value.httpStatus = error.status;
+            if (error.code === "STEAM_CART_READ_RESULT" && Number.isInteger(error.steamResult)) value.steamResult = error.steamResult;
           }
         }
         signal.throwIfAborted();
@@ -677,8 +685,11 @@
         if (source?.url && !sources.has(source.url)) sources.set(source.url, source);
         const failed = value?.status === "failed"
           || value?.status === "partial" && (id === wishlist_change || root.STAI.storeTool(id)?.commerce === "write");
+        const errorParameter = value?.code === "STEAM_CART_READ_HTTP" ? value.httpStatus
+          : value?.code === "STEAM_CART_READ_RESULT" ? value.steamResult : undefined;
         const step = { ...tool, state: failed ? "failed" : value?.declined ? "blocked" : "done",
-          ...(source && { source }), ...(value?.code && { errorCode: value.code }), facts: toolFacts(id, value, queryResult) };
+          ...(source && { source }), ...(value?.code && { errorCode: value.code }),
+          ...(Number.isInteger(errorParameter) && { errorParameter }), facts: toolFacts(id, value, queryResult) };
         if (transientStoreSearch) steps.push({ ...step, source: undefined, facts: { ...step.facts, term: undefined } });
         else steps.push(step);
         report(step);
@@ -811,7 +822,7 @@
     } finally { active.delete(id); }
   }
 
-  async function send(deps, request, controller, emit, approve) {
+  async function send(deps, request, controller, emit, approve, sourceTab) {
     root.STBackgroundAutomation.checkReset();
     const { signal } = controller;
     const { id, serviceId, revision } = request;
@@ -895,7 +906,7 @@
       let saved;
       const newPreferences = { firstComposer, firstSearchEnabled: revision === 0 ? request.searchEnabled : undefined };
       try {
-        const answer = await generate(deps, service, messages, toolIds, mode, signal, emit, approve, receipts, reasoning, owner, requests, search);
+        const answer = await generate(deps, service, messages, toolIds, mode, signal, emit, approve, receipts, reasoning, owner, requests, search, sourceTab);
         saved = await save(updated(answer), signal, newPreferences);
       } catch (error) {
         if (!receipts.size) throw error;
@@ -1081,7 +1092,7 @@
             }
             else if (request.action === "send") {
               if (request.searchProvider) await searchPreferenceWrite;
-              ({ updated: result, titleService } = await send(deps, request, controller, emit, approve));
+              ({ updated: result, titleService } = await send(deps, request, controller, emit, approve, sender.tab));
             }
             else if (request.action === "compact") result = await compact(deps, request, controller, emit);
             else throw fault("CHAT_INPUT_INVALID", "对话操作无效");

@@ -1034,14 +1034,14 @@
     ["wishlist_change", "修改 Steam 愿望单", "在 AI 对话中确认对当前 Steam 账号的变更后，按 AppID 添加或移出愿望单。", {
       appIds: idsProperty, operation: { type: "string", enum: ["add", "remove"] },
     }, ["appIds", "operation"]],
-    ["cart_read", "查询 Steam 购物车", "读取当前账号的 Steam 购物车和单列的暂存信息。需要打开已登录的 Steam 购物车页面。", {}, [], "read"],
+    ["cart_read", "查询 Steam 购物车", "通过当前已登录的 Steam 商店页面读取购物车和暂存信息，无需打开购物车。", {}, [], "read"],
     ["cart_change", "修改 Steam 购物车", "确认后加购、移除指定购物车行或清空。add 用 AppID、确定的套餐 ID 或捆绑包 ID，remove 用购物车行 ID 字符串，clear 逐行确认整个购物车。", {
       operation: { type: "string", enum: ["add", "remove", "clear"] }, lineId: { type: "string", pattern: "^[1-9][0-9]{0,19}$" },
       appId: appIdProperty, packageId: appIdProperty, bundleId: appIdProperty,
     }, ["operation"], "write"],
     ["free_eligibility", "查询 Steam 免费领取资格", "按单个 AppID 或 Steam 商店商品链接核对当前账号的免费领取资格和套餐。", freeOfferProperties, [], "read"],
     ["free_claim", "领取 Steam 免费许可证", "按单个 AppID 或 Steam 商店商品链接核对免费许可证。只提交可验证且在 AI 对话中确认的免费套餐，提交后按套餐 ID 核对归属。", freeOfferProperties, [], "write"],
-    ["checkout_preview", "预览 Steam 结账", "查看当前购物车、预计小计、暂存商品和可核实的钱包余额。仅预览，不建单或扣款。", {}, [], "read", true],
+    ["checkout_preview", "预览 Steam 结账", "通过当前已登录的 Steam 商店页面核对购物车、预计小计、暂存商品和可核实的钱包余额，无需打开购物车。最终应付金额由 Steam 付款页面确认。", {}, [], "read", true],
     ["wallet_checkout", "使用 Steam 钱包结账", "核对当前 Steam 购物车，确认后回到 Steam 原生结账，最终金额和扣款在 Steam 付款页确认。", {}, [], "write", true],
     ["wallet_redeem", "兑换 Steam 钱包充值码", "打开独立的扩展兑换界面，由用户输入充值码、核对收款账号并确认。向模型返回脱敏结果。", {}, [], "write", true],
   ].map(([kind, name, description, properties, required, commerce, checkout]) => [PROVIDER_TOOL_IDS[kind], Object.freeze({

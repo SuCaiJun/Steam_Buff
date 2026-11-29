@@ -11895,6 +11895,99 @@
   "ai_chat_automation_reset": {
     "message": "Automation is being reset. Try again when it finishes."
   },
+  "ai_chat_tool_continue": {
+    "message": "Next step"
+  },
+  "ai_chat_steam_open_store": {
+    "message": "Open Steam Store"
+  },
+  "ai_chat_steam_store_page_required": {
+    "message": "Open a signed-in Steam Store page and try again."
+  },
+  "ai_chat_steam_cart_page_required": {
+    "message": "Open the Steam cart for the current account."
+  },
+  "ai_chat_steam_store_login_required": {
+    "message": "Sign in to the Steam Store and try again."
+  },
+  "ai_chat_steam_store_changed": {
+    "message": "The Steam page, account, region, or confirmed items changed. Review the operation again."
+  },
+  "ai_chat_steam_cart_busy": {
+    "message": "Another cart operation is in progress for this account. Try again shortly."
+  },
+  "ai_chat_steam_store_rate_limited": {
+    "message": "Steam is rate limiting requests. Try again later."
+  },
+  "ai_chat_steam_cart_read_failed": {
+    "message": "Steam did not return verifiable cart data."
+  },
+  "ai_chat_steam_cart_read_timeout": {
+    "message": "The Steam cart request timed out. Try again shortly."
+  },
+  "ai_chat_steam_cart_read_network": {
+    "message": "Could not reach the Steam Store. Check your connection and try again."
+  },
+  "ai_chat_steam_cart_read_http": {
+    "message": "The Steam cart request failed (HTTP $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_store_precheck_expired": {
+    "message": "The Steam operation check expired. Confirm again."
+  },
+  "ai_chat_steam_cart_price_changed": {
+    "message": "The Steam cart price changed. Review it again."
+  },
+  "ai_chat_steam_store_unconfirmed": {
+    "message": "The result could not be verified. Check the Steam Store before trying again."
+  },
+  "ai_chat_steam_game_page_required": {
+    "message": "Open a signed-in Steam Store game page and try again."
+  },
+  "ai_chat_steam_wishlist_read_failed": {
+    "message": "Steam did not return a verifiable wishlist state."
+  },
+  "ai_chat_steam_wishlist_write_failed": {
+    "message": "Steam rejected the wishlist change."
+  },
+  "ai_chat_steam_license_read_failed": {
+    "message": "Steam did not return verifiable free claim eligibility."
+  },
+  "ai_chat_steam_license_write_failed": {
+    "message": "Steam rejected this free claim."
+  },
+  "ai_chat_steam_wallet_read_failed": {
+    "message": "Steam did not return verifiable wallet data."
+  },
+  "ai_chat_steam_cart_read_result": {
+    "message": "Steam cart request failed (EResult $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_cart_read_page_unavailable": {
+    "message": "The extension couldn't access the selected Steam Store page. Refresh it and check the extension's site access."
+  },
+  "ai_chat_steam_wallet_read_timeout": {
+    "message": "The Steam Wallet request timed out. Try again shortly."
+  },
+  "ai_chat_steam_wallet_read_network": {
+    "message": "Unable to reach Steam Wallet. Check your connection and try again."
+  },
+  "ai_chat_steam_wallet_read_http": {
+    "message": "Steam Wallet request failed (HTTP $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_steam_connection_unavailable": {
     "message": "The Steam data connection is unavailable. Open your Steam Library and try again."
   },

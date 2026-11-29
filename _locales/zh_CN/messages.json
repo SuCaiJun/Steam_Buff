@@ -11895,6 +11895,99 @@
   "ai_chat_automation_reset": {
     "message": "自动化正在恢复出厂设置，请稍后重试。"
   },
+  "ai_chat_tool_continue": {
+    "message": "下一步"
+  },
+  "ai_chat_steam_open_store": {
+    "message": "打开 Steam 商店"
+  },
+  "ai_chat_steam_store_page_required": {
+    "message": "请打开一个已登录的 Steam 商店页面后重试。"
+  },
+  "ai_chat_steam_cart_page_required": {
+    "message": "请打开当前账号已登录的 Steam 购物车。"
+  },
+  "ai_chat_steam_store_login_required": {
+    "message": "请在当前 Steam 商店登录后重试。"
+  },
+  "ai_chat_steam_store_changed": {
+    "message": "Steam 页面、账号、地区或已确认的商品已变化，请重新核对。"
+  },
+  "ai_chat_steam_cart_busy": {
+    "message": "当前账号还有购物车操作在进行，请稍后重试。"
+  },
+  "ai_chat_steam_store_rate_limited": {
+    "message": "Steam 暂时限制了请求频率，请稍后重试。"
+  },
+  "ai_chat_steam_cart_read_failed": {
+    "message": "Steam 未返回可核对的购物车数据。"
+  },
+  "ai_chat_steam_cart_read_timeout": {
+    "message": "读取 Steam 购物车超时，请稍后重试。"
+  },
+  "ai_chat_steam_cart_read_network": {
+    "message": "无法连接 Steam 商店，请检查网络后重试。"
+  },
+  "ai_chat_steam_cart_read_http": {
+    "message": "Steam 购物车请求失败（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_store_precheck_expired": {
+    "message": "Steam 操作核对已过期，请重新确认。"
+  },
+  "ai_chat_steam_cart_price_changed": {
+    "message": "Steam 购物车的价格已变动，请重新核对。"
+  },
+  "ai_chat_steam_store_unconfirmed": {
+    "message": "Steam 写入结果暂未核实，请在商店核对后再操作。"
+  },
+  "ai_chat_steam_game_page_required": {
+    "message": "请打开一个已登录的 Steam 商店游戏页面后重试。"
+  },
+  "ai_chat_steam_wishlist_read_failed": {
+    "message": "Steam 未返回可核对的愿望单状态。"
+  },
+  "ai_chat_steam_wishlist_write_failed": {
+    "message": "Steam 拒绝了本次愿望单变更。"
+  },
+  "ai_chat_steam_license_read_failed": {
+    "message": "Steam 未返回可核对的免费领取资格。"
+  },
+  "ai_chat_steam_license_write_failed": {
+    "message": "Steam 拒绝了本次免费领取。"
+  },
+  "ai_chat_steam_wallet_read_failed": {
+    "message": "Steam 钱包未返回可核对的数据。"
+  },
+  "ai_chat_steam_cart_read_result": {
+    "message": "Steam 购物车请求失败（EResult $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_cart_read_page_unavailable": {
+    "message": "扩展无法访问选中的 Steam 商店页面。请刷新页面并检查扩展的站点访问权限。"
+  },
+  "ai_chat_steam_wallet_read_timeout": {
+    "message": "读取 Steam 钱包超时，请稍后重试。"
+  },
+  "ai_chat_steam_wallet_read_network": {
+    "message": "无法连接 Steam 钱包，请检查网络后重试。"
+  },
+  "ai_chat_steam_wallet_read_http": {
+    "message": "Steam 钱包请求失败（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_steam_connection_unavailable": {
     "message": "Steam 数据入口未就绪。请打开 Steam 游戏库后重试。"
   },

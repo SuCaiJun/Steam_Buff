@@ -2025,7 +2025,7 @@
           expectedSteamId: chat.steamSession?.binding?.owner };
         if (toolId === root.STAI.PROVIDER_TOOL_IDS.wishlist_change)
           return { wishlistChange: { ...approval, invalidateWishlist() { if (chat.steamSession) delete chat.steamSession.wishlist; } } };
-        return { commerce: { ...approval, mode } };
+        return { commerce: { ...approval, mode, sourceTab: chat.steamSession?.sourceTab } };
       }
       const tool = Object.values(root.STAI.ACCOUNT_TOOLS).find(item => item.id === toolId);
       if (!tool?.writes) return { checkFrame: chat.account?.checkFrame, ...(mode === "ask" && tool?.steamWeb && { webApproval }) };

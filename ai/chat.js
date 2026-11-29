@@ -581,7 +581,17 @@
     const change = step.facts?.wishlist ?? step.facts?.commerce;
     if (change) field(text("ai_chat_tool_changed", "已修改"), change.saved.toLocaleString(STI18n.intlLocale()));
     if (step.state !== "done") {
-      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason || failureText(step.errorCode));
+      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason || failureText(step.errorCode, step.errorParameter));
+      const openCart = step.errorCode === "STEAM_CART_PAGE_REQUIRED";
+      if (openCart || ["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(step.errorCode)) {
+        const url = STConfig.vendors.steamStore.origin + (openCart ? "/cart/" : "/");
+        const label = openCart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
+          : text("ai_chat_steam_open_store", "打开 Steam 商店");
+        const link = desktop || STClientEnvironment.isSteamClientPage()
+          ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
+          : sourceLink({ url }, label);
+        field(text("ai_chat_tool_continue", "下一步"), link);
+      }
       return facts;
     }
     const { source, facts: data } = step;
@@ -616,6 +626,8 @@
       if (data.low) field(text("ai_chat_tool_low_at", "史低记录时间"), localeTime(data.lowAt));
     }
     if (STAI.storeTool(step.id)) field(text("ai_chat_search_result_count", "结果数"), change?.count ?? data?.count);
+    if (data?.walletIssue)
+      field(text("ai_chat_wallet_balance", "钱包余额"), failureText(data.walletIssue.code, data.walletIssue.httpStatus));
     if (Object.values(STAI.ACCOUNT_TOOLS).some(tool => tool.id === step.id)) {
       field(text("ai_chat_tool_result", "结果"), data.count);
       field(text("ai_chat_tool_changed", "已修改"), data.changed);
@@ -655,6 +667,12 @@
     return definition ? text(definition.label, definition.name) : text("ai_chat_tool_call", "工具调用");
   }
 
+  function showSteamToolIssue(step) {
+    return (STAI.storeTool(step.id) || step.id === STAI.PROVIDER_TOOL_IDS.wishlist_change) &&
+      (step.state === "failed" && step.errorCode || step.facts?.walletIssue ||
+        (step.facts?.wishlist ?? step.facts?.commerce)?.partial);
+  }
+
   function replyTool(step, sources, tool = document.createElement("details")) {
     if (!tool.firstChild) {
       tool.className = "reply-tool";
@@ -666,6 +684,7 @@
       summary.append(name, state);
       tool.append(summary);
     }
+    if (tool.dataset.state !== step.state && showSteamToolIssue(step)) tool.open = true;
     tool.dataset.state = step.state;
     const outcome = step.facts?.walletOutcome;
     const label = step.state === "done" && Object.hasOwn(walletStates, outcome) ? walletStates[outcome] : toolStates[step.state];
@@ -758,7 +777,7 @@
       const reasoningSteps = message.reasoningSteps ?? [];
       const hasProcess = steps.length || reasoningSteps.length;
       if (hasProcess) {
-        const process = replyProcess(content);
+        const process = replyProcess(content, null, steps.some(showSteamToolIssue));
         let calls = 0, reasoningIndex = 0;
         for (const [index, step] of steps.entries()) {
           while (reasoningSteps[reasoningIndex]?.beforeStep === index)
@@ -1243,6 +1262,37 @@
       STEAM_CLIENT_REQUIRED: ["ai_chat_steam_connection_unavailable", "Steam 数据入口未就绪。请打开 Steam 游戏库后重试。"],
       STEAM_NATIVE_DISCONNECTED: ["ai_chat_steam_connection_unavailable", "Steam 数据入口未就绪。请打开 Steam 游戏库后重试。"],
       STEAM_NATIVE_TIMEOUT: ["ai_chat_steam_connection_timeout", "Steam 数据入口响应超时，请重试。"],
+      STEAM_CART_STORE_PAGE_REQUIRED: ["ai_chat_steam_store_page_required", "请打开一个已登录的 Steam 商店页面后重试。"],
+      STEAM_CART_PAGE_REQUIRED: ["ai_chat_steam_cart_page_required", "请打开当前账号已登录的 Steam 购物车。"],
+      STEAM_LOGIN_REQUIRED: ["ai_chat_steam_store_login_required", "请在当前 Steam 商店登录后重试。"],
+      ACCOUNT_CHANGED: ["ai_chat_steam_store_changed", "Steam 页面、账号、地区或已确认的商品已变化，请重新核对。"],
+      STEAM_COMMERCE_CHANGED: ["ai_chat_steam_store_changed", "Steam 页面、账号、地区或已确认的商品已变化，请重新核对。"],
+      STEAM_COMMERCE_BUSY: ["ai_chat_steam_cart_busy", "当前账号还有购物车操作在进行，请稍后重试。"],
+      STEAM_RATE_LIMITED: ["ai_chat_steam_store_rate_limited", "Steam 暂时限制了请求频率，请稍后重试。"],
+      STEAM_CART_READ_FAILED: ["ai_chat_steam_cart_read_failed", "Steam 未返回可核对的购物车数据。"],
+      STEAM_CART_READ_TIMEOUT: ["ai_chat_steam_cart_read_timeout", "读取 Steam 购物车超时，请稍后重试。"],
+      STEAM_CART_READ_NETWORK: ["ai_chat_steam_cart_read_network", "无法连接 Steam 商店，请检查网络后重试。"],
+      STEAM_CART_READ_HTTP: ["ai_chat_steam_cart_read_http", "Steam 购物车请求失败（HTTP $parameter$）。"],
+      STEAM_CART_READ_RESULT: ["ai_chat_steam_cart_read_result", "Steam 购物车请求失败（EResult $parameter$）。"],
+      STEAM_CART_READ_PAGE_UNAVAILABLE: ["ai_chat_steam_cart_read_page_unavailable", "扩展无法访问选中的 Steam 商店页面。请刷新页面并检查扩展的站点访问权限。"],
+      STEAM_CART_PRECHECK_EXPIRED: ["ai_chat_steam_store_precheck_expired", "Steam 操作核对已过期，请重新确认。"],
+      STEAM_CART_PRICE_CHANGED: ["ai_chat_steam_cart_price_changed", "Steam 购物车的价格已变动，请重新核对。"],
+      STEAM_CART_UNCONFIRMED: ["ai_chat_steam_store_unconfirmed", "Steam 写入结果暂未核实，请在商店核对后再操作。"],
+      STEAM_WISHLIST_STORE_REQUIRED: ["ai_chat_steam_game_page_required", "请打开一个已登录的 Steam 商店游戏页面后重试。"],
+      STEAM_WISHLIST_SESSION_REQUIRED: ["ai_chat_steam_store_login_required", "请在当前 Steam 商店登录后重试。"],
+      STEAM_WISHLIST_READ_FAILED: ["ai_chat_steam_wishlist_read_failed", "Steam 未返回可核对的愿望单状态。"],
+      STEAM_WISHLIST_WRITE_FAILED: ["ai_chat_steam_wishlist_write_failed", "Steam 拒绝了本次愿望单变更。"],
+      STEAM_WISHLIST_UNCONFIRMED: ["ai_chat_steam_store_unconfirmed", "Steam 写入结果暂未核实，请在商店核对后再操作。"],
+      STEAM_WISHLIST_PRECHECK_EXPIRED: ["ai_chat_steam_store_precheck_expired", "Steam 操作核对已过期，请重新确认。"],
+      STEAM_WISHLIST_CONFIRMATION_REQUIRED: ["ai_chat_approval_scope", "操作超出本次工具的授权范围。请先确认目标，再发起新的工具调用。"],
+      STEAM_LICENSE_PAGE_REQUIRED: ["ai_chat_steam_game_page_required", "请打开一个已登录的 Steam 商店游戏页面后重试。"],
+      STEAM_LICENSE_READ_FAILED: ["ai_chat_steam_license_read_failed", "Steam 未返回可核对的免费领取资格。"],
+      STEAM_LICENSE_WRITE_FAILED: ["ai_chat_steam_license_write_failed", "Steam 拒绝了本次免费领取。"],
+      STEAM_LICENSE_UNCONFIRMED: ["ai_chat_steam_store_unconfirmed", "Steam 写入结果暂未核实，请在商店核对后再操作。"],
+      STEAM_WALLET_READ_FAILED: ["ai_chat_steam_wallet_read_failed", "Steam 钱包未返回可核对的数据。"],
+      STEAM_WALLET_READ_TIMEOUT: ["ai_chat_steam_wallet_read_timeout", "读取 Steam 钱包超时，请稍后重试。"],
+      STEAM_WALLET_READ_NETWORK: ["ai_chat_steam_wallet_read_network", "无法连接 Steam 钱包，请检查网络后重试。"],
+      STEAM_WALLET_READ_HTTP: ["ai_chat_steam_wallet_read_http", "Steam 钱包请求失败（HTTP $parameter$）。"],
       WORKFLOW_QUERY_RECONFIGURE: ["workflow_query_reconfigure", "这条查询的输入已更新，请重新配置。"],
       WORKFLOW_TOOL_UNAVAILABLE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
       WORKFLOW_LIBRARY_UNAVAILABLE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
@@ -1400,7 +1450,8 @@
         if (error) failed(error, notice);
         else {
           notice.remove();
-          if (process && answer?.content?.trim() && !answer.interrupted && !process.details.contains(document.activeElement))
+          if (process && answer?.content?.trim() && !answer.interrupted && !process.details.contains(document.activeElement) &&
+              !Array.from(tools.values()).some(({ step }) => showSteamToolIssue(step)))
             process.close();
         }
         const references = answer ? [...(answer.sources ?? []), ...sources.filter(source => source.transient)]

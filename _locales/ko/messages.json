@@ -11895,6 +11895,99 @@
   "ai_chat_automation_reset": {
     "message": "자동화 초기 설정을 복원하는 중입니다. 완료 후 다시 시도하세요."
   },
+  "ai_chat_tool_continue": {
+    "message": "다음 단계"
+  },
+  "ai_chat_steam_open_store": {
+    "message": "Steam 상점 열기"
+  },
+  "ai_chat_steam_store_page_required": {
+    "message": "Steam에 로그인한 상점 페이지를 열고 다시 시도하세요."
+  },
+  "ai_chat_steam_cart_page_required": {
+    "message": "현재 계정으로 로그인한 Steam 장바구니를 여세요."
+  },
+  "ai_chat_steam_store_login_required": {
+    "message": "Steam 상점에 로그인한 후 다시 시도하세요."
+  },
+  "ai_chat_steam_store_changed": {
+    "message": "Steam 페이지, 계정, 지역 또는 확인한 상품이 변경되었습니다. 다시 확인하세요."
+  },
+  "ai_chat_steam_cart_busy": {
+    "message": "현재 계정에서 다른 장바구니 작업이 진행 중입니다. 잠시 후 다시 시도하세요."
+  },
+  "ai_chat_steam_store_rate_limited": {
+    "message": "Steam 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요."
+  },
+  "ai_chat_steam_cart_read_failed": {
+    "message": "Steam에서 확인 가능한 장바구니 데이터를 반환하지 않았습니다."
+  },
+  "ai_chat_steam_cart_read_timeout": {
+    "message": "Steam 장바구니를 불러오는 시간이 초과되었습니다. 잠시 후 다시 시도하세요."
+  },
+  "ai_chat_steam_cart_read_network": {
+    "message": "Steam 상점에 연결할 수 없습니다. 네트워크를 확인한 후 다시 시도하세요."
+  },
+  "ai_chat_steam_cart_read_http": {
+    "message": "Steam 장바구니 요청에 실패했습니다(HTTP $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_store_precheck_expired": {
+    "message": "Steam 작업 확인이 만료되었습니다. 다시 확인하세요."
+  },
+  "ai_chat_steam_cart_price_changed": {
+    "message": "Steam 장바구니의 가격이 변경되었습니다. 다시 확인하세요."
+  },
+  "ai_chat_steam_store_unconfirmed": {
+    "message": "변경 결과를 확인할 수 없습니다. 다시 시도하기 전에 Steam 상점에서 확인하세요."
+  },
+  "ai_chat_steam_game_page_required": {
+    "message": "Steam에 로그인한 게임 상점 페이지를 열고 다시 시도하세요."
+  },
+  "ai_chat_steam_wishlist_read_failed": {
+    "message": "Steam에서 확인 가능한 찜 목록 상태를 반환하지 않았습니다."
+  },
+  "ai_chat_steam_wishlist_write_failed": {
+    "message": "Steam에서 찜 목록 변경을 거부했습니다."
+  },
+  "ai_chat_steam_license_read_failed": {
+    "message": "Steam에서 확인 가능한 무료 받기 자격을 반환하지 않았습니다."
+  },
+  "ai_chat_steam_license_write_failed": {
+    "message": "Steam에서 이번 무료 받기 요청을 거부했습니다."
+  },
+  "ai_chat_steam_wallet_read_failed": {
+    "message": "Steam에서 확인 가능한 지갑 데이터를 반환하지 않았습니다."
+  },
+  "ai_chat_steam_cart_read_result": {
+    "message": "Steam 장바구니 요청에 실패했습니다(EResult $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_cart_read_page_unavailable": {
+    "message": "확장 프로그램이 선택한 Steam 상점 페이지에 접근할 수 없습니다. 페이지를 새로고침하고 확장 프로그램의 사이트 접근 권한을 확인하세요."
+  },
+  "ai_chat_steam_wallet_read_timeout": {
+    "message": "Steam 지갑을 읽는 중 시간이 초과되었습니다. 잠시 후 다시 시도하세요."
+  },
+  "ai_chat_steam_wallet_read_network": {
+    "message": "Steam 지갑에 연결할 수 없습니다. 네트워크 연결을 확인한 뒤 다시 시도하세요."
+  },
+  "ai_chat_steam_wallet_read_http": {
+    "message": "Steam 지갑 요청에 실패했습니다(HTTP $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_steam_connection_unavailable": {
     "message": "Steam 데이터에 연결할 수 없습니다. Steam 라이브러리를 열고 다시 시도하세요."
   },
