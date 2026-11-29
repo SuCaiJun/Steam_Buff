@@ -9461,8 +9461,55 @@
   "achievementManager_saveSelected": {
     "message": "保存选中"
   },
+  "achievementManager_progressTitle": {
+    "message": "正在翻译 $total$ 项",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressWaiting": {
+    "message": "正在等待第 $batch$ 批译文",
+    "placeholders": {
+      "batch": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressPreparing": {
+    "message": "正在准备翻译…"
+  },
+  "achievementManager_progressIssue": {
+    "message": "翻译未全部完成"
+  },
+  "achievementManager_progressOutcome": {
+    "message": "已生成 $generated$ 项草稿 · 失败 $failed$ 项 · 未处理 $remaining$ 项",
+    "placeholders": {
+      "generated": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementManager_failedCount": {
+    "message": "失败 $failed$ 项",
+    "placeholders": {
+      "failed": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_backToList": {
+    "message": "返回列表"
+  },
   "achievementManager_stop": {
-    "message": "停止"
+    "message": "终止翻译"
   },
   "achievementManager_source": {
     "message": "原文"
@@ -9536,9 +9583,6 @@
   "achievementManager_selectionChanged": {
     "message": "勾选内容已变化，请刷新后重新勾选。"
   },
-  "achievementManager_stopping": {
-    "message": "正在停止；已经生成的草稿保留，不会自动保存。"
-  },
   "achievementManager_switchLanguage": {
     "message": "成就翻译目标语言已从 $old$ 切换到 $next$。继续刷新将丢弃 $count$ 项未保存修改，是否继续？",
     "placeholders": {
@@ -9587,7 +9631,7 @@
     }
   },
   "achievementManager_generating": {
-    "message": "AI翻译中：$processed$ / $total$，已生成 $generated$ 项草稿",
+    "message": "已处理 $processed$ / $total$ · 已生成 $generated$ 项草稿",
     "placeholders": {
       "processed": {
         "content": "$1"
@@ -9615,7 +9659,7 @@
     "message": "成就"
   },
   "achievementManager_stopped": {
-    "message": "已停止"
+    "message": "已终止"
   },
   "achievementManager_finished": {
     "message": "翻译完成"

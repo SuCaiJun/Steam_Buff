@@ -1444,16 +1444,35 @@
     const main = isSteamNewsTranslateBridgeTarget();
     if ((!main && !(ctx.domain === "steam" && ctx.title === "SharedJSContext")) || globalThis.__stAchievementBridge) return;
     globalThis.__stAchievementBridge = true;
+    const translations = new Map();
     window.addEventListener("message", async event => {
       const data = event.data;
-      if (event.source !== window || event.origin !== window.location.origin || data?.source !== "steam-buff-achievement-translations-v1" || data.side !== "page" || typeof data.rid !== "string" || data.rid.length > 80 || !(main ? ["load", "save", "translate", "lookup"] : ["lookup"]).includes(data.action)) return;
+      if (event.source !== window || event.origin !== window.location.origin || data?.source !== "steam-buff-achievement-translations-v1" || data.side !== "page" || typeof data.rid !== "string" || !data.rid || data.rid.length > 80) return;
+      if (main && data.action === "cancel-translate") {
+        translations.get(data.rid)?.abort();
+        return;
+      }
+      if (!(main ? ["load", "save", "translate", "lookup"] : ["lookup"]).includes(data.action)) return;
       const reply = value => window.postMessage({ source: data.source, side: "content", rid: data.rid, ...value }, window.location.origin);
+      const controller = data.action === "translate" ? new AbortController() : null;
+      const onPageHide = () => controller.abort();
+      if (controller) {
+        if (translations.has(data.rid)) return;
+        translations.set(data.rid, controller);
+        window.addEventListener("pagehide", onPageHide, { once: true });
+      }
       try {
-        const response = await globalThis.STMessageBus.send({ type: "ACHIEVEMENT_TRANSLATIONS", action: data.action, kind: data.kind, appId: data.appId, language: data.language, entries: data.entries, items: data.items, gameName: data.gameName, operationId: data.operationId, requestId: data.rid }, { timeoutMs: 90000, logFailures: false });
+        const response = await globalThis.STMessageBus.send({ type: "ACHIEVEMENT_TRANSLATIONS", action: data.action, kind: data.kind, appId: data.appId, language: data.language, entries: data.entries, items: data.items, gameName: data.gameName, operationId: data.operationId, requestId: data.rid }, { timeoutMs: 90000, logFailures: false, signal: controller?.signal });
         reply(response);
       } catch (error) {
+        if (controller?.signal.aborted && error.name === "AbortError") return;
         globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "steam-achievement-translate", event: "achievement-bridge-failed", message: "成就翻译后台通信失败", level: "error", phase: data.action, operationId: data.operationId, requestId: data.rid });
         reply({ success: false, error: "成就翻译后台通信失败，请重试", reported: true });
+      } finally {
+        if (controller) {
+          translations.delete(data.rid);
+          window.removeEventListener("pagehide", onPageHide);
+        }
       }
     });
   }

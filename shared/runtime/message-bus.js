@@ -150,7 +150,7 @@
     }
 
     const signal = options.signal;
-    const cancellable = NETWORK_REQUEST_TYPES.has(type);
+    const cancellable = NETWORK_REQUEST_TYPES.has(type) || (type === "ACHIEVEMENT_TRANSLATIONS" && message.action === "translate");
     if (signal && !cancellable) return Promise.reject(new TypeError("该消息不支持网络取消"));
     const dedupeKey = signal ? "" : text(options.dedupeKey || message.dedupeKey);
     if (dedupeKey && inFlight.has(dedupeKey)) {

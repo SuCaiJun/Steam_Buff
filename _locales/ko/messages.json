@@ -9461,8 +9461,55 @@
   "achievementManager_saveSelected": {
     "message": "선택 항목 저장"
   },
+  "achievementManager_progressTitle": {
+    "message": "$total$개 항목 번역 중",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressWaiting": {
+    "message": "$batch$번째 묶음의 번역 결과를 기다리는 중",
+    "placeholders": {
+      "batch": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressPreparing": {
+    "message": "번역 준비 중…"
+  },
+  "achievementManager_progressIssue": {
+    "message": "번역을 모두 완료하지 못했습니다"
+  },
+  "achievementManager_progressOutcome": {
+    "message": "생성된 초안 $generated$개 · 실패 $failed$개 · 미처리 $remaining$개",
+    "placeholders": {
+      "generated": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementManager_failedCount": {
+    "message": "실패 $failed$개",
+    "placeholders": {
+      "failed": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_backToList": {
+    "message": "목록으로 돌아가기"
+  },
   "achievementManager_stop": {
-    "message": "중지"
+    "message": "번역 중지"
   },
   "achievementManager_source": {
     "message": "원문"
@@ -9536,9 +9583,6 @@
   "achievementManager_selectionChanged": {
     "message": "선택한 내용이 변경되었습니다. 새로 고친 후 다시 선택하세요."
   },
-  "achievementManager_stopping": {
-    "message": "중지 중입니다. 생성한 초안은 직접 저장할 때까지 유지됩니다."
-  },
   "achievementManager_switchLanguage": {
     "message": "대상 언어가 $old$에서 $next$로 변경되었습니다. 새로 고치면 저장하지 않은 변경 $count$개가 사라집니다. 계속할까요?",
     "placeholders": {
@@ -9587,7 +9631,7 @@
     }
   },
   "achievementManager_generating": {
-    "message": "AI 번역 중: $processed$ / $total$ · 초안 $generated$개",
+    "message": "처리 $processed$ / $total$개 · 생성된 초안 $generated$개",
     "placeholders": {
       "processed": {
         "content": "$1"
@@ -9615,7 +9659,7 @@
     "message": "도전 과제"
   },
   "achievementManager_stopped": {
-    "message": "중지됨"
+    "message": "번역이 중지되었습니다"
   },
   "achievementManager_finished": {
     "message": "번역 완료"

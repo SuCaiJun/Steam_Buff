@@ -265,6 +265,7 @@
     }
     if (request.action === "save") return save(request.appId, language, request.entries, entityKind);
     if (request.action !== "translate") throw new TypeError("成就翻译操作无效");
+    request.signal?.throwIfAborted();
     const items = model.batch(request.items);
     if (entityKind === "group") groupItems(items);
     const gameName = request.gameName;
@@ -275,8 +276,9 @@
         game: { appid: Number(request.appId), official: gameName },
         task: { items, target_language: language, game_name: gameName, kind: entityKind },
       },
-      timeoutMs: 60000, operationId: request.operationId, requestId: request.requestId,
+      timeoutMs: 60000, operationId: request.operationId, requestId: request.requestId, signal: request.signal,
     });
+    request.signal?.throwIfAborted();
     if (!response?.success) throw new Error(response?.error || "AI 成就翻译失败");
     const translated = model.parseResult(response.text, items);
     if (entityKind === "group" && translated.some(row => row.translatedDescription !== "")) throw new Error("AI 分组名称结果包含了额外说明");

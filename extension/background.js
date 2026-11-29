@@ -4019,12 +4019,13 @@
         [settings.ai, settings.workflow] = await Promise.all([storage.getAi(), storage.getWorkflow()]);
       }
       const data = await globalThis.STAchievementTranslationStore.execute(request, settings,
-        input => new Promise(resolve => aiChat(input, sender, resolve)));
+        input => new Promise((resolve, reject) => { aiChat(input, sender, resolve).catch(reject); }));
       sendResponse({ success: true, data });
     } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "steam-achievement-translate", event: "achievement-request-failed", message: "处理成就翻译操作失败", level: "error", phase: request.action, appid: request.appId, operationId: request.operationId, requestId: request.requestId });
+      const cancelled = request.signal?.aborted && error === request.signal.reason && error.name === "AbortError";
+      if (!cancelled) globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "steam-achievement-translate", event: "achievement-request-failed", message: "处理成就翻译操作失败", level: "error", phase: request.action, appid: request.appId, operationId: request.operationId, requestId: request.requestId });
       const message = error.message || "成就翻译操作失败";
-      sendResponse({ success: false, error: message, reported: true });
+      sendResponse({ success: false, error: message, reported: !cancelled });
     }
   }
 
@@ -4103,7 +4104,7 @@
     globalThis.STBackgroundUserNamesSync.handleMessage(request, sendResponse);
   }
 
-  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", globalThis.STCartRestore.ITEMS_TYPE]);
+  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS"]);
   const networkRequests = new Map();
 
   function networkRequestKey(request, sender, type = request.type) {
@@ -4283,7 +4284,7 @@
     AI_CHAT_COMPLETIONS: networkRoute(aiChat),
     AI_TRANSLATE_CACHE_GET: cacheGet,
     AI_TRANSLATE_CACHE_SET: cacheSet,
-    ACHIEVEMENT_TRANSLATIONS: achievementTranslations,
+    ACHIEVEMENT_TRANSLATIONS: networkRoute(achievementTranslations),
     MESSAGE_CENTER: messageCenter,
     AUTOMATION: automationRoute,
     [ONBOARDING_OPEN_LOCAL_MESSAGE]: openOnboardingLocalPage,

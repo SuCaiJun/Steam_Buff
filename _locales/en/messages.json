@@ -9461,8 +9461,55 @@
   "achievementManager_saveSelected": {
     "message": "Save selected"
   },
+  "achievementManager_progressTitle": {
+    "message": "Translating selected items ($total$)",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressWaiting": {
+    "message": "Waiting for translations from batch $batch$",
+    "placeholders": {
+      "batch": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressPreparing": {
+    "message": "Preparing translation…"
+  },
+  "achievementManager_progressIssue": {
+    "message": "Translation incomplete"
+  },
+  "achievementManager_progressOutcome": {
+    "message": "Drafts created: $generated$ · Failed: $failed$ · Unprocessed: $remaining$",
+    "placeholders": {
+      "generated": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementManager_failedCount": {
+    "message": "Failed: $failed$",
+    "placeholders": {
+      "failed": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_backToList": {
+    "message": "Back to list"
+  },
   "achievementManager_stop": {
-    "message": "Stop"
+    "message": "Stop translation"
   },
   "achievementManager_source": {
     "message": "Original"
@@ -9536,9 +9583,6 @@
   "achievementManager_selectionChanged": {
     "message": "The selection has changed. Refresh and select again."
   },
-  "achievementManager_stopping": {
-    "message": "Stopping. Drafts are kept for review until you save them."
-  },
   "achievementManager_switchLanguage": {
     "message": "The target changed from $old$ to $next$. Refreshing will discard $count$ unsaved edits. Continue?",
     "placeholders": {
@@ -9587,7 +9631,7 @@
     }
   },
   "achievementManager_generating": {
-    "message": "Translating: $processed$ / $total$ · $generated$ drafts",
+    "message": "Processed $processed$ / $total$ · Drafts created: $generated$",
     "placeholders": {
       "processed": {
         "content": "$1"
@@ -9615,7 +9659,7 @@
     "message": "Achievement"
   },
   "achievementManager_stopped": {
-    "message": "Stopped"
+    "message": "Translation stopped"
   },
   "achievementManager_finished": {
     "message": "Translation complete"

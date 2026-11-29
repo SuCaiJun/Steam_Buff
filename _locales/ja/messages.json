@@ -9461,8 +9461,55 @@
   "achievementManager_saveSelected": {
     "message": "選択項目を保存"
   },
+  "achievementManager_progressTitle": {
+    "message": "$total$ 件を翻訳中",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressWaiting": {
+    "message": "$batch$ 組目の翻訳結果を待っています",
+    "placeholders": {
+      "batch": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressPreparing": {
+    "message": "翻訳を準備中…"
+  },
+  "achievementManager_progressIssue": {
+    "message": "一部の翻訳が完了しませんでした"
+  },
+  "achievementManager_progressOutcome": {
+    "message": "作成した下書き $generated$ 件 · 失敗 $failed$ 件 · 未処理 $remaining$ 件",
+    "placeholders": {
+      "generated": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementManager_failedCount": {
+    "message": "失敗 $failed$ 件",
+    "placeholders": {
+      "failed": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_backToList": {
+    "message": "一覧に戻る"
+  },
   "achievementManager_stop": {
-    "message": "停止"
+    "message": "翻訳を中止"
   },
   "achievementManager_source": {
     "message": "原文"
@@ -9536,9 +9583,6 @@
   "achievementManager_selectionChanged": {
     "message": "選択内容が変わりました。更新して選択し直してください。"
   },
-  "achievementManager_stopping": {
-    "message": "停止しています。生成した下書きは手動で保存するまで保持されます。"
-  },
   "achievementManager_switchLanguage": {
     "message": "翻訳先が $old$ から $next$ に変更されました。更新すると未保存の変更 $count$ 件を破棄します。続けますか？",
     "placeholders": {
@@ -9587,7 +9631,7 @@
     }
   },
   "achievementManager_generating": {
-    "message": "AI 翻訳中：$processed$ / $total$ · 下書き $generated$ 件",
+    "message": "処理済み $processed$ / $total$ 件 · 下書き $generated$ 件",
     "placeholders": {
       "processed": {
         "content": "$1"
@@ -9615,7 +9659,7 @@
     "message": "実績"
   },
   "achievementManager_stopped": {
-    "message": "停止しました"
+    "message": "翻訳を中止しました"
   },
   "achievementManager_finished": {
     "message": "翻訳完了"

@@ -24,7 +24,7 @@
 
   /**
    * 主窗口和 SharedJSContext 共用消息契约；lookup 只读取指定 ID，编辑操作保持原回复结构
-   * changed 只传播游戏 ID，接收方重新查询当前显示项；保存草稿不会传播，stop 取消迟到回复
+   * translate 可传入 AbortSignal，按本批 rid 取消后台请求；changed 只传播已保存的游戏 ID
    */
   function createClient() {
     const pending = new Map(), listeners = new Set(), targetListeners = new Set(), channel = new BroadcastChannel(CHANNEL);
@@ -46,7 +46,6 @@
     }
     function finish(rid, response) {
       const entry = pending.get(rid); if (!entry) return;
-      pending.delete(rid); clearTimeout(entry.timer);
       if (response.success) entry.resolve(response);
       else {
         const error = new Error(response.error || "成就译文查询失败");
@@ -69,16 +68,28 @@
       if (event.data?.type === "changed" && Number.isSafeInteger(event.data.appId) && event.data.appId > 0) changed(event.data.appId, false);
     };
     root.addEventListener("message", onMessage);
-    function request(action, data = {}) {
-      if (stopped) return Promise.reject(aborted());
-      if (!["load", "save", "translate", "lookup"].includes(action)) return Promise.reject(new TypeError("成就翻译操作无效"));
-      return new Promise((resolve, reject) => {
-        const rid = crypto.randomUUID();
-        const entry = { resolve, reject, timer: setTimeout(() => finish(rid, { success: false, error: "成就翻译请求超时，请重试" }), action === "lookup" ? 12000 : 95000) };
-        pending.set(rid, entry);
-        try { root.postMessage({ ...data, source: model.BRIDGE, side: "page", action, rid }, root.location.origin); }
-        catch (error) { pending.delete(rid); clearTimeout(entry.timer); reject(error); }
-      });
+    async function request(action, data = {}, signal) {
+      if (stopped) throw aborted();
+      if (!["load", "save", "translate", "lookup"].includes(action) || (signal && action !== "translate")) throw new TypeError("成就翻译操作无效");
+      signal?.throwIfAborted();
+      const rid = crypto.randomUUID(), envelope = { source: model.BRIDGE, side: "page", rid };
+      let timer, cancel;
+      try {
+        return await new Promise((resolve, reject) => {
+          cancel = () => {
+            try { root.postMessage({ ...envelope, action: "cancel-translate" }, root.location.origin); }
+            catch (error) { reject(error); return; }
+            reject(signal.reason);
+          };
+          timer = setTimeout(() => finish(rid, { success: false, error: "成就翻译请求超时，请重试" }), action === "lookup" ? 12000 : 95000);
+          pending.set(rid, { resolve, reject });
+          signal?.addEventListener("abort", cancel, { once: true });
+          root.postMessage({ ...data, ...envelope, action }, root.location.origin);
+        });
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+        clearTimeout(timer); pending.delete(rid);
+      }
     }
     async function lookup(appId, items) {
       const rows = model.batch(items), version = allRecordsRevision, gameVersion = revisions.get(appId);
@@ -96,7 +107,7 @@
         if (stopped) return;
         stopped = true; allRecordsRevision += 1; root.removeEventListener("message", onMessage);
         channel.onmessage = null; channel.close(); listeners.clear(); targetListeners.clear();
-        for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(aborted()); }
+        for (const entry of pending.values()) entry.reject(aborted());
         pending.clear(); revisions.clear();
       },
     });

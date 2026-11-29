@@ -9461,8 +9461,55 @@
   "achievementManager_saveSelected": {
     "message": "儲存選中"
   },
+  "achievementManager_progressTitle": {
+    "message": "正在翻譯 $total$ 項",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressWaiting": {
+    "message": "正在等候第 $batch$ 批譯文",
+    "placeholders": {
+      "batch": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_progressPreparing": {
+    "message": "正在準備翻譯…"
+  },
+  "achievementManager_progressIssue": {
+    "message": "翻譯未全部完成"
+  },
+  "achievementManager_progressOutcome": {
+    "message": "已產生 $generated$ 項草稿 · 失敗 $failed$ 項 · 未處理 $remaining$ 項",
+    "placeholders": {
+      "generated": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementManager_failedCount": {
+    "message": "失敗 $failed$ 項",
+    "placeholders": {
+      "failed": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementManager_backToList": {
+    "message": "返回清單"
+  },
   "achievementManager_stop": {
-    "message": "停止"
+    "message": "終止翻譯"
   },
   "achievementManager_source": {
     "message": "原文"
@@ -9536,9 +9583,6 @@
   "achievementManager_selectionChanged": {
     "message": "勾選內容已變化，請重新整理後重新勾選。"
   },
-  "achievementManager_stopping": {
-    "message": "正在停止；已經生成的草稿保留，不會自動儲存。"
-  },
   "achievementManager_switchLanguage": {
     "message": "成就翻譯目標語言已從 $old$ 切換到 $next$。繼續重新整理將丟棄 $count$ 項未儲存修改，是否繼續？",
     "placeholders": {
@@ -9587,7 +9631,7 @@
     }
   },
   "achievementManager_generating": {
-    "message": "AI翻譯中：$processed$ / $total$，已生成 $generated$ 項草稿",
+    "message": "已處理 $processed$ / $total$ · 已產生 $generated$ 項草稿",
     "placeholders": {
       "processed": {
         "content": "$1"
@@ -9615,7 +9659,7 @@
     "message": "成就"
   },
   "achievementManager_stopped": {
-    "message": "已停止"
+    "message": "已終止"
   },
   "achievementManager_finished": {
     "message": "翻譯完成"
