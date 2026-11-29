@@ -140,8 +140,11 @@
       }
     }
 
+    let thirdPartyVisible = false;
+
     function callPanelOpen(shadow) {
       if (options.setupPending?.()) return;
+      if (thirdPartyVisible) panels.thirdPartyServices().mountSteamForm(shadow);
       const ctx = pageCtx(shadow);
       for (const page of pageList()) {
         if (typeof page.onPanelOpen === "function") {
@@ -154,6 +157,10 @@
         }
       }
       callPageOpen(shadow);
+    }
+
+    function callPanelClose() {
+      if (thirdPartyVisible) panels.thirdPartyServices().unmountSteamForm();
     }
 
     async function loadPages() {
@@ -247,7 +254,7 @@
         return panels.thirdPartyServices().html(cat) + `
           <details class="settings-card section-card classifier-settings-card">
             <summary class="section-header settings-fold-title">
-              <span class="dot"></span><span class="title">${esc(tr("settings.thirdParty.title", "第三方服务"))}</span>
+              <span class="dot"></span><span class="title">${esc(tr("settings.thirdParty.title", "第三方扩展"))}</span>
             </summary>
             ${deps.itemHtml(cat, classifier)}
           </details>`;
@@ -348,7 +355,13 @@
       if (shadow.querySelector(".translate-form")) void panels.translate().loadBindings(shadow);
       if (shadow.querySelector("[data-ai-search-form]")) void panels.ai().loadSearchForm(shadow);
       if (shadow.querySelector("[data-ai-chat-form]")) void panels.ai().loadChatForm(shadow);
-      if (getActiveCat() === "third-party-services") void panels.thirdPartyServices().loadSteamKeyStatus(shadow);
+      if (getActiveCat() === "third-party-services") {
+        thirdPartyVisible = true;
+        panels.thirdPartyServices().bind(shadow);
+      } else {
+        callPanelClose();
+        thirdPartyVisible = false;
+      }
       void refreshUpdateCheck(shadow);
       panels.review?.().renderDynamicLists?.(shadow);
       const cloudUi = root.STSettingsCloudUi;
@@ -365,7 +378,8 @@
       if (renderedLocale === root.STI18n.locale()) return;
       const body = shadow.querySelector(".body");
       const hasDraft = shadow.querySelector(".settings-dialog-layer") || (body && root.STSettingsFields.hasEdits(body))
-        || root.STSettingsCloudUi?.hasFrameDraft();
+        || root.STSettingsCloudUi?.hasFrameDraft()
+        || (thirdPartyVisible && panels.thirdPartyServices().hasSteamFormDraft());
       if (hasDraft) {
         // 保留正在填写的表单；主内容在下一次正常渲染时使用新语言。
         syncChromeText(shadow);
@@ -389,6 +403,8 @@
       const pending = options.setupPending?.() === true;
       nav.parentElement.hidden = pending;
       if (pending) {
+        callPanelClose();
+        thirdPartyVisible = false;
         nav.replaceChildren();
         const title = root.document.createElement("h2");
         title.className = "page-title";
@@ -537,6 +553,7 @@
       loadPages,
       callPageOpen,
       callPanelOpen,
+      callPanelClose,
       navHtml,
       contentHtml,
       render,

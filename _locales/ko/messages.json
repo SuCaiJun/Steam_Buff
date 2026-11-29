@@ -712,7 +712,7 @@
     "message": "AI 요청 사용 여부를 설정합니다."
   },
   "settings_feature_third_party_services_name": {
-    "message": "타사 서비스 구성"
+    "message": "데이터 서비스 설정"
   },
   "settings_feature_third_party_services_desc": {
     "message": "타사 데이터 서비스를 활성화할지 관리하고 IsThereAnyDeal API 키를 설정합니다."
@@ -5238,13 +5238,19 @@
     "message": "ITAD 테스트 엔드포인트에서 잘못된 응답을 반환했습니다."
   },
   "settings_thirdParty_saveFailed": {
-    "message": "타사 서비스 설정을 저장할 수 없습니다. 나중에 다시 시도하세요."
+    "message": "데이터 서비스 설정을 저장하지 못했습니다. 잠시 후 다시 시도하세요."
   },
   "settings_thirdParty_saveException": {
-    "message": "타사 서비스 설정을 저장하는 중 오류가 발생했습니다. 나중에 다시 시도하세요."
+    "message": "데이터 서비스 설정을 저장하는 중 오류가 발생했습니다. 잠시 후 다시 시도하세요."
   },
   "settings_thirdParty_testTitle": {
     "message": "ITAD 테스트"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "유효한 ITAD API 키를 입력하세요. 지우려면 입력란을 비우세요."
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "다른 설정 창에서 ITAD 키가 변경되었습니다. 다시 편집한 후 저장하세요."
   },
   "settings_thirdParty_keyRequired": {
     "message": "먼저 ITAD API 키를 입력하세요."
@@ -5265,7 +5271,7 @@
     "message": "ITAD 테스트 엔드포인트에서 응답을 받았습니다."
   },
   "settings_thirdParty_title": {
-    "message": "타사 서비스"
+    "message": "타사 확장 프로그램"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "ITAD 키가 설정되었습니다"
@@ -5273,23 +5279,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "ITAD 키가 설정되지 않았습니다"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "ITAD 테스트"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "Steam 키 양식을 불러오는 중…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "Steam 키 설정"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "Steam 키 양식을 불러오지 못했습니다. 설정을 다시 여세요."
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "키 지우기"
+  "settings_ai_headerValueRequired": {
+    "message": "요청 헤더가 변경되었습니다. 해당 인증 정보를 다시 입력하세요."
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "저장됨. 비워 두면 유지"
+  "onboarding_clearCredentialDraft": {
+    "message": "입력 지우기"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "저장 시 키 지우기"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam 관련"
+  },
+  "settings_thirdParty_test": {
+    "message": "테스트"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API 키가 확인되었습니다."
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "먼저 Steam Web API 키를 입력하세요."
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Steam Web API 키 형식을 확인한 뒤 다시 시도하세요."
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam이 이 키를 거부했습니다. 키와 권한을 확인하세요."
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam 요청이 너무 많습니다. 잠시 후 다시 시도하세요."
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "Steam 테스트 시간이 초과되었습니다. 잠시 후 다시 시도하세요."
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam 응답 형식이 올바르지 않습니다."
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam 테스트에 실패했습니다(HTTP $status$).",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "Steam 테스트에 실패했습니다. 잠시 후 다시 시도하세요."
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "키 상태를 읽지 못했습니다"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "다른 설정 창에서 Steam 키가 변경되었습니다. 다시 편집한 후 저장하세요."
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "타사 가격 데이터를 불러올 수 없습니다. 나중에 다시 시도하세요."

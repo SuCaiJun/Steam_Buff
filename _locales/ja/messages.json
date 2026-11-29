@@ -712,7 +712,7 @@
     "message": "AI リクエストの有効・無効を切り替えます。"
   },
   "settings_feature_third_party_services_name": {
-    "message": "サードパーティサービス設定"
+    "message": "データサービス設定"
   },
   "settings_feature_third_party_services_desc": {
     "message": "サードパーティのデータサービスを有効にするかどうかを管理し、IsThereAnyDeal APIキーを設定します。"
@@ -5238,13 +5238,19 @@
     "message": "ITADテストエンドポイントが無効なレスポンスを返しました。"
   },
   "settings_thirdParty_saveFailed": {
-    "message": "サードパーティサービスの設定を保存できませんでした。後でもう一度お試しください。"
+    "message": "データサービス設定を保存できませんでした。しばらくしてから再試行してください。"
   },
   "settings_thirdParty_saveException": {
-    "message": "サードパーティサービスの設定の保存中にエラーが発生しました。後でもう一度お試しください。"
+    "message": "データサービス設定の保存中にエラーが発生しました。しばらくしてから再試行してください。"
   },
   "settings_thirdParty_testTitle": {
     "message": "ITADテスト"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "有効な ITAD API キーを入力してください。消去するには入力欄を空にしてください。"
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "別の設定ウィンドウで ITAD キーが変更されました。編集し直してから保存してください。"
   },
   "settings_thirdParty_keyRequired": {
     "message": "先にITAD APIキーを入力してください。"
@@ -5265,7 +5271,7 @@
     "message": "ITADテストエンドポイントから応答を受信しました。"
   },
   "settings_thirdParty_title": {
-    "message": "第三者サービス"
+    "message": "サードパーティ拡張機能"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "ITADキーは設定済みです"
@@ -5273,23 +5279,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "ITADキーは設定されていません"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "ITADをテスト"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "Steam キーの入力欄を読み込んでいます…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "Steamキーを設定"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "Steam キーの入力欄を読み込めませんでした。設定を開き直してください。"
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "キーを消去"
+  "settings_ai_headerValueRequired": {
+    "message": "ヘッダーが変更されました。対応する認証情報を入力し直してください。"
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "保存済み。空欄のまま保持"
+  "onboarding_clearCredentialDraft": {
+    "message": "入力をクリア"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "保存時にキーを消去"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam 関連"
+  },
+  "settings_thirdParty_test": {
+    "message": "テスト"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API キーを確認できました。"
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "Steam Web API キーを入力してください。"
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Steam Web API キーの形式を確認してから再試行してください。"
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam がこのキーを拒否しました。キーと権限を確認してください。"
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam へのリクエストが多すぎます。しばらくしてから再試行してください。"
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "Steam のテストがタイムアウトしました。しばらくしてから再試行してください。"
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam から予期しない形式の応答が返されました。"
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam のテストに失敗しました（HTTP $status$）。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "Steam のテストに失敗しました。しばらくしてから再試行してください。"
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "キーの状態を読み取れませんでした"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "別の設定ウィンドウで Steam キーが変更されました。編集し直してから保存してください。"
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "第三者価格データを読み込めませんでした。後でもう一度お試しください。"

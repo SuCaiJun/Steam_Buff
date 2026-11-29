@@ -712,7 +712,7 @@
     "message": "Enable or disable AI requests."
   },
   "settings_feature_third_party_services_name": {
-    "message": "Third-Party Service Configuration"
+    "message": "Data Service Settings"
   },
   "settings_feature_third_party_services_desc": {
     "message": "Control whether third-party data services are enabled and configure the IsThereAnyDeal API key."
@@ -5238,13 +5238,19 @@
     "message": "The ITAD test endpoint returned an invalid response."
   },
   "settings_thirdParty_saveFailed": {
-    "message": "Could not save third-party service settings. Try again later."
+    "message": "Could not save data service settings. Try again shortly."
   },
   "settings_thirdParty_saveException": {
-    "message": "An error occurred while saving third-party service settings. Try again later."
+    "message": "An error occurred while saving data service settings. Try again shortly."
   },
   "settings_thirdParty_testTitle": {
     "message": "ITAD test"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "Enter a valid ITAD API key. Empty the field to clear it."
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "The ITAD key changed in another settings window. Edit it again before saving."
   },
   "settings_thirdParty_keyRequired": {
     "message": "Enter an ITAD API Key first."
@@ -5265,7 +5271,7 @@
     "message": "Received a response from the ITAD test endpoint."
   },
   "settings_thirdParty_title": {
-    "message": "Third-party services"
+    "message": "Third-Party Extensions"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "ITAD Key configured"
@@ -5273,23 +5279,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "ITAD Key not configured"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "Test ITAD"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "Loading the Steam key form…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "Configure Steam key"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "Couldn't load the Steam key form. Reopen settings to try again."
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "Clear key"
+  "settings_ai_headerValueRequired": {
+    "message": "The header has changed. Enter the credential for it again."
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "Saved. Leave blank to keep"
+  "onboarding_clearCredentialDraft": {
+    "message": "Clear input"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "Key will be cleared on save"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam"
+  },
+  "settings_thirdParty_test": {
+    "message": "Test"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API key verified."
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "Enter a Steam Web API key first."
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Check the format of the Steam Web API key and try again."
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam rejected this key. Check the key and its permissions."
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam is rate-limiting requests. Try again shortly."
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "The Steam test timed out. Try again shortly."
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam returned an unexpected response."
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam test failed (HTTP $status$).",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "The Steam test failed. Try again shortly."
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "Could not read key status"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "The Steam key changed in another settings window. Edit it again before saving."
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "Could not load third-party price data. Try again later."

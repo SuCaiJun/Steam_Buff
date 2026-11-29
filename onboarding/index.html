@@ -150,10 +150,13 @@
                     <option value="isthereanydeal" selected>IsThereAnyDeal</option>
                   </select>
                 </label>
-                <label class="setup-field">
-                  <span class="setup-field-label">ITAD API Key</span>
-                  <input class="setup-control" id="third-party-key" type="password" autocomplete="off" spellcheck="false" placeholder="填写 ITAD API Key" data-msg-placeholder="onboarding_enterYourItadApiKey">
-                </label>
+                <div class="setup-field">
+                  <label class="setup-field-label" for="third-party-key">ITAD API Key</label>
+                  <span class="settings-credential-controls">
+                    <input class="setup-control" id="third-party-key" type="password" autocomplete="off" spellcheck="false" placeholder="填写 ITAD API Key">
+                    <button class="btn btn-secondary btn-compact" id="third-party-key-clear" type="button" data-action="third-party-key-clear" data-msg="onboarding_clearCredentialDraft" hidden>清空输入</button>
+                  </span>
+                </div>
                 <div class="setup-actions">
                   <p class="setup-status" id="third-party-status" aria-live="polite"></p>
                   <button class="btn btn-secondary btn-compact" id="third-party-test" type="button" data-action="third-party-test" data-msg="settings_thirdParty_testConnection">测试连接</button>

@@ -15,9 +15,10 @@
   const log = root.STLoggerFactory.createLogger("settings", "third-party-services");
   const privateSettings = root.location?.protocol === "chrome-extension:"
     && root.location.pathname === "/settings/center.html";
-  const steamKeySelector = "[data-steam-web-api-key]";
-  const clearSteamKeySelector = "[data-steam-web-api-key-clear]";
-  const steamKeyPlaceholder = () => text("settings.field.thirdPartyServices.steamWebApiKey.placeholder", "输入 Steam Web API Key");
+  const itadKeyPath = "isthereanydeal.key";
+  const itadKeySelector = `[data-third-party-services="${itadKeyPath}"]`;
+  const itadClearSelector = `${itadKeySelector} + [data-credential-clear]`;
+  const panelControls = `[data-third-party-services], ${itadClearSelector}, .third-party-services-test, .third-party-services-save`;
 
   function text(key, fallback, params) {
     return root.STI18n.text(key, fallback, params);
@@ -154,6 +155,8 @@
     let conf = normalize(options.config || {});
     let persistedConf = clone(conf);
     let publishingConfig = false;
+    let steamForm = null;
+    let activeAction = "";
 
     function setConfig(next) {
       conf = normalize(next || {});
@@ -175,22 +178,7 @@
       return clone(conf);
     }
 
-    function steamKeyInput(field) {
-      if (!privateSettings) {
-        return `<button class="btn btn-secondary" type="button" data-steam-web-api-key-open>${
-          esc(text("settings.thirdParty.steamKeyOpen", "配置 Steam 密钥"))
-        }</button>`;
-      }
-      return `<span class="steam-web-api-key-controls">
-        ${fieldInput({ field, value: "", dataset: "data-steam-web-api-key" })}
-        <button class="btn btn-secondary" type="button" data-steam-web-api-key-clear hidden>${
-          esc(text("settings.thirdParty.steamKeyClear", "清除密钥"))
-        }</button>
-      </span>`;
-    }
-
     function input(field) {
-      if (field.key === "steamWebApiKey") return steamKeyInput(field);
       const value = getPath(conf, field.key, "");
       if (field.type === "checkbox") {
         return fieldInput({
@@ -200,19 +188,56 @@
           checkClass: "settings-check",
         });
       }
-      return fieldInput({
+      const control = fieldInput({
         field,
-        value: String(value ?? ""),
+        value: field.type === "password" ? "" : String(value ?? ""),
         dataset: "data-third-party-services",
         className: "settings-control",
       });
+      if (field.key !== itadKeyPath) return control;
+      return `<span class="settings-key-field">
+        ${control}
+        <button type="button" class="btn btn-secondary" data-credential-clear hidden>${esc(text("common_clear", "清空"))}</button>
+      </span>`;
+    }
+
+    function itadKeyStatus(value) {
+      return value ? text("settings.thirdParty.keyConfigured", "已填写 ITAD Key")
+        : text("settings.thirdParty.keyMissing", "未填写 ITAD Key");
+    }
+
+    function showItadKey(shadow, value) {
+      let input = shadow.querySelector(itadKeySelector);
+      if (input) {
+        const type = value ? "text" : "password";
+        // 折叠时改已有控件的类型会让 Chromium 在展开后漏掉输入框布局
+        if (input.type !== type && input.closest("details")?.open === false) {
+          const replacement = input.cloneNode(false);
+          replacement.value = root.STSettingsFields.credentialMask(value);
+          replacement.type = type;
+          input.replaceWith(replacement);
+          input = replacement;
+        }
+        root.STSettingsFields.editableCredential(input).showSaved(value);
+      }
+      const status = shadow.querySelector("[data-itad-key-status]");
+      if (status) status.textContent = itadKeyStatus(value);
+    }
+
+    function validateItadDraft(shadow, title) {
+      const input = shadow.querySelector(itadKeySelector);
+      const draft = input ? root.STSettingsFields.editableCredential(input).readDraft() : { value: undefined, invalid: false };
+      if (!draft.invalid) return draft;
+      dialog(shadow, { title, message: text("settings.thirdParty.itadKeyInvalid", "请填写有效的 ITAD API Key。需要清除时，请删空输入框。") });
+      return null;
     }
 
     function read(shadow) {
       const next = clone(conf);
+      setPath(next, itadKeyPath, getPath(persistedConf, itadKeyPath));
       shadow.querySelectorAll("[data-third-party-services]").forEach((node) => {
         const id = node.dataset.thirdPartyServices;
-        if (!id) return;
+        if (!id || id === itadKeyPath) return;
         setPath(next, id, node.type === "checkbox" ? node.checked : node.value);
       });
       return normalize(next);
@@ -221,7 +246,7 @@
     function restoreInputs(shadow, source) {
       shadow.querySelectorAll("[data-third-party-services]").forEach((node) => {
         const id = node.dataset.thirdPartyServices;
-        if (!id) return;
+        if (!id || id === itadKeyPath) return;
         const value = getPath(source, id, "");
         if (node.type === "checkbox") {
           node.checked = value === true;
@@ -229,55 +254,77 @@
         }
         node.value = String(value ?? "");
       });
+      showItadKey(shadow, getPath(source, itadKeyPath));
+      shadow.querySelectorAll("[data-third-party-services]").forEach(root.STSettingsFields.acceptEdit);
     }
 
-    function setInputsDisabled(shadow, disabled) {
-      shadow.querySelectorAll(`[data-third-party-services], ${steamKeySelector}, ${clearSteamKeySelector}`).forEach((node) => {
-        node.disabled = disabled;
+    function syncControls(shadow) {
+      shadow.querySelectorAll(panelControls).forEach((node) => {
+        node.disabled = activeAction !== "";
       });
+      const test = shadow.querySelector(".third-party-services-test");
+      if (test) test.textContent = activeAction === "test" ? text("settings.thirdParty.testing", "测试中")
+        : text("settings.thirdParty.test", "测试");
     }
 
-    function showSteamKeyStatus(input, configured) {
-      input.dataset.configured = String(configured);
-      input.placeholder = configured
-        ? text("settings.thirdParty.steamKeySaved", "已保存，留空保留")
-        : steamKeyPlaceholder();
-      input.parentElement.querySelector(clearSteamKeySelector).hidden = !configured;
+    function unmountSteamForm() {
+      if (!steamForm) return;
+      root.clearTimeout(steamForm.timeout);
+      root.removeEventListener("message", steamForm.receive);
+      steamForm.frame.remove();
+      steamForm = null;
     }
 
-    async function loadSteamKeyStatus(shadow) {
-      const input = shadow.querySelector(steamKeySelector);
-      if (!input) return;
-      input.autocomplete = "off";
-      try {
-        const configured = await storage.hasSteamWebApiKey();
-        if (input.isConnected && input.dataset.configured === undefined) showSteamKeyStatus(input, configured);
-      } catch (error) {
-        log.error("steam-web-api-key-status-failed", "Steam Web API Key 状态读取失败", { error });
-        if (input.isConnected && input.dataset.configured === undefined) {
-          input.placeholder = text("settings.thirdParty.steamKeyStatusFailed", "密钥状态读取失败");
+    function mountSteamForm(shadow) {
+      const host = shadow.querySelector(".overlay.open [data-steam-key-frame-host]");
+      if (host && steamForm?.host === host) return;
+      unmountSteamForm();
+      if (!host) return;
+
+      const frame = root.document.createElement("iframe");
+      const url = new URL(root.chrome.runtime.getURL("settings/steam-key-form.html"));
+      const extensionOrigin = "chrome-extension://" + url.hostname;
+      url.hash = new URLSearchParams({ parent: root.location.origin }).toString();
+      frame.title = text("settings.thirdParty.steamSection", "Steam 相关");
+      frame.referrerPolicy = "no-referrer";
+      frame.height = "0";
+      const status = host.querySelector("[data-steam-key-frame-status]");
+      status.hidden = false;
+      status.textContent = text("settings.thirdParty.steamFormLoading", "正在加载 Steam 密钥表单…");
+      const fail = () => {
+        unmountSteamForm();
+        status.hidden = false;
+        status.textContent = text("settings.thirdParty.steamFormFailed", "Steam 密钥表单加载失败，请重新打开设置。");
+      };
+      const receive = event => {
+        if (!event.isTrusted || !host.isConnected || event.source !== frame.contentWindow || event.origin !== extensionOrigin ||
+            event.data?.type !== "steam-buff-steam-key-form") return;
+        const { action, height, pending } = event.data;
+        if (action === "layout" && Number.isSafeInteger(height) && height > 0) {
+          root.clearTimeout(steamForm.timeout);
+          frame.height = String(Math.min(height, 1400));
+          status.hidden = true;
+        } else if (action === "draft" && typeof pending === "boolean") {
+          steamForm.pending = pending;
+        } else if (action === "close") {
+          root.STSettingsMenu?.close();
+        } else if (action === "failed") {
+          fail();
         }
-      }
+      };
+      steamForm = { host, frame, receive, timeout: root.setTimeout(() => {
+        log.warn("steam-key-form-timeout", "等待 Steam 密钥内嵌表单超时");
+        fail();
+      }, 10000) };
+      root.addEventListener("message", receive);
+      frame.src = url.href;
+      host.prepend(frame);
     }
 
-    async function openSteamKeySettings(shadow, button) {
-      button.disabled = true;
-      try {
-        const url = new URL(root.chrome.runtime.getURL("settings/center.html"));
-        url.searchParams.set("category", "third-party-services");
-        const response = await root.STMessageBus.request({ type: "CHROMIUM_WINDOW_OPEN", url: url.href }, { expectSuccess: true });
-        if (response?.opened !== true) throw new Error("扩展独立设置页打开结果无效");
-      } catch (error) {
-        log.error("steam-web-api-key-settings-open-failed", "打开 Steam Web API Key 设置失败", { error });
-        if (button.isConnected) {
-          void dialog(shadow, {
-            title: text("settings.thirdParty.steamKeyOpen", "配置 Steam 密钥"),
-            message: text("onboarding.openSettingsFailed", "设置中心打开失败，请稍后重试。"),
-          });
-        }
-      } finally {
-        button.disabled = false;
-      }
+    function bind(shadow) {
+      showItadKey(shadow, getPath(persistedConf, itadKeyPath));
+      syncControls(shadow);
+      mountSteamForm(shadow);
     }
 
     function showSavePrompt(shadow, operationId) {
@@ -291,21 +338,16 @@
         });
     }
 
-    async function save(shadow, button, nextConfig, reason = "save") {
+    async function save(shadow) {
+      const draft = validateItadDraft(shadow, text("common.saveFailed", "保存失败"));
+      if (!draft) return false;
       const previous = clone(persistedConf);
-      const next = nextConfig ? normalize(nextConfig) : read(shadow);
-      const keyInput = privateSettings ? shadow.querySelector(steamKeySelector) : null;
-      const enteredKey = keyInput?.value.trim();
-      const keyUpdate = enteredKey || (keyInput?.dataset.clear === "true" ? "" : undefined);
-      // 独立设置页沿用打开时的 ITAD 草稿，未编辑时仅处理本机凭据
-      const keyOnly = keyInput !== null && JSON.stringify(next) === JSON.stringify(previous);
-      if (!keyOnly) {
-        conf = next;
-        publishConfig();
-      }
+      const next = read(shadow);
+      const preserveItadKey = draft.value === undefined;
+      if (!preserveItadKey) setPath(next, itadKeyPath, draft.value);
       const restoreServiceInputs = () => {
-        if (keyOnly) return;
         conf = previous;
+        persistedConf = clone(previous);
         publishConfig();
         restoreInputs(shadow, conf);
       };
@@ -316,21 +358,33 @@
         enabled: next.enabled === true,
         provider: next.defaultProvider,
         hasItadKey: hasItadKey(next),
-        reason,
+        reason: "save",
       });
-      if (button) {
-        button.disabled = true;
-      }
-      setInputsDisabled(shadow, true);
+      activeAction = "save";
+      syncControls(shadow);
       try {
         let saved;
-        if (keyOnly) {
-          const ok = keyUpdate === undefined || await storage.setSteamWebApiKey(keyUpdate, { operationId });
-          saved = ok === true ? next : false;
-        } else {
-          saved = typeof storage.setThirdPartyServices === "function"
-            ? await storage.setThirdPartyServices(keyUpdate === undefined ? next : { ...next, steamWebApiKey: keyUpdate }, { operationId })
-            : false;
+        try {
+          saved = privateSettings && preserveItadKey && JSON.stringify(next) === JSON.stringify(previous)
+            ? await storage.getThirdPartyServices({ strict: true })
+            : await storage.setThirdPartyServices(next, {
+              operationId, preserveItadKey, expectedItadKey: preserveItadKey ? undefined : getPath(previous, itadKeyPath),
+            });
+        } catch (error) {
+          if (error?.code !== "ITAD_KEY_CHANGED") throw error;
+          const current = await storage.getThirdPartyServices({ strict: true });
+          const currentKey = getPath(current, itadKeyPath);
+          // 使用新密钥回显替换过期草稿，保留其他未保存的输入
+          setPath(persistedConf, itadKeyPath, currentKey);
+          setPath(conf, itadKeyPath, currentKey);
+          showItadKey(shadow, currentKey);
+          publishConfig();
+          log.warn("third-party-services-save-failed", "ITAD 密钥已被其他设置更新", { operationId, error });
+          dialog(shadow, {
+            title: text("common.saveFailed", "保存失败"),
+            message: text("settings.thirdParty.itadKeyChanged", "ITAD 密钥已在另一处更改，请重新编辑后保存。"),
+          });
+          return false;
         }
         if (!saved || typeof saved !== "object") {
           restoreServiceInputs();
@@ -344,21 +398,14 @@
           });
           dialog(shadow, {
             title: text("common.saveFailed", "保存失败"),
-            message: text("settings.thirdParty.saveFailed", "第三方服务配置保存失败，请稍后重试。"),
+            message: text("settings.thirdParty.saveFailed", "数据服务配置保存失败，请稍后重试。"),
           });
           return false;
         }
-        if (!keyOnly) {
-          conf = clone(saved);
-          persistedConf = clone(conf);
-          publishConfig();
-        }
-        if (keyInput) {
-          keyInput.value = "";
-          delete keyInput.dataset.clear;
-          if (keyUpdate !== undefined) showSteamKeyStatus(keyInput, keyUpdate !== "");
-          root.STSettingsFields.acceptEdit(keyInput);
-        }
+        conf = clone(saved);
+        persistedConf = clone(conf);
+        publishConfig();
+        restoreInputs(shadow, conf);
         log.info("third-party-services-save-success", "第三方服务配置保存成功", {
           operationId,
           enabled: conf.enabled === true,
@@ -381,23 +428,19 @@
         });
         dialog(shadow, {
           title: text("common.saveFailed", "保存失败"),
-          message: text("settings.thirdParty.saveException", "第三方服务配置保存异常，请稍后重试。"),
+          message: text("settings.thirdParty.saveException", "数据服务配置保存异常，请稍后重试。"),
         });
         return false;
       } finally {
-        shadow.querySelectorAll("[data-third-party-services]").forEach(root.STSettingsFields.acceptEdit);
-        setInputsDisabled(shadow, false);
-        if (button) {
-          button.disabled = false;
-        }
+        activeAction = "";
+        syncControls(shadow);
       }
     }
 
-    async function testConnection(shadow, button) {
-      const next = read(shadow);
-      conf = next;
-      publishConfig();
-      const key = String(next.isthereanydeal?.key || "").trim();
+    async function testConnection(shadow) {
+      const draft = validateItadDraft(shadow, text("settings.thirdParty.testTitle", "ITAD 测试"));
+      if (!draft) return;
+      const key = draft.value ?? getPath(persistedConf, itadKeyPath);
       const id = requestId();
       const operationId = root.STLoggerFactory?.createOperationId?.() || "";
 
@@ -417,11 +460,8 @@
         return;
       }
 
-      const oldText = button?.textContent || "";
-      if (button) {
-        button.disabled = true;
-        button.textContent = text("settings.thirdParty.testing", "测试中");
-      }
+      activeAction = "test";
+      syncControls(shadow);
       const startedAt = Date.now();
       log.info("itad-test-start", "开始测试 ITAD 连接", {
         operationId,
@@ -485,28 +525,25 @@
         });
         dialog(shadow, { title: text("settings.thirdParty.testFailedTitle", "ITAD 测试失败"), message: failure.message });
       } finally {
-        if (button) {
-          button.disabled = false;
-          button.textContent = oldText;
-        }
+        activeAction = "";
+        syncControls(shadow);
       }
     }
 
     function html() {
       const startedAt = Date.now();
       const fields = getFields();
+      const steamKey = fields.find(field => field.key === "steamWebApiKey");
       const body = `
         <div class="settings-form">
           <details class="settings-card section-card"${privateSettings && new URLSearchParams(root.location.search).get("category") === "third-party-services" ? " open" : ""}>
             <summary class="section-header settings-fold-title">
               <div class="dot"></div>
-              <div class="title">${esc(text("settings.feature.third-party-services.name", "第三方服务配置"))}</div>
-              <div class="hint">${hasItadKey(conf)
-                ? text("settings.thirdParty.keyConfigured", "已填写 ITAD Key")
-                : text("settings.thirdParty.keyMissing", "未填写 ITAD Key")}</div>
+              <div class="title">${esc(text("settings.feature.third-party-services.name", "数据服务配置"))}</div>
+              <div class="hint" data-itad-key-status>${esc(itadKeyStatus(getPath(persistedConf, itadKeyPath)))}</div>
             </summary>
             <div class="settings-grid">
-              ${fields.map((field) => `
+              ${fields.filter(field => field !== steamKey).map((field) => `
                 <div class="settings-row form-row">
                   <span class="settings-label label">${esc(root.STSettingsFields?.label?.(field) || field.label)}</span>
                   <span class="settings-value control">${input(field)}</span>
@@ -514,10 +551,11 @@
               `).join("")}
             </div>
             <div class="settings-actions form-footer">
-              <button class="settings-save third-party-services-test btn btn-secondary" type="button">${text("settings.thirdParty.testConnection", "测试 ITAD")}</button>
-              <button class="settings-save third-party-services-save btn btn-blue" type="button">${text("common.saveSettings", "保存设置")}</button>
+              <button class="third-party-services-test btn btn-secondary" type="button">${esc(text("settings.thirdParty.test", "测试"))}</button>
+              <button class="third-party-services-save btn btn-blue" type="button">${esc(text("common_save", "保存"))}</button>
             </div>
           </details>
+          ${steamKey ? steamSection() : ""}
         </div>
       `;
       log.info("third-party-services-panel-open", "第三方服务面板打开", {
@@ -529,38 +567,36 @@
       return body;
     }
 
+    function steamSection() {
+      return `<details class="settings-card section-card" open>
+        <summary class="section-header settings-fold-title">
+          <span class="dot"></span><span class="title">${esc(text("settings.thirdParty.steamSection", "Steam 相关"))}</span>
+        </summary>
+        <div data-steam-key-frame-host>
+          <div class="settings-card-note" role="status" data-steam-key-frame-status></div>
+        </div>
+      </details>`;
+    }
+
     function handleClick(event, shadow) {
-      const openKey = event.target.closest("[data-steam-web-api-key-open]");
-      if (openKey) {
-        if (!openKey.disabled) void openSteamKeySettings(shadow, openKey);
-        return true;
-      }
-      const clearKey = event.target.closest(clearSteamKeySelector);
-      if (clearKey) {
-        const input = shadow.querySelector(steamKeySelector);
-        if (privateSettings && input && !input.disabled) {
-          input.value = "";
-          input.dataset.clear = "true";
-          input.placeholder = text("settings.thirdParty.steamKeyPendingClear", "保存后清除密钥");
-          clearKey.hidden = true;
-          root.STSettingsFields.recordEdit(input);
-          input.focus();
-        }
+      const clear = event.target.closest(itadClearSelector);
+      if (clear) {
+        if (!activeAction && event.isTrusted) root.STSettingsFields.editableCredential(clear.previousElementSibling).clear();
         return true;
       }
       const test = event.target.closest(".third-party-services-test");
       if (test) {
-        testConnection(shadow, test);
+        if (!activeAction && !test.disabled) void testConnection(shadow);
         return true;
       }
       const submit = event.target.closest(".third-party-services-save");
       if (!submit) {
         return false;
       }
-      if (submit.disabled) {
+      if (activeAction || submit.disabled) {
         return true;
       }
-      save(shadow, submit);
+      void save(shadow);
       return true;
     }
 
@@ -575,11 +611,14 @@
     }
 
     return Object.freeze({
+      bind,
       getConfig,
       handleChange,
       handleClick,
       html,
-      loadSteamKeyStatus,
+      hasSteamFormDraft: () => steamForm?.pending === true,
+      mountSteamForm,
+      unmountSteamForm,
       read,
       setConfig,
     });

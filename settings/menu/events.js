@@ -95,6 +95,7 @@
       render: shell.render,
       setupPending: options.setupPending,
       callPanelOpen: shell.callPanelOpen,
+      callPanelClose: shell.callPanelClose,
       callPageOpen: shell.callPageOpen,
       playStartupAnimation: options.playStartupAnimation,
       openFilteredReviews: (targetShadow) => panels.review().openFilteredReviews(targetShadow),

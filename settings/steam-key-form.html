@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Steam 相关</title>
+  <style>body { margin: 0; background: transparent; }</style>
+</head>
+<body>
+  <template id="steam-key-template">
+    <form data-steam-key-form method="post">
+      <div class="settings-grid">
+        <div class="settings-row form-row">
+          <label class="settings-label label" for="steam-web-api-key"></label>
+          <span class="settings-value control">
+            <span class="settings-key-field">
+              <input class="settings-control" id="steam-web-api-key" name="apiKey" type="password"
+                autocomplete="off" spellcheck="false" data-steam-web-api-key disabled>
+              <button class="btn btn-secondary" type="button" data-credential-clear hidden disabled></button>
+            </span>
+          </span>
+        </div>
+      </div>
+      <footer class="settings-actions form-footer steam-key-actions">
+        <span data-steam-key-status role="status"></span>
+        <button class="btn btn-secondary" type="button" data-steam-key-test disabled></button>
+        <button class="btn btn-blue" type="submit" disabled></button>
+      </footer>
+    </form>
+  </template>
+  <script defer src="../shared/config.js"></script>
+  <script defer src="../shared/logger-schema.js"></script>
+  <script defer src="../extension/runtime/logger.js"></script>
+  <script defer src="../shared/logger-factory.js"></script>
+  <script defer src="../shared/i18n.js"></script>
+  <script defer src="../shared/styles/theme.js"></script>
+  <script defer src="../shared/styles/components.js"></script>
+  <script defer src="../shared/runtime/message-bus.js"></script>
+  <script defer src="../shared/settings-bus.js"></script>
+  <script defer src="./storage.js"></script>
+  <script defer src="./ui/styles.js"></script>
+  <script defer src="./ui/fields.js"></script>
+  <script defer src="./steam-key-form.js"></script>
+</body>
+</html>

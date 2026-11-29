@@ -71,6 +71,7 @@
     const setActiveCat = typeof options.setActiveCat === "function" ? options.setActiveCat : noop;
     const render = typeof options.render === "function" ? options.render : noop;
     const callPanelOpen = typeof options.callPanelOpen === "function" ? options.callPanelOpen : noop;
+    const callPanelClose = typeof options.callPanelClose === "function" ? options.callPanelClose : noop;
     const callPageOpen = typeof options.callPageOpen === "function" ? options.callPageOpen : noop;
     const playStartupAnimation = typeof options.playStartupAnimation === "function" ? options.playStartupAnimation : noop;
     const openFilteredReviews = typeof options.openFilteredReviews === "function" ? options.openFilteredReviews : noop;
@@ -197,6 +198,7 @@
         return false;
       }
       bound = false;
+      callPanelClose();
       for (const disposeOne of disposers.splice(0)) {
         try {
           disposeOne();
@@ -225,6 +227,7 @@
       globalThis.STSettingsDialogs?.cancel();
       globalThis.STSettingsPages?.get("about")?.dispose();
       panel.classList.remove("open");
+      callPanelClose();
       window.setTimeout(() => {
         if (!panel.classList.contains("open") && !panel.querySelector(".settings-dialog-layer")) {
           panel.classList.remove("dialog-only");

@@ -1800,15 +1800,18 @@
           justify-content: flex-end;
         }
 
-        .steam-web-api-key-controls {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          width: min(280px, 100%);
+        [data-steam-key-frame-host] iframe {
+          display: block;
+          width: 100%;
+          border: 0;
         }
-        .steam-web-api-key-controls .settings-control { flex: 1; min-width: 0; }
-        .steam-web-api-key-controls button { flex: none; }
-        .steam-web-api-key-controls [hidden] { display: none; }
+        .steam-key-actions { flex-wrap: wrap; }
+        [data-steam-key-status] {
+          flex: 1 1 auto;
+          margin-inline-end: auto;
+          color: var(--st-color-text-secondary);
+          font-size: 13px;
+        }
 
         .translate-control,
         .settings-control {
@@ -2168,6 +2171,36 @@
         .btn-secondary:hover {
           border-color: var(--st-dialog-border-hover, var(--st-color-border-hover));
           background: var(--st-dialog-secondary-bg-hover, var(--st-color-surface-subtle-hover));
+        }
+
+        .settings-key-field {
+          position: relative;
+          display: block;
+          width: min(280px, 100%);
+        }
+
+        .settings-key-field > .settings-control { display: block; width: 100%; }
+        .settings-key-field:has(> [data-credential-clear]:not([hidden])) > .settings-control {
+          padding-inline-end: 5em;
+        }
+
+        .settings-key-field > [data-credential-clear] {
+          position: absolute;
+          inset-block: 4px;
+          inset-inline-end: 4px;
+          height: auto;
+          padding-inline: 8px;
+          line-height: 1;
+        }
+
+        .settings-key-field > [data-credential-clear][hidden] { display: none; }
+
+        .settings-key-field > [data-credential-clear]:disabled,
+        .third-party-services-test:disabled,
+        .third-party-services-save:disabled,
+        .steam-key-actions > .btn:disabled {
+          opacity: .55;
+          cursor: not-allowed;
         }
 
         .btn-blue,

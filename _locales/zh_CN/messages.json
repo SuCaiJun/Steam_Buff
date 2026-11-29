@@ -712,7 +712,7 @@
     "message": "控制 AI 请求是否可用。"
   },
   "settings_feature_third_party_services_name": {
-    "message": "第三方服务配置"
+    "message": "数据服务配置"
   },
   "settings_feature_third_party_services_desc": {
     "message": "控制第三方数据服务是否启用，以及 IsThereAnyDeal API Key。"
@@ -5238,13 +5238,19 @@
     "message": "ITAD 测试接口响应格式异常。"
   },
   "settings_thirdParty_saveFailed": {
-    "message": "第三方服务配置保存失败，请稍后重试。"
+    "message": "数据服务配置保存失败，请稍后重试。"
   },
   "settings_thirdParty_saveException": {
-    "message": "第三方服务配置保存异常，请稍后重试。"
+    "message": "数据服务配置保存异常，请稍后重试。"
   },
   "settings_thirdParty_testTitle": {
     "message": "ITAD 测试"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "请填写有效的 ITAD API Key。需要清除时，请删空输入框。"
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "ITAD 密钥已在另一处更改，请重新编辑后保存。"
   },
   "settings_thirdParty_keyRequired": {
     "message": "请先填写 ITAD API Key。"
@@ -5265,7 +5271,7 @@
     "message": "已收到 ITAD 测试接口响应。"
   },
   "settings_thirdParty_title": {
-    "message": "第三方服务"
+    "message": "第三方扩展"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "已填写 ITAD Key"
@@ -5273,23 +5279,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "未填写 ITAD Key"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "测试 ITAD"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "正在加载 Steam 密钥表单…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "配置 Steam 密钥"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "Steam 密钥表单加载失败，请重新打开设置。"
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "清除密钥"
+  "settings_ai_headerValueRequired": {
+    "message": "请求头已变更，请重新输入对应的凭据值。"
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "已保存，留空保留"
+  "onboarding_clearCredentialDraft": {
+    "message": "清空输入"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "保存后清除密钥"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam 相关"
+  },
+  "settings_thirdParty_test": {
+    "message": "测试"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API Key 验证通过。"
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "请先填写 Steam Web API Key。"
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Steam Web API Key 格式无效，请检查后重试。"
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam 拒绝了此密钥，请核对密钥和权限。"
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam 请求过于频繁，请稍后重试。"
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "Steam 测试超时，请稍后重试。"
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam 返回的数据格式异常。"
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam 测试失败（HTTP $status$）。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "Steam 测试失败，请稍后重试。"
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "密钥状态读取失败"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "Steam 密钥已在另一处更改，请重新编辑后保存。"
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "第三方价格数据加载失败，请稍后重试。"

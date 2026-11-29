@@ -349,12 +349,20 @@
       const field = key => {
         const item = fields.find(row => row.key === key);
         const hide = key === "key" && draft.keyMode === "none" || key === "keyName" && !["header", "param"].includes(draft.keyMode);
-        return row(key === "key" ? uiText("settings_ai_apiKey", "API 密钥") : uiText(`settings_field_ai_${key}_label`, item.label), fieldInput({
+        const label = key === "key" ? uiText("settings_ai_apiKey", "API 密钥") : uiText(`settings_field_ai_${key}_label`, item.label);
+        const input = fieldInput({
           field: { ...item, options: item.options?.map(option => ({
             ...option, label: uiText(`settings_field_ai_${key}_option_${option.value}`, option.label),
           })) },
           value: key === "key" ? "" : draft[key], dataset: "data-ai", className: "settings-control",
-        }), `data-ai-field="${key}" ${hide ? "hidden" : ""}`);
+        });
+        if (key === "key") return `<div class="settings-row form-row" data-ai-field="key" ${hide ? "hidden" : ""}>
+          <span class="settings-label label">${esc(label)}</span>
+          <span class="settings-value control"><span class="settings-credential-controls">
+            ${input}<button type="button" class="btn btn-secondary" data-ai-editor-action="clear-key" hidden>${esc(uiText("common_clear", "清空"))}</button>
+          </span></span>
+        </div>`;
+        return row(label, input, `data-ai-field="${key}" ${hide ? "hidden" : ""}`);
       };
       return `<div class="settings-grid" data-ai-editor>
           ${row(providerText, chooser)}${row(uiText("settings_ai_connectionName", "连接名称"), name)}${field("key")}
@@ -518,7 +526,7 @@
       const save = form.querySelector('[type="submit"]');
       const saveFailed = () => uiText("settings_ai_chat_preferences_error", "读取或保存设置失败，请重试。");
       let saved;
-      try { saved = await storage.getAiSearchState(); }
+      try { saved = await storage.getAiSearchState({ includeKeyLength: true }); }
       catch (error) {
         log.error("ai-search-settings-read-failed", "读取搜索服务配置失败", { error });
         if (form.isConnected) status.textContent = saveFailed();
@@ -531,8 +539,7 @@
 
       function sync() {
         key.disabled = !provider.value;
-        key.placeholder = provider.value && provider.value === saved.provider
-          ? uiText("settings_ai_search_key_saved", "已保存 API 密钥") : "";
+        root.STSettingsFields.showCredentialMask(key, provider.value === saved.provider ? saved.keyLength : 0);
         save.disabled = fields.disabled || (provider.value
           ? provider.value !== saved.provider && !key.value.trim() : !saved.provider && !saved.invalid);
       }
@@ -564,15 +571,18 @@
           if (selection) await requestAiGatewayPermission({ enabled: true, host: selection.endpoint }, shadow, operationId, undefined, form);
           if (!form.isConnected) return;
           if (reuseKey) {
-            const current = await storage.getAiSearchState();
+            const current = await storage.getAiSearchState({ includeKeyLength: true });
             if (current.provider !== selection.id) {
               saved = current;
               provider.value = saved.provider;
               status.textContent = uiText("settings_ai_search_changed", "搜索服务设置已更新，请检查当前配置。");
               return;
             }
-          } else await storage.setAiSearch(selection ? { provider: selection.id, apiKey } : null, { operationId });
-          saved = { provider: selection?.id || "", invalid: false };
+            saved = current;
+          } else {
+            await storage.setAiSearch(selection ? { provider: selection.id, apiKey } : null, { operationId });
+            saved = { provider: selection?.id || "", invalid: false, keyLength: selection ? apiKey.length : 0 };
+          }
           key.value = "";
           status.textContent = uiText("common_saved", "已保存");
         } catch (error) {
@@ -730,7 +740,8 @@
 
     function draftValues(card) {
       return Object.fromEntries(Array.from(card.querySelectorAll("[data-ai]"))
-        .map((control) => [control.dataset.ai, control.value]));
+        .map(control => [control.dataset.ai, control.dataset.ai === "key"
+          ? root.STSettingsFields.credentialValue(control) : control.value]));
     }
 
     function tokenLimit(value) {
@@ -746,14 +757,19 @@
     const hasDirectoryCapabilities = model => model?.reasoning !== undefined ||
       model?.contextWindow !== undefined || model?.maxOutputTokens !== undefined;
 
-    function readConnection(form, draft) {
+    function readConnection(form, draft, maskedHeaders) {
       const { headers, ...values } = draftValues(form);
       const name = values.name.trim();
       if (!name) throw new Error(uiText("settings.ai.nameRequired", "请填写服务名称"));
       const entries = headers.split(/\r?\n/).filter(line => line.trim()).map(line => {
         const colon = line.indexOf(":");
         if (colon < 1) throw new Error(uiText("settings_ai_headerInvalid", "每行填写一个请求头，名称和值用冒号分隔。"));
-        return { name: line.slice(0, colon).trim(), value: line.slice(colon + 1).trim() };
+        const name = line.slice(0, colon).trim(), value = line.slice(colon + 1).trim();
+        const saved = maskedHeaders.get(name.toLowerCase());
+        if (saved?.mask !== value && /^\*+$/.test(value) && [...maskedHeaders.values()].some(header => header.mask === value) &&
+            !draft.headers?.some(header => header.name.toLowerCase() === name.toLowerCase() && header.value === value))
+          throw new Error(uiText("settings_ai_headerValueRequired", "请求头已变更，请重新输入对应的凭据值。"));
+        return { name, value: saved?.mask === value ? saved.value : value };
       });
       const { models, headers: previous, ...connection } = draft;
       return { ...connection, ...values, name, ...(entries.length && { headers: entries }) };
@@ -985,6 +1001,25 @@
       const life = new AbortController();
       const reasoningTargets = new WeakMap();
       const control = name => form.querySelector(`[data-ai="${name}"]`);
+      const maskedHeaders = new Map();
+      const setHeaders = (headers = []) => {
+        maskedHeaders.clear();
+        control("headers").value = headers.map(({ name, value }) => {
+          if (/(?:^|[-_])(?:authorization|key|api[-_]?key|subscription[-_]?key|token|secret|password)(?:$|[-_])/i.test(name)) {
+            const mask = root.STSettingsFields.credentialMask(value);
+            maskedHeaders.set(name.toLowerCase(), { mask, value });
+            return name + ": " + mask;
+          }
+          return name + ": " + value;
+        }).join("\n");
+      };
+      const syncKeyClear = () => {
+        form.querySelector('[data-ai-editor-action="clear-key"]').hidden = !root.STSettingsFields.credentialValue(control("key"));
+      };
+      const resetKey = value => {
+        root.STSettingsFields.setSavedCredential(control("key"), value);
+        syncKeyClear();
+      };
       const rows = () => [...list.children];
       const original = row => draft.models.find(model => model.id === row.dataset.aiModelRow);
       const field = (row, name) => row.querySelector(`[data-ai-model-field="${name}"]`);
@@ -1117,7 +1152,7 @@
         try {
           const result = await chooseModels(ask, async signal => {
             try {
-              const connection = readConnection(form, draft);
+              const connection = readConnection(form, draft, maskedHeaders);
               return await ai.detectModels(connection, item => authorize(item, operationId, signal),
                 { operationId, signal, details: true });
             } catch (error) {
@@ -1135,8 +1170,8 @@
       }
       function changeProvider() {
         provider = providers.find(preset => preset.id === control("provider").value);
-        control("key").value = "";
-        control("headers").value = "";
+        resetKey("");
+        setHeaders();
         if (provider.id !== "custom") {
           const next = ai.presetConnection(provider);
           for (const name of ["host", "keyMode", "keyName"]) control(name).value = next[name];
@@ -1154,8 +1189,8 @@
         node.dataset.aiModal = "";
         root.STDomUtils.setTrustedHTML(node, root.STDomUtils.trustedHTML(
           editorHtml(values, providers, provider, wizard ? registry.aiConcurrency : undefined), "settings-ai-services"));
-        control("key").value = draft.key;
-        control("headers").value = (draft.headers || []).map(({ name, value }) => `${name}: ${value}`).join("\n");
+        resetKey(draft.key);
+        setHeaders(draft.headers);
         list = node.querySelector("[data-ai-model-list]");
         draft.models.forEach((model, index) => appendModel(prefill && index === 0
           ? { ...model, model: preset.model || "", temperature: provider.temperature } : model));
@@ -1173,11 +1208,12 @@
           if (name === "host") {
             const next = origin(event.target.value);
             if (hostOrigin !== next) {
-              control("key").value = "";
-              control("headers").value = "";
+              resetKey("");
+              setHeaders();
             }
             hostOrigin = next;
           }
+          if (name === "key") syncKeyClear();
           if (["host", "key", "keyName", "headers"].includes(name)) catalog = undefined;
           const row = event.target.closest("[data-ai-model-row]");
           if (row && event.target.closest(".ai-model-reasoning")) reasoningTargets.set(row, reasoningKey(row));
@@ -1205,6 +1241,14 @@
           if (!button) return;
           const row = button.closest("[data-ai-model-row]");
           const action = button.dataset.aiEditorAction;
+          if (action === "clear-key") {
+            resetKey("");
+            catalog = undefined;
+            refreshOpenModels();
+            control("key").focus();
+            onChange?.();
+            return;
+          }
           if (action === "add") addNew();
           if (action === "fetch") void fetchModels().catch(error => {
             log.error("ai-model-picker-failed", "选择模型失败", { error });
@@ -1281,7 +1325,7 @@
         const row = selectedRow();
         if (!row) throw new Error(uiText("settings_ai_modelIdRequired", "请填写模型 ID"));
         const key = testKey(row);
-        const connection = readConnection(form, draft);
+        const connection = readConnection(form, draft, maskedHeaders);
         const item = { ...connection, ...read(row, connection) };
         if (wizard && item.keyMode !== "none" && !item.key)
           throw new Error(uiText("onboarding_enterAnAccessKey", "请填写访问密钥。"));
@@ -1297,7 +1341,7 @@
       function candidate(enabled = registry.enabled) {
         const flags = { enabled, aiConcurrency: aiConcurrency() };
         if (wizard && !enabled) return { value: { ...registry, ...flags } };
-        const connection = readConnection(form, draft);
+        const connection = readConnection(form, draft, maskedHeaders);
         const models = rows().filter(row => row.dataset.aiModelRow !== ai.DEFAULT_SERVICE_ID ||
           defaultModelId === ai.DEFAULT_SERVICE_ID || field(row, "model").value.trim());
         const item = { ...connection, models: models.map(row => read(row, connection)) };

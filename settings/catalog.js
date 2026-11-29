@@ -1105,7 +1105,7 @@
       items: Object.freeze([
         {
           id: "third-party-services",
-          name: "第三方服务配置",
+          name: "数据服务配置",
           desc: "控制第三方数据服务是否启用，以及 IsThereAnyDeal API Key。",
           sourceTip: SOURCE_TIPS.isthereanydeal,
           area: "settings",

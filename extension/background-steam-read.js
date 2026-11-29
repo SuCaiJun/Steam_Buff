@@ -49,10 +49,11 @@
     return { start, total: items.length, nextStart: next < items.length ? next : null, items: items.slice(start, next) };
   }
 
-  async function key() {
-    const value = await root.STSettings.storage.getSteamWebApiKey();
-    if (!value) throw fault("STEAM_API_KEY_REQUIRED", "请先在「第三方服务 → 第三方服务配置」保存 Steam Web API Key");
-    if (!/^[!-~]+$/.test(value)) throw fault("STEAM_API_KEY_INVALID", "Steam Web API Key 格式无效，请检查本机设置");
+  async function key(candidate) {
+    const value = candidate === undefined ? await root.STSettings.storage.getSteamWebApiKey() : candidate;
+    if (typeof value !== "string" || value && !/^[!-~]+$/.test(value))
+      throw fault("STEAM_API_KEY_INVALID", "Steam Web API Key 格式无效，请检查本机设置");
+    if (!value) throw fault("STEAM_API_KEY_REQUIRED", "请先在「第三方服务 → Steam 相关」保存 Steam Web API Key");
     return value;
   }
 
@@ -94,6 +95,15 @@
       throw apiHttpFailure(response.status);
     }
     return data;
+  }
+
+  async function testKey(candidate) {
+    return root.STNetworkRequest.run(TIMEOUT_MS, async signal => {
+      const credential = await key(candidate);
+      // 使用 Steamworks 文档的示例 ID，测试结果只返回鉴权状态。
+      const data = await api(steamApi.playerSummaries(["77561197978236369"]), credential, signal);
+      if (!Array.isArray(data?.response?.players)) throw invalid("Steam 档案列表结构无效");
+    });
   }
 
   const info = (source, url) => ({ source, url, checkedAt: new Date().toISOString() });
@@ -421,5 +431,5 @@
     }
   }
 
-  root.STBackgroundSteamRead = Object.freeze({ execute, usesSession, captureAccount });
+  root.STBackgroundSteamRead = Object.freeze({ execute, usesSession, captureAccount, testKey });
 })(globalThis);

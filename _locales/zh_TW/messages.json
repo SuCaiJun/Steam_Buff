@@ -712,7 +712,7 @@
     "message": "控制 AI 請求是否可用。"
   },
   "settings_feature_third_party_services_name": {
-    "message": "第三方服務設定"
+    "message": "資料服務設定"
   },
   "settings_feature_third_party_services_desc": {
     "message": "控制第三方資料服務是否啟用，以及 IsThereAnyDeal API Key。"
@@ -5238,13 +5238,19 @@
     "message": "ITAD 測試介面回應格式異常。"
   },
   "settings_thirdParty_saveFailed": {
-    "message": "第三方服務設定儲存失敗，請稍後重試。"
+    "message": "資料服務設定儲存失敗，請稍後再試。"
   },
   "settings_thirdParty_saveException": {
-    "message": "第三方服務設定儲存時發生錯誤，請稍後重試。"
+    "message": "資料服務設定儲存時發生錯誤，請稍後再試。"
   },
   "settings_thirdParty_testTitle": {
     "message": "ITAD 測試"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "請填寫有效的 ITAD API Key。需要清除時，請刪空輸入欄。"
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "ITAD 金鑰已在另一處變更，請重新編輯後儲存。"
   },
   "settings_thirdParty_keyRequired": {
     "message": "請先填寫 ITAD API Key。"
@@ -5265,7 +5271,7 @@
     "message": "已收到 ITAD 測試介面回應。"
   },
   "settings_thirdParty_title": {
-    "message": "第三方服務"
+    "message": "第三方擴充功能"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "已填寫 ITAD Key"
@@ -5273,23 +5279,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "未填寫 ITAD Key"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "測試 ITAD"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "正在載入 Steam 金鑰表單…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "設定 Steam 金鑰"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "無法載入 Steam 金鑰表單，請重新開啟設定。"
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "清除金鑰"
+  "settings_ai_headerValueRequired": {
+    "message": "請求標頭已變更，請重新輸入對應的憑據值。"
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "已儲存，留空保留"
+  "onboarding_clearCredentialDraft": {
+    "message": "清空輸入"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "儲存後清除金鑰"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam 相關"
+  },
+  "settings_thirdParty_test": {
+    "message": "測試"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API Key 驗證成功。"
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "請先填寫 Steam Web API Key。"
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Steam Web API Key 格式無效，請檢查後再試。"
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam 拒絕了此金鑰，請核對金鑰與權限。"
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam 請求過於頻繁，請稍後再試。"
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "Steam 測試逾時，請稍後再試。"
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam 傳回的資料格式異常。"
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam 測試失敗（HTTP $status$）。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "Steam 測試失敗，請稍後再試。"
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "無法讀取金鑰狀態"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "Steam 金鑰已在另一處變更，請重新編輯後儲存。"
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "第三方價格資料載入失敗，請稍後重試。"

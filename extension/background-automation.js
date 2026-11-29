@@ -3542,16 +3542,21 @@
     if (["test-tool", "test-library", "test-workflow", "test-instruction", "manual-run"].includes(request.action)) checkReset();
     if (request.action === "test-tool" || request.action === "test-library") return testTool(request, previewKey);
     if (request.action === "test-workflow") return testWorkflow(request, previewKey, onPreviewLog);
-    if (request.action === "tool-credential") {
+    if (request.action === "tool-credential" || request.action === "tool-credential-length") {
       return configExclusive(async () => {
+        const readOnly = request.action === "tool-credential-length";
         const { toolId, nodeId, value, revision, executionId, origin, header, epoch } = request;
         const bundle = await root.STSettings.storage.getWorkflow();
         const tool = bundle.tools?.find(item => item.id === toolId);
         const node = tool && [...flow.walk(tool.steps)].find(item => item.id === nodeId);
-        if (!node?.keyHeader || typeof value !== "string" || tool.revision !== revision || tool.executionId !== executionId || bundle.epoch !== epoch ||
+        if (!node?.keyHeader || (!readOnly && typeof value !== "string") || tool.revision !== revision || tool.executionId !== executionId || bundle.epoch !== epoch ||
           node.origin !== origin || node.keyHeader !== header)
           throw new TypeError("HTTP 密钥配置已变更，请关闭窗口并重新设置密钥");
         const key = toolKey(tool, node), credentials = await toolCredentials();
+        if (readOnly) {
+          const saved = credentials[key];
+          return saved?.origin === origin && saved.header === header ? Array.from(saved.value).length : 0;
+        }
         if (!value) delete credentials[key];
         else {
           try { new Headers({ [node.keyHeader]: value }); }

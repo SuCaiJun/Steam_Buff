@@ -4396,7 +4396,9 @@
     const nodes = [...flow.walk(tool.steps, true)].filter(node => node.action === "http-request" && node.keyHeader);
     if (!nodes.length) return;
     const epoch = state.bundle.epoch;
-    let container;
+    let container, credentialRequest = 0;
+    const target = node => ({ toolId: tool.id, nodeId: node.id, revision: tool.revision, executionId: tool.executionId,
+      epoch, origin: node.origin, header: node.keyHeader });
     await state.ctx.dialog(state.shadow, {
       title: tr("workflow_tool_credentials", "本机密钥"), className: "aw-param-dialog", form: true,
       render(node) {
@@ -4405,6 +4407,24 @@
           <select data-credential-node>${options(nodes.map(item => [item.id, item.origin + " · " + item.keyHeader + " · " + item.id]), nodes[0].id)}</select></label>
           <label>${esc(tr("workflow_tool_key_value", "密钥值（含所需前缀）"))}<input type="password" autocomplete="off" data-key-value></label>
           <div class="aw-error" role="alert"></div></div>`);
+        const choice = node.querySelector("[data-credential-node]");
+        const input = node.querySelector("[data-key-value]");
+        const errorText = node.querySelector(".aw-error");
+        const loadMask = async () => {
+          const selected = nodes.find(item => item.id === choice.value);
+          const request = ++credentialRequest;
+          input.value = "";
+          root.STSettingsFields.showCredentialMask(input, 0);
+          errorText.textContent = "";
+          try {
+            const length = await view().rpc("tool-credential-length", target(selected));
+            if (input.isConnected && credentialRequest === request) root.STSettingsFields.showCredentialMask(input, length);
+          } catch (error) {
+            if (input.isConnected && credentialRequest === request) reportFailure(error, errorText);
+          }
+        };
+        choice.addEventListener("change", loadMask);
+        void loadMask();
       },
       actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "clear", label: tr("workflow_tool_clear_key", "清除密钥") },
         { id: "save", label: tr("common_save", "保存"), primary: true }],
@@ -4416,8 +4436,7 @@
             tr("workflow_tool_clear_key_confirm", "清除后，此 HTTP 指令需重新填写密钥才能运行。"))) return false;
           if (action === "save" && !value) throw new Error(tr("workflow_tool_key_required", "请输入密钥值"));
           const node = nodes.find(item => item.id === container.querySelector("[data-credential-node]").value);
-          await view().rpc("tool-credential", { toolId: tool.id, nodeId: node.id, revision: tool.revision, executionId: tool.executionId,
-            epoch, origin: node.origin, header: node.keyHeader, value });
+          await view().rpc("tool-credential", { ...target(node), value });
           return true;
         } catch (error) { reportFailure(error, container.querySelector(".aw-error")); return false; }
       },

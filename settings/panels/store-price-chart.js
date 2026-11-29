@@ -379,7 +379,9 @@
       button.disabled = true;
       const operationId = root.STLoggerFactory?.createOperationId?.() || "";
       try {
-        const result = await storage.setStorePriceChartSettings?.({ thirdPartyServices, storePriceChart: chart }, { operationId });
+        const result = await storage.setStorePriceChartSettings?.({ thirdPartyServices, storePriceChart: chart }, {
+          operationId, preserveItadKey: true,
+        });
         if (!result) throw new Error("STORAGE_REJECTED");
         thirdPartyServices = clone(result.thirdPartyServices);
         chart = normalizeChart(result.storePriceChart);
