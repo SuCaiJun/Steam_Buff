@@ -15,6 +15,7 @@
   const USER_LIMIT = 16000;
   const CONTEXT_LIMIT = 160000;
   const TURN_MS = 90000;
+  const APPROVAL_KEEPALIVE_MS = 20000;
   const TITLE_MS = 10000;
   const SUMMARY_MS = 30000;
   const SUMMARY_LIMIT = 8000;
@@ -1040,16 +1041,26 @@
               proposal.checkout && request.supportsCheckoutApproval !== true)
             throw fault("CHAT_APPROVAL_REOPEN", "请重新打开聊天以处理工具审批");
           const id = crypto.randomUUID();
+          let heartbeat;
           const clear = () => {
+            clearTimeout(heartbeat);
             approval = null;
             controller.signal.removeEventListener("abort", abort);
           };
           const abort = () => { clear(); reject(controller.signal.reason); };
+          // 仅在等待用户决定时通过 Port 续活 MV3 后台，沿用本轮的总超时。
+          const keepAlive = () => {
+            try {
+              port.postMessage({ type: "approval-keepalive" });
+              heartbeat = setTimeout(keepAlive, APPROVAL_KEEPALIVE_MS);
+            } catch (error) { controller.abort(error); }
+          };
           approval = { id, sequence: request.sequence, resolve(value) { clear(); resolve(value); } };
           controller.signal.addEventListener("abort", abort, { once: true });
           try {
             waiting();
             emit({ ...proposal, type: "tool-approval", id });
+            heartbeat = setTimeout(keepAlive, APPROVAL_KEEPALIVE_MS);
           }
           catch (error) { clear(); reject(error); }
         });

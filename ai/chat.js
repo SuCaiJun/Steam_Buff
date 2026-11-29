@@ -294,7 +294,8 @@
         preferenceSaves.delete(message.sequence);
         return;
       }
-      if (message.sequence !== pending?.sequence) return;
+      // 连接保活消息不带请求序号，也不更新审批卡。
+      if (!pending || message.sequence !== pending.sequence) return;
       const { progress, resolve, reject } = pending;
       if (message.type === "tool-approval") return progress?.(message, approved => {
         if (port === opened && pending?.sequence === message.sequence) opened.postMessage({
