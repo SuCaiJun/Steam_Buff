@@ -11806,6 +11806,12 @@
   "settings_ai_services_section": {
     "message": "서비스 목록"
   },
+  "settings_ai_chat_nickname": {
+    "message": "AI 대화 닉네임"
+  },
+  "settings_ai_chat_nickname_desc": {
+    "message": "입력란을 비우고 저장하면 기본 닉네임으로 돌아갑니다."
+  },
   "settings_ai_chat_prompt": {
     "message": "연결할 프롬프트"
   },

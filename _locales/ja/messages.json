@@ -11806,6 +11806,12 @@
   "settings_ai_services_section": {
     "message": "サービス一覧"
   },
+  "settings_ai_chat_nickname": {
+    "message": "AI チャットのニックネーム"
+  },
+  "settings_ai_chat_nickname_desc": {
+    "message": "入力欄を空にして保存すると、既定のニックネームに戻ります。"
+  },
   "settings_ai_chat_prompt": {
     "message": "関連付けるプロンプト"
   },

@@ -25,6 +25,7 @@
   const log = root.STLoggerFactory.createLogger("settings", "ai");
   const CHAT_SHORTCUT = "ai-chat-send-shortcut";
   const CHAT_PROMPT = "ai-chat-prompt";
+  const chatNickname = root.STConfig.aiChatNickname;
 
   function fallback(value, name) {
     if (typeof value === "function") {
@@ -599,6 +600,7 @@
     function chatHtml() {
       const catalog = options.catalog || root.STSettings.catalog;
       const title = uiText("settings_ai_entry_section", "对话入口");
+      const nickname = catalog.featureById(chatNickname.id);
       const prompt = catalog.featureById(CHAT_PROMPT);
       const switches = chatEntries.map(id => {
         const item = catalog.featureById(id);
@@ -612,6 +614,7 @@
       return `<form class="settings-card section-card ai-entry-card" data-ai-chat-form aria-labelledby="st-ai-chat-entry-title">
         <h3 class="section-header" id="st-ai-chat-entry-title"><span class="title">${esc(title)}</span></h3>
         <fieldset class="settings-grid ai-chat-entry-fields" disabled>
+          ${row(uiText(nickname.nameKey, nickname.name), `<input class="settings-control" type="text" name="${chatNickname.id}" autocomplete="off">`)}
           ${row(uiText(prompt.nameKey, prompt.name), `<select class="settings-control" name="${CHAT_PROMPT}"></select>`)}
           ${switches}
           <div class="settings-row form-row">
@@ -634,6 +637,7 @@
       const fields = form.querySelector("fieldset");
       const save = form.querySelector('[type="submit"]');
       const status = form.querySelector("[data-ai-chat-status]");
+      const nickname = form.elements.namedItem(chatNickname.id);
       const select = form.elements.namedItem(CHAT_PROMPT);
       const shortcut = form.elements.namedItem(CHAT_SHORTCUT);
       const syncShortcut = () => {
@@ -652,6 +656,7 @@
         const [states, workflow] = await Promise.all([storage.getAll({ strict: true }), storage.getWorkflow()]);
         if (!form.isConnected) return;
         saved = states;
+        nickname.value = saved[chatNickname.id] = chatNickname.normalize(states[chatNickname.id]);
         for (const [id, name] of root.STWorkflowView.promptChoices(workflow.prompts)) {
           select.add(new Option(name, id));
         }
@@ -678,12 +683,14 @@
       function draft() {
         return Object.fromEntries([
           ...chatEntries.map(id => [id, form.elements.namedItem(id).checked]),
+          [chatNickname.id, nickname.value],
           [CHAT_SHORTCUT, shortcut.value], [CHAT_PROMPT, select.value],
         ]);
       }
       function changes() {
         return Object.fromEntries(Object.entries(draft()).filter(([key, value]) => saved[key] !== value));
       }
+      nickname.addEventListener("input", () => { save.disabled = !Object.keys(changes()).length; });
       form.addEventListener("change", () => {
         syncShortcut();
         showStatus();
@@ -698,6 +705,8 @@
         try {
           await storage.setChatPreferences(values, { operationId });
           Object.assign(saved, values);
+          if (Object.hasOwn(values, chatNickname.id))
+            nickname.value = saved[chatNickname.id] = chatNickname.normalize(values[chatNickname.id]);
           if (Object.hasOwn(values, CHAT_PROMPT)) {
             for (const option of select.querySelectorAll("option[disabled]")) option.remove();
           }
@@ -720,7 +729,7 @@
         await root.STSettingsDialogs.notice(shadow, {
           title: uiText("settings_savePrompt_title", "保存成功"),
           message: uiText("settings.ai.settingsSaved", "AI 设置已保存。"),
-          focus: select,
+          focus: Object.hasOwn(values, chatNickname.id) ? nickname : select,
         });
       });
     }

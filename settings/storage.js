@@ -69,6 +69,11 @@
   function normalizeStored(id, value, fallback) {
     const control = api.catalog?.valueControl?.(id);
     if (control === "prompt") return value === undefined ? fallback : globalThis.STAI.isPromptId(value) ? value : "";
+    if (control === "text") {
+      if (value === undefined) return fallback;
+      if (typeof value !== "string" || /[\r\n]/u.test(value)) throw new TypeError("设置字段必须为单行文本：" + id);
+      return value.trim() ? value : fallback;
+    }
     if (control === "choice") {
       const allowed = new Set((api.catalog?.featureById?.(id)?.options || []).map((option) => String(option.value)));
       const next = typeof value === "string" ? value : "";
@@ -495,7 +500,7 @@
       }
       if (api.catalog?.valueControl?.(id) === "order") {
         data[key(id)] = JSON.stringify(normalizeStored(id, values[id], defs[id]));
-      } else if (["choice", "prompt"].includes(api.catalog?.valueControl?.(id))) {
+      } else if (["choice", "prompt", "text"].includes(api.catalog?.valueControl?.(id))) {
         data[key(id)] = normalizeStored(id, values[id], defs[id]);
       } else {
         data[key(id)] = Boolean(values[id]);

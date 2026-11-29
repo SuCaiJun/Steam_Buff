@@ -658,12 +658,24 @@
     { id: "brave", name: "Brave LLM Context", endpoint: "https://api.search.brave.com/res/v1/llm/context", transientSources: true },
   ].map(Object.freeze));
 
+  const DEFAULT_AI_CHAT_NAME = "蒸汽姬";
+  const isAiChatNickname = value => typeof value === "string" && !/[\r\n]/u.test(value);
+  const aiChatNickname = Object.freeze({
+    id: "ai-chat-nickname",
+    storageKey: "st.settings.ai-chat-nickname.value",
+    steamAttribute: "data-steam-buff-ai-chat-nickname",
+    steamChangedEvent: "st:steam-ai-chat-nickname-changed",
+    isValid: isAiChatNickname,
+    normalize: value => isAiChatNickname(value) && value.trim() ? value : DEFAULT_AI_CHAT_NAME,
+  });
+
   root.STConfig = Object.freeze({
     aiProviders,
     aiSearchProviders,
     aiSearchKey: "st.settings.ai-search.v1",
     aiOpenRouterBase: "https://openrouter.ai/api/v1",
-    aiChatName: "蒸汽机",
+    aiChatName: DEFAULT_AI_CHAT_NAME,
+    aiChatNickname,
     // Steam Popup 的拖动区域与隔离页的会话控件必须共享同一组尺寸。
     aiChatWindowLayout: Object.freeze({ titleHeight: 44, brandWidth: 94, controlsWidth: 112, toolSlotWidth: 44, minDragWidth: 44, sessionWidth: 284 }),
     automationConfigKey: "st.settings.workflow.v1",

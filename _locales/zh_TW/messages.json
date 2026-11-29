@@ -11806,6 +11806,12 @@
   "settings_ai_services_section": {
     "message": "服務清單"
   },
+  "settings_ai_chat_nickname": {
+    "message": "AI 對話暱稱"
+  },
+  "settings_ai_chat_nickname_desc": {
+    "message": "清空並儲存可恢復預設暱稱。"
+  },
   "settings_ai_chat_prompt": {
     "message": "關聯提示詞"
   },

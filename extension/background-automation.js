@@ -3364,9 +3364,10 @@
         if (!values || typeof values !== "object" || Array.isArray(values) || !Object.keys(values).length)
           throw new TypeError("对话入口设置格式无效");
         for (const [key, value] of Object.entries(values)) {
-          const valid = key === "ai-chat-prompt" ? root.STAI.isPromptId(value)
-            : key === "ai-chat-send-shortcut" ? value === "enter" || value === "ctrl-enter"
-              : root.STAI.CHAT_ENTRY_FEATURES.includes(key) && typeof value === "boolean";
+          const valid = key === root.STConfig.aiChatNickname.id ? root.STConfig.aiChatNickname.isValid(value)
+            : key === "ai-chat-prompt" ? root.STAI.isPromptId(value)
+              : key === "ai-chat-send-shortcut" ? value === "enter" || value === "ctrl-enter"
+                : root.STAI.CHAT_ENTRY_FEATURES.includes(key) && typeof value === "boolean";
           if (!valid) throw new TypeError("对话入口设置无效：" + key);
         }
         return configExclusive(async () => {

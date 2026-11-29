@@ -1052,6 +1052,16 @@
       items: Object.freeze([
         { id: "ai", name: "AI 模块", desc: "控制 AI 请求是否可用。", area: "settings", enabled: false },
         {
+          id: "ai-chat-nickname",
+          name: "AI 对话昵称",
+          nameKey: "settings_ai_chat_nickname",
+          desc: "清空并保存可恢复默认昵称。",
+          descKey: "settings_ai_chat_nickname_desc",
+          area: "settings",
+          control: "text",
+          default: "",
+        },
+        {
           id: "ai-chat-prompt",
           name: "关联提示词",
           nameKey: "settings_ai_chat_prompt",
@@ -1256,7 +1266,7 @@
 
   function valueKind(item) {
     const control = String(item?.control || "");
-    if (control === "prompt") return control;
+    if (control === "prompt" || control === "text") return control;
     if (control === "order") {
       return "order";
     }
@@ -1279,7 +1289,7 @@
     const out = {};
     for (const item of featureItems()) {
       const kind = valueKind(item);
-      if (kind === "choice" || kind === "prompt") {
+      if (kind === "choice" || kind === "prompt" || kind === "text") {
         out[item.id] = item.default;
         continue;
       }

@@ -11806,6 +11806,12 @@
   "settings_ai_services_section": {
     "message": "Service list"
   },
+  "settings_ai_chat_nickname": {
+    "message": "AI chat nickname"
+  },
+  "settings_ai_chat_nickname_desc": {
+    "message": "Clear the field and save to restore the default nickname."
+  },
   "settings_ai_chat_prompt": {
     "message": "Linked prompt"
   },

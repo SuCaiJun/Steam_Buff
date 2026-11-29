@@ -2816,6 +2816,29 @@
     });
   }
 
+  let steamChatNicknameRead = 0;
+  async function writeSteamChatNickname(change) {
+    const context = globalThis.STPageContext.snapshot();
+    const el = root();
+    if (!el || context.domain !== "steam" || !(context.title === "Steam" || context.steam.aboutMain)) return;
+    const { storageKey, steamAttribute, steamChangedEvent, normalize } = CFG.aiChatNickname;
+    const read = ++steamChatNicknameRead;
+    try {
+      // 备用存储监听已携带新值，避免较早发起的读取覆盖它
+      const value = change ? change.newValue : (await globalThis.STSettingsBus.rawGet([storageKey], {
+        owner: "extension:content", reason: "steam-chat-nickname", strict: true,
+      }))[storageKey];
+      if (read !== steamChatNicknameRead) return;
+      const name = normalize(value);
+      if (el.getAttribute(steamAttribute) === name) return;
+      el.setAttribute(steamAttribute, name);
+      document.dispatchEvent(new Event(steamChangedEvent));
+    } catch (error) {
+      globalThis.STLoggerFactory.reportError(error, { domain: "steam", feature: "ai-chat", event: "chat-nickname-read-failed",
+        message: "读取 Steam AI 对话昵称失败", level: "warn", phase: "settings" });
+    }
+  }
+
   async function writeSteamSettings(options = {}) {
     const el = root();
     if (!el) {
@@ -2882,6 +2905,7 @@
       if (globalThis.STSettingsBus?.subscribe) {
         globalThis.STSettingsBus.subscribe((event) => {
           const keys = event.changedKeys || [];
+          if (keys.includes(CFG.aiChatNickname.storageKey)) void writeSteamChatNickname();
           const achievementUpdate = achievementTranslateSettingsChanged(keys);
           const localeHit = keys.includes(UI_LOCALE_KEY);
           const membershipHit = keys.includes(MEMBERSHIP_KEY);
@@ -2910,6 +2934,8 @@
         if (area !== "local") {
           return;
         }
+        if (Object.hasOwn(changes, CFG.aiChatNickname.storageKey))
+          void writeSteamChatNickname(changes[CFG.aiChatNickname.storageKey]);
         achievementTranslateSettingsChanged(Object.keys(changes))?.catch(error => {
           globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "steam-achievement-translate", event: "achievement-target-read-failed", message: "读取成就翻译目标语言失败", level: "error", phase: "settings" });
         });
@@ -3025,6 +3051,7 @@
       });
     }
 
+    void writeSteamChatNickname();
     writeSteamSettings({
       notifyDisabled: false,
       onPhase: (phase) => {

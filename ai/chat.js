@@ -18,7 +18,7 @@
   const checks = byId("tool-options"), toolsMenu = byId("tools");
   const toolsTrigger = toolsMenu.querySelector("summary"), toolNotice = byId("tool-save-status");
   const send = byId("send"), settings = byId("settings"), create = byId("new");
-  const name = STConfig.aiChatName;
+  const chatNickname = STConfig.aiChatNickname;
   const sendShortcutKey = STConfig.aiChatSendShortcutKey;
   const STREAM_PREVIEW_MS = 100;
   const markdown = window.markdownit({ html: false, linkify: false });
@@ -32,7 +32,10 @@
   const web = params.get("layout") === "web";
   const pane = desktop || web;
   const welcome = byId("welcome");
+  const heading = document.querySelector("header > h1"), welcomeTitle = welcome.querySelector("h2");
   const drafts = new Map();
+  let name = STConfig.aiChatName;
+  let nicknameChanged = false;
   let userAvatar, avatarPort;
   document.documentElement.classList.toggle("desktop-chat", desktop);
   document.documentElement.classList.toggle("web-chat", web);
@@ -455,6 +458,7 @@
     const who = document.createElement("strong");
     who.className = "message-author";
     who.textContent = assistant ? name : text("ai_chat_you", "你");
+    if (assistant) who.title = name;
     const content = document.createElement(assistant ? "div" : "p");
     content.className = assistant ? "message-text reply-card" : "message-text";
     body.append(who, content);
@@ -1075,8 +1079,21 @@
     }
   }
 
+  function applyNickname(value) {
+    name = chatNickname.normalize(value);
+    document.title = name;
+    heading.textContent = heading.title = name;
+    welcomeTitle.textContent = welcomeTitle.title = name;
+    for (const author of transcript.querySelectorAll(".message-assistant .message-author"))
+      author.textContent = author.title = name;
+  }
+
   function onPreferenceChanged(changes, area) {
     if (area !== "local") return;
+    if (Object.hasOwn(changes, chatNickname.storageKey)) {
+      nicknameChanged = true;
+      applyNickname(changes[chatNickname.storageKey].newValue);
+    }
     if (Object.hasOwn(changes, sendShortcutKey)) {
       sendShortcutChanged = true;
       applySendShortcut(changes[sendShortcutKey].newValue);
@@ -1210,7 +1227,6 @@
     const close = byId("web-close");
     actions.prepend(toolsMenu, settings);
     actions.hidden = settings.hidden = false;
-    welcome.querySelector("h2").textContent = name;
     for (const control of [settings, close]) iconControl(control, control.textContent);
     close.addEventListener("click", requestClose);
     byId("suggestions").addEventListener("click", event => {
@@ -1561,8 +1577,6 @@
   async function init() {
     await STI18n.ready();
     document.documentElement.lang = STI18n.intlLocale();
-    document.title = name;
-    document.querySelector("h1").textContent = name;
     for (const node of document.querySelectorAll("[data-text]")) node.textContent = text(node.dataset.text, node.textContent);
     iconControl(toolsTrigger, toolsTrigger.textContent);
     if (pane) mountPane();
@@ -1571,10 +1585,13 @@
     chrome.storage.onChanged.addListener(onPreferenceChanged);
     const version = toolSyncVersion;
     const [prefs, state] = await Promise.all([
-      STSettingsBus.rawGet([sendShortcutKey], { owner: "settings:ai-chat", reason: "chat-send-shortcut", strict: true }),
+      STSettingsBus.rawGet([sendShortcutKey, chatNickname.storageKey], {
+        owner: "settings:ai-chat", reason: "chat-preferences", strict: true,
+      }),
       call("state"),
     ]);
     if (version === toolSyncVersion) renderTools(state.tools);
+    if (!nicknameChanged) applyNickname(prefs[chatNickname.storageKey]);
     if (!sendShortcutChanged) applySendShortcut(prefs[sendShortcutKey]);
     if (!searchSettingsChanged && state.search) searchSettings = state.search;
     ({ threads: records, services } = state);
