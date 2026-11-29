@@ -537,7 +537,7 @@
       const body = `
         <div class="settings-form">
           <details class="settings-card section-card"${privateSettings && new URLSearchParams(root.location.search).get("category") === "third-party-services" ? " open" : ""}>
-            <summary class="section-header settings-fold-title">
+            <summary class="section-header settings-fold-title" data-settings-search-feature="third-party-services">
               <div class="dot"></div>
               <div class="title">${esc(text("settings.feature.third-party-services.name", "数据服务配置"))}</div>
               <div class="hint" data-itad-key-status>${esc(itadKeyStatus(getPath(persistedConf, itadKeyPath)))}</div>

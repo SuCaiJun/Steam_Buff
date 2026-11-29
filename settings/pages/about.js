@@ -2039,9 +2039,10 @@
   }
 
   function onOpen(shadow, ctx) {
-    void refreshDebugState(shadow, ctx);
-    refreshStatus(ctx);
+    const debug = refreshDebugState(shadow, ctx);
+    const status = refreshStatus(ctx);
     scheduleDonorMarqueeSpeed(shadow);
+    return Promise.all([debug, status]);
   }
 
   function onPanelOpen(shadow, ctx) {

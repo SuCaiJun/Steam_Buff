@@ -232,6 +232,27 @@
   "settings_shell_navLabel": {
     "message": "設定分類"
   },
+  "settings_search_label": {
+    "message": "搜尋設定"
+  },
+  "settings_search_empty": {
+    "message": "找不到相關設定"
+  },
+  "settings_search_unavailable": {
+    "message": "暫時無法定位這項設定。"
+  },
+  "settings_search_unsavedTitle": {
+    "message": "有未儲存的變更"
+  },
+  "settings_search_unsavedBody": {
+    "message": "切換分類可能會遺失未儲存的變更。"
+  },
+  "settings_search_leave": {
+    "message": "切換分類"
+  },
+  "settings_search_seriesColor": {
+    "message": "線條顏色"
+  },
   "settings_uiLocale_title": {
     "message": "介面語言"
   },

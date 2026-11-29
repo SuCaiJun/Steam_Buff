@@ -232,6 +232,27 @@
   "settings_shell_navLabel": {
     "message": "设置分类"
   },
+  "settings_search_label": {
+    "message": "搜索设置"
+  },
+  "settings_search_empty": {
+    "message": "没有找到相关设置"
+  },
+  "settings_search_unavailable": {
+    "message": "暂时无法定位这项设置。"
+  },
+  "settings_search_unsavedTitle": {
+    "message": "有未保存的更改"
+  },
+  "settings_search_unsavedBody": {
+    "message": "切换分类可能会丢失未保存的更改。"
+  },
+  "settings_search_leave": {
+    "message": "切换分类"
+  },
+  "settings_search_seriesColor": {
+    "message": "线条颜色"
+  },
   "settings_uiLocale_title": {
     "message": "界面语言"
   },

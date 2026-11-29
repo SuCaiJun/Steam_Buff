@@ -232,6 +232,27 @@
   "settings_shell_navLabel": {
     "message": "設定カテゴリ"
   },
+  "settings_search_label": {
+    "message": "設定を検索"
+  },
+  "settings_search_empty": {
+    "message": "一致する設定がありません"
+  },
+  "settings_search_unavailable": {
+    "message": "この設定の場所を表示できませんでした。"
+  },
+  "settings_search_unsavedTitle": {
+    "message": "未保存の変更"
+  },
+  "settings_search_unsavedBody": {
+    "message": "カテゴリを切り替えると、未保存の変更が失われる場合があります。"
+  },
+  "settings_search_leave": {
+    "message": "カテゴリを切り替える"
+  },
+  "settings_search_seriesColor": {
+    "message": "線の色"
+  },
   "settings_uiLocale_title": {
     "message": "インターフェース言語"
   },

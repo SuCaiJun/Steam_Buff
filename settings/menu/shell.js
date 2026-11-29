@@ -33,6 +33,9 @@
     const dialog = typeof options.dialog === "function" ? options.dialog : () => Promise.resolve("");
     const assets = options.assets || {};
     const ctxCache = new WeakMap();
+    let automationReady;
+    let cloudReady;
+    let pageReady;
     const log = root.STLoggerFactory?.createLogger?.("settings", "menu-shell") || {
       warn() {},
     };
@@ -119,7 +122,7 @@
     function runPage(fn, shadow, ctx, meta = {}) {
       const startedAt = Date.now();
       try {
-        Promise.resolve(fn(shadow, ctx)).catch((error) => {
+        return Promise.resolve(fn(shadow, ctx)).catch((error) => {
           log.warn(meta.event || "settings-page-hook-failed", meta.message || "设置页面 hook 执行失败", hookMeta(meta, startedAt, error));
         });
       } catch (error) {
@@ -131,12 +134,12 @@
       if (options.setupPending?.()) return;
       const page = pageById(id);
       if (typeof page?.onOpen === "function") {
-        runPage(page.onOpen, shadow, pageCtx(shadow), {
+        pageReady = { id, promise: runPage(page.onOpen, shadow, pageCtx(shadow), {
           event: "settings-page-open-failed",
           message: "设置页面打开失败",
           pageId: id,
           hook: "onOpen",
-        });
+        }) };
       }
     }
 
@@ -253,7 +256,7 @@
         const classifier = items.find((item) => item.id === "purchase-history-classifier");
         return panels.thirdPartyServices().html(cat) + `
           <details class="settings-card section-card classifier-settings-card">
-            <summary class="section-header settings-fold-title">
+            <summary class="section-header settings-fold-title" data-settings-search-third-party-extensions>
               <span class="dot"></span><span class="title">${esc(tr("settings.thirdParty.title", "第三方扩展"))}</span>
             </summary>
             ${deps.itemHtml(cat, classifier)}
@@ -350,7 +353,7 @@
     }
 
     function afterRender(shadow) {
-      void root.STWorkflowView.mount(shadow,pageCtx(shadow));
+      automationReady = root.STWorkflowView.mount(shadow, pageCtx(shadow));
       void root.STWorkflowView.mountTaskBindings(shadow, pageCtx(shadow));
       if (shadow.querySelector(".translate-form")) void panels.translate().loadBindings(shadow);
       if (shadow.querySelector("[data-ai-search-form]")) void panels.ai().loadSearchForm(shadow);
@@ -367,20 +370,23 @@
       const cloudUi = root.STSettingsCloudUi;
       if (cloudUi?.bind) {
         cloudUi.bind(shadow);
-        Promise.resolve(cloudUi.refresh?.(shadow)).catch((error) => {
+        cloudReady = Promise.resolve(cloudUi.refresh?.(shadow)).catch((error) => {
           log.warn("settings-cloud-card-refresh-failed", "设置云同步卡片刷新失败", { error });
         });
       }
     }
 
+    function hasDraft(shadow) {
+      const body = shadow.querySelector(".body");
+      return Boolean(shadow.querySelector(".settings-dialog-layer") || (body && root.STSettingsFields.hasEdits(body))
+        || root.STSettingsCloudUi?.hasFrameDraft()
+        || (thirdPartyVisible && panels.thirdPartyServices().hasSteamFormDraft()));
+    }
+
     let renderedLocale;
     function refreshLocale(shadow) {
       if (renderedLocale === root.STI18n.locale()) return;
-      const body = shadow.querySelector(".body");
-      const hasDraft = shadow.querySelector(".settings-dialog-layer") || (body && root.STSettingsFields.hasEdits(body))
-        || root.STSettingsCloudUi?.hasFrameDraft()
-        || (thirdPartyVisible && panels.thirdPartyServices().hasSteamFormDraft());
-      if (hasDraft) {
+      if (hasDraft(shadow)) {
         // 保留正在填写的表单；主内容在下一次正常渲染时使用新语言。
         syncChromeText(shadow);
         syncModuleNav(shadow);
@@ -402,6 +408,8 @@
       syncChromeText(shadow);
       const pending = options.setupPending?.() === true;
       nav.parentElement.hidden = pending;
+      const search = shadow.querySelector("[data-settings-search]");
+      if (search) search.hidden = pending;
       if (pending) {
         callPanelClose();
         thirdPartyVisible = false;
@@ -530,7 +538,10 @@
                 <img class="logo" alt="" src="${escAttr(assets.appIconUrl?.() || "")}">
                 <span>${esc(title)}</span>
               </div>
-              <button class="close" type="button" aria-label="${escAttr(close)}">&times;</button>
+              <div class="settings-head-actions">
+                ${root.STSettingsMenuSearch.html()}
+                <button class="close" type="button" aria-label="${escAttr(close)}">&times;</button>
+              </div>
             </header>
             <div class="main">
               <aside class="side">
@@ -564,6 +575,13 @@
       template,
       getActiveCat,
       setActiveCat,
+      hasDraft,
+      searchEntries: () => root.STSettingsSearchIndex.collect(allCategories(), catName),
+      searchReady(entry) {
+        if (entry.cloud) return cloudReady;
+        if (entry.tab) return automationReady;
+        if (entry.category === "about" && pageReady?.id === "about") return pageReady.promise;
+      },
     });
   }
 

@@ -23,8 +23,24 @@
   const privatePage = root.location?.protocol === "chrome-extension:";
   const embeddedPage = privatePage && root.location.pathname === "/settings/cloud-card.html";
   const frameMessage = "steam-buff-cloud-card";
+  const searchFields = Object.freeze([
+    ["provider", "settings.cloud.provider", "备份位置", ["WebDAV", "Steam Buff 云端"], "[data-cloud-provider]"],
+    ["enabled", "settings.cloud.enable", "启用云同步", [], "[data-cloud-enabled]"],
+    ["directory", "settings.cloud.webdavDirectory", "HTTPS 文件夹地址", ["WebDAV URL"], "#st-cloud-dav-directory"],
+    ["username", "settings.cloud.webdavUser", "用户名", ["WebDAV 用户名"], "#st-cloud-dav-user"],
+    ["password", "settings.cloud.webdavPassword", "密码或应用密码", ["WebDAV 密码"], "#st-cloud-dav-password"],
+    ["test", "settings.cloud.webdavTest", "测试连接", [], "[data-cloud-dav-test]"],
+    ["save", "settings.cloud.webdavSave", "保存配置", [], "[data-cloud-dav-save]"],
+    ["restore", "settings.cloud.restoreBackup", "恢复备份", [], "[data-cloud-offline]"],
+    ["devices", "settings.cloud.devices", "设备管理", [], "[data-cloud-devices]"],
+    ["sync", "settings.cloud.syncNow", "立即同步", [], "[data-cloud-sync]"],
+    ["reset", "settings.cloud.reset", "删除远端备份", [], "[data-cloud-reset]"],
+    ["resolve", "settings.cloud.resolveConflict", "处理冲突", [], "[data-cloud-resolve]"],
+  ]);
+  const searchTargets = new Map([["card", "#st-cloud-title"], ...searchFields.map(([id, , , , selector]) => [id, selector])]);
   let panelShadow = null;
   let cardFrame;
+  let locateTicket = 0;
   let reportFrameDraft;
   let confirmationRead = false;
   let lifecycleOpen = false;
@@ -150,6 +166,7 @@
 
   function unmountCardFrame() {
     if (!cardFrame) return;
+    cardFrame.location?.finish(null);
     root.clearTimeout(cardFrame.timeout);
     root.removeEventListener("message", cardFrame.receive);
     cardFrame.frame.remove();
@@ -176,6 +193,7 @@
     message.textContent = tr("settings.cloud.frameLoading", "正在加载云同步设置…");
     frame.height = "0";
     const fail = () => {
+      cardFrame.location?.finish({ target: note });
       unmountCardFrame();
       note.hidden = false;
       message.textContent = tr("settings.cloud.frameFailed", "无法在此加载云同步设置。");
@@ -188,6 +206,19 @@
         root.clearTimeout(cardFrame.timeout);
         frame.height = String(Math.min(1400, event.data.height));
         note.hidden = true;
+        if (!cardFrame.ready) {
+          cardFrame.ready = true;
+          cardFrame.location?.send();
+        }
+      } else if (event.data.action === "located") {
+        const { ticket, top, height } = event.data;
+        const location = cardFrame.location;
+        if (!location || location.ticket !== ticket) return;
+        if (!Number.isFinite(top) || !Number.isFinite(height) || top < 0 || height <= 0 || top > Number(frame.height)) {
+          location.finish(null, new Error("云同步卡片未返回有效的设置位置"));
+        } else {
+          location.finish({ frame, top, height: Math.min(height, Number(frame.height)) });
+        }
       } else if (event.data.action === "draft" && typeof event.data.pending === "boolean") {
         cardFrame.pending = event.data.pending;
       } else if (event.data.action === "account") {
@@ -198,13 +229,58 @@
         fail();
       }
     };
-    cardFrame = { host, frame, receive, timeout: root.setTimeout(() => {
+    cardFrame = { host, frame, receive, origin, timeout: root.setTimeout(() => {
       log.warn("settings-cloud-frame-timeout", "等待内嵌云同步设置超时");
       fail();
     }, 10000) };
     root.addEventListener("message", receive);
     frame.src = address.href;
     host.append(frame);
+  }
+
+  /** 隐藏的模式专属表单定位到备份位置，切换备份方式仍由用户操作 */
+  function searchTarget(shadow, id) {
+    const selector = searchTargets.get(id);
+    if (!selector) return null;
+    const card = shadow.querySelector(".settings-cloud-card");
+    const item = card?.querySelector(selector);
+    const node = item?.closest("[hidden]") ? card.querySelector("[data-cloud-provider]") : item;
+    return node?.closest(".settings-row") || node;
+  }
+
+  /** 同源设置直接返回目标，网页内嵌卡片仅交换允许的定位标识和布局坐标 */
+  async function locateSearch(shadow, id, signal) {
+    if (!searchTargets.has(id)) throw new TypeError("未知的云同步设置");
+    if (privatePage) {
+      const target = searchTarget(shadow, id);
+      if (!target) throw new Error("找不到云同步设置项");
+      return { target };
+    }
+    if (!cardFrame) {
+      const target = shadow.querySelector("[data-cloud-frame-note]");
+      if (target && !target.hidden) return { target };
+      throw new Error("云同步卡片未挂载");
+    }
+    if (signal.aborted) return null;
+    const state = cardFrame;
+    const ticket = ++locateTicket;
+    state.location?.finish(null);
+    return new Promise((resolve, reject) => {
+      const finish = (result, error) => {
+        if (state.location?.ticket !== ticket) return;
+        state.location = null;
+        root.clearTimeout(timeout);
+        signal.removeEventListener("abort", cancel);
+        if (error) reject(error);
+        else resolve(result);
+      };
+      const cancel = () => finish(null);
+      const send = () => state.frame.contentWindow.postMessage({ type: frameMessage, action: "locate", id, ticket }, state.origin);
+      const timeout = root.setTimeout(() => finish(null, new Error("等待云同步设置定位超时")), 10000);
+      state.location = { ticket, send, finish };
+      signal.addEventListener("abort", cancel, { once: true });
+      if (state.ready) send();
+    });
   }
 
   function paint(shadow) {
@@ -1018,7 +1094,7 @@
   }
 
   const api = Object.freeze({ ready: true, html, htmlSync, preload, refresh, bind, dispose, handleClick, showPrompt, notifyOpen, notifyClose,
-    hasFrameDraft: () => cardFrame?.pending === true });
+    hasFrameDraft: () => cardFrame?.pending === true, searchFields, searchTarget, locateSearch });
   settings.cloudUi = api;
   root.STSettingsCloudUi = api;
 })(globalThis);

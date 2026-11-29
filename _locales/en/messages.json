@@ -232,6 +232,27 @@
   "settings_shell_navLabel": {
     "message": "Setting Categories"
   },
+  "settings_search_label": {
+    "message": "Search settings"
+  },
+  "settings_search_empty": {
+    "message": "No matching settings"
+  },
+  "settings_search_unavailable": {
+    "message": "This setting couldn’t be located."
+  },
+  "settings_search_unsavedTitle": {
+    "message": "Unsaved changes"
+  },
+  "settings_search_unsavedBody": {
+    "message": "You may lose unsaved changes when switching categories."
+  },
+  "settings_search_leave": {
+    "message": "Switch category"
+  },
+  "settings_search_seriesColor": {
+    "message": "Line color"
+  },
   "settings_uiLocale_title": {
     "message": "Interface Language"
   },

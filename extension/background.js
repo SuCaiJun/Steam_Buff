@@ -286,6 +286,8 @@
     "settings/panels/game-links.js",
     "settings/menu/dependencies.js",
     "settings/menu/panels.js",
+    "settings/menu/search-index.js",
+    "settings/menu/search.js",
     "settings/menu/shell.js",
     "settings/menu/controller.js",
     "settings/menu/events.js",
