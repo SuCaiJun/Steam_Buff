@@ -1002,7 +1002,7 @@
         const draft = ensureEdited(game.appid);
         Object.assign(draft, { custom_name: name, pinyin: generated.pinyin, mnemonic: generated.mnemonic, pinyin_locked: false, mnemonic_locked: false, readingsPrepared: true });
         state.singleReading = null;
-        resultNotice(i18n("steam.independentName.aiGenerated", "已生成，请核对后点击确认保存。"), true);
+        state.singleMessage = "";
         log.info("independent-name-ai-generated", "AI 名称及本地拼音已填入当前游戏草稿", { appid: game.appid, operationId: run.rid, requestId: run.rid, durationMs: Math.round(performance.now() - run.started) });
       } catch (error) {
         if (run.controller.signal.aborted || state.singleAiRun !== run || state.currentGame !== game || !state.started) return;
@@ -2536,7 +2536,6 @@
           sort.reload = false;
         }
         closeSingleModal();
-        resultNotice(i18n("steam.independentName.saved", "名称已保存。"), true);
       } catch (error) {
         if (state.currentGame !== game || !state.started) return;
         if (sortStarted) sort.reload = true;
