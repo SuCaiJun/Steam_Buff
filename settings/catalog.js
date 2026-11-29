@@ -1066,21 +1066,21 @@
           name: "网页 AI 对话入口",
           desc: "在 Steam 商店和社区网页显示 AI 对话入口",
           area: "settings",
-          enabled: false,
+          enabled: true,
         },
         {
           id: "ai-chat-main",
           name: "客户端 AI 对话入口",
           desc: "在 Steam 客户端主窗口右下角显示 AI 对话入口",
-          area: "settings",
-          enabled: false,
+          area: "steam",
+          defaultInSteamClientOnly: true,
         },
         {
           id: "ai-chat-friends",
           name: "好友列表 AI 对话入口",
           desc: "在 Steam 客户端好友列表顶部显示本地 AI 对话入口",
-          area: "settings",
-          enabled: false,
+          area: "steam",
+          defaultInSteamClientOnly: true,
         },
         {
           id: "ai-chat-send-shortcut",
@@ -1275,7 +1275,7 @@
     return "";
   }
 
-  function defaults() {
+  function defaults(steamClient = false) {
     const out = {};
     for (const item of featureItems()) {
       const kind = valueKind(item);
@@ -1287,7 +1287,7 @@
         out[item.id] = Array.isArray(item.default) ? item.default.slice() : [];
         continue;
       }
-      out[item.id] = item.disabled === true ? false : item.enabled !== false;
+      out[item.id] = item.disabled !== true && (item.defaultInSteamClientOnly ? steamClient : item.enabled !== false);
     }
     return out;
   }
@@ -1348,7 +1348,7 @@
 
   function panelSectionDefaults(name) {
     if (name === "features") {
-      return defaults();
+      return defaults(globalThis.STClientEnvironment.isSteamClientRuntime());
     }
     if (name === "uiLocale") {
       return "zh_CN";

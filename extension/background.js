@@ -472,7 +472,7 @@
     "store/runtime/settings-gate.js": ["settings/storage.js", "settings/membership.js", "shared/logger-factory.js"],
     "store/runtime/url-watch.js": ["store/runtime/feature-registry.js", "shared/logger-factory.js"],
     "store/runtime/purchase-recover.js": ["store/runtime/dom.js", "shared/logger-factory.js"],
-    "settings/catalog.js": ["shared/price-comparison-catalog.js", "shared/game-links.js"],
+    "settings/catalog.js": ["shared/client-environment.js", "shared/price-comparison-catalog.js", "shared/game-links.js"],
     "settings/membership.js": ["shared/logger-factory.js"],
     "settings/storage.js": ["settings/catalog.js", "settings/membership.js", "shared/auth-session.js", "shared/logger-factory.js", "shared/i18n.js", "shared/settings-bus.js"],
     "settings/ui/styles.js": ["shared/styles/components.js"],
@@ -3591,7 +3591,7 @@
         await execScript({
           target,
           world: "ISOLATED",
-          files: [AI_CONFIG, "shared/price-comparison-catalog.js", "shared/game-links.js", "settings/catalog.js", "settings/storage.js"],
+          files: [AI_CONFIG, "shared/client-environment.js", "shared/price-comparison-catalog.js", "shared/game-links.js", "settings/catalog.js", "settings/storage.js"],
         });
         sendResponse({ success: true });
         return;

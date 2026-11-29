@@ -84,6 +84,7 @@
     clientEnabled: false,
     clientFeatures: {},
     clientFeatureList: [],
+    clientFeatureEdits: new Set(),
     clientNameMode: null,
     clientNameModeOptions: [],
     clientDefaultReady: false,
@@ -274,13 +275,11 @@
     return window.STSettings.catalog;
   }
 
-  // 只取设置中心「客户端增强」分类的顶层布尔功能，不含子选项和二选一方案
+  // 按运行位置收集各设置分类的客户端入口，只展示顶层布尔功能。
   async function clientTopLevelFeatures() {
     const catalog = await settingsCatalog();
-    const categories = catalog?.list?.() || [];
-    const client = categories.find((item) => item?.id === "client");
-    const items = Array.isArray(client?.items) ? client.items : [];
-    return items.filter((item) => item?.area === "steam" && item.disabled !== true && item.id && item.control !== "mode");
+    return catalog.list().flatMap(category => category.items)
+      .filter(item => item.area === "steam" && item.disabled !== true && item.control !== "mode");
   }
 
   function customNamesAllowed() {
@@ -325,6 +324,7 @@
     const next = enabled === true;
     state.clientFeatureList.forEach((item) => {
       state.clientFeatures[item.id] = next;
+      state.clientFeatureEdits.add(item.id);
     });
   }
 
@@ -1448,13 +1448,20 @@
   async function saveClientChoices(operationId = "") {
     if (!state.clientDefaultReady || state.initError) return false;
     const data = {};
-    state.clientFeatureList.forEach(item => {
-      data[settingKey(item.id)] = state.clientEnabled && state.clientFeatures[item.id] === true;
-    });
+    const untouched = [];
+    for (const item of state.clientFeatureList) {
+      // 这类入口已按宿主生效，未操作时保留 AI 服务页的最新选择。
+      if (item.defaultInSteamClientOnly && !state.clientFeatureEdits.has(item.id)) untouched.push(item.id);
+      else data[settingKey(item.id)] = state.clientEnabled && state.clientFeatures[item.id] === true;
+    }
+    const latest = untouched.length ? await storageGetMany(untouched.map(settingKey)) : {};
     log.info("onboarding-client-save-start", "安装引导开始保存客户端功能", { operationId, settingCount: Object.keys(data).length });
     const ok = await storageSetMany(data, { operationId });
     if (ok) {
-      state.savedSummary.client = Object.values(data).some(Boolean) ? t("onboarding_enabledRestart", "已开启 · $restart$", { restart: CLIENT_RESTART_NOTE }) : t("onboarding_off", "已关闭");
+      for (const id of untouched) state.clientFeatures[id] = clientFeatureValue(latest, id, inSteamClient());
+      state.clientFeatureEdits.clear();
+      state.clientEnabled = Object.values(state.clientFeatures).some(Boolean);
+      state.savedSummary.client = state.clientEnabled ? t("onboarding_enabledRestart", "已开启 · $restart$", { restart: CLIENT_RESTART_NOTE }) : t("onboarding_off", "已关闭");
       log.info("onboarding-client-save-success", "安装引导客户端功能已保存", { operationId });
     }
     return ok;
@@ -1548,15 +1555,21 @@
     }
   }
 
+  function clientFeatureValue(stored, id, defaultOn) {
+    const key = settingKey(id);
+    return Object.hasOwn(stored, key) ? stored[key] === true : defaultOn;
+  }
+
   async function ensureClientDefault() {
     if (state.clientDefaultReady) return;
     const catalog = await settingsCatalog();
     const items = await clientTopLevelFeatures();
     if (!catalog || !items.length) throw new Error(t("onboarding_clientCatalogMissing", "客户端功能目录未加载"));
-    const on = window.STClientEnvironment.isSteamClientPage() === true;
+    const on = inSteamClient();
     const stored = await storageGetMany([...items.map(item => settingKey(item.id)), settingValueKey(NAME_MODE_ID)]);
     state.clientFeatureList = items.map((item) => ({
       id: item.id,
+      defaultInSteamClientOnly: item.defaultInSteamClientOnly === true,
       name: t(item.nameKey, item.name),
       desc: item.desc ? t(item.descKey, item.desc) : "",
       lock: clientFeatureLockText(item, catalog),
@@ -1579,7 +1592,7 @@
     if (storedMode === NAME_MODE_STEAM && state.results["name-mode"] === "saved" && state.lastCommittedPage > nameModePage()) {
       state.clientNameMode = storedMode;
     }
-    state.clientFeatures = Object.fromEntries(items.map(item => [item.id, Object.hasOwn(stored, settingKey(item.id)) ? stored[settingKey(item.id)] === true : on]));
+    state.clientFeatures = Object.fromEntries(items.map(item => [item.id, clientFeatureValue(stored, item.id, on)]));
     state.clientEnabled = Object.values(state.clientFeatures).some(Boolean);
     state.savedSummary.client = items.some(item => stored[settingKey(item.id)] === true) ? t("onboarding_on", "已开启") : t("onboarding_disabled", "未启用");
     state.savedSummary["name-mode"] = nameModeLabel(storedMode ?? NAME_MODE_STEAM);
@@ -2793,6 +2806,7 @@
       if (!featureId || !Object.prototype.hasOwnProperty.call(state.clientFeatures, featureId)) return;
       invalidateProgress();
       state.clientFeatures[featureId] = state.clientFeatures[featureId] !== true;
+      state.clientFeatureEdits.add(featureId);
       setNote(t("onboarding_saveClientOnNext", "客户端增强设置将在进入下一步时保存。"), false);
     }
     if (action === "login-start") startLogin();

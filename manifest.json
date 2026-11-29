@@ -197,6 +197,7 @@
         "shared/i18n.js",
         "shared/settings-bus.js",
         "ai/config.js",
+        "shared/client-environment.js",
         "shared/price-comparison-catalog.js",
         "shared/game-links.js",
         "settings/catalog.js",

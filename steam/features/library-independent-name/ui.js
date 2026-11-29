@@ -707,7 +707,7 @@
       state.singleSession = life.open({
         root: modal,
         restore: state.opener,
-        initial: () => modal.querySelector("[data-lin-single-name]") || modal.querySelector("[data-lin-single-close]"),
+        initial: () => modal.querySelector("[data-lin-single-name]:enabled") || modal.querySelector("[data-lin-single-close]"),
         onEscape: () => closeSingleModal(),
       });
       state.singleSession.focusInitial?.();

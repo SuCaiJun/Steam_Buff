@@ -115,7 +115,7 @@
   }
 
   function defaults() {
-    return api.catalog?.defaults?.() || {};
+    return api.catalog?.defaults?.(globalThis.STClientEnvironment.isSteamClientRuntime()) || {};
   }
 
   function translateDefaults() {

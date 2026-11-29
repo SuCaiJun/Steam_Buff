@@ -316,7 +316,7 @@
       try {
         const values = await root.STSettingsBus.rawGet([key, positionKey], { strict: true, owner, reason: "ai-chat-entry" });
         if (request !== generation) return;
-        if (values[key] === true) {
+        if (values[key] !== false) {
           if (entry) return;
           entry = mount({
             doc: document, parent: document.body, variant: "web",
