@@ -49,9 +49,15 @@
     const status = result.response.status;
     if (status === 409) throw Object.assign(cloud.error("remote-changed", "远端备份已变化"), { status, remote: officialMeta(result.body) });
     if (status !== 200) {
+      if (status === 500 && result.body?.reason === "settings_cloud_database_write") {
+        throw Object.assign(cloud.error("official-storage-write", "官方云备份写入数据库失败"), { status });
+      }
+      if (status === 500 && result.body?.reason === "settings_cloud_database_read") {
+        throw Object.assign(cloud.error("official-storage-read", "官方云备份读取数据库失败"), { status });
+      }
       const message = { 401: "登录已过期，请重新登录", 403: "当前权益不包含设置云同步",
         404: "找不到加密成就译文分片", 422: "加密备份缺少成就译文分片", 429: "请求过于频繁，请稍后再试",
-        503: "官方云备份或独立归档暂不可用" }[status];
+        503: "官方云备份服务暂不可用" }[status];
       throw Object.assign(cloud.error("official-http", message || "官方云备份请求失败"), { status });
     }
     if (result.body?.code !== 200) throw cloud.error("reply-invalid", "官方云备份响应格式无效");

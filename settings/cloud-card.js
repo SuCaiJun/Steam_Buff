@@ -42,7 +42,7 @@
       }
       .settings-cloud-card { margin: 0; }
       @media (min-width: 460px) {
-        .settings-cloud-card .settings-row:not(.cloud-dav-actions) { flex-direction: row; align-items: center; }
+        .settings-cloud-card .settings-row { flex-direction: row; align-items: center; }
         .settings-cloud-card .settings-value { width: auto; justify-content: flex-end; }
         .settings-cloud-card .settings-control { width: min(280px, 100%); }
         .settings-cloud-card .switch { margin: 0; }

@@ -23,6 +23,7 @@
   const remotes = root.STSettingsCloudRemotes;
   const ALARM = "steam-buff-settings-cloud";
   const JITTER_ALARM = "steam-buff-settings-cloud-jitter";
+  const DAV_TEST_KEY = "steamBuffSettingsCloudDavTest";
   const PERIOD_MIN = 5;
   const JITTER_MAX_MS = 20 * 1000;
   const MIN_ALARM_GAP_MS = 4 * 60 * 1000;
@@ -597,14 +598,41 @@
         }
         return { success: true, action: input.action };
       }
-      if (input.action === "configure-webdav") {
+      if (input.action === "test-webdav" || input.action === "configure-webdav") {
         if (ctx.channel?.provider !== "webdav") throw cloud.error("channel-changed", "请先选择 WebDAV 作为备份位置");
-        const dav = cloud.webdavConfig(input.dav);
+        const previous = ctx.channel.dav;
+        let candidate = input.dav;
+        if (candidate?.useSavedPassword === true) {
+          // 只向保存该密码时的完整目录和用户名重发凭据
+          if (!previous || candidate.password !== "" || candidate.username !== previous.username
+            || cloud.webdavDirectory(candidate.directory).href !== previous.directory) {
+            throw cloud.error("webdav-credentials", "请为当前 WebDAV 地址和用户名输入密码");
+          }
+          candidate = { ...candidate, password: previous.password };
+        }
+        const dav = cloud.webdavConfig(candidate);
+        const session = root.chrome.storage.session;
+        // 同一份测试结果仅对原通道和凭据有效。后台重启后仍可保存，摘要不包含可直接使用的密码
+        const tested = await cloud.hash(new TextEncoder().encode(JSON.stringify([ctx.channel.id, ctx.session, dav])));
+        if (input.action === "test-webdav") {
+          await session.remove(DAV_TEST_KEY);
+          await remotes.verifyEntitlement(ctx);
+          await remotes.testWebdav(ctx, dav);
+          await ctx.check();
+          await session.set({ [DAV_TEST_KEY]: tested });
+          log.info("settings-cloud-webdav-tested", "WebDAV 连接测试通过", { operationId: input.operationId });
+          return { success: true, action: input.action };
+        }
+        if ((await session.get(DAV_TEST_KEY))[DAV_TEST_KEY] !== tested) {
+          throw cloud.error("webdav-test-required", "请先测试当前 WebDAV 连接");
+        }
         await remotes.verifyEntitlement(ctx);
-        await remotes.testWebdav(ctx, dav);
-        await commitChannel(ctx, { provider: "webdav", dav, enabled: false });
-        log.info("settings-cloud-webdav-configured", "WebDAV 连接测试通过并已保存", { operationId: input.operationId });
-        return { success: true, action: input.action };
+        let channel = ctx.channel;
+        if (dav.directory !== previous?.directory || dav.username !== previous.username || dav.password !== previous.password) {
+          channel = await commitChannel(ctx, { provider: "webdav", dav, enabled: false });
+        }
+        log.info("settings-cloud-webdav-configured", "已保存 WebDAV 连接", { operationId: input.operationId });
+        return { success: true, action: input.action, channelId: channel.id };
       }
       if (input.action === "enable") {
         if (ctx.channel?.enabled || input.consent !== true) throw cloud.error("consent-required", "请确认备份隐私说明后开启云同步");
@@ -710,7 +738,7 @@
   }
 
   const DEVICE_ACTIONS = ["pair-request", "approve-device", "new-recovery", "recovery-saved", "recover-device", "export-archive"];
-  const CONFIG_ACTIONS = ["enable", "disable", "select-provider", "configure-webdav", "reset", "restore-remote", "device-status", ...DEVICE_ACTIONS];
+  const CONFIG_ACTIONS = ["enable", "disable", "select-provider", "test-webdav", "configure-webdav", "reset", "restore-remote", "device-status", ...DEVICE_ACTIONS];
   const ACTIONS = ["sync", "use-cloud", "use-local", "restore-archive", ...CONFIG_ACTIONS];
 
   /** 由消息路由验证来源。凭据只用于显式配置，不进入状态回复、日志或提示 */

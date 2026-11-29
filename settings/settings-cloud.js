@@ -43,8 +43,8 @@
       lastCheckedAt: 0, lastSyncedAt: 0, lastError: "", conflict: null, pending: null };
   }
 
-  /** 按通道代次读取同步状态，前台只获得 WebDAV 地址和用户名 */
-  async function readChannel({ credentials = false } = {}) {
+  /** 按通道代次读取同步状态，设置页可单独请求 WebDAV 密码长度 */
+  async function readChannel({ credentials = false, includePasswordLength = false } = {}) {
     const saved = await bus().rawGet([CHANNEL_KEY, META_KEY], options);
     const channel = saved[CHANNEL_KEY] || null;
     if (channel && (!PROVIDERS.includes(channel.provider) || !channel.id || !channel.userId || !channel.session)) {
@@ -52,7 +52,10 @@
     }
     const meta = channel && saved[META_KEY]?.id === channel.id ? saved[META_KEY] : emptyMeta();
     if (!channel || credentials || !channel.dav) return { channel, meta };
-    return { channel: { ...channel, dav: { directory: channel.dav.directory, username: channel.dav.username } }, meta };
+    const { directory, username, password } = channel.dav;
+    if (includePasswordLength && typeof password !== "string") throw error("channel-invalid", "WebDAV 密码配置无效");
+    return { channel: { ...channel, dav: { directory, username,
+      ...(includePasswordLength && { passwordLength: Array.from(password).length }) } }, meta };
   }
 
   async function saveChannel(channel) {

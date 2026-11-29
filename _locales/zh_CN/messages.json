@@ -300,8 +300,29 @@
       "status": { "content": "$1" }
     }
   },
+  "settings_cloud_storageFailed": {
+    "message": "本机未能保存云同步配置或状态。请稍后重试。"
+  },
+  "settings_cloud_davLocked": {
+    "message": "WebDAV 文件已锁定，请稍后重试。"
+  },
+  "settings_cloud_davNoSpace": {
+    "message": "WebDAV 存储空间不足。"
+  },
   "settings_cloud_officialUnavailable": {
-    "message": "官方云备份或独立归档暂不可用。"
+    "message": "官方云备份服务暂不可用。"
+  },
+  "settings_cloud_officialStorageWrite": {
+    "message": "官方云备份写入数据库失败。请稍后重试。"
+  },
+  "settings_cloud_officialStorageRead": {
+    "message": "官方云备份读取数据库失败。请稍后重试。"
+  },
+  "settings_cloud_officialHttpFailed": {
+    "message": "官方云备份请求失败（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   },
   "settings_cloud_davPermission": {
     "message": "未获得 WebDAV 站点访问权限。"
@@ -373,7 +394,7 @@
     "message": "完成配对"
   },
   "settings_cloud_recoveryChanged": {
-    "message": "待保存的恢复文件已变化，请重新打开「设备管理」。"
+    "message": "待保存的恢复文件已变化，请重新打开备份文件入口。"
   },
   "settings_cloud_pairRequest": {
     "message": "配对此浏览器"
@@ -451,7 +472,7 @@
     "message": "本机已获得授权。可以开启或立即执行云同步。"
   },
   "settings_cloud_deviceRequired": {
-    "message": "此浏览器尚未获得授权。请在「设备管理」中配对。"
+    "message": "此浏览器尚未获得授权。请配对设备或使用恢复文件。"
   },
   "settings_cloud_deviceAlreadyAuthorized": {
     "message": "此浏览器已获得授权。"
@@ -487,7 +508,7 @@
     "message": "备份请求过于频繁，请稍后重试。"
   },
   "settings_cloud_objectsMissing": {
-    "message": "官方云备份缺少加密分片，请从独立归档恢复。"
+    "message": "官方云备份缺少加密成就译文分片。"
   },
   "settings_cloud_consentOfficial": {
     "message": "API 密钥、设置和成就译文会在本机加密后上传至 Steam Buff。可用已授权的设备或恢复文件解密。"
@@ -513,8 +534,17 @@
   "settings_cloud_webdavPasswordSaved": {
     "message": "已保存"
   },
-  "settings_cloud_webdavTestSave": {
-    "message": "测试连接并保存"
+  "settings_cloud_webdavTest": {
+    "message": "测试连接"
+  },
+  "settings_cloud_webdavSave": {
+    "message": "保存配置"
+  },
+  "settings_cloud_webdavTestPassed": {
+    "message": "连接测试通过。"
+  },
+  "settings_cloud_webdavTestRequired": {
+    "message": "请重新测试当前 WebDAV 连接后再保存。"
   },
   "settings_cloud_webdavTesting": {
     "message": "正在测试 WebDAV 连接…"
@@ -523,7 +553,7 @@
     "message": "请先测试并保存 WebDAV 连接。"
   },
   "settings_cloud_webdavSaved": {
-    "message": "连接已保存，可以开启云同步。"
+    "message": "WebDAV 配置已保存。"
   },
   "settings_cloud_remoteDeleted": {
     "message": "远端备份已不存在。关闭后重新开启云同步，可以创建新的备份。"
@@ -543,6 +573,9 @@
   "settings_cloud_conflictMessage": {
     "message": "本机与远端的设置或成就译文有冲突。请选择冲突部分要保留的版本，其他译文会合并。"
   },
+  "settings_cloud_resolveConflict": {
+    "message": "处理冲突"
+  },
   "settings_cloud_conflictNotice": {
     "message": "本机与远端备份的设置不同。"
   },
@@ -559,7 +592,7 @@
     "message": "删除远端备份？"
   },
   "settings_cloud_resetMessage": {
-    "message": "这将删除当前云同步备份并关闭本机同步。本机数据和独立归档会保留。"
+    "message": "这将删除当前云同步备份并关闭本机同步。本机数据会保留。"
   },
   "settings_category_extension_settings_name": {
     "message": "扩展设置"

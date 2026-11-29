@@ -300,8 +300,29 @@
       "status": { "content": "$1" }
     }
   },
+  "settings_cloud_storageFailed": {
+    "message": "この端末に同期設定または状態を保存できませんでした。しばらくしてから再試行してください。"
+  },
+  "settings_cloud_davLocked": {
+    "message": "WebDAV ファイルがロックされています。しばらくしてから再試行してください。"
+  },
+  "settings_cloud_davNoSpace": {
+    "message": "WebDAV のストレージ容量が不足しています。"
+  },
   "settings_cloud_officialUnavailable": {
-    "message": "公式クラウドバックアップまたは独立したアーカイブは現在利用できません。"
+    "message": "Steam Buff のクラウドバックアップサービスは一時的に利用できません。"
+  },
+  "settings_cloud_officialStorageWrite": {
+    "message": "バックアップをデータベースに書き込めませんでした。しばらくしてから再試行してください。"
+  },
+  "settings_cloud_officialStorageRead": {
+    "message": "データベースからバックアップを読み込めませんでした。しばらくしてから再試行してください。"
+  },
+  "settings_cloud_officialHttpFailed": {
+    "message": "クラウドバックアップのリクエストに失敗しました（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   },
   "settings_cloud_davPermission": {
     "message": "WebDAV サイトへのアクセスが許可されていません。"
@@ -373,7 +394,7 @@
     "message": "ペアリングを完了"
   },
   "settings_cloud_recoveryChanged": {
-    "message": "保存待ちの復旧ファイルが変更されました。「端末管理」を開き直してください。"
+    "message": "保存待ちの復旧ファイルが変更されました。バックアップファイルを開き直してください。"
   },
   "settings_cloud_pairRequest": {
     "message": "このブラウザーをペアリング"
@@ -451,7 +472,7 @@
     "message": "この端末を承認しました。クラウド同期を有効にするか、今すぐ同期できます。"
   },
   "settings_cloud_deviceRequired": {
-    "message": "このブラウザーは未承認です。「端末管理」からペアリングしてください。"
+    "message": "このブラウザーはまだ承認されていません。端末をペアリングするか、復旧ファイルを使用してください。"
   },
   "settings_cloud_deviceAlreadyAuthorized": {
     "message": "このブラウザーは承認済みです。"
@@ -487,7 +508,7 @@
     "message": "バックアップの要求が多すぎます。しばらくしてから再試行してください。"
   },
   "settings_cloud_objectsMissing": {
-    "message": "公式クラウドバックアップに暗号化データの一部がありません。独立したアーカイブから復元してください。"
+    "message": "クラウドバックアップに暗号化された実績翻訳データが含まれていません。"
   },
   "settings_cloud_consentOfficial": {
     "message": "API キー、設定、実績の翻訳は、この端末で暗号化してから Steam Buff にアップロードします。承認済みの端末または復旧ファイルで復号できます。"
@@ -513,8 +534,17 @@
   "settings_cloud_webdavPasswordSaved": {
     "message": "保存済み"
   },
-  "settings_cloud_webdavTestSave": {
-    "message": "接続をテストして保存"
+  "settings_cloud_webdavTest": {
+    "message": "接続をテスト"
+  },
+  "settings_cloud_webdavSave": {
+    "message": "設定を保存"
+  },
+  "settings_cloud_webdavTestPassed": {
+    "message": "接続テストに成功しました。"
+  },
+  "settings_cloud_webdavTestRequired": {
+    "message": "現在の WebDAV 接続を再テストしてから保存してください。"
   },
   "settings_cloud_webdavTesting": {
     "message": "WebDAV 接続をテスト中…"
@@ -523,7 +553,7 @@
     "message": "先に WebDAV 接続をテストして保存してください。"
   },
   "settings_cloud_webdavSaved": {
-    "message": "接続を保存しました。クラウド同期を有効にできます。"
+    "message": "WebDAV の設定を保存しました。"
   },
   "settings_cloud_remoteDeleted": {
     "message": "リモートのバックアップがありません。同期をオフにしてから再度オンにすると新規バックアップを作成できます。"
@@ -543,6 +573,9 @@
   "settings_cloud_conflictMessage": {
     "message": "この端末とリモートの設定、または実績翻訳が競合しています。競合部分で保持する版を選んでください。他の翻訳は統合されます。"
   },
+  "settings_cloud_resolveConflict": {
+    "message": "競合を解決"
+  },
   "settings_cloud_conflictNotice": {
     "message": "端末とリモートの設定が異なります。"
   },
@@ -559,7 +592,7 @@
     "message": "リモートのバックアップを削除しますか？"
   },
   "settings_cloud_resetMessage": {
-    "message": "現在のクラウドバックアップを削除し、この端末の同期を停止します。端末内のデータと独立したアーカイブは保持されます。"
+    "message": "現在のクラウドバックアップを削除し、この端末の同期をオフにします。ローカルデータは保持されます。"
   },
   "settings_category_extension_settings_name": {
     "message": "拡張機能設定"

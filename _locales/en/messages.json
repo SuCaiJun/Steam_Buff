@@ -300,8 +300,29 @@
       "status": { "content": "$1" }
     }
   },
+  "settings_cloud_storageFailed": {
+    "message": "This device could not save the sync configuration or status. Try again later."
+  },
+  "settings_cloud_davLocked": {
+    "message": "The WebDAV file is locked. Try again later."
+  },
+  "settings_cloud_davNoSpace": {
+    "message": "The WebDAV server is out of storage space."
+  },
   "settings_cloud_officialUnavailable": {
-    "message": "Steam Buff cloud backup or its independent archive is temporarily unavailable."
+    "message": "The Steam Buff cloud backup service is temporarily unavailable."
+  },
+  "settings_cloud_officialStorageWrite": {
+    "message": "Steam Buff could not write the backup to its database. Try again later."
+  },
+  "settings_cloud_officialStorageRead": {
+    "message": "Steam Buff could not read the backup from its database. Try again later."
+  },
+  "settings_cloud_officialHttpFailed": {
+    "message": "Steam Buff cloud backup request failed (HTTP $status$).",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   },
   "settings_cloud_davPermission": {
     "message": "WebDAV site access was not granted."
@@ -373,7 +394,7 @@
     "message": "Finish pairing"
   },
   "settings_cloud_recoveryChanged": {
-    "message": "The recovery file waiting to be saved has changed. Reopen Device management."
+    "message": "The pending recovery file has changed. Reopen Backup files."
   },
   "settings_cloud_pairRequest": {
     "message": "Pair this browser"
@@ -451,7 +472,7 @@
     "message": "This device is authorized. You can turn on cloud sync or sync now."
   },
   "settings_cloud_deviceRequired": {
-    "message": "This browser is waiting for authorization. Pair it in Device management."
+    "message": "This browser is not authorized yet. Pair a device or use a recovery file."
   },
   "settings_cloud_deviceAlreadyAuthorized": {
     "message": "This browser is already authorized."
@@ -487,7 +508,7 @@
     "message": "Too many backup requests. Try again shortly."
   },
   "settings_cloud_objectsMissing": {
-    "message": "The Steam Buff cloud backup is missing encrypted parts. Restore it from the independent archive."
+    "message": "The Steam Buff cloud backup is missing encrypted achievement translation data."
   },
   "settings_cloud_consentOfficial": {
     "message": "API keys, settings and achievement translations are encrypted on this device before upload to Steam Buff. An authorized device or your recovery file can decrypt them."
@@ -513,8 +534,17 @@
   "settings_cloud_webdavPasswordSaved": {
     "message": "Saved"
   },
-  "settings_cloud_webdavTestSave": {
-    "message": "Test connection and save"
+  "settings_cloud_webdavTest": {
+    "message": "Test connection"
+  },
+  "settings_cloud_webdavSave": {
+    "message": "Save configuration"
+  },
+  "settings_cloud_webdavTestPassed": {
+    "message": "Connection test passed."
+  },
+  "settings_cloud_webdavTestRequired": {
+    "message": "Test the current WebDAV connection again before saving."
   },
   "settings_cloud_webdavTesting": {
     "message": "Testing WebDAV connection…"
@@ -523,7 +553,7 @@
     "message": "Test and save your WebDAV connection first."
   },
   "settings_cloud_webdavSaved": {
-    "message": "Connection saved. You can now enable cloud sync."
+    "message": "WebDAV configuration saved."
   },
   "settings_cloud_remoteDeleted": {
     "message": "The remote backup is gone. Turn sync off and back on to create a new backup."
@@ -543,6 +573,9 @@
   "settings_cloud_conflictMessage": {
     "message": "Local and remote settings or achievement translations conflict. Choose which version to keep for the conflicts. Other translations will be merged."
   },
+  "settings_cloud_resolveConflict": {
+    "message": "Resolve conflict"
+  },
   "settings_cloud_conflictNotice": {
     "message": "Local settings and the remote backup differ."
   },
@@ -559,7 +592,7 @@
     "message": "Delete remote backup?"
   },
   "settings_cloud_resetMessage": {
-    "message": "This removes the active cloud backup and turns off sync on this device. Local data and separate archives are kept."
+    "message": "This will delete the current cloud backup and turn off sync on this device. Your local data will be kept."
   },
   "settings_category_extension_settings_name": {
     "message": "Extension Settings"

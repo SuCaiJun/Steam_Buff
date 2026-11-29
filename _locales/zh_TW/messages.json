@@ -300,8 +300,29 @@
       "status": { "content": "$1" }
     }
   },
+  "settings_cloud_storageFailed": {
+    "message": "本機未能儲存雲端同步設定或狀態。請稍後重試。"
+  },
+  "settings_cloud_davLocked": {
+    "message": "WebDAV 檔案已鎖定，請稍後重試。"
+  },
+  "settings_cloud_davNoSpace": {
+    "message": "WebDAV 儲存空間不足。"
+  },
   "settings_cloud_officialUnavailable": {
-    "message": "官方雲端備份或獨立封存暫時無法使用。"
+    "message": "官方雲端備份服務暫時無法使用。"
+  },
+  "settings_cloud_officialStorageWrite": {
+    "message": "官方雲端備份寫入資料庫失敗。請稍後重試。"
+  },
+  "settings_cloud_officialStorageRead": {
+    "message": "官方雲端備份讀取資料庫失敗。請稍後重試。"
+  },
+  "settings_cloud_officialHttpFailed": {
+    "message": "官方雲端備份請求失敗（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   },
   "settings_cloud_davPermission": {
     "message": "未取得 WebDAV 站點的存取權限。"
@@ -373,7 +394,7 @@
     "message": "完成配對"
   },
   "settings_cloud_recoveryChanged": {
-    "message": "待儲存的復原檔已變更，請重新開啟「裝置管理」。"
+    "message": "待儲存的復原檔已變更，請重新開啟備份檔案入口。"
   },
   "settings_cloud_pairRequest": {
     "message": "配對此瀏覽器"
@@ -451,7 +472,7 @@
     "message": "本機已獲授權。你可以開啟雲端同步或立即同步。"
   },
   "settings_cloud_deviceRequired": {
-    "message": "此瀏覽器尚未獲授權。請在「裝置管理」中配對。"
+    "message": "此瀏覽器尚未獲得授權。請配對裝置或使用復原檔。"
   },
   "settings_cloud_deviceAlreadyAuthorized": {
     "message": "此瀏覽器已獲授權。"
@@ -487,7 +508,7 @@
     "message": "備份要求過於頻繁，請稍後重試。"
   },
   "settings_cloud_objectsMissing": {
-    "message": "官方雲端備份缺少加密分片，請從獨立封存還原。"
+    "message": "官方雲端備份缺少加密的成就翻譯分片。"
   },
   "settings_cloud_consentOfficial": {
     "message": "API 金鑰、設定和成就譯文會在本機加密後上傳至 Steam Buff。可用已授權的裝置或復原檔解密。"
@@ -513,8 +534,17 @@
   "settings_cloud_webdavPasswordSaved": {
     "message": "已儲存"
   },
-  "settings_cloud_webdavTestSave": {
-    "message": "測試連線並儲存"
+  "settings_cloud_webdavTest": {
+    "message": "測試連線"
+  },
+  "settings_cloud_webdavSave": {
+    "message": "儲存設定"
+  },
+  "settings_cloud_webdavTestPassed": {
+    "message": "連線測試通過。"
+  },
+  "settings_cloud_webdavTestRequired": {
+    "message": "請重新測試目前的 WebDAV 連線後再儲存。"
   },
   "settings_cloud_webdavTesting": {
     "message": "正在測試 WebDAV 連線…"
@@ -523,7 +553,7 @@
     "message": "請先測試並儲存 WebDAV 連線。"
   },
   "settings_cloud_webdavSaved": {
-    "message": "連線已儲存，可以開啟雲端同步。"
+    "message": "WebDAV 設定已儲存。"
   },
   "settings_cloud_remoteDeleted": {
     "message": "遠端備份已不存在。關閉後再開啟雲端同步，就能建立新備份。"
@@ -543,6 +573,9 @@
   "settings_cloud_conflictMessage": {
     "message": "本機與遠端的設定或成就譯文有衝突。請選擇衝突部分要保留的版本，其餘譯文會合併。"
   },
+  "settings_cloud_resolveConflict": {
+    "message": "處理衝突"
+  },
   "settings_cloud_conflictNotice": {
     "message": "本機與遠端備份的設定不同。"
   },
@@ -559,7 +592,7 @@
     "message": "刪除遠端備份？"
   },
   "settings_cloud_resetMessage": {
-    "message": "這會刪除目前的雲端同步備份並關閉本機同步。本機資料和獨立封存會保留。"
+    "message": "這會刪除目前的雲端同步備份並關閉本機同步。本機資料會保留。"
   },
   "settings_category_extension_settings_name": {
     "message": "擴充功能設定"

@@ -1719,15 +1719,9 @@
         .settings-cloud-card .settings-label { overflow-wrap: anywhere; }
         .settings-cloud-card > .settings-actions { flex-wrap: wrap; }
         .cloud-dav-form .settings-control { box-sizing: border-box; min-width: 0; }
-        .settings-cloud-card .cloud-dav-actions {
-          flex-direction: row;
-          flex-wrap: wrap;
-          align-items: center;
-          border-bottom: 1px solid var(--st-color-white-alpha-03);
-        }
-        .cloud-dav-actions .dialog-btn { margin-inline-start: auto; }
-        .cloud-dav-feedback { margin: 0; min-width: 0; font-size: var(--st-font-size-body-small); overflow-wrap: anywhere; }
-        .cloud-dav-feedback:not(:empty) { flex: 1 1 12em; }
+        .cloud-dav-feedback { overflow-wrap: anywhere; }
+        .cloud-dav-feedback:empty { padding-block: 0; border: 0; }
+        .cloud-dav-form .settings-control[aria-invalid="true"] { border-color: var(--st-color-danger-text); }
         .cloud-dav-feedback[data-tone="error"] { color: var(--st-color-danger-text); }
         .cloud-dav-feedback[data-tone="success"] { color: var(--st-color-success); }
         .cloud-dav-field { display: grid; gap: 4px; }

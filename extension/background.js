@@ -565,7 +565,7 @@
   const STEAM_ROOT_MENU_SETTINGS_PAGE = "settings/center.html";
   const CLOUD_CARD_PAGE = "settings/cloud-card.html";
   const STEAM_KEY_FORM_PAGE = "settings/steam-key-form.html";
-  const CLOUD_CARD_ACTIONS = ["select-provider", "authorize-webdav", "configure-webdav", "enable", "disable", "sync"];
+  const CLOUD_CARD_ACTIONS = ["select-provider", "authorize-webdav", "test-webdav", "configure-webdav", "enable", "disable", "sync"];
   const CLOUD_CONFIRMATIONS = ["devices", "restore", "reset", "conflict", "recovery"];
   const cloudConfirmations = new Map();
   const STEAM_ROOT_MENU_REFOCUS_DELAY_MS = 200;
