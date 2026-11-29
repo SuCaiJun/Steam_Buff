@@ -218,7 +218,7 @@
       if (message) message.textContent = unavailable?.message || "";
     }
 
-    function openFilterEditor(opener, add) {
+    function openFilterEditor(opener, add, removeIndex) {
       if (options.locked()) return;
       const editor = getRoot()?.querySelector("[data-lin-filter-editor]");
       if (!editor) return;
@@ -226,7 +226,8 @@
         ...filter,
         values: filter.values.slice(),
       }));
-      if (add || !state.filterDraft.length) state.filterDraft.push(newFilter());
+      if (removeIndex !== undefined) state.filterDraft.splice(removeIndex, 1);
+      else if (add || !state.filterDraft.length) state.filterDraft.push(newFilter());
       renderFilterEditor();
       editor.hidden = false;
       editor.addEventListener("scroll", closeFilterPicker, { passive: true });
@@ -237,7 +238,7 @@
         root: editor,
         isActive: options.isActive,
         restore: opener,
-        initial: () => editor.querySelector("[data-lin-filter-field]"),
+        initial: () => editor.querySelector("[data-lin-filter-field]") || editor.querySelector("[data-lin-filter-apply]"),
         onEscape: () => {
           if (state.filterPicker) closeFilterPicker();
           else closeFilterEditor();
@@ -573,9 +574,7 @@
       }
       const remove = target.closest("[data-lin-filter-remove]");
       if (remove && !options.locked()) {
-        state.filters.splice(Number(remove.dataset.linFilterRemove), 1);
-        options.change();
-        renderFilterChips();
+        openFilterEditor(remove, false, Number(remove.dataset.linFilterRemove));
         return true;
       }
       if (target.closest("[data-lin-filter-clear]") && !options.locked()) {

@@ -75,6 +75,8 @@
     viewRows: null,
     bulk: null,
     filters: [], filterDraft: null, filterSession: null, filterPicker: null, filterPickerAnchor: null, filterView: null,
+    filterAppids: null,
+    pendingFilters: null,
     localRows: [],
     meta: { options: {}, capabilities: {} },
     localMap: new Map(),
@@ -623,6 +625,9 @@
     batch.searchIndex = null;
     batch.searchScanned = 0;
     batch.searching = false;
+    batch.filters = [];
+    batch.filterAppids = null;
+    batch.pendingFilters = null;
     batch.selectedCount = 0;
     batch.querySelection = false;
     batch.writeCount = 0;
@@ -1220,6 +1225,7 @@
   function prepareList() { return backend("prepare-list", {}); }
 
   const filterExpressions = new WeakMap();
+  function batchLocked() { return batch.busy || batch.saving || batch.selecting || !!batch.pendingFilters; }
   function batchOverlayOpen() {
     if(batch.transfer) return true;
     const doc = batch.element?.ownerDocument;
@@ -1229,10 +1235,14 @@
     if (!batch.filterView) batch.filterView = window.SteamBuff.nameBatch.create({
       state: batch, getRoot: () => batch.element, i18n, esc: attr, setHtml: setTrustedTemplate,
       iconHtml: (path, className) => `<img class="${className}" src="${attr(window.SteamBuff.path.url(path))}" alt="" aria-hidden="true" draggable="false">`,
-      expressions: filterExpressions, lifecycle: window.STDialogLifecycle, locked: () => batch.busy || batch.saving || batch.selecting || !!batch.bulk,
+       expressions: filterExpressions, lifecycle: window.STDialogLifecycle, locked: () => batchLocked() || !!batch.bulk,
       isActive: () => !batchOverlayOpen(),
       fields: filters(),
-      apply: applyFilters, change: applyFiltersToRows,
+       apply: applyFilters, change() {
+         batch.pendingFilters = null;
+         batch.filterAppids = null;
+         applyFiltersToRows();
+       },
     });
     return batch.filterView;
   }
@@ -1261,7 +1271,8 @@
           : i18n("steam.independentName.filterIncomplete", "请填写筛选值或选择游戏类型");
         return;
       }
-      batch.filters = draft;
+      if (draft.length) batch.pendingFilters = draft;
+      else { batch.pendingFilters = null; batch.filters = []; batch.filterAppids = null; }
       filterUI().closeFilterEditor();
       applyFiltersToRows();
     } catch (error) {
@@ -1274,10 +1285,9 @@
     batch.searchSeq += 1;
     resetVirtualScroll();
     scheduleSearch(false);
+    if (batch.pendingFilters) renderVisibleRows();
     filterUI().renderFilterChips();
   }
-
-  function matchesFilter(filter,row) { return filters().matches(filter,row); }
 
   function listPage(sid, offset) {
     return backend("list-page", {
@@ -1564,8 +1574,8 @@
     return batch.virtualRange;
   }
 
-  function rowMatchesSearch(row, needle = batch.searchNeedle) {
-    return (!needle || (row.searchText || refreshRowSearch(row)).includes(needle)) && batch.filters.every(filter => matchesFilter(filter, row));
+  function rowMatchesSearch(row, needle, filterAppids) {
+    return (!filterAppids || filterAppids.has(row.appid)) && (!needle || (row.searchText || refreshRowSearch(row)).includes(needle));
   }
 
   function selectedRows() {
@@ -1576,13 +1586,13 @@
     batch.querySelection = searchActive()
       ? activeRows().some(row => row.checked)
       : batch.selectedCount > 0;
-    return cloudFetchAllowed() && batch.querySelection;
+    return cloudFetchAllowed() && batch.querySelection && !batch.searching;
   }
 
   function refreshQueryState(selectable = batch.querySelection) {
     const btn = batch.element?.querySelector("[data-lcn-action='query']");
     if (btn) {
-      btn.disabled = batch.busy || batch.saving || batch.selecting || !cloudFetchAllowed() || !selectable;
+      btn.disabled = batch.busy || batch.saving || batch.selecting || batch.searching || !cloudFetchAllowed() || !selectable;
       btn.title = cloudFetchHint();
     }
   }
@@ -1807,10 +1817,14 @@
     batch.viewRows = null;
     resetVirtualScroll();
     refreshCounts();
-    if (searchActive()) {
-      batch.searchIndex = null;
+    if (batch.searching || batch.pendingFilters) {
       batch.searchSeq += 1;
       scheduleSearch(false);
+    } else if (searchActive()) {
+      // 复用本次筛选或搜索命中的 AppID，替换行对象后仍保留表格成员和勾选
+      const matched = batch.searchNeedle ? batch.searchRows.map(row => batch.rowMap.get(row.appid)).filter(Boolean)
+        : batch.rows.filter(row => batch.filterAppids.has(row.appid));
+      setSearchRows(matched, batch.rows.length, false);
     }
   }
 
@@ -1838,12 +1852,21 @@
   async function runSearch(seq) {
     const needle = batch.searchNeedle;
     const rows = batch.rows;
-    if (!searchActive()) {
+    const applying = batch.pendingFilters;
+    if (!applying && !searchActive()) {
       resetSearchState();
       renderVisibleRows();
       return;
     }
+    const filterAppids = applying ? new Set() : batch.filterAppids;
     const matched = [];
+    function collect(row) {
+      if (applying && applying.every(filter => filters().matches(filter, row))) filterAppids.add(row.appid);
+      if (rowMatchesSearch(row, needle, filterAppids)) {
+        row.viewIndex = matched.length;
+        matched.push(row);
+      }
+    }
     batch.searching = true;
     const signal = {
       get aborted() {
@@ -1856,13 +1879,9 @@
         chunkSize: SEARCH_SCAN_YIELD,
         signal,
         yieldFn: yieldUI,
-        onItem(row) {
-          if (rowMatchesSearch(row, needle)) {
-            row.viewIndex = matched.length;
-            matched.push(row);
-          }
-        },
+        onItem: collect,
         onChunk(_chunk, meta) {
+          if (applying) return;
           setSearchRows(matched, meta.processed, !meta.done);
           renderVisibleRows();
         },
@@ -1875,20 +1894,21 @@
         if (seq !== batch.searchSeq || needle !== batch.searchNeedle) {
           return;
         }
-        const row = rows[i];
-        if (rowMatchesSearch(row, needle)) {
-          row.viewIndex = matched.length;
-          matched.push(row);
-        }
+        collect(rows[i]);
         if (i > 0 && i % SEARCH_SCAN_YIELD === 0) {
-          setSearchRows(matched, i, true);
-          renderVisibleRows();
+          if (!applying) { setSearchRows(matched, i, true); renderVisibleRows(); }
           await yieldUI();
         }
       }
     }
     if (seq !== batch.searchSeq || needle !== batch.searchNeedle) {
       return;
+    }
+    if (applying) {
+      batch.filters = applying;
+      batch.filterAppids = filterAppids;
+      batch.pendingFilters = null;
+      filterUI().renderFilterChips();
     }
     setSearchRows(matched, rows.length, false);
     resetVirtualScroll();
@@ -1898,12 +1918,12 @@
   function scheduleSearch(debounce = true) {
     clearSearchTimer();
     const seq = batch.searchSeq;
-    if (!searchActive()) {
+    if (!batch.pendingFilters && !searchActive()) {
       resetSearchState();
       renderVisibleRows();
       return;
     }
-    batch.searchRows = [];
+    if (!batch.pendingFilters) batch.searchRows = [];
     batch.viewRows = null;
     batch.searchScanned = 0;
     batch.searching = true;
@@ -1911,6 +1931,7 @@
       globalThis.STLoggerFactory.reportError(error, { domain: "steam", feature: "library-custom-name", event: "schedule-search-failed", message: "客户端功能处理失败", level: "error", phase: "scheduleSearch" });
       if (seq === batch.searchSeq) {
         batch.searching = false;
+        batch.pendingFilters = null;
         setMessage(error?.message || String(error), "result");
         renderVisibleRows();
       }
@@ -1945,7 +1966,7 @@
     batch.searchNeedle = searchText(batch.searchQuery);
     batch.searchSeq += 1;
     resetVirtualScroll();
-    if (!searchActive()) {
+    if (!batch.pendingFilters && !searchActive()) {
       resetSearchState();
       renderVisibleRows();
       return;
@@ -2598,13 +2619,14 @@
   }
 
   function virtualRowHtml(row) {
+    const disabled = batchLocked() ? "disabled" : "";
     const cells = {
       appid: `<td data-lin-col="appid"><span>${row.appid}</span></td>`,
       official: `<td data-lin-col="official" class="st-lcn-name-cell" title="${attr(row.official)}"><span class="st-lcn-cell-text">${esc(row.official)}</span></td>`,
       current: `<td data-lin-col="current" class="st-lcn-name-cell" data-lcn-current-name title="${attr(currentName(row))}"><span class="st-lcn-cell-text">${esc(currentName(row))}</span></td>`,
-      sort: `<td data-lin-col="sort"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${batch.saving || batch.busy || batch.selecting ? "disabled" : ""}>${row.error ? `<small class="st-lcn-row-error">${esc(row.error)}</small>` : ""}</td>`,
+      sort: `<td data-lin-col="sort"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${disabled}>${row.error ? `<small class="st-lcn-row-error">${esc(row.error)}</small>` : ""}</td>`,
     };
-    return `<tr data-appid="${row.appid}" class="st-lcn-data-row ${row.state === "success" ? "ok" : row.state === "failed" ? "fail" : ""}"><td><input type="checkbox" data-lcn-check="${row.appid}" aria-label="${attr(i18n("common.select", "选择"))} ${row.appid}" ${row.checked ? "checked" : ""} ${batch.saving || batch.busy || batch.selecting ? "disabled" : ""}></td>${batch.tablePrefs.order.map(id => cells[id]).join("")}</tr>`;
+    return `<tr data-appid="${row.appid}" class="st-lcn-data-row ${row.state === "success" ? "ok" : row.state === "failed" ? "fail" : ""}"><td><input type="checkbox" data-lcn-check="${row.appid}" aria-label="${attr(i18n("common.select", "选择"))} ${row.appid}" ${row.checked ? "checked" : ""} ${disabled}></td>${batch.tablePrefs.order.map(id => cells[id]).join("")}</tr>`;
   }
 
   function virtualRowsHtml(rows, range) {
@@ -2619,7 +2641,7 @@
   }
 
   function batchActionsHtml() {
-    const locked=batch.busy||batch.saving||batch.selecting;activeRows();
+    const locked=batchLocked();activeRows();
     const selected=batch.viewSelected>0, mnemonicCount=batch.mnemonicEligibleCount;
     const action=(key,label,disabled=locked)=>'<button class="st-lcn-btn st-lin-btn" type="button" data-lcn-action="'+key+'" '+(disabled?'disabled':'')+'>'+esc(label)+'</button>';
     const bulk=(key,fallback)=>bulkText(key,fallback);
@@ -2633,7 +2655,7 @@
   }
 
   function modalHtml() {
-    const locked = batch.busy || batch.saving || batch.selecting;
+    const locked = batchLocked();
     const resetLabel = i18n("steam.independentName.table.reset", "恢复默认表格"), closeLabel = i18n("common.close", "关闭");
     const reset = '<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false">' + window.STNameTable.icons.reset.map(path => '<path d="' + path + '"></path>').join('') + '</svg>';
     const toolbar = window.SteamBuff.nameBatch.toolbarHtml({ esc:attr,i18n,saveAttr:'data-lcn-action="save"',saveDisabled:locked || !batch.writeCount,
@@ -2952,7 +2974,7 @@
       return;
     }
     const rows = activeRows();
-    const locked = batch.busy || batch.saving || batch.selecting;
+    const locked = batchLocked();
     const headerLocked = !batch.tableReady || locked;
     if (batch.headerLocked !== headerLocked) {
       batch.headerLocked = headerLocked;
@@ -2969,7 +2991,7 @@
       selectAll.indeterminate = batch.viewSelected > 0 && batch.viewSelected < rows.length;
     }
     const edit = modal.querySelector('[data-lcn-action="edit-sort"]');
-    if (edit) edit.disabled = batch.busy || batch.saving || batch.selecting || !batch.viewSelected;
+    if (edit) edit.disabled = locked || !batch.viewSelected;
     const menu = modal.querySelector('[data-lcn-action="menu"]');
     if (menu) menu.disabled = locked;
     refreshQueryState(canQueryCloud());
@@ -2979,11 +3001,11 @@
     }
     const saveBtn = modal.querySelector("[data-lcn-action='save']");
     if (saveBtn) {
-      saveBtn.disabled = batch.busy || batch.saving || batch.selecting || !batch.writeCount;
+      saveBtn.disabled = locked || !batch.writeCount;
     }
     const clearBtn = modal.querySelector("[data-lcn-action='clear-selected']");
     if (clearBtn) {
-      clearBtn.disabled = batch.busy || batch.saving || batch.selecting || !batch.selectedCount;
+      clearBtn.disabled = locked || !batch.selectedCount;
     }
     const clearName=modal.querySelector('[data-lcn-action="clear-name"]');
     if(clearName)clearName.disabled=locked||!batch.selectedCount;
@@ -3500,6 +3522,7 @@
           if (!s.started || s.scope !== ownerScope || windowSeq !== batch.windowSeq || !batch.host.ready()) return;
           renderModal();
           if (!batch.localRows.length && !batch.busy) await loadLocalRows();
+          else if (batch.searching || batch.pendingFilters) scheduleSearch(false);
         }
       } catch (error) {
         if (!s.started || s.stopping || s.scope !== ownerScope) return;
@@ -3519,6 +3542,10 @@
     batch.filterView?.closeFilterEditor();
     batch.windowSeq++; batch.opening = null;
     batch.previewSeq += 1; batch.busy = false; batch.loadingLocal = false;
+    if (batch.pendingFilters) {
+      batch.pendingFilters = null;
+      batch.searching = false;
+    }
     if (wasLoadingLocal) clearLocalRows();
     batch.searchSeq += 1; clearSearchTimer(); batch.searchComposing = false;
     cancelVirtualFrame(); closeProgress(); closeOne();
@@ -4161,7 +4188,6 @@
     updateRowWrite(row, () => {
       row.want = input.value;
       row.clearDraft = !text(row.want) && !!row.custom;
-      row.checked = !!text(row.want);
       const base = text(row.custom);
       row.manual = text(row.want) !== base;
       row.mnemonicTouched = false;

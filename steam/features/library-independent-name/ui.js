@@ -199,10 +199,13 @@
       meta: { options: {}, capabilities: {} },
       drafts: new Map(),
       search: "",
+      searchNeedle: "",
+      searchAppids: null,
       searchTimer: 0,
       selected: new Set(),
       selectedDrafts: new Set(),
       filters: [],
+      filterAppids: null,
       filterDraft: null,
       filterSession: null,
       filterPicker: null,
@@ -657,8 +660,11 @@
       closeAliasEditor();
       state.aliasPending.clear();
       state.filters = [];
+      state.filterAppids = null;
       state.filterDraft = null;
       state.search = "";
+      state.searchNeedle = "";
+      state.searchAppids = null;
       state.meta = { options: {}, capabilities: {} };
       painted = null;
       const modal = state.batchElement;
@@ -1069,7 +1075,7 @@
         state, getRoot: () => state.batchElement, i18n, esc, iconHtml, setHtml,
         expressions: filterExpressions, lifecycle: window.STDialogLifecycle, locked: () => !!state.referenceRun || state.busy,
         fields: filters(),
-        apply: applyFilters, change() { applySearch(); renderTable(); },
+        apply: applyFilters, change() { state.filterAppids = null; applySearch(); renderTable(); },
       });
       return filterView;
     }
@@ -1088,16 +1094,22 @@
         }});
       return filterModel;
     }
-    function matchesRow(row) {
-      const draft = draftOf(row.appid), q = text(state.search).toLowerCase();
-      const sort=state.nativeSort.get(row.appid);
-      if (q && ![row.official_name,row.current_name,String(row.appid),draft.custom_name,draft.mnemonic,draft.pinyin,...draft.aliases,...(sort?.ready?[sort.value]:[])].join(' ').toLowerCase().includes(q)) return false;
-      return state.filters.every(filter=>filters().matches(filter,row));
+    function matchesSearch(row, needle) {
+      const draft = draftOf(row.appid);
+      const sort = state.nativeSort.get(row.appid);
+      return [row.official_name, row.current_name, String(row.appid), draft.custom_name, draft.mnemonic,
+        draft.pinyin, ...draft.aliases, ...(sort?.ready ? [sort.value] : [])].join(" ").toLowerCase().includes(needle);
     }
 
-    // 普通选择限定筛选结果；本次导入草稿保留隐藏目标，防止主窗口保存漏项。
-    function applySearch() {
-      state.filtered = state.rows.filter(matchesRow);
+    // 渲染和保存使用上次应用时的 AppID 集合，草稿值变化不会改变成员
+    function applySearch(refreshSearch = false) {
+      const needle = text(state.search).toLowerCase();
+      if (refreshSearch || needle !== state.searchNeedle) {
+        state.searchNeedle = needle;
+        state.searchAppids = needle ? new Set(state.rows.filter(row => matchesSearch(row, needle)).map(row => row.appid)) : null;
+      }
+      const { filterAppids, searchAppids } = state;
+      state.filtered = state.rows.filter(({ appid }) => (!filterAppids || filterAppids.has(appid)) && (!searchAppids || searchAppids.has(appid)));
       sortRows();
       const visible = state.filteredIds = new Set(state.filtered.map(row => row.appid));
       state.filteredSelected = 0;
@@ -1108,20 +1120,6 @@
           state.selectedDrafts.delete(appid);
         }
       }
-    }
-
-    function refreshDraftFilter(appid) {
-      if (!state.filters.length && !text(state.search)) return;
-      const row = state.rowsByAppid.get(appid);
-      if (!row || matchesRow(row)) return;
-      const index = state.filtered.findIndex(item => item.appid === appid);
-      if (index < 0) return;
-      state.filtered = state.filtered.slice();
-      state.filtered.splice(index, 1);
-      state.filteredIds.delete(appid);
-      if (state.selected.delete(appid)) state.filteredSelected -= 1;
-      state.selectedDrafts.delete(appid);
-      renderTable();
     }
 
     function renderFilterChips(...args) { return filterUI().renderFilterChips(...args); }
@@ -1161,9 +1159,12 @@
         editor.querySelector("[data-lin-filter-msg]").textContent = i18n("steam.independentName.typeMissing", "游戏类型数据不可用，请更新扩展后重试");
         return;
       }
-      state.filters = state.filterDraft;
+      const draft = state.filterDraft;
+      state.filterAppids = draft.length ? new Set(state.rows.filter(row => draft.every(filter => filters().matches(filter, row))).map(row => row.appid)) : null;
+      state.filters = draft;
+      window.clearTimeout(state.searchTimer);
       closeFilterEditor();
-      applySearch();
+      applySearch(true);
       renderFilterChips();
       renderTable();
     }
@@ -1381,7 +1382,6 @@
         state.batchReadingTimer = 0;
         if (state.started && appid) {
           refreshBatchReading(appid);
-          refreshDraftFilter(appid);
         }
       }, READINGS_MS);
     }
@@ -1985,7 +1985,6 @@
           return true;
         }
         if (JSON.stringify(draft.aliases) !== JSON.stringify(current)) ensureEdited(draft.appid).aliases = draft.aliases.slice();
-        refreshDraftFilter(draft.appid);
         const summary = state.batchElement?.querySelector(`tr[data-appid="${draft.appid}"] [data-lin-alias-edit]`);
         if (summary) setHtml(summary, aliasSummaryHtml(draft.aliases), "library-independent-name-alias-summary");
         refreshBatchSave();
@@ -3166,7 +3165,7 @@
         state.search = search.value;
         window.clearTimeout(state.searchTimer);
         state.searchTimer = window.setTimeout(() => {
-          applySearch();
+          applySearch(true);
           renderTable();
         }, SEARCH_MS);
         return;
