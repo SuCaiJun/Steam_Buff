@@ -1,0 +1,14 @@
+{
+  ".name": "修改遊戲自訂排序名稱",
+  ".note": "修改 Steam 遊戲排序位置。",
+  ".parameters.changes": "每項傳 Steam AppID 和確定的名稱。",
+  ".variables.items": "逐項結果",
+  ".variables.item": "本項",
+  ".variables.index": "序號",
+  ".variables.error": "本項錯誤",
+  ".description": "修改 Steam 遊戲排序位置。",
+  ".error.badName": "請為每個有效的 AppID 提供一個明確的名稱。",
+  ".variables.prepared": "準備的修改",
+  ".parameters.appId": "Steam 遊戲 AppID（整數）。",
+  ".parameters.name": "該 AppID 對應的目標名稱。"
+}

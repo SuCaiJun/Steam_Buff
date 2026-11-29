@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>蒸汽机</title>
+  <link rel="stylesheet" href="chat.css">
+  <script defer src="../shared/config.js"></script>
+  <script defer src="../shared/client-environment.js"></script>
+  <script defer src="../shared/logger-schema.js"></script>
+  <script defer src="../shared/logger-factory.js"></script>
+  <script defer src="../shared/utils/dom.js"></script>
+  <script defer src="../shared/settings-bus.js"></script>
+  <script defer src="../shared/i18n.js"></script>
+  <script defer src="../shared/styles/theme.js"></script>
+  <script defer src="../shared/styles/components.js"></script>
+  <script defer src="../shared/ui-feedback.js"></script>
+  <script defer src="../shared/utils/html.js"></script>
+  <script defer src="../shared/ui/search-combo.js"></script>
+  <script defer src="config.js"></script>
+  <script defer src="../vendor/markdown-it/markdown-it.min.js"></script>
+  <script defer src="chat-effort-field.js"></script>
+  <script defer src="chat-composer.js"></script>
+  <script defer src="chat.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>蒸汽机</h1>
+      <button type="button" id="new" data-text="ai_chat_new">新建对话</button>
+      <details id="tools">
+        <summary aria-controls="chat-tools-panel" data-text="ai_chat_tools">工具</summary>
+        <div id="chat-tools-panel">
+          <div id="tool-options"></div>
+          <p id="tool-empty" data-text="ai_chat_tools_empty" hidden>暂无可用工具</p>
+          <p id="tool-save-status" role="status" hidden></p>
+        </div>
+      </details>
+      <div id="web-actions" hidden>
+        <button type="button" id="web-close" data-text="common_close">关闭</button>
+      </div>
+    </header>
+    <div class="selectors">
+      <label><span data-text="ai_chat_history">历史对话</span><select id="history"></select></label>
+      <label><span data-text="ai_chat_service">AI 服务</span><select id="service"></select></label>
+    </div>
+    <div id="transcript" aria-live="off">
+      <section id="welcome" hidden>
+        <img src="../images/ai/avatar.png" alt="" width="56" height="56">
+        <h2>蒸汽机</h2>
+        <div id="suggestions">
+          <button type="button" data-text="ai_chat_suggest_coop">推荐几款适合双人联机的 Steam 游戏</button>
+          <button type="button" data-text="ai_chat_suggest_price">怎么判断一款游戏现在是不是史低？</button>
+          <button type="button" data-text="ai_chat_suggest_players">Steam 游戏的在线人数在哪里看？</button>
+        </div>
+      </section>
+    </div>
+    <p id="status" role="status"></p>
+    <form id="composer">
+      <label for="message" data-text="ai_chat_message">消息</label>
+      <textarea id="message" rows="3" maxlength="16000" required></textarea>
+      <button type="button" id="composer-mention" class="composer-mention" hidden></button>
+      <div id="composer-attachments" class="composer-attachments" hidden></div>
+      <p id="composer-attachment-status" class="composer-attachment-status" role="status" hidden></p>
+      <footer>
+        <button type="button" id="composer-add" class="composer-icon" data-text="ai_chat_add_images" hidden>添加图片</button>
+        <input type="file" id="composer-files" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" multiple hidden>
+        <div class="composer-approval" hidden>
+          <button type="button" id="composer-approval" aria-expanded="false" aria-controls="composer-approval-panel">
+            <span id="composer-approval-mode"></span>
+          </button>
+          <section id="composer-approval-panel" class="composer-menu" hidden>
+            <div id="composer-approval-choices" role="radiogroup">
+              <label>
+                <input type="radio" name="composer-approval-mode" value="ask" aria-labelledby="composer-approval-ask-title" aria-describedby="composer-approval-ask-description" checked>
+                <span class="composer-approval-copy">
+                  <span id="composer-approval-ask-title" data-text="ai_chat_approval_request">请求审批</span>
+                  <small id="composer-approval-ask-description" data-text="ai_chat_approval_request_description">读取或修改 Steam 数据、发送网络请求、运行脚本前询问。</small>
+                </span>
+              </label>
+              <label>
+                <input type="radio" name="composer-approval-mode" value="read-only" aria-labelledby="composer-approval-read-title" aria-describedby="composer-approval-read-description">
+                <span class="composer-approval-copy">
+                  <span id="composer-approval-read-title" data-text="ai_chat_approval_read_only">只读访问</span>
+                  <small id="composer-approval-read-description" data-text="ai_chat_approval_read_only_description">可直接查询和联网，修改 Steam 数据或运行脚本前询问。</small>
+                </span>
+              </label>
+              <label>
+                <input type="radio" name="composer-approval-mode" value="full" aria-labelledby="composer-approval-full-title" aria-describedby="composer-approval-full-description">
+                <span class="composer-approval-copy">
+                  <span id="composer-approval-full-title" data-text="ai_chat_approval_full">完全访问</span>
+                  <small id="composer-approval-full-description" data-text="ai_chat_approval_full_description">直接执行已启用的工具，包括 Steam 修改、网络请求和脚本。</small>
+                </span>
+              </label>
+            </div>
+          </section>
+        </div>
+        <a id="settings" href="../settings/center.html?category=ai-services" target="_blank" rel="noopener" data-text="ai_chat_settings" hidden>配置 AI 服务</a>
+        <div class="composer-pickers" hidden>
+          <div class="composer-usage">
+            <button type="button" id="composer-usage" class="composer-icon" aria-controls="composer-usage-info" aria-expanded="false">
+              <svg aria-hidden="true" viewBox="0 0 16 16">
+                <circle class="composer-usage-track" cx="8" cy="8" r="7" />
+                <circle id="composer-usage-fill" cx="8" cy="8" r="7" pathLength="100" />
+              </svg>
+            </button>
+            <section id="composer-usage-info" class="composer-usage-info" aria-labelledby="composer-usage-title" hidden>
+              <div class="composer-usage-content">
+                <strong id="composer-usage-title" data-text="ai_chat_context_window">上下文用量</strong>
+                <span id="composer-usage-percent" hidden></span>
+                <span id="composer-usage-detail"></span>
+                <span id="composer-usage-status" role="status" hidden></span>
+                <span id="composer-usage-compression" hidden></span>
+                <dl id="composer-usage-counts" hidden></dl>
+                <details id="composer-usage-requests" hidden>
+                  <summary data-text="ai_chat_usage_requests">按请求查看</summary>
+                  <ol></ol>
+                </details>
+                <button type="button" id="composer-usage-compact" data-text="ai_chat_compact_context" disabled>压缩上下文</button>
+              </div>
+            </section>
+          </div>
+          <div class="composer-model">
+            <button type="button" id="composer-model" aria-controls="composer-model-panel" aria-expanded="false" aria-haspopup="dialog">
+              <span id="composer-model-name"></span>
+              <span id="composer-effort-badge" class="composer-effort-badge"></span>
+            </button>
+            <section id="composer-model-panel" class="composer-menu" role="dialog" aria-modal="true" hidden>
+              <div class="composer-model-content">
+                <div id="composer-model-choices" hidden></div>
+                <div id="composer-model-settings" class="composer-effort">
+                  <div class="composer-model-header">
+                    <button type="button" id="composer-web-search" class="composer-model-icon" aria-pressed="false" aria-disabled="true"></button>
+                    <button type="button" id="composer-model-select" aria-controls="composer-model-choices" aria-expanded="false">
+                      <span id="composer-effort-current" hidden></span>
+                      <span class="composer-model-caption"><span id="composer-model-selected"></span></span>
+                    </button>
+                    <button type="button" id="composer-effort-reset" class="composer-model-icon" aria-disabled="true" hidden></button>
+                  </div>
+                  <span id="composer-effort-status" hidden></span>
+                  <div class="composer-effort-track" hidden>
+                    <span class="composer-effort-fill" aria-hidden="true"><canvas></canvas></span>
+                    <span class="composer-effort-ticks" aria-hidden="true"></span>
+                    <span class="composer-effort-thumb" aria-hidden="true"></span>
+                    <input type="range" id="composer-effort" min="0" max="2" value="1" step="1">
+                  </div>
+                  <button type="button" id="composer-effort-toggle" class="composer-model-icon" hidden></button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+        <button type="button" id="stop" data-text="ai_chat_stop" hidden>停止</button>
+        <button id="send" type="submit" data-text="ai_chat_send" disabled>发送</button>
+      </footer>
+    </form>
+    <dialog id="composer-image-preview" class="composer-image-preview" aria-labelledby="composer-image-title">
+      <div>
+        <strong id="composer-image-title"></strong>
+        <button type="button" class="composer-icon composer-image-close" data-text="common_close">关闭</button>
+      </div>
+      <img alt="">
+    </dialog>
+  </main>
+</body>
+</html>

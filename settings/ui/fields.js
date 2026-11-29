@@ -19,8 +19,8 @@
     return globalThis.STSettingsHtml?.escAttr?.(value) || String(value ?? "");
   }
 
-  function text(key, fallback) {
-    return globalThis.STI18n.text(key, fallback);
+  function text(key, fallback, params) {
+    return globalThis.STI18n.text(key, fallback, params);
   }
 
   function label(field) {
@@ -82,7 +82,23 @@
     return `<input class="${escAttr(cls)}" type="${type}" ${attrs} ${data} value="${escAttr(value)}"${label}>`;
   }
 
-  const api = Object.freeze({ fieldInput, label, localizedField, optionHtml });
+  // 只记录用户动过的控件，异步填充下拉选项或回显已存数值不会产生草稿。
+  const editedControls = new WeakSet();
+  const editable = 'input, textarea, select, [contenteditable="true"]';
+  function recordEdit(control) {
+    if (control.matches?.(editable) &&
+        !control.matches('[data-ui-locale], [data-update-hours], [data-setting-mode-option], [data-game-links-columns]')) {
+      editedControls.add(control);
+    }
+  }
+  function acceptEdit(control) {
+    editedControls.delete(control);
+  }
+  function hasEdits(scope) {
+    return Array.from(scope.querySelectorAll(editable)).some(control => editedControls.has(control));
+  }
+
+  const api = Object.freeze({ fieldInput, label, localizedField, optionHtml, recordEdit, acceptEdit, hasEdits });
   globalThis.STSettingsFields = api;
 
   if (typeof module === "object" && module.exports) {

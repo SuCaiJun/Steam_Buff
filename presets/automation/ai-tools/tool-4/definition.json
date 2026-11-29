@@ -1,0 +1,359 @@
+{
+  "id": "tool-4",
+  "name": "$text:.name",
+  "note": "$text:.note",
+  "revision": 1,
+  "variables": [
+    {
+      "id": "var-term",
+      "name": "term",
+      "type": "text"
+    },
+    {
+      "id": "var-priceBelow",
+      "name": "priceBelow",
+      "type": "number"
+    },
+    {
+      "id": "var-freeOnly",
+      "name": "freeOnly",
+      "type": "boolean"
+    },
+    {
+      "id": "var-discountsOnly",
+      "name": "discountsOnly",
+      "type": "boolean"
+    },
+    {
+      "id": "var-hideFreeToPlay",
+      "name": "hideFreeToPlay",
+      "type": "boolean"
+    },
+    {
+      "id": "var-languages",
+      "name": "languages",
+      "type": "list"
+    },
+    {
+      "id": "var-tags",
+      "name": "tags",
+      "type": "list"
+    },
+    {
+      "id": "var-excludeTags",
+      "name": "excludeTags",
+      "type": "list"
+    },
+    {
+      "id": "var-types",
+      "name": "types",
+      "type": "list"
+    },
+    {
+      "id": "var-playerModes",
+      "name": "playerModes",
+      "type": "list"
+    },
+    {
+      "id": "var-features",
+      "name": "features",
+      "type": "list"
+    },
+    {
+      "id": "var-controllers",
+      "name": "controllers",
+      "type": "list"
+    },
+    {
+      "id": "var-accessibility",
+      "name": "accessibility",
+      "type": "list"
+    },
+    {
+      "id": "var-deck",
+      "name": "deck",
+      "type": "list"
+    },
+    {
+      "id": "var-vr",
+      "name": "vr",
+      "type": "list"
+    },
+    {
+      "id": "var-excludeVrOnly",
+      "name": "excludeVrOnly",
+      "type": "boolean"
+    },
+    {
+      "id": "var-os",
+      "name": "os",
+      "type": "list"
+    },
+    {
+      "id": "var-sortBy",
+      "name": "sortBy",
+      "type": "text"
+    },
+    {
+      "id": "var-start",
+      "name": "start",
+      "type": "number"
+    },
+    {
+      "id": "var-115",
+      "name": "$text:.variables.var-115.name",
+      "type": "object"
+    }
+  ],
+  "steps": [
+    {
+      "id": "step-114",
+      "kind": "action",
+      "action": "steam-store-search",
+      "output": "var-115",
+      "term": {
+        "source": "variable",
+        "id": "var-term",
+        "path": []
+      },
+      "priceBelow": {
+        "source": "variable",
+        "id": "var-priceBelow",
+        "path": []
+      },
+      "freeOnly": {
+        "source": "variable",
+        "id": "var-freeOnly",
+        "path": []
+      },
+      "discountsOnly": {
+        "source": "variable",
+        "id": "var-discountsOnly",
+        "path": []
+      },
+      "hideFreeToPlay": {
+        "source": "variable",
+        "id": "var-hideFreeToPlay",
+        "path": []
+      },
+      "languages": {
+        "source": "variable",
+        "id": "var-languages",
+        "path": []
+      },
+      "tags": {
+        "source": "variable",
+        "id": "var-tags",
+        "path": []
+      },
+      "excludeTags": {
+        "source": "variable",
+        "id": "var-excludeTags",
+        "path": []
+      },
+      "types": {
+        "source": "variable",
+        "id": "var-types",
+        "path": []
+      },
+      "playerModes": {
+        "source": "variable",
+        "id": "var-playerModes",
+        "path": []
+      },
+      "features": {
+        "source": "variable",
+        "id": "var-features",
+        "path": []
+      },
+      "controllers": {
+        "source": "variable",
+        "id": "var-controllers",
+        "path": []
+      },
+      "accessibility": {
+        "source": "variable",
+        "id": "var-accessibility",
+        "path": []
+      },
+      "deck": {
+        "source": "variable",
+        "id": "var-deck",
+        "path": []
+      },
+      "vr": {
+        "source": "variable",
+        "id": "var-vr",
+        "path": []
+      },
+      "excludeVrOnly": {
+        "source": "variable",
+        "id": "var-excludeVrOnly",
+        "path": []
+      },
+      "os": {
+        "source": "variable",
+        "id": "var-os",
+        "path": []
+      },
+      "sortBy": {
+        "source": "variable",
+        "id": "var-sortBy",
+        "path": []
+      },
+      "start": {
+        "source": "variable",
+        "id": "var-start",
+        "path": []
+      }
+    },
+    {
+      "id": "step-116",
+      "kind": "action",
+      "action": "tool-return",
+      "value": {
+        "source": "variable",
+        "id": "var-115",
+        "path": []
+      }
+    }
+  ],
+  "executionId": "00000000-0000-4000-8000-000000000002",
+  "enabled": true,
+  "description": "$text:.description",
+  "parameters": [
+    {
+      "name": "term",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.0.description",
+      "variableId": "var-term"
+    },
+    {
+      "name": "priceBelow",
+      "type": "number",
+      "required": false,
+      "description": "$text:.parameters.1.description",
+      "variableId": "var-priceBelow"
+    },
+    {
+      "name": "freeOnly",
+      "type": "boolean",
+      "required": false,
+      "description": "$text:.parameters.2.description",
+      "variableId": "var-freeOnly"
+    },
+    {
+      "name": "discountsOnly",
+      "type": "boolean",
+      "required": false,
+      "description": "$text:.parameters.3.description",
+      "variableId": "var-discountsOnly"
+    },
+    {
+      "name": "hideFreeToPlay",
+      "type": "boolean",
+      "required": false,
+      "description": "$text:.parameters.4.description",
+      "variableId": "var-hideFreeToPlay"
+    },
+    {
+      "name": "languages",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.5.description",
+      "variableId": "var-languages"
+    },
+    {
+      "name": "tags",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.6.description",
+      "variableId": "var-tags"
+    },
+    {
+      "name": "excludeTags",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.7.description",
+      "variableId": "var-excludeTags"
+    },
+    {
+      "name": "types",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.8.description",
+      "variableId": "var-types"
+    },
+    {
+      "name": "playerModes",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.9.description",
+      "variableId": "var-playerModes"
+    },
+    {
+      "name": "features",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.10.description",
+      "variableId": "var-features"
+    },
+    {
+      "name": "controllers",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.11.description",
+      "variableId": "var-controllers"
+    },
+    {
+      "name": "accessibility",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.12.description",
+      "variableId": "var-accessibility"
+    },
+    {
+      "name": "deck",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.13.description",
+      "variableId": "var-deck"
+    },
+    {
+      "name": "vr",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.14.description",
+      "variableId": "var-vr"
+    },
+    {
+      "name": "excludeVrOnly",
+      "type": "boolean",
+      "required": false,
+      "description": "$text:.parameters.15.description",
+      "variableId": "var-excludeVrOnly"
+    },
+    {
+      "name": "os",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.16.description",
+      "variableId": "var-os"
+    },
+    {
+      "name": "sortBy",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.17.description",
+      "variableId": "var-sortBy"
+    },
+    {
+      "name": "start",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.18.description",
+      "variableId": "var-start"
+    }
+  ]
+}

@@ -11,11 +11,14 @@
 (() => {
   "use strict";
 
-  const REQ_EVT = "STStoreCartSelectRequest";
-  const RES_EVT = "STStoreCartSelectResponse";
+  const REQ_EVT = "STStoreAccountCartRowsRequest";
+  const RES_EVT = "STStoreAccountCartRowsResponse";
   const ROW_SEL = "[data-st-cart-line-id]";
-  const SCAN_LIMIT = 1800;
-  const STEAM_API_HOST = document.currentScript?.dataset.steamApiHost || "";
+  const SSR_CART_SEL = "#StoreTemplate section.jGMVnjZbmZM-";
+  const SSR_LIST_SEL = ".I3wNTGX8W84-";
+  const SSR_ROW_SEL = ".i-xXuvHLioU-";
+  const SSR_EMPTY_SEL = ".i-xXuvHLioU-.zLoWY6fxr7Y- > .oQEHUcBaGvk- > .fDgifICDL4M-";
+  const SSR_REMOVE_SEL = ".QQ50n6yPgT4- .BFDdk5e7x8k-[role='button']";
 
   function reactKey(node) {
     return Object.keys(node || {}).find(key => key.startsWith("__reactFiber"));
@@ -26,22 +29,43 @@
     return key ? node[key] : null;
   }
 
+  function reachesCurrentRoot(branch) {
+    for (let depth = 0; branch && depth < 512; depth++, branch = branch.return) {
+      if (!branch.return) return branch.tag === 3 && branch.stateNode?.current === branch;
+    }
+    return false;
+  }
+
+  function currentProps(branch) {
+    const other = branch.alternate;
+    if (!other || branch.memoizedProps === other.memoizedProps) return branch.memoizedProps;
+    // 与 Steam 成就组件一样，父链不能唯一确认当前提交时不读取旧 props
+    const first = reachesCurrentRoot(branch);
+    const second = reachesCurrentRoot(other);
+    return first === second ? null : (first ? branch : other).memoizedProps;
+  }
+
   function dataFrom(node) {
     let rt = null;
     for (let cur = fiber(node), i = 0; cur && i < 28; i++, cur = cur.return) {
-      const props = cur.memoizedProps;
+      const props = currentProps(cur);
       if (!props || !props.lineItem?.line_item_id) continue;
 
       const item = props.storeItem || props.displayItem || props.validatedItem?.store_item || {};
       const line = props.lineItem;
       const valid = props.validatedItem || {};
       const id = String(line.line_item_id || "");
-      const pkg = line.packageid || valid.item_id?.packageid || item.best_purchase_option?.packageid || 0;
-      const bundle = line.bundleid || valid.item_id?.bundleid || item.best_purchase_option?.bundleid || 0;
+      const pkg = line.packageid;
+      const bundle = line.bundleid;
       const kind = bundle ? "bundle" : "package";
       const itemId = String(bundle || pkg || "");
+      const amount = valid.subtotal?.amount_in_cents;
+      const cents = Number(amount);
 
       if (!id || !itemId) continue;
+      if (typeof line.line_item_id !== "string" || !/^[1-9]\d*$/.test(id) || !/^[1-9]\d*$/.test(itemId)) continue;
+      const priceReady = amount != null && amount !== "" && Number.isSafeInteger(cents) && cents >= 0;
+      if (!priceReady && rt?.lineId === id && rt.cents != null) continue;
 
       rt = {
         lineId: id,
@@ -51,262 +75,127 @@
         packageid: pkg ? String(pkg) : "",
         bundleid: bundle ? String(bundle) : "",
         name: item.m_strName || item.name || props.purchaseOption?.purchase_option_name || "",
-        price: valid.subtotal?.formatted_amount || line.price_when_added?.formatted_amount || props.purchaseOption?.formatted_final_price || "",
-        cents: Number(valid.subtotal?.amount_in_cents || line.price_when_added?.amount_in_cents || props.purchaseOption?.final_price_in_cents || 0),
+        price: valid.subtotal?.formatted_amount || "",
+        cents: priceReady ? cents : null,
       };
     }
     return rt;
   }
 
-  function rowFor(node, info) {
-    let row = node;
-    while (row?.parentElement && dataFrom(row.parentElement)?.lineId === info.lineId) {
-      row = row.parentElement;
-    }
-    return row || node;
+  function markRow(row, info) {
+    if (row.dataset.stCartLineId !== info.lineId) row.dataset.stCartLineId = info.lineId;
+    row.dataset.stCartKind = info.kind;
+    row.dataset.stCartItemId = info.itemId;
+    row.dataset.stCartKey = info.key;
+    row.dataset.stCartName = info.name;
+    row.dataset.stCartPrice = info.price;
+    if (info.cents === null) delete row.dataset.stCartCents;
+    else row.dataset.stCartCents = String(info.cents);
+    return info;
   }
 
-  function commonElement(nodes) {
-    const items = nodes.filter(Boolean);
-    if (items.length < 2) return null;
-    let current = items[0];
-    while (current && current !== document.body && current !== document.documentElement) {
-      if (items.every(item => current.contains(item))) {
-        return current;
-      }
-      current = current.parentElement;
+  function clearStaleSsrRows(root, currentRows) {
+    for (const row of root.querySelectorAll(ROW_SEL)) {
+      if (currentRows?.has(row)) continue;
+      const data = row.dataset;
+      delete data.stCartLineId;
+      delete data.stCartKind;
+      delete data.stCartItemId;
+      delete data.stCartKey;
+      delete data.stCartName;
+      delete data.stCartPrice;
+      delete data.stCartCents;
+    }
+  }
+
+  function ssrLines(list) {
+    // Steam 的列表组件持有完整 lineItems，商品卡片可能仍在等待商品和价格数据
+    for (let cur = fiber(list), i = 0; cur && i < 28; i++, cur = cur.return) {
+      const props = currentProps(cur);
+      if (Array.isArray(props?.lineItems)) return props.lineItems;
     }
     return null;
   }
 
-  function compactText(el) {
-    return String(el?.textContent || "").replace(/\s+/g, " ").trim();
+  function matchesCartLine(info, line) {
+    return !!line && info.bundleid === String(line.bundleid || "")
+      && info.packageid === String(line.packageid || "");
   }
 
-  function scopedRoot() {
-    return document.getElementById("responsive_page_template_content")
-      || document.querySelector("main")
-      || document.querySelector("[role='main']")
-      || null;
-  }
-
-  function cartAnchors(root) {
-    if (!root) return [];
-    return Array.from(root.querySelectorAll("h1, h2, button, a, [role='button']"))
-      .filter(el => /您的购物车|Your Cart|移除|Remove|支付|Checkout|Purchase|payment/i.test(compactText(el)));
-  }
-
-  function scanRoot() {
-    const rows = Array.from(document.querySelectorAll(ROW_SEL));
-    const rowRoot = rows.length > 1 ? commonElement(rows) : rows[0]?.parentElement;
-    if (rowRoot) {
-      return rowRoot;
+  function scanSsr(root) {
+    const list = root.querySelector(SSR_LIST_SEL);
+    if (!list) {
+      clearStaleSsrRows(root);
+      return { items: [], lines: root.querySelector(SSR_EMPTY_SEL) ? [] : null };
+    }
+    const lines = ssrLines(list);
+    const expected = new Map();
+    for (const line of lines ?? []) {
+      const id = line?.line_item_id;
+      expected.set(id, expected.has(id) ? null : line);
+    }
+    const rows = list.querySelectorAll(SSR_ROW_SEL);
+    const entries = new Map();
+    for (const row of rows) {
+      const info = dataFrom(row.querySelector(SSR_REMOVE_SEL) || row);
+      if (!info) continue;
+      if (lines && !matchesCartLine(info, expected.get(info.lineId))) continue;
+      entries.set(info.lineId, entries.has(info.lineId) ? null : { row, info });
     }
 
-    const root = scopedRoot();
-    const anchorRoot = commonElement(cartAnchors(root));
-    return anchorRoot || root;
-  }
-
-  function scanNodes(root) {
-    if (!root) return [];
-    const nodes = [root];
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
-    while (nodes.length < SCAN_LIMIT) {
-      const node = walker.nextNode();
-      if (!node) break;
-      nodes.push(node);
-    }
-    return nodes;
-  }
-
-  function scan() {
-    const seen = new Set();
     const items = [];
-
-    scanNodes(scanRoot()).forEach(node => {
-      const info = dataFrom(node);
-      if (!info || seen.has(info.lineId)) return;
-
-      const row = rowFor(node, info);
-      if (!row || seen.has(info.lineId)) return;
-
-      seen.add(info.lineId);
-      row.dataset.stCartLineId = info.lineId;
-      row.dataset.stCartKind = info.kind;
-      row.dataset.stCartItemId = info.itemId;
-      row.dataset.stCartKey = info.key;
-      row.dataset.stCartName = info.name;
-      row.dataset.stCartPrice = info.price;
-      row.dataset.stCartCents = String(info.cents || 0);
-
-      items.push(info);
-    });
-
-    return items;
-  }
-
-  function token() {
-    if (!STEAM_API_HOST) return "";
-    const entry = performance.getEntriesByType("resource")
-      .map(item => item.name || "")
-      .find(url => url.includes(`${STEAM_API_HOST}/`) && url.includes("access_token="));
-    if (!entry) return "";
-
-    try {
-      return new URL(entry).searchParams.get("access_token") || "";
-    } catch (error) {
-      return "";
+    const currentRows = new Set();
+    for (const entry of entries.values()) {
+      if (!entry) continue;
+      currentRows.add(entry.row);
+      items.push(markRow(entry.row, entry.info));
     }
+    clearStaleSsrRows(root, currentRows);
+
+    // This fingerprint changes when Steam changes its cart data, not when cards or prices mount.
+    const identity = lines?.map(line => [line.line_item_id, line.packageid, line.bundleid,
+      line.flags?.is_gift, line.flags?.is_private, line.gidcoupon_applied]);
+    return { items, lines: identity ?? null };
   }
 
-  function country() {
-    try {
-      const config = JSON.parse(document.documentElement.dataset.config || "{}");
-      if (config.COUNTRY) return String(config.COUNTRY).toUpperCase();
-    } catch (error) {
-      void error;
-    }
-
-    const match = document.cookie.match(/steamCountry=([a-zA-Z]{2})/);
-    return match ? match[1].toUpperCase() : "CN";
+  function signedInAccount() {
+    const user = window.UserConfig;
+    return user?.logged_in === true && typeof user.steamid === "string" && /^\d{17}$/.test(user.steamid) ? user.steamid : null;
   }
 
-  function rowByLine(lineId) {
-    scan();
-    return document.querySelector(`${ROW_SEL}[data-st-cart-line-id="${CSS.escape(String(lineId))}"]`);
+  function accountCartRoute() {
+    // The Store cart route receives cartID from its own SSR loader, even before checkout links mount.
+    const data = window.SSR?.loaderData?.[1];
+    if (typeof data !== "string") return null;
+    const type = JSON.parse(data)?.cartID?.type;
+    return typeof type === "string" ? type === "account" : null;
   }
 
-  function rowByKey(key) {
-    scan();
-    return document.querySelector(`${ROW_SEL}[data-st-cart-key="${CSS.escape(String(key))}"]`);
+  function checkLine(root, lineId, key) {
+    const list = root.querySelector(SSR_LIST_SEL);
+    const row = typeof lineId === "string" && /^[1-9]\d*$/.test(lineId)
+      ? list?.querySelector(`${SSR_ROW_SEL}[data-st-cart-line-id="${lineId}"]`) : null;
+    if (!row) return false;
+    const item = dataFrom(row.querySelector(SSR_REMOVE_SEL) || row);
+    if (item?.lineId !== lineId || item.key !== key) return false;
+    const lines = ssrLines(list);
+    if (!lines) return true;
+    const matches = lines.filter(line => line?.line_item_id === lineId);
+    return matches.length === 1 && matchesCartLine(item, matches[0]);
   }
 
-  function removeButton(row) {
-    const buttons = Array.from(row.querySelectorAll('[role="button"], button, a'));
-    return buttons.find(btn => {
-      const text = (btn.textContent || "").trim();
-      return text === "移除" || text === "Remove";
-    }) || null;
-  }
-
-  function waitFor(test, timeout = 10000) {
-    const start = Date.now();
-    return new Promise(resolve => {
-      function tick() {
-        if (test()) {
-          resolve(true);
-          return;
-        }
-        if (Date.now() - start >= timeout) {
-          resolve(false);
-          return;
-        }
-        setTimeout(tick, 150);
-      }
-      tick();
-    });
-  }
-
-  async function removeLines(lineIds) {
-    const removed = [];
-    const failed = [];
-
-    for (const lineId of lineIds) {
-      const row = rowByLine(lineId);
-      const btn = row ? removeButton(row) : null;
-      if (!row || !btn) {
-        failed.push(String(lineId));
-        continue;
-      }
-
-      btn.click();
-      const ok = await waitFor(() => !rowByLine(lineId));
-      if (ok) {
-        removed.push(String(lineId));
-      } else {
-        failed.push(String(lineId));
-      }
-    }
-
-    return { removed, failed, items: scan() };
-  }
-
-  async function restoreItems(items) {
-    const restored = [];
-    const skipped = [];
-    const failed = [];
-
-    for (const item of items || []) {
-      const key = item?.key || `${item?.kind}:${item?.itemId}`;
-      if (!item?.kind || !item?.itemId || !key) continue;
-
-      if (rowByKey(key)) {
-        skipped.push(key);
-        continue;
-      }
-
-      try {
-        if (typeof window.AddItemToCart !== "function") {
-          failed.push(key);
-          continue;
-        }
-
-        if (item.kind === "bundle") {
-          window.AddItemToCart(null, Number(item.itemId));
-        } else {
-          window.AddItemToCart(Number(item.itemId), undefined);
-        }
-
-        const ok = await waitFor(() => !!rowByKey(key), 12000);
-        if (ok) {
-          restored.push(key);
-        } else {
-          failed.push(key);
-        }
-      } catch (error) {
-        failed.push(key);
-      }
-    }
-
-    return { restored, skipped, failed, items: scan() };
-  }
-
-  async function handle(detail) {
-    const id = detail?.id || "";
-    const action = detail?.action || "scan";
-    let result = null;
-    let ok = true;
-    let message = "";
-
-    try {
-      if (action === "remove") {
-        result = await removeLines(detail.lineIds || []);
-        ok = result.failed.length === 0;
-      } else if (action === "restore") {
-        result = await restoreItems(detail.items || []);
-        ok = result.failed.length === 0;
-      } else {
-        result = { items: scan(), token: token(), country: country() };
-      }
-    } catch (error) {
-      ok = false;
-      message = error?.message || String(error || "unknown");
-    }
-
-    window.dispatchEvent(new CustomEvent(RES_EVT, {
-      detail: { id, action, ok, message, result }
-    }));
-  }
-
-  if (window.__stCartSelectPageReady) {
-    scan();
-    return;
-  }
-
-  window.__stCartSelectPageReady = true;
+  if (window.__stStoreAccountCartRowsReady) return;
+  window.__stStoreAccountCartRowsReady = true;
   window.addEventListener(REQ_EVT, event => {
-    handle(event.detail).catch(() => {});
+    const { id, lineId, key, accountOnly } = event.detail ?? {};
+    if (typeof id !== "string") return;
+    const root = document.querySelector(SSR_CART_SEL);
+    let result = null;
+    if (root) {
+      if (accountOnly === true) result = accountCartRoute() === false ? null : signedInAccount();
+      else if (lineId === undefined) result = { ...scanSsr(root), account: signedInAccount(), accountCart: accountCartRoute() };
+      else result = checkLine(root, lineId, key);
+    }
+    window.dispatchEvent(new CustomEvent(RES_EVT, { detail: { id, result } }));
   });
-  scan();
 })();

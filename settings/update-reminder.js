@@ -225,7 +225,7 @@
   function build(info) {
     const host = document.createElement("div");
     // 独立弹窗不依赖 Steam 页面根节点提供主题变量。
-    theme.applyCssVariables(host);
+    theme.applyCssVariables(host, { ...theme.cssVariables, ...theme.flatDialogVariables });
     const shadow = host.attachShadow({ mode: "open" });
     const latest = info.latest || {};
     const remote = api.verLabel(latest.version || info.remote);
@@ -273,8 +273,7 @@ ${api.esc(text("updateReminder.latestVersion", "最新版本：$version$", { ver
         close(host);
       } catch (error) {
         log.error("update-reminder-action-failed", "更新提醒操作失败", { error, action });
-        const status = shadow.querySelector(".update-error");
-        status.hidden = false; status.textContent = text("updateReminder.actionFailed", "操作失败，请重试。");
+        void globalThis.STFeedback.show(shadow, { message: error.message || text("updateReminder.actionFailed", "操作失败，请重试。") });
         controls.forEach(button => { button.disabled = false; });
       }
     });

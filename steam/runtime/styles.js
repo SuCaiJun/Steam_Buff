@@ -14,19 +14,782 @@
   const api = root.SteamBuff = root.SteamBuff || {};
   const components = root.STComponents;
 
+  const LIBRARY_CUSTOM_NAME_MODAL = "__RickyLibraryCustomNameModal";
+  const LIBRARY_INDEPENDENT_NAME_BATCH_MODAL = "__RickyLibraryIndependentNameBatchModal";
+  const NAME_BATCH_SELECTOR = `:is(#${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}, #${LIBRARY_CUSTOM_NAME_MODAL})`;
+  const nameBatchCss = `
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-shell, ${NAME_BATCH_SELECTOR} .st-lin-toolbar { font-family: var(--st-name-batch-font); }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-shell { font-size: 14px; }
+      ${NAME_BATCH_SELECTOR} .st-lin-top {
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-shell {
+        position: relative;
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+        padding: 8px;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 8px;
+        background: var(--st-color-surface-subtle);
+        box-shadow: inset 0 1px 0 var(--st-color-white-alpha-06);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-bar,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-chips,
+      ${NAME_BATCH_SELECTOR} .st-lin-file-tools {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-bar {
+        min-height: 24px;
+        font-size: 14px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-icon-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 24px;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 6px;
+        color: var(--st-color-text-secondary-alt);
+        background: var(--st-color-bg-input);
+        cursor: pointer;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-icon-button:hover,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-icon-button:focus-visible {
+        border-color: var(--st-color-steam-blue-alpha-72);
+        color: var(--st-color-steam-blue);
+        background: var(--st-color-steam-blue-alpha-12);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-icon {
+        display: block;
+        width: 14px;
+        height: 14px;
+        object-fit: contain;
+        filter: var(--st-filter-icon-steam-blue);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-icon-button:hover .st-lin-filter-icon,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-icon-button:focus-visible .st-lin-filter-icon {
+        filter: var(--st-filter-icon-steam-blue-hover);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-bar .st-lin-filter-add,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-bar .st-lin-filter-clear {
+        height: 24px;
+        padding-inline: 8px;
+        font: inherit;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-stats {
+        margin: 0;
+        min-height: 18px;
+        padding-inline: 12px;
+        color: var(--st-color-text-secondary-alt);
+        line-height: 1.5;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-selection-bar {
+        flex-wrap: wrap;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-file-tools {
+        margin-left: auto;
+        flex: 0 1 400px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-file-tools input[type="search"] {
+        width: 160px;
+        min-width: 120px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-btn:disabled {
+        cursor: default;
+        opacity: .45;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-btn.st-lin-link {
+        border-color: transparent;
+        background: transparent;
+        color: var(--st-color-steam-blue);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-chip {
+        display: inline-flex;
+        align-items: center;
+        max-width: 100%;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 6px;
+        background: var(--st-color-bg-input);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-chip button {
+        min-height: 30px;
+        padding: 4px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-chip > button:first-child:hover,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-chip > button:first-child:focus-visible {
+        background: var(--st-color-white-alpha-08);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-chip-remove {
+        display: inline-flex;
+        flex: 0 0 30px;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        padding: 0 !important;
+        color: var(--st-color-danger-soft);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-chip-remove:hover,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-chip-remove:focus-visible {
+        background: var(--st-color-danger-alpha-12) !important;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-editor {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        z-index: 3;
+        box-sizing: border-box;
+        width: min(700px, 100%);
+        max-height: min(520px, calc(100vh - 160px));
+        display: block;
+        padding: 0;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 12px;
+        background: var(--st-color-steam-property-window);
+        color-scheme: dark;
+        font-size: 14px;
+        box-shadow: var(--st-shadow-panel-large);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-editor::before,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-editor::after,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker::before,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker::after,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-option-menu::before,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-option-menu::after {
+        content: "";
+        position: absolute;
+        top: -7px;
+        left: 14px;
+        z-index: 1;
+        width: 0;
+        height: 0;
+        border-style: solid;
+        pointer-events: none;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-editor::before,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker::before,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-option-menu::before {
+        border-width: 0 7px 7px;
+        border-color: transparent transparent var(--st-color-border-normal);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-editor::after,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker::after,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-option-menu::after {
+        top: -6px;
+        left: 15px;
+        border-width: 0 6px 6px;
+        border-color: transparent transparent var(--st-color-steam-property-window);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-editor[data-lin-filter-placement="above"]::before,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker[data-lin-filter-placement="above"]::before,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-option-menu[data-lin-filter-placement="above"]::before {
+        top: auto;
+        bottom: -7px;
+        border-width: 7px 7px 0;
+        border-color: var(--st-color-border-normal) transparent transparent;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-editor[data-lin-filter-placement="above"]::after,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker[data-lin-filter-placement="above"]::after,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-option-menu[data-lin-filter-placement="above"]::after {
+        top: auto;
+        bottom: -6px;
+        border-width: 6px 6px 0;
+        border-color: var(--st-color-steam-property-window) transparent transparent;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-editor-scroll {
+        box-sizing: border-box;
+        display: grid;
+        gap: 8px;
+        max-height: min(520px, calc(100vh - 160px));
+        overflow-y: auto;
+        padding: 12px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-shell [hidden],
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-editor[hidden],
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker[hidden],
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-option-menu[hidden] {
+        display: none;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(88px, 1fr) minmax(0, 2.75fr) 32px;
+        align-items: start;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-field {
+        position: relative;
+      }
+      ${NAME_BATCH_SELECTOR} [data-lin-filter-field] {
+        width: 100%;
+        text-align: left;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-field-button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        overflow: hidden;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-field-button span {
+        margin-inline-start: 8px;
+        color: var(--st-color-text-secondary-alt);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        z-index: 4;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        width: min(344px, calc(100vw - 16px));
+        max-width: calc(100vw - 16px);
+        max-height: min(440px, calc(100vh - 32px));
+        padding: 0;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 12px;
+        background: var(--st-color-steam-property-window);
+        box-shadow: var(--st-shadow-panel-large);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker-scroll {
+        box-sizing: border-box;
+        display: grid;
+        gap: 12px;
+        max-height: min(440px, calc(100vh - 32px));
+        overflow-y: auto;
+        padding: 12px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker .st-lin-btn {
+        box-sizing: border-box;
+        width: 100%;
+        height: 28px;
+        min-height: 28px;
+        padding: 4px 6px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        border-radius: 5px;
+        font-size: 12px;
+        line-height: 18px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker-option[aria-current="true"] {
+        border-color: var(--st-color-steam-blue-alpha-72);
+        background: var(--st-color-steam-blue-alpha-12);
+        color: var(--st-color-steam-blue);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker .st-lin-btn:disabled {
+        opacity: .5;
+        cursor: default;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-unavailable {
+        margin: 0;
+        color: var(--st-color-text-secondary-alt);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker-group {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        min-width: 0;
+        padding: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-picker-group strong {
+        grid-column: 1 / -1;
+        padding: 0 0 2px;
+        color: var(--st-color-text-secondary-alt);
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 16px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row .st-lin-filter-field-button,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row .st-lin-filter-operator-button,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row .st-lin-filter-delete,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row .st-lin-filter-value-button,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row select,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row input[type="text"],
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row input[type="number"],
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row input[type="date"] {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        height: 32px;
+        min-height: 32px;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 6px;
+        background: var(--st-color-bg-input);
+        color: inherit;
+        padding: 0 8px;
+        font: inherit;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row input:focus-visible,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row select:focus-visible,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row .st-lin-btn:focus-visible {
+        outline: 2px solid var(--st-color-steam-blue);
+        outline-offset: 2px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-operator { min-width: 0; }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-operator-button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-operator-menu {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        box-sizing: border-box;
+        min-width: 144px;
+        padding: 4px 0;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 8px;
+        background: var(--st-color-steam-property-window);
+        color: var(--st-color-text-primary);
+        box-shadow: var(--st-shadow-panel-large);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-operator-menu[hidden] { display: none; }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-operator-option {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        box-sizing: border-box;
+        width: 100%;
+        height: 32px;
+        padding: 0 12px;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: start;
+        cursor: pointer;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-operator-option[aria-selected="true"] {
+        background: var(--st-color-bg-input);
+        color: var(--st-color-steam-blue);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-operator-option:hover,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-operator-option:focus-visible {
+        background: var(--st-color-surface-control-hover);
+        outline: 1px solid var(--st-color-border-normal);
+        outline-offset: -1px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-value,
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-value-select {
+        min-width: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-value-button {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        box-sizing: border-box;
+        width: 100%;
+        overflow: hidden;
+        text-align: left;
+        cursor: text;
+        appearance: none;
+        -webkit-appearance: none;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-types {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        min-width: 0;
+        padding: 2px 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-option-menu {
+        position: fixed;
+        inset: auto;
+        z-index: 4;
+        box-sizing: border-box;
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+        max-height: min(300px, calc(100vh - 32px));
+        overflow: visible;
+        margin: 0;
+        padding: 8px;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 8px;
+        background: var(--st-color-steam-property-window);
+        box-shadow: var(--st-shadow-panel-large);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-option-menu .st-lin-filter-types {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+        max-height: 220px;
+        overflow-y: auto;
+        align-content: start;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-date {
+        display: grid;
+        gap: 8px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-types label {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        min-height: 34px;
+        box-sizing: border-box;
+        gap: 6px;
+        padding: 0 8px;
+        overflow: hidden;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 6px;
+        background: var(--st-color-bg-input);
+        cursor: pointer;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-types label:has(input:checked) {
+        border-color: var(--st-color-steam-blue-alpha-72);
+        background: var(--st-color-steam-blue-alpha-12);
+        color: var(--st-color-steam-blue);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-types label span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-range {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-date-bound {
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-date-bound > span {
+        color: var(--st-color-text-secondary-alt);
+        font-size: 12px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-date-bound input::-webkit-calendar-picker-indicator {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        padding: 0;
+        cursor: pointer;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-types input,
+      ${NAME_BATCH_SELECTOR} input[data-lin-select],
+      ${NAME_BATCH_SELECTOR} input[data-lin-select-all] {
+        accent-color: var(--st-color-steam-blue);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-row .st-lin-filter-delete {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        padding: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-delete-icon {
+        display: block;
+        width: 16px;
+        height: 16px;
+        object-fit: contain;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-chip-remove .st-lin-filter-delete-icon {
+        width: 14px;
+        height: 14px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 4px;
+        padding: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-filter-actions .st-lin-btn {
+        width: auto;
+        min-width: 76px;
+        min-height: 32px;
+        padding: 5px 14px;
+      }
+      ${NAME_BATCH_SELECTOR} [data-lin-filter-row-add] {
+        justify-self: start;
+        width: auto;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-reference-dialog {
+        box-sizing: border-box;
+        width: min(560px, 100%);
+        padding: 24px;
+        display: grid;
+        gap: 16px;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 8px;
+        background: var(--st-color-steam-property-window);
+        box-shadow: var(--st-shadow-panel-large);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-reference-dialog :where(h3, p) {
+        margin: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-row-select {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0 8px;
+        min-width: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-table input[data-lin-select],
+      ${NAME_BATCH_SELECTOR} .st-lin-table input[data-lin-select-all] {
+        color-scheme: dark;
+        width: 14px;
+        height: 14px;
+        flex: 0 0 14px;
+        margin: 0;
+      }
+      @media (max-width: 720px) {
+        ${NAME_BATCH_SELECTOR} .st-lin-file-tools {
+          flex-basis: 100%;
+        }
+        ${NAME_BATCH_SELECTOR} .st-lin-filter-row {
+          grid-template-columns: minmax(0, 1fr) 96px 32px;
+        }
+        ${NAME_BATCH_SELECTOR} .st-lin-filter-value {
+          grid-column: 1 / 3;
+          grid-row: 2;
+        }
+        ${NAME_BATCH_SELECTOR} .st-lin-filter-picker {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        ${NAME_BATCH_SELECTOR} .st-lin-filter-types {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      ${NAME_BATCH_SELECTOR} .st-lin-toolbar input[type="search"] {
+        flex: 1;
+        min-height: 32px;
+        padding: 0 8px;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 4px;
+        background: var(--st-color-bg-input, #0e1621);
+        color: inherit;
+      }
+
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-menu {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        box-sizing: border-box;
+        width: min(344px, calc(100vw - 24px));
+        max-height: calc(100vh - 24px);
+        overflow: visible;
+        padding: 0;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 8px;
+        background: var(--st-color-steam-property-window);
+        color: var(--st-color-text-primary);
+        box-shadow: var(--st-shadow-panel-large);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-menu[hidden] { display: none; }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-menu::before,
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-menu::after {
+        content: "";
+        position: absolute;
+        top: -7px;
+        left: var(--st-lin-actions-arrow-x);
+        width: 0;
+        height: 0;
+        transform: translateX(-50%);
+        border-style: solid;
+        pointer-events: none;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-menu::before {
+        border-width: 0 7px 7px;
+        border-color: transparent transparent var(--st-color-border-normal);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-menu::after {
+        top: -6px;
+        border-width: 0 6px 6px;
+        border-color: transparent transparent var(--st-color-steam-property-window);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-menu[data-lin-filter-placement="above"]::before {
+        top: auto;
+        bottom: -7px;
+        border-width: 7px 7px 0;
+        border-color: var(--st-color-border-normal) transparent transparent;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-menu[data-lin-filter-placement="above"]::after {
+        top: auto;
+        bottom: -6px;
+        border-width: 6px 6px 0;
+        border-color: var(--st-color-steam-property-window) transparent transparent;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-scroll {
+        box-sizing: border-box;
+        max-height: calc(100vh - 26px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 12px;
+        border-radius: inherit;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-group + .st-lin-actions-group { margin-top: 12px; }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-group strong {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--st-color-text-secondary-alt);
+        font-size: 12px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-group > div {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-group:is([data-lin-actions-group="add"], [data-lin-actions-group="clear"], [data-lin-actions-group="other"]) > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-group > div:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-group .st-lin-btn {
+        min-width: 0;
+        padding-inline: 4px;
+        white-space: normal;
+      }
+
+      ${NAME_BATCH_SELECTOR} .st-lin-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+      }
+
+      ${NAME_BATCH_SELECTOR} .st-lin-btn {
+        box-sizing: border-box;
+        font: inherit;
+        height: 28px;
+        min-height: 0;
+        max-width: 100%;
+        padding: 0 8px;
+        border: 1px solid var(--st-color-border-primary, var(--st-color-steam-blue-alpha-38));
+        border-radius: 4px;
+        color: inherit;
+        background: var(--st-color-surface-subtle, var(--st-color-white-alpha-08));
+        cursor: pointer;
+      }
+
+      ${NAME_BATCH_SELECTOR} .st-lin-primary {
+        border-color: var(--st-color-border-primary, var(--st-color-steam-blue-alpha-38));
+        background: var(--st-color-steam-blue-alpha-38, rgba(102,192,244,0.28));
+      }
+
+      ${NAME_BATCH_SELECTOR} .st-lin-msg {
+        margin: 0;
+        color: var(--st-color-text-secondary-alt);
+        font-size: 12px;
+      }
+
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-sync-hold]:not([hidden]) {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+        ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog {
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: min(1160px, 100%);
+        min-width: 0;
+        max-height: calc(100vh - 48px);
+        padding: 16px;
+        overflow-y: auto;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 8px;
+        background: var(--st-color-steam-property-window);
+        color: var(--st-color-text-primary);
+        box-shadow: var(--st-shadow-panel-large);
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog h3 { flex: 1; margin: 0; font-size: 16px; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog .st-lin-head { display:flex; align-items:center; gap:8px; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog p { margin: 0; font-size: 12px; color: var(--st-color-text-secondary-alt); }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog p:empty { display: none; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+      ${NAME_BATCH_SELECTOR} [data-lin-io-options][hidden] { display: none; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-options label,
+      ${NAME_BATCH_SELECTOR} [data-lin-io-sheet-box] label { display: grid; min-width: 0; gap: 6px; font-size: 12px; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-options label:has(input[type="checkbox"]) { display: flex; align-items: center; height: 32px; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog :where(input[type="text"], textarea, select) {
+        box-sizing: border-box;
+        height: 32px;
+        min-width: 0;
+        width: 100%;
+        padding: 0 8px;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 4px;
+        background: var(--st-color-bg-input);
+        color: inherit;
+        font: inherit;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog select { min-width: 140px; }
+      ${NAME_BATCH_SELECTOR} [data-lin-io-preview] { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+      ${NAME_BATCH_SELECTOR} [data-lin-io-preview][hidden] { display: none; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-scroll { height: 368px; min-height: 112px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-columns,
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row {
+        display: grid;
+        grid-template-columns: var(--st-name-transfer-columns);
+        min-width: calc(100px + var(--st-name-transfer-field-count, 4) * 188px);
+        gap: 8px;
+        box-sizing: border-box;
+        padding: 8px;
+        font-size: 12px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-columns { position: sticky; top: 0; z-index: 1; height: 32px; background: var(--st-color-steam-property-window); }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row { height: 112px; grid-template-rows: 62px 26px; box-shadow: inset 0 -1px 0 var(--st-color-white-alpha-06); }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row label { display:block; min-width: 0; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row small { display: block; margin-top: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--st-color-text-secondary-alt); }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-mobile-label { display: none; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row textarea { display:block; height:40px; padding:1px 8px; line-height:17px; resize:none; }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row[data-changed="true"] :is(input, textarea) { border-color: var(--st-color-steam-blue); }
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-row .st-lin-transfer-row-status { grid-column: 1 / -1; color: var(--st-color-danger-soft-text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      @media (max-width: 600px) {
+        ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog { padding: 12px; gap: 8px; }
+        ${NAME_BATCH_SELECTOR} .st-lin-transfer-options { gap: 8px; }
+        ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog .st-lin-filter-actions { flex-wrap: wrap; }
+      }
+      ${NAME_BATCH_SELECTOR} dialog.st-lin-transfer-layer[open] {position:fixed;inset:0;display:grid;place-items:center;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:24px;box-sizing:border-box;background:transparent;color:var(--st-color-text-primary);overscroll-behavior:contain;}
+      ${NAME_BATCH_SELECTOR} dialog.st-lin-transfer-layer:not([open]) {display:none;}
+      ${NAME_BATCH_SELECTOR} dialog.st-lin-transfer-layer::backdrop {background:var(--st-color-black-alpha-55);overflow:hidden;overscroll-behavior:contain;}
+      ${NAME_BATCH_SELECTOR} [data-lin-transfer] [hidden] {display:none !important;}
+      ${NAME_BATCH_SELECTOR} [data-lin-transfer] .st-lin-head {-webkit-app-region:no-drag;}
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog .st-lin-btn {font:inherit;color:var(--st-color-text-primary);border:1px solid var(--st-color-steam-toolbar-button-border);border-radius:4px;background:var(--st-color-steam-property-button);padding:6px 12px;cursor:pointer;}
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog .st-lin-btn:hover {background:var(--st-color-steam-toolbar-button-bg-hover);}
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog .st-lin-btn:disabled {opacity:.5;cursor:default;}
+      ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog .st-lin-filter-actions {display:flex;justify-content:flex-end;gap:8px;}
+`;
+
   const LIBRARY_CUSTOM_NAME_BAR = "__RickyLibraryCustomNameBar";
   const LIBRARY_CUSTOM_NAME_BAR_FIXED = "st-lcn-bar-fixed";
   const LIBRARY_CUSTOM_NAME_ONE = "__RickyLibraryCustomNameOne";
-  const LIBRARY_CUSTOM_NAME_MODAL = "__RickyLibraryCustomNameModal";
   const LIBRARY_CUSTOM_NAME_PROGRESS = "__RickyLibraryCustomNameProgress";
   const LIBRARY_INDEPENDENT_NAME_MODAL = "__RickyLibraryIndependentNameModal";
-  const LIBRARY_INDEPENDENT_NAME_BATCH_MODAL = "__RickyLibraryIndependentNameBatchModal";
   const DOWNLOAD_SURFACE_ROOT = "__RickyDownloadSurfaceHost";
   const DOWNLOAD_SURFACE_TOAST = "__RickyDownloadSurfaceToast";
+  const DOWNLOAD_SHUTDOWN_STATUS = "__RickyDownloadAutoShutdownStatus";
   const DOWNLOAD_TOOLBAR_ROOT = "__RickyDownloadToolbar";
   const DOWNLOAD_TOOLBAR_MENU = "__RickyDownloadToolbarMenu";
-  const DOWNLOAD_AUTO_SHUTDOWN_ROOT = "__Rickydownload-auto-shutdown-root";
-  const DOWNLOAD_AUTO_SHUTDOWN_STATUS = "__RickyDownloadAutoShutdownStatus";
   const NEWS_TRANSLATE_BUTTON_CLASS = "steam-buff-news-translate-button";
   const NEWS_TRANSLATE_ICON_CLASS = "steam-buff-news-translate-icon";
   const NEWS_TRANSLATE_DONE_CLASS = "steam-buff-news-translated";
@@ -43,7 +806,7 @@
       "--st-lcn-font": typography.fontFamily,
       "--st-lcn-property-window": cssVar("--st-color-steam-property-window"),
       "--st-lcn-property-bg": cssVar("--st-color-steam-property-button"),
-      "--st-lcn-property-bg-hover": cssVar("--st-color-white-alpha-10"),
+      "--st-lcn-property-bg-hover": "color-mix(in srgb, var(--st-color-steam-property-button) 90%, var(--st-color-white) 10%)",
       "--st-lcn-property-border": cssVar("--st-color-border-normal"),
       "--st-lcn-property-divider": cssVar("--st-color-white-alpha-06"),
       "--st-lcn-property-input": cssVar("--st-color-black-alpha-22"),
@@ -64,6 +827,7 @@
   }
 
   const libraryCustomNameSharedCss = components.css.compose(
+    components.css.variables(`#${LIBRARY_CUSTOM_NAME_ONE}`, root.STTheme.flatDialogVariables),
     components.css.dialog({
       variant: "standard",
       layerSelectors: `#${LIBRARY_CUSTOM_NAME_ONE}`,
@@ -79,20 +843,6 @@
       layerZIndex: "var(--st-z-index-max)",
       width: "min(380px, calc(100vw - 48px))",
       maxHeight: "calc(100vh - 48px)",
-    }),
-    components.css.dialog({
-      variant: "data",
-      layerSelectors: `#${LIBRARY_CUSTOM_NAME_MODAL}`,
-      openLayerSelectors: `#${LIBRARY_CUSTOM_NAME_MODAL}:not([hidden])`,
-      surfaceSelectors: `#${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-panel`,
-      openSurfaceSelectors: `#${LIBRARY_CUSTOM_NAME_MODAL}:not([hidden]) .st-lcn-panel`,
-      headerSelectors: `#${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-head`,
-      titleSelectors: `#${LIBRARY_CUSTOM_NAME_MODAL} h2`,
-      closeSelectors: `#${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-close`,
-      bodySelectors: `#${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-body`,
-      layerZIndex: "var(--st-z-index-max)",
-      width: "min(780px, calc(100vw - 48px))",
-      maxHeight: "min(620px, calc(100vh - 48px))",
     }),
     components.css.dialog({
       variant: "progress",
@@ -131,7 +881,6 @@
       density: "compact",
     }),
     components.css.field([
-      `#${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-search`,
       `#${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-input`,
     ], {
       density: "compact",
@@ -276,25 +1025,18 @@
         }
       }
       #${LIBRARY_CUSTOM_NAME_ONE},
-      #${LIBRARY_CUSTOM_NAME_MODAL},
       #${LIBRARY_CUSTOM_NAME_PROGRESS} {
         font-family: var(--st-lcn-font);
       }
       #${LIBRARY_CUSTOM_NAME_ONE},
-      #${LIBRARY_CUSTOM_NAME_MODAL},
       #${LIBRARY_CUSTOM_NAME_PROGRESS},
       #${LIBRARY_CUSTOM_NAME_ONE} *,
-      #${LIBRARY_CUSTOM_NAME_MODAL} *,
       #${LIBRARY_CUSTOM_NAME_PROGRESS} * {
         -webkit-app-region: no-drag !important;
       }
       #${LIBRARY_CUSTOM_NAME_ONE}[hidden],
-      #${LIBRARY_CUSTOM_NAME_MODAL}[hidden],
       #${LIBRARY_CUSTOM_NAME_PROGRESS}[hidden] {
         display: none;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} h3 {
-        font-size: 13px;
       }
       #${LIBRARY_CUSTOM_NAME_ONE} .st-lcn-one-body {
         font-size: 13px;
@@ -314,7 +1056,6 @@
         color: var(--st-color-danger-text);
       }
       #${LIBRARY_CUSTOM_NAME_ONE} .st-lcn-one-actions,
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-actions,
       #${LIBRARY_CUSTOM_NAME_PROGRESS} .st-lcn-progress-actions {
         display: flex;
         gap: 8px;
@@ -347,76 +1088,10 @@
       #${LIBRARY_CUSTOM_NAME_PROGRESS} .st-lcn-progress-actions {
         margin-top: 14px;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} {
-        align-items: center;
-        padding: 0;
-        background: var(--st-dialog-overlay-bg);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-panel {
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr);
-        width: 100%;
-        height: 100%;
-        max-width: 842px;
-        max-height: 601px;
-        box-sizing: border-box;
-        border: 0;
-        border-radius: 0;
-        background: var(--st-lcn-property-window);
-        box-shadow: 0 16px 36px var(--st-color-black-alpha-55);
-        transform: none;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-head {
-        position: relative;
-        z-index: 5;
-        border-bottom: 1px solid var(--st-lcn-property-divider);
-        background: var(--st-lcn-property-window);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-body {
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-        box-sizing: border-box;
-        overflow: hidden;
-        background: var(--st-lcn-property-window);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-note {
-        margin: 4px 0 14px;
-        color: var(--st-dialog-muted-color);
-        font-size: 12px;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-controls {
-        display: grid;
-        grid-template-columns: minmax(500px, 1fr) minmax(280px, 290px);
-        gap: 12px;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} fieldset {
-        margin: 0;
-        border: 1px solid var(--st-lcn-property-divider);
-        border-radius: 2px;
-        padding: 8px 12px 12px;
-        background: var(--st-lcn-property-bg);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} legend {
-        color: var(--st-dialog-muted-color);
-        font-size: 12px;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} label {
-        display: inline-flex;
-        gap: 6px;
-        align-items: center;
-        margin-right: 12px;
-        color: var(--st-dialog-text-color);
-        font-size: 12px;
-        white-space: nowrap;
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} input,
-      #${LIBRARY_CUSTOM_NAME_MODAL} input {
+      #${LIBRARY_CUSTOM_NAME_BAR} input{
         accent-color: var(--st-color-steam-blue);
       }
-      #${LIBRARY_CUSTOM_NAME_BAR} input[type="checkbox"],
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="radio"],
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="checkbox"] {
+      #${LIBRARY_CUSTOM_NAME_BAR} input[type="checkbox"]{
         appearance: none;
         -webkit-appearance: none;
         flex: 0 0 auto;
@@ -426,62 +1101,15 @@
         border: 1px solid var(--st-dialog-border-hover);
         background: var(--st-dialog-surface-inset);
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="radio"] {
-        border-radius: 50%;
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} input[type="checkbox"],
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="checkbox"] {
+      #${LIBRARY_CUSTOM_NAME_BAR} input[type="checkbox"]{
         border-radius: 3px;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="radio"]:checked {
-        border-color: var(--st-color-steam-blue);
-        background: var(--st-color-steam-blue);
-        box-shadow: inset 0 0 0 3px var(--st-lcn-property-bg);
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} input[type="checkbox"]:checked,
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="checkbox"]:checked {
+      #${LIBRARY_CUSTOM_NAME_BAR} input[type="checkbox"]:checked{
         border-color: var(--st-color-steam-blue);
         background:
           linear-gradient(135deg, transparent 0 42%, var(--st-color-bg-input) 43% 55%, transparent 56%),
           linear-gradient(45deg, transparent 0 48%, var(--st-color-bg-input) 49% 61%, transparent 62%),
           var(--st-color-steam-blue);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="radio"]:disabled,
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="checkbox"]:disabled {
-        cursor: not-allowed;
-        border-color: var(--st-color-text-disabled);
-        background-color: var(--st-color-white-alpha-08);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="radio"]:disabled:checked {
-        border-color: var(--st-color-text-secondary);
-        background: var(--st-color-text-secondary);
-        box-shadow: inset 0 0 0 3px var(--st-lcn-property-bg);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} input[type="checkbox"]:disabled:checked {
-        border-color: var(--st-color-text-secondary);
-        background:
-          linear-gradient(135deg, transparent 0 42%, var(--st-color-bg-body) 43% 55%, transparent 56%),
-          linear-gradient(45deg, transparent 0 48%, var(--st-color-bg-body) 49% 61%, transparent 62%),
-          var(--st-color-text-secondary);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-inline-btn {
-        margin-left: 2px;
-        padding: 0 8px;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-btn:not(.primary):not(.danger),
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-inline-btn {
-        border-color: var(--st-lcn-property-border);
-        border-radius: 2px;
-        background: var(--st-lcn-property-bg);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-btn:not(.primary):not(.danger):hover:not(:disabled),
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-inline-btn:hover:not(:disabled) {
-        background: var(--st-lcn-property-bg-hover);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-actions {
-        flex-wrap: wrap;
-        align-items: center;
-        margin-top: 16px;
       }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-tip {
         position: relative;
@@ -547,159 +1175,127 @@
         opacity: 1;
         transform: translateX(-50%) translateY(0);
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-msg {
-        min-height: 18px;
-        margin-top: 10px;
-        color: var(--st-dialog-muted-color);
-        font-size: 12px;
+      #${LIBRARY_CUSTOM_NAME_MODAL} {
+        --st-dialog-text-color: var(--st-color-text-primary);
+        --st-dialog-muted-color: var(--st-color-text-secondary-alt);
+        --st-dialog-border: var(--st-color-border-normal);
+        --st-dialog-border-hover: var(--st-color-border-hover);
+        --st-dialog-surface-inset: var(--st-color-steam-property-button);
+        position: relative; display: flex; width: 100%; height: 100%; min-width: 0;
+        color: var(--st-color-text-primary); background: var(--st-lcn-property-window);
+        font-family: var(--st-lcn-font); font-size: 12px; box-sizing: border-box;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-empty {
-        margin-top: 12px;
-        border: 1px dashed var(--st-lcn-empty-border);
-        padding: 20px;
-        color: var(--st-dialog-muted-color);
-        text-align: center;
-        font-size: 12px;
+      #${LIBRARY_CUSTOM_NAME_MODAL}[hidden] { display: none !important; }
+
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lcn-content] { display: flex; width: 100%; height: 100%; min-width: 0; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-panel {
+        display: flex; flex-direction: column; gap: 16px; width: 100%; height: 100%;
+        box-sizing: border-box; padding: 16px; min-height: 0; min-width: 0;
+        border: 1px solid var(--st-color-border-normal); border-radius: 8px;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-selectbar {
-        display: flex;
-        justify-content: flex-start;
-        align-items: center;
-        gap: 10px;
-        margin-top: 8px;
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-head {
+        display: flex; flex: 0 0 32px; align-items: center; justify-content: space-between;
+        gap: 16px; -webkit-app-region: drag;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-select-actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px;
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-window-actions { display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-close {
+        display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px;
+        width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px;
+        color: var(--st-color-text-secondary); background: transparent; cursor: pointer;
+        -webkit-app-region: no-drag;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-selected-count {
-        display: inline-flex;
-        align-items: center;
-        min-width: 86px;
-        min-height: var(--st-control-height-compact);
-        margin-left: 4px;
-        color: var(--st-dialog-muted-color);
-        font-size: 12px;
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-close:hover { color: var(--st-color-text-primary); background: var(--st-color-white-alpha-10); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-close svg { display: block; width: 20px; height: 20px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lcn-close] svg { width: 16px; height: 16px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} button:focus-visible {
+        outline: 2px solid var(--st-color-steam-blue); outline-offset: 2px;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-filter-actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        margin-left: auto;
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-body { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; gap: 16px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} label { display: inline-flex; align-items: center; gap: 8px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} select, #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk input:not([type=checkbox]) {
+        box-sizing: border-box; min-width: 0; height: 28px; padding: 0 8px;
+        border: 1px solid var(--st-color-border-normal); border-radius: 4px;
+        background: var(--st-color-bg-input); color: inherit; font: inherit;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-search {
-        width: min(310px, 34vw);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-search,
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-input {
-        border-color: var(--st-lcn-property-border);
-        border-radius: 2px;
-        background: var(--st-lcn-property-input);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-file {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        opacity: 0;
-        pointer-events: none;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-table-wrap {
-        position: relative;
-        z-index: 1;
-        flex: 1 1 auto;
-        min-height: 0;
-        max-height: none;
-        margin-top: 12px;
-        overflow: auto;
-        border: 1px solid var(--st-lcn-property-divider);
-        border-radius: 2px;
-        background: var(--st-lcn-property-bg);
-      }
+      #${LIBRARY_CUSTOM_NAME_MODAL} input[type=checkbox] { width: 14px; height: 14px; margin: 0; accent-color: var(--st-color-steam-blue); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-type-summary, #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-msg { color: var(--st-color-text-secondary-alt); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-msg { min-height: 16px; font-variant-numeric: tabular-nums; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-status-note { margin-top: 8px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-table-notice { margin: 0; color: var(--st-color-danger-soft-text); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-table-notice[hidden] { display: none; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lin-cols { flex: 0 0 32px; overflow: hidden; }
       #${LIBRARY_CUSTOM_NAME_MODAL} table {
-        width: 100%;
-        min-width: 760px;
-        border-collapse: collapse;
-        table-layout: fixed;
-        font-size: 12px;
+        width: max(100%, var(--st-lin-total, 1024px)); min-width: var(--st-lin-total, 1024px);
+        table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-col-select {
-        width: 52px;
+      #${LIBRARY_CUSTOM_NAME_MODAL} th, #${LIBRARY_CUSTOM_NAME_MODAL} td {
+        position: relative; box-sizing: border-box; padding: 8px; text-align: left; vertical-align: middle;
+        border-bottom: 1px solid var(--st-color-white-alpha-06); overflow: hidden;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-col-official,
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-col-current {
-        width: 22%;
+      #${LIBRARY_CUSTOM_NAME_MODAL} th { height: 32px; padding-block: 0; font-weight: 700; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} th:first-child, #${LIBRARY_CUSTOM_NAME_MODAL} td:first-child { text-align: center; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lin-column-header { display: flex; align-items: center; gap: 8px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lin-col-sort] {
+        display: flex; align-items: center; flex: 1; min-width: 0; height: 32px; padding: 0;
+        border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: grab;
+        touch-action: none;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-col-custom {
-        width: auto;
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lin-col-sort] span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lin-sort-toggle] {
+        display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
+        border: 0; border-radius: 4px; color: var(--st-color-text-secondary); background: transparent; cursor: pointer;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} th:first-child,
-      #${LIBRARY_CUSTOM_NAME_MODAL} td:first-child {
-        text-align: center;
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lin-sort-toggle] svg { display: block; width: 12px; height: 20px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} [aria-sort=ascending] [data-lin-sort-indicator=asc],
+      #${LIBRARY_CUSTOM_NAME_MODAL} [aria-sort=descending] [data-lin-sort-indicator=desc] { color: var(--st-color-steam-blue); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lin-col-resize] { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; touch-action: none; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lin-col-resize]:hover { background: var(--st-color-white-alpha-10); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-table-wrap { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-data-row { height: 54px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-data-row:hover td { background: var(--st-color-white-alpha-06); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-cell-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-input { width: 100%; box-sizing: border-box; background: var(--st-color-bg-input); border-radius: 4px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-row-error { display: block; color: var(--st-color-danger-soft-text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-empty { padding: 24px; text-align: center; color: var(--st-color-text-secondary-alt); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-virtual-spacer, #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-virtual-spacer td {
+        height: var(--st-lcn-virtual-size, 0); min-height: 0; padding: 0; border: 0; line-height: 0;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} th,
-      #${LIBRARY_CUSTOM_NAME_MODAL} td {
-        border-bottom: 1px solid var(--st-lcn-property-divider);
-        padding: 7px 8px;
-        text-align: left;
-        vertical-align: middle;
-        box-sizing: border-box;
+      #${LIBRARY_CUSTOM_NAME_MODAL} tr.ok td { background: var(--st-lcn-row-ok); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} tr.fail td { background: var(--st-lcn-row-fail); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk [hidden] { display: none; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk {
+        width: min(880px, calc(100vw - 48px)); max-height: calc(100vh - 48px); box-sizing: border-box; padding: 16px;
+        border: 1px solid var(--st-color-border-normal); border-radius: 8px;
+        background: var(--st-color-steam-property-window); color: var(--st-color-text-primary); font: inherit;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} th {
-        position: sticky;
-        top: 0;
-        z-index: 2;
-        background: var(--st-lcn-property-window);
-        color: var(--st-dialog-muted-color);
-        font-weight: 500;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-data-row {
-        height: 54px;
-        background: var(--st-lcn-property-bg);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-data-row:hover td {
-        background: var(--st-lcn-property-bg-hover);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-name-cell {
-        overflow: hidden;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-cell-text {
-        display: block;
-        overflow: hidden;
-        color: var(--st-dialog-text-color);
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-input {
-        width: 100%;
-        box-sizing: border-box;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-appid {
-        display: block;
-        margin-top: 2px;
-        color: var(--st-color-text-disabled);
-        font-size: 11px;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-virtual-spacer,
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-virtual-spacer td {
-        height: var(--st-lcn-virtual-size, 0);
-        min-height: 0;
-        padding: 0;
-        border: 0;
-        background: transparent;
-        line-height: 0;
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} tr.ok td {
-        background: var(--st-lcn-row-ok);
-      }
-      #${LIBRARY_CUSTOM_NAME_MODAL} tr.fail td {
-        background: var(--st-lcn-row-fail);
-      }`,
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk[open] { display: flex; flex-direction: column; gap: 16px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk::backdrop { background: var(--st-color-black-alpha-55); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk header, #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk h3 { font-size: 16px; margin: 0; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-tabs { display: flex; gap: 8px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} [aria-selected=true] { border-color: var(--st-color-steam-blue); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lcn-bulk-panel] { display: flex; flex-direction: column; min-height: 0; gap: 16px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-params { display: flex; flex-wrap: wrap; gap: 16px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-params label { flex-direction: column; align-items: flex-start; min-width: 128px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-params input { width: 176px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-columns, #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-row { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr) minmax(160px, 1fr); gap: 16px; padding: 8px; box-sizing: border-box; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-scroll { height: 320px; min-height: 80px; overflow: auto; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-row { height: 80px; border-bottom: 1px solid var(--st-color-white-alpha-06); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-row > span { min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-row small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk-row input { width: 100%; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} [data-lcn-bulk-status] { margin: 0; min-height: 16px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk footer { justify-content: flex-end; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lin-column-preview { position: fixed; z-index: 10; pointer-events: none; background: var(--st-color-steam-property-button); box-shadow: var(--st-shadow-panel-menu); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lin-column-copy { position: absolute; left: 0; width: 100%; box-sizing: border-box; padding: 8px; overflow: hidden; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lin-column-placeholder { opacity: .2; }
+      #${LIBRARY_CUSTOM_NAME_MODAL}.st-lin-dragging, #${LIBRARY_CUSTOM_NAME_MODAL}.st-lin-resizing { user-select: none; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} ::-webkit-scrollbar { width: 8px; height: 8px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} ::-webkit-scrollbar-thumb { background: var(--st-color-text-disabled); border-radius: 8px; }
+`,
       vars: libraryCustomNameVars,
-      staleText: "grid-template-columns: minmax(500px, 1fr) minmax(280px, 290px)",
+      staleText: "data-lcn-bulk-panel",
     },
     "download-surface": {
       id: "__RickyDownloadSurfaceStyle",
@@ -720,11 +1316,6 @@
       }
       #${DOWNLOAD_SURFACE_ROOT}[hidden] {
         display: none !important;
-      }
-      #${DOWNLOAD_SURFACE_ROOT} .st-download-surface-slot {
-        display: inline-flex;
-        align-items: center;
-        height: 28px;
       }
       #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_TOOLBAR_ROOT} {
         position: relative;
@@ -787,101 +1378,62 @@
       #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_TOOLBAR_MENU}[hidden] {
         display: none !important;
       }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_TOOLBAR_MENU} .st-download-surface-slot {
-        display: inline-flex;
-        align-items: center;
-        width: 100%;
-        min-height: 28px;
-        height: auto;
+      #${DOWNLOAD_TOOLBAR_MENU} > [hidden],
+      #${DOWNLOAD_SHUTDOWN_STATUS}[hidden],
+      #${DOWNLOAD_SHUTDOWN_STATUS} > [hidden],
+      #${DOWNLOAD_TOOLBAR_MENU} .st-download-shutdown-feedback:empty {
+        display: none !important;
       }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_ROOT} {
-        width: 100%;
+      #${DOWNLOAD_TOOLBAR_MENU} .st-download-shutdown-feedback {
+        display: block;
+        padding: 5px 7px;
+        font-size: var(--st-sdas-font-size);
       }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_ROOT} .sdas-toggle {
-        position: relative;
-        box-sizing: border-box;
-        display: inline-flex;
+      #${DOWNLOAD_SHUTDOWN_STATUS} {
+        position: fixed;
+        top: 96px;
+        left: 24px;
+        z-index: 999998;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
         align-items: center;
-        gap: var(--st-sdas-gap);
-        width: 100%;
-        height: 28px;
-        padding: 0 var(--st-sdas-toggle-pad-x);
+        gap: 4px 10px;
+        max-width: min(360px, calc(100vw - 150px));
+        padding: 7px 9px;
         border: 1px solid var(--st-sdas-border);
-        background: var(--st-sdas-bg);
-        box-shadow: var(--st-sdas-shadow);
-        cursor: pointer;
-        user-select: none;
-        white-space: nowrap;
+        border-radius: 4px;
+        background: var(--st-sdas-toast-bg);
+        color: var(--st-sdas-text);
+        font: inherit;
+        font-family: var(--st-sdas-font);
+        font-size: var(--st-sdas-font-size);
+        box-shadow: var(--st-sdas-toast-shadow);
       }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_ROOT} .sdas-toggle:hover {
-        border-color: var(--st-sdas-border-hover);
+      #${DOWNLOAD_SHUTDOWN_STATUS} small {
+        grid-column: 1 / -1;
+        font: inherit;
+      }
+      #${DOWNLOAD_SHUTDOWN_STATUS} .st-download-shutdown-cancel {
+        grid-column: 1 / -1;
+        justify-self: start;
+        padding: 3px 8px;
+        border: 1px solid var(--st-sdas-border-hover);
+        border-radius: 3px;
+        background: var(--st-sdas-bg);
+        color: var(--st-sdas-text);
+        font: inherit;
+        cursor: pointer;
+      }
+      #${DOWNLOAD_SHUTDOWN_STATUS} .st-download-shutdown-cancel:hover:not(:disabled) {
         background: var(--st-sdas-bg-hover);
       }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_ROOT} .sdas-toggle input {
-        width: 14px;
-        height: 14px;
-        margin: 0;
-        accent-color: var(--st-sdas-primary);
+      #${DOWNLOAD_SHUTDOWN_STATUS} .st-download-shutdown-cancel:focus-visible {
+        outline: 1px solid var(--st-sdas-border-hover);
+        outline-offset: 2px;
       }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_ROOT} .sdas-label {
-        font-size: var(--st-sdas-font-size);
-        line-height: 1;
-        letter-spacing: 0;
-      }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_TOOLBAR_MENU} .sdas-tooltip {
-        position: absolute;
-        top: calc(100% + 6px);
-        right: 0;
-        z-index: 2;
-        box-sizing: border-box;
-        min-width: 230px;
-        max-width: min(360px, calc(100vw - 16px));
-        padding: 5px 8px;
-        border: 1px solid var(--st-sdas-border);
-        border-radius: 2px;
-        background: var(--st-sdas-bg);
-        color: var(--st-sdas-text);
-        box-shadow: var(--st-sdas-shadow);
-        font-family: var(--st-sdas-font);
-        font-size: var(--st-sdas-font-size);
-        line-height: var(--st-sdas-line-height);
-        pointer-events: none;
-        white-space: pre-line;
-      }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_TOOLBAR_MENU} .sdas-tooltip[hidden] {
-        display: none !important;
-      }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_STATUS} {
-        position: fixed;
-        top: 83px;
-        left: 8px;
-        z-index: 1000000;
-        box-sizing: border-box;
-        display: block;
-        max-width: min(560px, calc(100vw - 16px));
-        padding: 5px 8px;
-        border: 1px solid var(--st-sdas-border);
-        border-radius: 2px;
-        background: var(--st-sdas-bg);
-        color: var(--st-sdas-text);
-        box-shadow: var(--st-sdas-shadow);
-        font-family: var(--st-sdas-font);
-        font-size: var(--st-sdas-font-size);
-        line-height: var(--st-sdas-line-height);
-        font-variant-numeric: tabular-nums;
-        pointer-events: none;
-        white-space: normal;
-      }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_STATUS}[hidden],
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_STATUS} .sdas-status-details[hidden] {
-        display: none !important;
-      }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_STATUS} .sdas-status-primary,
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_STATUS} .sdas-status-details {
-        overflow-wrap: anywhere;
-      }
-      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_AUTO_SHUTDOWN_STATUS} .sdas-status-details {
-        margin-top: 2px;
+      #${DOWNLOAD_SHUTDOWN_STATUS} .st-download-shutdown-cancel:disabled {
+        cursor: default;
+        opacity: .65;
       }
       #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_TOOLBAR_MENU} .st-download-batch-actions {
         display: inline-flex;
@@ -1173,8 +1725,7 @@
     "library-independent-name": {
       id: "__RickyLibraryIndependentNameStyle",
       css: `
-      #${LIBRARY_INDEPENDENT_NAME_MODAL},
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} {
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} {
         position: fixed;
         inset: 0;
         z-index: 2147483646;
@@ -1208,571 +1759,13 @@
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-dialog {
         grid-template-rows: auto auto auto minmax(0, 1fr);
         box-sizing: border-box;
-        width: min(var(--st-lin-dialog-width, 1120px), calc(100vw - 48px));
-        height: min(640px, calc(100vh - 48px));
-        gap: 12px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-top {
-        display: grid;
-        gap: 12px;
-        min-width: 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-shell {
-        position: relative;
-        display: grid;
-        gap: 8px;
-        min-width: 0;
-        padding: 8px;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 8px;
-        background: var(--st-color-surface-subtle);
-        box-shadow: inset 0 1px 0 var(--st-color-white-alpha-06);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-bar,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-chips,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-file-tools {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        min-width: 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-bar {
-        min-height: 24px;
-        font-size: 14px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-icon-button {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex: 0 0 24px;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 6px;
-        color: var(--st-color-text-secondary-alt);
-        background: var(--st-color-bg-input);
-        cursor: pointer;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-icon-button:hover,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-icon-button:focus-visible {
-        border-color: var(--st-color-steam-blue-alpha-72);
-        color: var(--st-color-steam-blue);
-        background: var(--st-color-steam-blue-alpha-12);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-icon {
-        display: block;
-        width: 14px;
-        height: 14px;
-        object-fit: contain;
-        filter: var(--st-filter-icon-steam-blue);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-icon-button:hover .st-lin-filter-icon,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-icon-button:focus-visible .st-lin-filter-icon {
-        filter: var(--st-filter-icon-steam-blue-hover);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-bar .st-lin-filter-add,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-bar .st-lin-filter-clear {
-        height: 24px;
-        padding-inline: 8px;
-        font: inherit;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-stats {
-        margin: 0;
-        min-height: 18px;
-        padding-inline: 12px;
-        color: var(--st-color-text-secondary-alt);
-        line-height: 1.5;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-selection-bar {
-        flex-wrap: wrap;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-file-tools {
-        margin-left: auto;
-        flex: 0 1 400px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-file-tools input[type="search"] {
-        width: 160px;
-        min-width: 120px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-btn:disabled {
-        cursor: default;
-        opacity: .45;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-btn.st-lin-link {
-        border-color: transparent;
-        background: transparent;
-        color: var(--st-color-steam-blue);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-chip {
-        display: inline-flex;
-        align-items: center;
-        max-width: 100%;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 6px;
-        background: var(--st-color-bg-input);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-chip button {
-        min-height: 30px;
-        padding: 4px 8px;
-        border: 0;
-        border-radius: 6px;
-        background: transparent;
-        color: inherit;
-        font: inherit;
-        cursor: pointer;
-        text-align: left;
-        overflow-wrap: anywhere;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-chip > button:first-child:hover,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-chip > button:first-child:focus-visible {
-        background: var(--st-color-white-alpha-08);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-chip-remove {
-        display: inline-flex;
-        flex: 0 0 30px;
-        align-items: center;
-        justify-content: center;
-        width: 30px;
-        padding: 0 !important;
-        color: var(--st-color-danger-soft);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-chip-remove:hover,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-chip-remove:focus-visible {
-        background: var(--st-color-danger-alpha-12) !important;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-editor {
-        position: absolute;
-        top: calc(100% + 8px);
-        left: 0;
-        z-index: 3;
-        box-sizing: border-box;
-        width: min(700px, 100%);
-        max-height: min(520px, calc(100vh - 160px));
-        display: block;
-        padding: 0;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 12px;
-        background: var(--st-color-steam-property-window);
-        color-scheme: dark;
-        font-size: 14px;
-        box-shadow: var(--st-shadow-panel-large);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-editor::before,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-editor::after,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker::before,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker::after,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-option-menu::before,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-option-menu::after {
-        content: "";
-        position: absolute;
-        top: -7px;
-        left: 14px;
-        z-index: 1;
-        width: 0;
-        height: 0;
-        border-style: solid;
-        pointer-events: none;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-editor::before,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker::before,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-option-menu::before {
-        border-width: 0 7px 7px;
-        border-color: transparent transparent var(--st-color-border-normal);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-editor::after,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker::after,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-option-menu::after {
-        top: -6px;
-        left: 15px;
-        border-width: 0 6px 6px;
-        border-color: transparent transparent var(--st-color-steam-property-window);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-editor[data-lin-filter-placement="above"]::before,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker[data-lin-filter-placement="above"]::before,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-option-menu[data-lin-filter-placement="above"]::before {
-        top: auto;
-        bottom: -7px;
-        border-width: 7px 7px 0;
-        border-color: var(--st-color-border-normal) transparent transparent;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-editor[data-lin-filter-placement="above"]::after,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker[data-lin-filter-placement="above"]::after,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-option-menu[data-lin-filter-placement="above"]::after {
-        top: auto;
-        bottom: -6px;
-        border-width: 6px 6px 0;
-        border-color: var(--st-color-steam-property-window) transparent transparent;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-editor-scroll {
-        box-sizing: border-box;
-        display: grid;
-        gap: 8px;
-        max-height: min(520px, calc(100vh - 160px));
-        overflow-y: auto;
-        padding: 12px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-shell [hidden],
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-editor[hidden],
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker[hidden],
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-option-menu[hidden] {
-        display: none;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row {
-        display: grid;
-        grid-template-columns: minmax(0, 2fr) minmax(88px, 1fr) minmax(0, 2.75fr) 32px;
-        align-items: start;
-        gap: 8px;
-        margin-bottom: 8px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-field {
-        position: relative;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-filter-field] {
         width: 100%;
-        text-align: left;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-field-button {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        overflow: hidden;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-field-button span {
-        margin-inline-start: 8px;
-        color: var(--st-color-text-secondary-alt);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker {
-        position: fixed;
-        inset: auto;
-        margin: 0;
-        z-index: 4;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
+        height: 100%;
+        border: 0; border-radius: 0; box-shadow: none;
         gap: 12px;
-        width: min(344px, calc(100vw - 16px));
-        max-width: calc(100vw - 16px);
-        max-height: min(440px, calc(100vh - 32px));
-        padding: 0;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 12px;
-        background: var(--st-color-steam-property-window);
-        box-shadow: var(--st-shadow-panel-large);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker-scroll {
-        box-sizing: border-box;
-        display: grid;
-        gap: 12px;
-        max-height: min(440px, calc(100vh - 32px));
-        overflow-y: auto;
-        padding: 12px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker .st-lin-btn {
-        box-sizing: border-box;
-        width: 100%;
-        height: 28px;
-        min-height: 28px;
-        padding: 4px 6px;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        border-radius: 5px;
-        font-size: 12px;
-        line-height: 18px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker-option[aria-current="true"] {
-        border-color: var(--st-color-steam-blue-alpha-72);
-        background: var(--st-color-steam-blue-alpha-12);
-        color: var(--st-color-steam-blue);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker .st-lin-btn:disabled {
-        opacity: .5;
-        cursor: default;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-unavailable {
-        margin: 0;
-        color: var(--st-color-text-secondary-alt);
-        font-size: 12px;
-        line-height: 1.4;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker-group {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 6px;
-        min-width: 0;
-        padding: 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker-group strong {
-        grid-column: 1 / -1;
-        padding: 0 0 2px;
-        color: var(--st-color-text-secondary-alt);
-        font-size: 11px;
-        font-weight: 600;
-        line-height: 16px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row .st-lin-filter-field-button,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row .st-lin-filter-operator-button,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row .st-lin-filter-delete,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row .st-lin-filter-value-button,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row select,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row input[type="text"],
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row input[type="number"],
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row input[type="date"] {
-        box-sizing: border-box;
-        width: 100%;
-        min-width: 0;
-        height: 32px;
-        min-height: 32px;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 6px;
-        background: var(--st-color-bg-input);
-        color: inherit;
-        padding: 0 8px;
-        font: inherit;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row input:focus-visible,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row select:focus-visible,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row .st-lin-btn:focus-visible {
-        outline: 2px solid var(--st-color-steam-blue);
-        outline-offset: 2px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-operator { min-width: 0; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-operator-button {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-operator-menu {
-        position: fixed;
-        inset: auto;
-        margin: 0;
-        box-sizing: border-box;
-        min-width: 144px;
-        padding: 4px 0;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 8px;
-        background: var(--st-color-steam-property-window);
-        color: var(--st-color-text-primary);
-        box-shadow: var(--st-shadow-panel-large);
-        overflow-y: auto;
-        overscroll-behavior: contain;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-operator-menu[hidden] { display: none; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-operator-option {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        box-sizing: border-box;
-        width: 100%;
-        height: 32px;
-        padding: 0 12px;
-        border: 0;
-        background: transparent;
-        color: inherit;
-        font: inherit;
-        text-align: start;
-        cursor: pointer;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-operator-option[aria-selected="true"] {
-        background: var(--st-color-bg-input);
-        color: var(--st-color-steam-blue);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-operator-option:hover,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-operator-option:focus-visible {
-        background: var(--st-color-surface-control-hover);
-        outline: 1px solid var(--st-color-border-normal);
-        outline-offset: -1px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-value,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-value-select {
-        min-width: 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-value-button {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        box-sizing: border-box;
-        width: 100%;
-        overflow: hidden;
-        text-align: left;
-        cursor: text;
-        appearance: none;
-        -webkit-appearance: none;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-types {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 6px;
-        min-width: 0;
-        padding: 2px 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-option-menu {
-        position: fixed;
-        inset: auto;
-        z-index: 4;
-        box-sizing: border-box;
-        display: grid;
-        gap: 8px;
-        min-width: 0;
-        max-height: min(300px, calc(100vh - 32px));
-        overflow: visible;
-        margin: 0;
-        padding: 8px;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 8px;
-        background: var(--st-color-steam-property-window);
-        box-shadow: var(--st-shadow-panel-large);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-option-menu .st-lin-filter-types {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        gap: 4px;
-        max-height: 220px;
-        overflow-y: auto;
-        align-content: start;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-date {
-        display: grid;
-        gap: 8px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-types label {
-        display: flex;
-        align-items: center;
-        min-width: 0;
-        min-height: 34px;
-        box-sizing: border-box;
-        gap: 6px;
-        padding: 0 8px;
-        overflow: hidden;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 6px;
-        background: var(--st-color-bg-input);
-        cursor: pointer;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-types label:has(input:checked) {
-        border-color: var(--st-color-steam-blue-alpha-72);
-        background: var(--st-color-steam-blue-alpha-12);
-        color: var(--st-color-steam-blue);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-types label span {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-range {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-date-bound {
-        display: grid;
-        gap: 8px;
-        min-width: 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-date-bound > span {
-        color: var(--st-color-text-secondary-alt);
-        font-size: 12px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-date-bound input::-webkit-calendar-picker-indicator {
-        width: 16px;
-        height: 16px;
-        margin: 0;
-        padding: 0;
-        cursor: pointer;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-types input,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} input[data-lin-select],
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} input[data-lin-select-all] {
-        accent-color: var(--st-color-steam-blue);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row .st-lin-filter-delete {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        padding: 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-delete-icon {
-        display: block;
-        width: 16px;
-        height: 16px;
-        object-fit: contain;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-chip-remove .st-lin-filter-delete-icon {
-        width: 14px;
-        height: 14px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        margin-top: 4px;
-        padding: 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-actions .st-lin-btn {
-        width: auto;
-        min-width: 76px;
-        min-height: 32px;
-        padding: 5px 14px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-filter-row-add] {
-        justify-self: start;
-        width: auto;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-reference-dialog {
-        box-sizing: border-box;
-        width: min(560px, 100%);
-        padding: 24px;
-        display: grid;
-        gap: 16px;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 8px;
-        background: var(--st-color-steam-property-window);
-        box-shadow: var(--st-shadow-panel-large);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-reference-dialog :where(h3, p) {
-        margin: 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-row-select {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0 8px;
-        min-width: 0;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-table input[data-lin-select],
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-table input[data-lin-select-all] {
-        color-scheme: dark;
-        width: 14px;
-        height: 14px;
-        flex: 0 0 14px;
-        margin: 0;
-      }
-      @media (max-width: 720px) {
-        #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-file-tools {
-          flex-basis: 100%;
-        }
-        #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-row {
-          grid-template-columns: minmax(0, 1fr) 96px 32px;
-        }
-        #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-value {
-          grid-column: 1 / 3;
-          grid-row: 2;
-        }
-        #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-picker {
-          grid-template-columns: minmax(0, 1fr);
-        }
-        #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-filter-types {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
       }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-head,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-toolbar {
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head {
         display: flex;
         align-items: center;
         gap: 8px;
@@ -1783,7 +1776,8 @@
         flex: 1;
         font-size: 16px;
       }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-close {
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-close,
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head .st-lin-close {
         width: 32px;
         height: 32px;
         border: 0;
@@ -1794,9 +1788,17 @@
         font-size: 20px;
       }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-close:hover,
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-close:focus-visible {
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-close:focus-visible,
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head .st-lin-close:not(:disabled):hover,
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head .st-lin-close:focus-visible {
         background: var(--st-color-surface-subtle, var(--st-color-white-alpha-08));
       }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head .st-lin-close {
+        display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head .st-lin-close svg { display: block; width: 20px; height: 20px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head [data-lin-close] svg { width: 16px; height: 16px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head .st-lin-close:disabled { opacity: .5; cursor: not-allowed; }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-form {
         display: grid;
         grid-template-columns: 128px minmax(0, 1fr);
@@ -2069,8 +2071,7 @@
         padding-top: 8px;
         border-top: 1px solid var(--st-color-white-alpha-06);
       }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-primary,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-primary {
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-primary {
         border-color: var(--st-color-border-primary, var(--st-color-steam-blue-alpha-38));
         background: var(--st-color-steam-blue-alpha-38, rgba(102,192,244,0.28));
       }
@@ -2078,15 +2079,6 @@
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} :where(button, input):focus-visible {
         outline: 2px solid var(--st-color-border-primary, var(--st-color-steam-blue-alpha-38));
         outline-offset: 2px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-toolbar input[type="search"] {
-        flex: 1;
-        min-height: 32px;
-        padding: 0 8px;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 4px;
-        background: var(--st-color-bg-input, #0e1621);
-        color: inherit;
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cols,
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-scroll {
@@ -2115,21 +2107,25 @@
         border-radius: 8px; background: var(--st-color-text-secondary-alt);
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-scroll::-webkit-scrollbar-corner { background: var(--st-color-steam-property-window); }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-dialog-resize] {
-        position: absolute; top: 0; bottom: 0; width: 8px; z-index: 5;
-        cursor: col-resize; touch-action: none;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-dialog-resize="left"] { left: -4px; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-dialog-resize="right"] { right: -4px; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-table th[data-lin-col] { position: relative; padding: 0; overflow: visible; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-column-header { display: flex; align-items: center; min-height: 36px; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-col-sort] {
-        display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0;
+        display: flex; align-items: center; flex: 1 1 auto; min-width: 0;
         min-height: 36px; padding: 8px; border: 0; background: none; color: inherit;
         text-align: left; font: inherit; font-weight: 600; cursor: pointer; touch-action: none;
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-col-sort] > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-sort-mark] { flex: 0 0 12px; color: var(--st-color-text-secondary-alt); }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} th[aria-sort] [data-lin-sort-mark] { color: var(--st-color-text-primary); }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-sort-mark] { display: flex; flex: 0 0 20px; margin-inline-end: 4px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-sort-toggle] {
+        display: flex; align-items: center; justify-content: center; width: 20px; height: 28px;
+        padding: 4px 5px; border: 0; border-radius: 2px; background: none;
+        color: var(--st-color-text-secondary-alt); cursor: pointer;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-sort-toggle] svg { display: block; width: 10px; height: 18px; flex: none; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} th[aria-sort="ascending"] [data-lin-sort-indicator="asc"],
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} th[aria-sort="descending"] [data-lin-sort-indicator="desc"] { color: var(--st-color-primary); }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-sort-toggle]:hover { background: var(--st-color-primary-surface-hover); }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-sort-toggle]:focus-visible { outline: 1px solid var(--st-color-border-primary); outline-offset: 1px; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-col-resize] {
         position: absolute; right: -4px; top: 0; bottom: 0; width: 8px; z-index: 3;
         cursor: col-resize; touch-action: none;
@@ -2255,81 +2251,6 @@
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-alias-layer[hidden] {
         display: none;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-menu {
-        position: fixed;
-        inset: auto;
-        margin: 0;
-        box-sizing: border-box;
-        width: min(344px, calc(100vw - 24px));
-        max-height: calc(100vh - 24px);
-        overflow: visible;
-        padding: 0;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 8px;
-        background: var(--st-color-steam-property-window);
-        color: var(--st-color-text-primary);
-        box-shadow: var(--st-shadow-panel-large);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-menu[hidden] { display: none; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-menu::before,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-menu::after {
-        content: "";
-        position: absolute;
-        top: -7px;
-        left: var(--st-lin-actions-arrow-x);
-        width: 0;
-        height: 0;
-        transform: translateX(-50%);
-        border-style: solid;
-        pointer-events: none;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-menu::before {
-        border-width: 0 7px 7px;
-        border-color: transparent transparent var(--st-color-border-normal);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-menu::after {
-        top: -6px;
-        border-width: 0 6px 6px;
-        border-color: transparent transparent var(--st-color-steam-property-window);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-menu[data-lin-filter-placement="above"]::before {
-        top: auto;
-        bottom: -7px;
-        border-width: 7px 7px 0;
-        border-color: var(--st-color-border-normal) transparent transparent;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-menu[data-lin-filter-placement="above"]::after {
-        top: auto;
-        bottom: -6px;
-        border-width: 6px 6px 0;
-        border-color: var(--st-color-steam-property-window) transparent transparent;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-scroll {
-        box-sizing: border-box;
-        max-height: calc(100vh - 26px);
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        padding: 12px;
-        border-radius: inherit;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-group + .st-lin-actions-group { margin-top: 12px; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-group strong {
-        display: block;
-        margin-bottom: 6px;
-        color: var(--st-color-text-secondary-alt);
-        font-size: 12px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-group > div {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 6px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-group:is([data-lin-actions-group="add"], [data-lin-actions-group="clear"], [data-lin-actions-group="other"]) > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-actions-group .st-lin-btn {
-        min-width: 0;
-        padding-inline: 4px;
-        white-space: normal;
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-bulk-dialog {
         box-sizing: border-box;
@@ -2524,8 +2445,7 @@
         background: var(--st-color-steam-blue-alpha-38);
       }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-chip,
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-btn,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-btn {
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-btn {
         box-sizing: border-box;
         height: 28px;
         min-height: 0;
@@ -2565,74 +2485,15 @@
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-sync-note {
         color: var(--st-color-text-secondary-alt);
       }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-msg,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-msg {
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-msg {
         margin: 0;
         color: var(--st-color-text-secondary-alt);
         font-size: 12px;
       }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-dialog {
-        box-sizing: border-box;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        width: min(1160px, 100%);
-        min-width: 0;
-        max-height: calc(100vh - 48px);
-        padding: 16px;
-        overflow-y: auto;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 8px;
-        background: var(--st-color-steam-property-window);
-        color: var(--st-color-text-primary);
-        box-shadow: var(--st-shadow-panel-large);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-dialog h3 { flex: 1; margin: 0; font-size: 16px; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-dialog p { margin: 0; font-size: 12px; color: var(--st-color-text-secondary-alt); }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-dialog p:empty { display: none; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-io-options][hidden] { display: none; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-options label,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-io-sheet-box] label { display: grid; min-width: 0; gap: 6px; font-size: 12px; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-options label:has(input[type="checkbox"]) { display: flex; align-items: center; height: 32px; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-dialog :where(input[type="text"], select) {
-        box-sizing: border-box;
-        height: 32px;
-        min-width: 0;
-        width: 100%;
-        padding: 0 8px;
-        border: 1px solid var(--st-color-border-normal);
-        border-radius: 4px;
-        background: var(--st-color-bg-input);
-        color: inherit;
-        font: inherit;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-dialog select { min-width: 140px; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-io-preview] { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-io-preview][hidden] { display: none; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-scroll { height: 368px; min-height: 112px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-columns,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-row {
-        display: grid;
-        grid-template-columns: 110px minmax(180px, 1.2fr) minmax(240px, 1.5fr) minmax(140px, 1fr) minmax(180px, 1.2fr);
-        min-width: 930px;
-        gap: 8px;
-        box-sizing: border-box;
-        padding: 8px;
-        font-size: 12px;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-columns { position: sticky; top: 0; z-index: 1; height: 32px; background: var(--st-color-steam-property-window); }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-row { height: 112px; grid-template-rows: 62px 26px; box-shadow: inset 0 -1px 0 var(--st-color-white-alpha-06); }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-row label { min-width: 0; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-row small { display: block; margin-top: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--st-color-text-secondary-alt); }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-mobile-label { display: none; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-row[data-changed="true"] input { border-color: var(--st-color-steam-blue); }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-row .st-lin-transfer-row-status { grid-column: 1 / -1; color: var(--st-color-danger-soft-text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-      @media (max-width: 600px) {
-        #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-dialog { padding: 12px; gap: 8px; }
-        #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-options { gap: 8px; }
-        #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-transfer-dialog .st-lin-filter-actions { flex-wrap: wrap; }
-      }
+
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} {position:relative;inset:auto;display:block;width:100%;height:100%;background:var(--st-color-steam-property-window);}
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} > .st-lin-dialog > .st-lin-head {-webkit-app-region:drag;}
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head button {-webkit-app-region:no-drag;}
       `,
     },
   });
@@ -2659,10 +2520,15 @@
     if (!entry) {
       return null;
     }
+    const doc = options.target?.ownerDocument || root.document;
     if (typeof entry.vars === 'function') {
-      components.applyStyles(root.document?.documentElement, entry.vars());
+      components.applyStyles(doc?.documentElement, entry.vars());
     }
-    const current = root.document?.getElementById?.(entry.id);
+    if (key === "library-custom-name" || key === "library-independent-name") {
+      components.applyStyles(doc.documentElement, { "--st-name-batch-font": root.STTheme.typography.fontFamily });
+      ensureStyle("__RickyNameBatchStyle", nameBatchCss, options.target || null);
+    }
+    const current = doc?.getElementById?.(entry.id);
     if (entry.staleText && current && !current.textContent?.includes(entry.staleText)) {
       current.remove();
     }

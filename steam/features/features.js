@@ -15,6 +15,32 @@
   const effectiveNameMode = settings => window.STConfig.effectiveLibraryNameMode(settings || {});
 
   const features = [
+    ...["ai-chat-main", "ai-chat-friends"].map(id => ({
+      id,
+      settingsKey: id,
+      loadStrategy: "on-demand-entry",
+      modes: ["ui"],
+      pageScope: ["main-ui"],
+      dependencies: ["steam/shared/ai-chat.js", "steam/shared/native-window.js",
+        ...(id === "ai-chat-friends" ? ["steam/features/friends-list/ui.js"] : [])],
+      cost: "event-driven",
+      entries: { ui: "steam/shared/ai-chat.js" },
+      shouldRun(api, context, snapshot) {
+        return context === "ui" && api.ctx.isMainUi() && snapshot.settingsSnapshot[id] === true;
+      },
+    })),
+    {
+      id: "automation",
+      name: "自动化原生数据入口",
+      settingsKey: "automation",
+      loadStrategy: "on-demand-entry",
+      dependencies: ["shared/automation.js", "steam/shared/name-filter-metadata.js", "steam/shared/app-overview-events.js", "shared/scheduler.js"],
+      modes: ["backend"],
+      pageScope: ["SharedJSContext"],
+      cost: "event-driven",
+      entries: { backend: "backend.js" },
+      shouldRun(api, context) { return context === "backend" && api.ctx.isShared(); },
+    },
     {
       id: "message-center",
       name: "Steam Buff 消息中心",
@@ -29,26 +55,16 @@
     },
     {
       id: "download-auto-shutdown",
-      name: "下载完成后自动关机",
+      name: "下载完成后关机",
       settingsKey: "download-auto-shutdown",
       loadStrategy: "on-demand-entry",
-      modes: ["backend", "downloads"],
-      pageScope: ["SharedJSContext", "main-ui", "/library/downloads"],
-      dependencies: ["shared/scheduler.js", "BroadcastChannel"],
-      cost: "polling",
-      entries: {
-        backend: "backend.js",
-        downloads: "downloads.js",
-      },
-      shouldRun(api, context, ctx = {}) {
-        const on = ctx.settingOn?.("download-auto-shutdown") ?? api.ctx?.settingOn?.("download-auto-shutdown");
-        if (on === false) {
-          return false;
-        }
-        if (context === "backend") {
-          return true;
-        }
-        return context === "downloads" && api.ctx?.isMainUi?.() === true;
+      modes: ["backend"],
+      pageScope: ["SharedJSContext"],
+      dependencies: ["steam/shared/download-state.js", "shared/scheduler.js", "BroadcastChannel"],
+      cost: "event-driven",
+      entries: { backend: "backend.js" },
+      shouldRun(api, context, ctx) {
+        return context === "backend" && api.ctx.isShared() && ctx.settingOn("download-manager-enhancement");
       },
     },
     {
@@ -76,7 +92,7 @@
       settingsKey: "library-sort-title-display-model",
       loadStrategy: "on-demand-entry",
       modes: ["backend", "ui"],
-      dependencies: ["shared/scheduler.js", "BroadcastChannel"],
+      dependencies: ["shared/scheduler.js", "steam/shared/app-overview-events.js", "BroadcastChannel"],
       cost: "lazy-visible-list",
       entries: {
         backend: "backend.js",
@@ -92,6 +108,21 @@
           return true;
         }
         return context === "ui" && api.ctx?.isMainUi?.() === true;
+      },
+    },
+    {
+      // 免费方案先建立库名称通知，再读取好友行的首批 AppOverview
+      id: "friends-list-custom-name",
+      name: "好友列表游戏自定义名称",
+      settingsKey: nameModeConfig.key,
+      loadStrategy: "on-demand-entry",
+      modes: ["ui"],
+      pageScope: ["main-ui"],
+      cost: "event-driven",
+      entries: { ui: "steam/features/friends-list/ui.js" },
+      shouldRun(api, context, snapshot) {
+        return context === "ui" && api.ctx.isMainUi()
+          && !!window.STConfig.friendsListNameMode(snapshot.settingsSnapshot);
       },
     },
     {
@@ -151,23 +182,15 @@
       name: "下载队列批量操作",
       settingsKey: "download-batch-actions",
       loadStrategy: "on-demand-entry",
-      modes: ["backend", "downloads"],
-      pageScope: ["SharedJSContext", "main-ui", "/library/downloads", "downloads"],
+      modes: ["backend"],
+      pageScope: ["SharedJSContext"],
       dependencies: ["shared/scheduler.js", "BroadcastChannel"],
       cost: "user-action",
-      entries: {
-        backend: "backend.js",
-        downloads: "downloads.js",
-      },
+      entries: { backend: "backend.js" },
       shouldRun(api, context, ctx = {}) {
         const on = ctx.settingOn?.("download-batch-actions") ?? api.ctx?.settingOn?.("download-batch-actions");
-        if (on === false) {
-          return false;
-        }
-        if (context === "backend") {
-          return true;
-        }
-        return context === "downloads" && api.ctx?.isMainUi?.() === true;
+        const toolbar = ctx.settingOn?.("download-manager-enhancement") ?? api.ctx?.settingOn?.("download-manager-enhancement");
+        return on !== false && toolbar === true && context === "backend" && api.ctx.isShared();
       },
     },
     {

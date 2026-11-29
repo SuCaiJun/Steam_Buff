@@ -23,7 +23,7 @@
     let drag = null, publishingSavedConfig = false;
     const label=item=>{
       const entry=model.definition(item);
-      return entry.builtin&&!Object.hasOwn(item,'name')?tr(`preset.${item.id}`,entry.name):entry.name;
+      return entry.name;
     };
     const typeLabel=type=>tr(`type.${type}`,type==='qrcode'?'二维码':'网页');
     const scopeLabel=scope=>tr(`scope.${scope}`,{all:'全部',store:'网页商店',library:'客户端库'}[scope]);
@@ -66,9 +66,9 @@
     }
     function message(host,text,error=false){
       const node=host.querySelector('[data-game-links-message]');
-      node.textContent=text;
-      node.hidden=!error;
-      node.setAttribute('role',error?'alert':'status');
+      node.textContent='';
+      node.hidden=true;
+      if(error) void root.STSettingsDialogs.notice(host.getRootNode(), { title: tr('saveFailedTitle','保存失败'), message:text });
     }
     function renderRows(host){
       clearDrag();
@@ -156,15 +156,14 @@
         text.textContent=errorText(error);
       }
     }
-    function openEditor(shadow,id){
+    async function openEditor(shadow,id){
       const original=id?conf.items.find(item=>item.id===id):null;
       if(id&&!original)return;
       const entry=original?model.definition(original):null;
       const builtin=!!entry?.builtin;
       const defaultEntry=builtin?model.definition({id:original.id}):null;
-      const defaultName=builtin?tr(`preset.${original.id}`,defaultEntry.name):'';
       const actions = [{id:'cancel',label:root.STI18n.text('common.cancel','取消')},{id:'save',label:original?tr('saveEdit','保存修改'):tr('add','添加链接'),primary:true}];
-      return root.STSettingsDialogs.dialog(shadow,{
+      const result = await root.STSettingsDialogs.dialog(shadow,{
         title:original?tr('editTitle','编辑链接'):tr('add','添加链接'),
         className:'game-links-dialog',
         actions,
@@ -185,8 +184,7 @@
           if(action!=='save')return true;
           const next=model.normalize(conf),name=value(editor,'name'),url=value(editor,'url');
           if(!name.value.trim()){
-            name.setCustomValidity(tr('nameRequired','请填写链接名称'));
-            name.reportValidity();
+            void root.STSettingsDialogs.notice(shadow,{message:tr('nameRequired','请填写链接名称'),focus:name});
             return false;
           }
           if(!builtin||url.value.trim()){
@@ -194,8 +192,7 @@
               model.validateTemplate(url.value);
             }catch(error){
               if(!model.isValidationError(error))throw error;
-              url.setCustomValidity(errorText(error));
-              url.reportValidity();
+              void root.STSettingsDialogs.notice(shadow,{message:errorText(error),focus:url});
               return false;
             }
           }
@@ -205,13 +202,14 @@
             type:value(editor,'type').value,
             scope:value(editor,'scope').value
           };
-          if(!builtin||name.value.trim()!==defaultName)item.name=name.value.trim();
+          item.name=name.value;
           if(!builtin||(url.value.trim()&&url.value.trim()!==defaultEntry.urlTemplate))item.urlTemplate=url.value.trim();
           const index=next.items.findIndex(row=>row.id===item.id);
           if(index>=0)next.items[index]=item;else next.items.push(item);
           return save(panel(shadow),next,editor);
         }
       });
+      if(result==='save') void root.STSettingsDialogs.notice(shadow,{title:tr('saved','保存成功'),message:tr('savedMessage','相关链接已保存。')});
     }
     async function act(action,id,shadow){
       if(busy)return;
@@ -237,13 +235,25 @@
         return;
       }
       let next=model.normalize(conf);
-      if(action==='reset')next=model.resetBuiltins(conf);else{
+      if(action==='reset'){
+        const confirmed = await root.STSettingsDialogs.dialog(shadow, {
+          title: tr('reset','恢复默认'),
+          message: tr('resetMessage','将按当前语言重建内置链接，并覆盖对内置项的修改。自建链接和排版会保留。'),
+          actions: [{id:'cancel',label:root.STI18n.text('common.cancel','取消')},{id:'reset',label:tr('reset','恢复默认'),danger:true}]
+        });
+        if(confirmed!=='reset')return;
+        const locale=await options.storage.getUiLocale({strict:true});
+        const [current,text]=await Promise.all([options.storage.getGameLinks(),options.storage.templateLanguage(locale)]);
+        next=model.resetBuiltins(current,text);
+      }else{
         const index=next.items.findIndex(item=>item.id===id);
         if(index<0)return;
         if(action==='delete')next=model.remove(next,id);
         else if(action==='toggle')next.items[index].enabled=!next.items[index].enabled;else return;
       }
-      await save(host,next);
+      if(await save(host,next)) {
+        if(action==='delete'||action==='reset') void root.STSettingsDialogs.notice(shadow,{message:action==='delete'?tr('deleted','链接已删除。'):tr('resetDone','相关链接已恢复默认。')});
+      }
     }
     function handleClick(event,shadow){
       const node=event.target.closest('[data-game-links-action]');

@@ -1,0 +1,21 @@
+{
+  "id": "P-7",
+  "name": "$text:.name",
+  "note": "$text:.note",
+  "enabled": true,
+  "revision": 1,
+  "mode": "basic",
+  "basic": {
+    "system": "$text:.basic.system",
+    "user": "$text:.basic.user"
+  },
+  "advanced": {
+    "chat-completions": "$text:.advanced.chat-completions"
+  },
+  "tokenLocale": "$text:.tokenLocale",
+  "tokens": {
+    "$text:.tokens.聊天消息.label": "聊天消息",
+    "$text:.tokens.对话历史.label": "对话历史",
+    "$text:.tokens.模型.label": "模型"
+  }
+}

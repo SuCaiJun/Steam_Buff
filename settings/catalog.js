@@ -64,6 +64,7 @@
     [TRANSLATE_KEYS.newsPopupService]: "follow",
     [TRANSLATE_KEYS.local]: "chinese_simplified",
     [TRANSLATE_KEYS.to]: "chinese_simplified",
+    aiTarget: "target",
     [TRANSLATE_KEYS.service]: "client.edge",
     [TRANSLATE_KEYS.aiPerformance]: true,
     [TRANSLATE_KEYS.force]: false,
@@ -87,6 +88,10 @@
   ]);
 
   const TRANSLATE_FIELDS = Object.freeze([
+    {
+      type: "select", key: "aiTarget", label: "AI 翻译目标",
+      options: [{ value: "display", label: "跟随显示语言" }, { value: "target", label: "使用指定的翻译目标" }],
+    },
     {
       type: "select",
       key: TRANSLATE_KEYS.scope,
@@ -305,31 +310,6 @@
     },
   ]);
 
-  const FAMILY_LIBRARY_DEFAULTS = Object.freeze({
-    refreshInterval: "1d",
-    autoRefresh: true,
-  });
-
-  const FAMILY_LIBRARY_FIELDS = Object.freeze([
-    {
-      type: "select",
-      key: "refreshInterval",
-      label: "更新时间",
-      options: Object.freeze([
-        { value: "1d", label: "1天" },
-        { value: "3d", label: "3天" },
-        { value: "7d", label: "7天" },
-        { value: "30d", label: "30天" },
-        { value: "manual", label: "手动" },
-      ]),
-    },
-    {
-      type: "switch",
-      key: "autoRefresh",
-      label: "自动更新",
-    },
-  ]);
-
   const THIRD_PARTY_SERVICES_DEFAULTS = Object.freeze({
     enabled: false,
     defaultProvider: "isthereanydeal",
@@ -365,6 +345,12 @@
       label: "ITAD API Key",
       placeholder: "输入自己的 IsThereAnyDeal API Key",
     },
+    {
+      type: "password",
+      key: "steamWebApiKey",
+      label: "Steam Web API Key",
+      placeholder: "输入 Steam Web API Key",
+    },
   ]);
 
   const STORE_PRICE_CHART_DEFAULTS = Object.freeze({
@@ -380,21 +366,21 @@
     "features",
     "uiLocale",
     "updateCheck",
-    "familyLibrary",
     "storePriceChart",
     "gameLinks",
     "searchSuggestions",
     "reviewFilter",
     "translate",
     "ai",
+    "workflow",
     "thirdPartyServices",
   ]);
   const PANEL_STORAGE_PREFIXES = Object.freeze([
     "st.settings.translate.",
     "st.settings.ai.",
+    "st.settings.workflow.",
     "st.settings.reviewFilter.",
     "st.settings.searchSuggestions.",
-    "st.settings.familyLibrary.",
     "st.settings.thirdPartyServices.",
   ]);
 
@@ -534,7 +520,6 @@
           help: "家庭组已有游戏标记",
           area: "store",
           enabled: true,
-          panel: "family-library",
           panelPosition: "before",
           children: Object.freeze([
             {
@@ -736,7 +721,7 @@
         {
           id: "store-title-custom-name",
           name: "游戏商店自定义名称",
-          desc: "在 Steam 商店游戏标题旁显示用户自定义名称、社区名称或 AI 名称，并支持提交自己的名称。",
+          desc: "在商店详情、愿望单、社区和客服游戏页显示自定义、社区或 AI 名称。点击标题旁的「编辑」可修改自己的名称。",
           help: "游戏商店自定义名称",
           area: "store",
           enabled: true,
@@ -909,24 +894,37 @@
       desc: "Steam 客户端库和下载页增强，此页面功能开启或关闭需要重启steam客户端。",
       items: Object.freeze([
         {
+          id: "message-center-navigation",
+          name: "消息中心显示模式",
+          desc: "如果使用第三方美化主题修改过 Steam 客户端可使用 导航栏。",
+          area: "steam",
+          control: "mode",
+          enabled: false,
+          options: Object.freeze([
+            { value: false, label: "工具栏" },
+            { value: true, label: "导航栏" },
+          ]),
+        },
+        {
           id: "library-sort-title",
           name: "自定义游戏名称",
           desc: "库列表优先显示自定义排序名称，并在 Steam 自定义页提供名称管理工具",
           help: "自定义游戏名称",
+          aiTasks: ["game-name"],
           area: "steam",
           enabled: true,
           children: Object.freeze([
             {
               id: "library-name-mode",
               name: "库自定义名称方案",
-              desc: "素材君云存储版将修改后的名称实时同步至素材君云服务器，换电脑不会导致名称数据丢失。\nSteam云存储版基于Steam的自定义排序名称功能实现，将数据实时同步至Steam云中，换电脑不会导致名称数据丢失。",
+              desc: "捐赠版的自定义名称与素材君账号绑定，通过素材君云端同步。\n免费版使用 Steam 自定义排序名称，数据由 Steam 云同步。",
               help: "库自定义名称方案",
               area: "steam",
               control: "mode",
               default: "steam-sort",
               options: Object.freeze([
-                { value: "independent", label: "素材君云存储版", memberFeature: "customNames", lock: "赞助者可用，开通后会按当前保存状态恢复" },
-                { value: "steam-sort", label: "Steam云存储版" },
+                { value: "independent", label: "捐赠版", memberFeature: "customNames", lock: "捐赠用户可用，开通后会按当前保存状态恢复" },
+                { value: "steam-sort", label: "免费版" },
               ]),
               deps: depAll(["library-sort-title"]),
             },
@@ -940,13 +938,6 @@
               visibleInLibraryNameMode: "steam-sort",
             },
           ]),
-        },
-        {
-          id: "store-title-hide-custom-name",
-          name: "隐藏商店自定义名称",
-          desc: "在 Steam 商店详情页和愿望单隐藏自定义名称显示，但不删除已保存名称。",
-          area: "steam",
-          enabled: false,
         },
         {
           id: "library-group-labels",
@@ -984,9 +975,18 @@
         },
         {
           id: "download-auto-shutdown",
-          name: "下载完成自动关机",
-          desc: "下载队列完成后延迟1分钟执行关机动作",
-          help: "下载完成自动关机",
+          name: "下载完成后关机",
+          desc: "在下载菜单中手动勾选。本机下载完成后等待 60 秒，可在倒计时内取消。",
+          help: "下载完成后关机",
+          area: "steam",
+          enabled: true,
+          deps: depAll(["download-manager-enhancement"]),
+        },
+        {
+          id: "download-manager-enhancement",
+          name: "下载管理增强",
+          desc: "在 Steam 下载页显示下载管理工具栏",
+          help: "下载管理增强",
           area: "steam",
           enabled: true,
         },
@@ -1004,6 +1004,7 @@
           name: "成就翻译",
           desc: "在新版成就页面管理手动或 AI 译文，本机长期保存；已保存的译文也用于库页动态、成就卡片和原生成就通知。",
           area: "steam",
+          aiTasks: ["achievement", "achievement-group"],
           enabled: true,
         },
         {
@@ -1042,25 +1043,63 @@
       ]),
     },
     {
-      id: "ai",
-      name: "AI服务",
-      desc: "大模型网关、模型和密钥配置。",
-      help: "AI服务",
-      kind: "ai",
+      id: "ai-services",
+      name: "AI 服务",
+      nameKey: "settings.category.ai.name",
+      desc: "管理 AI 连接和对话入口。",
+      descKey: "settings.category.ai.desc",
+      kind: "ai-services",
       items: Object.freeze([
+        { id: "ai", name: "AI 模块", desc: "控制 AI 请求是否可用。", area: "settings", enabled: false },
         {
-          id: "ai",
-          name: "AI模块",
-          desc: "控制 AI 设置分类和 AI 服务配置是否启用。",
+          id: "ai-chat-prompt",
+          name: "关联提示词",
+          nameKey: "settings_ai_chat_prompt",
+          desc: "选择蒸汽姬对话使用的提示词。",
+          descKey: "settings_ai_chat_prompt_desc",
           area: "settings",
-          enabled: false,
+          control: "prompt",
+          default: "P-7",
+        },
+        {
+          id: "ai-chat-web",
+          name: "网页 AI 对话入口",
+          desc: "在 Steam 商店和社区网页显示 AI 对话入口",
+          area: "settings",
+          enabled: true,
+        },
+        {
+          id: "ai-chat-main",
+          name: "客户端 AI 对话入口",
+          desc: "在 Steam 客户端主窗口右下角显示 AI 对话入口",
+          area: "steam",
+          defaultInSteamClientOnly: true,
+        },
+        {
+          id: "ai-chat-friends",
+          name: "好友列表 AI 对话入口",
+          desc: "在 Steam 客户端好友列表顶部显示本地 AI 对话入口",
+          area: "steam",
+          defaultInSteamClientOnly: true,
+        },
+        {
+          id: "ai-chat-send-shortcut",
+          name: "发送快捷键",
+          desc: "网页和客户端共用，Shift+Enter 换行。",
+          area: "settings",
+          control: "mode",
+          default: "ctrl-enter",
+          options: Object.freeze([
+            { value: "enter", label: "Enter" },
+            { value: "ctrl-enter", label: "Ctrl+Enter" },
+          ]),
         },
       ]),
     },
     {
       id: "third-party-services",
       name: "第三方服务",
-      desc: "管理外部数据服务密钥和连接测试。",
+      desc: "管理第三方数据服务。",
       help: "第三方服务",
       kind: "third-party-services",
       items: Object.freeze([
@@ -1072,14 +1111,6 @@
           area: "settings",
           enabled: false,
         },
-      ]),
-    },
-    {
-      id: "third-party",
-      name: "第三方相关",
-      desc: "第三方集成、开源脚本和外部服务增强。",
-      help: "第三方相关",
-      items: Object.freeze([
         {
           id: "purchase-history-classifier",
           name: "消费历史分类器",
@@ -1225,6 +1256,7 @@
 
   function valueKind(item) {
     const control = String(item?.control || "");
+    if (control === "prompt") return control;
     if (control === "order") {
       return "order";
     }
@@ -1243,11 +1275,11 @@
     return "";
   }
 
-  function defaults() {
+  function defaults(steamClient = false) {
     const out = {};
     for (const item of featureItems()) {
       const kind = valueKind(item);
-      if (kind === "choice") {
+      if (kind === "choice" || kind === "prompt") {
         out[item.id] = item.default;
         continue;
       }
@@ -1255,13 +1287,13 @@
         out[item.id] = Array.isArray(item.default) ? item.default.slice() : [];
         continue;
       }
-      out[item.id] = item.disabled === true ? false : item.enabled !== false;
+      out[item.id] = item.disabled !== true && (item.defaultInSteamClientOnly ? steamClient : item.enabled !== false);
     }
     return out;
   }
 
   function translateDefaults() {
-    return { ...TRANSLATE_DEFAULTS };
+    return { ...TRANSLATE_DEFAULTS, ...globalThis.STAI.translationDefaults() };
   }
 
   function translateFields() {
@@ -1284,16 +1316,8 @@
     return localizedFields(SEARCH_SUGGESTION_FIELDS, "searchSuggestions");
   }
 
-  function familyLibraryDefaults() {
-    return { ...FAMILY_LIBRARY_DEFAULTS };
-  }
-
-  function familyLibraryFields() {
-    return localizedFields(FAMILY_LIBRARY_FIELDS, "familyLibrary");
-  }
-
   function aiDefaults() {
-    return globalThis.STAI?.defaults?.() || {};
+    return globalThis.STAI.normalizeServices();
   }
 
   function aiFields() {
@@ -1324,16 +1348,13 @@
 
   function panelSectionDefaults(name) {
     if (name === "features") {
-      return defaults();
+      return defaults(globalThis.STClientEnvironment.isSteamClientRuntime());
     }
     if (name === "uiLocale") {
       return "zh_CN";
     }
     if (name === "updateCheck") {
       return { hours: globalThis.STConfig.updates.defaultHours };
-    }
-    if (name === "familyLibrary") {
-      return familyLibraryDefaults();
     }
     if (name === "storePriceChart") {
       return storePriceChartDefaults();
@@ -1351,7 +1372,7 @@
       return translateDefaults();
     }
     if (name === "ai") {
-      return aiDefaults();
+      return globalThis.STAI.normalizeServices();
     }
     if (name === "thirdPartyServices") {
       return thirdPartyServicesDefaults();
@@ -1361,7 +1382,8 @@
 
   function isPanelStorageKey(name) {
     const key = String(name || "");
-    if (key === globalThis.STConfig.updates.settingKey || key === UI_LOCALE_KEY || key === "st.settings.storePriceChart" || key === "st.settings.gameLinks") {
+    if (key === globalThis.STConfig.updates.settingKey ||
+        key === UI_LOCALE_KEY || key === "st.settings.storePriceChart" || key === "st.settings.gameLinks") {
       return true;
     }
     if (!key.startsWith("st.settings.") || key.startsWith("st.settings.cloud.") || key.startsWith("st.settings.rail.")) {
@@ -1393,11 +1415,10 @@
     translateDefaults,
     translateFields,
     reviewFilterDefaults,
+    reviewRuleTypes: Object.freeze(["keyword", "regex", "nickname"]),
     reviewFilterFields,
     searchSuggestionDefaults,
     searchSuggestionFields,
-    familyLibraryDefaults,
-    familyLibraryFields,
     aiDefaults,
     aiFields,
     thirdPartyServicesDefaults,

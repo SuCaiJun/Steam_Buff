@@ -1,0 +1,7 @@
+{
+  ".name": "Get my Steam game details",
+  ".note": "Read one library game by AppID, including names, playtime and achievement progress. found:false means the game is absent from the library.",
+  ".description": "Read one library game by AppID, including names, playtime and achievement progress. found:false means the game is absent from the library.",
+  ".variables.result": "Query result",
+  ".parameters.0.description": "One valid Steam AppID."
+}

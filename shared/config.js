@@ -32,6 +32,8 @@
     steamHelp: "help.steampowered.com",
     steamApi: "api.steampowered.com",
     steamCommunity: "steamcommunity.com",
+    steamAvatarCdn: "avatars.steamstatic.com",
+    steamWebAvatarCdn: "avatars.akamai.steamstatic.com",
     steamCommunityCdn: "community.fastly.steamstatic.com",
     steamSharedCdn: "shared.akamai.steamstatic.com",
     github: "github.com",
@@ -68,6 +70,7 @@
     steampy: origin(HOSTS.steampy),
     steamDb: origin(HOSTS.steamDb),
     steamStore: origin(HOSTS.steamStore),
+    steamHelp: origin(HOSTS.steamHelp),
     steamApi: origin(HOSTS.steamApi),
     steamCommunity: origin(HOSTS.steamCommunity),
     steamCommunityCdn: origin(HOSTS.steamCommunityCdn),
@@ -79,6 +82,7 @@
     gmCharts: origin(HOSTS.gmCharts),
   });
   const STEAM_BUFF_BASE = join(ORIGINS.site, "/wp-json/steam-buff/v1");
+  const STEAM_BUFF_SETTINGS_BASE = join(ORIGINS.site, "/wp-json/steam-buff/v3/user/settings");
   const STEAM_FESTIVALS_BASE = join(ORIGINS.site, "/wp-json/steam-festivals/v1");
   const SUPPORTER_BASE = join(ORIGINS.site, "/wp-json/supporter/v1");
   const LOGIN_AUTH_BASE = join(ORIGINS.site, "/wp-json/login-auth/v1");
@@ -90,6 +94,7 @@
   });
   const OWNED_WORDPRESS_API_PATHS = Object.freeze([
     "/wp-json/steam-buff/v1",
+    "/wp-json/steam-buff/v2/user/settings",
     "/wp-json/steam-festivals/v1",
     "/wp-json/supporter/v1",
     "/wp-json/login-auth/v1",
@@ -204,6 +209,12 @@
       : LIBRARY_NAME_MODES.STEAM_SORT;
   }
 
+  /** 好友列表的有效名称来源，空字符串表示关闭名称后缀 */
+  function friendsListNameMode(settings) {
+    const mode = effectiveLibraryNameMode(settings);
+    return mode === LIBRARY_NAME_MODES.STEAM_SORT && settings?.["library-sort-title"] === false ? "" : mode;
+  }
+
   const client = Object.freeze({
     versionHeader: CLIENT_VERSION_HEADER,
     version: runtimeVersion,
@@ -220,6 +231,53 @@
     }
   }
 
+  const COMMUNITY_TITLE_SECTIONS = new Set([
+    "", "discussions", "screenshots", "images", "broadcasts", "videos", "workshop",
+    "news", "allnews", "guides", "reviews", "tradingforum", "eventcomments",
+  ]);
+  const COMMUNITY_FORUM_SECTIONS = new Set(["discussions", "tradingforum", "eventcomments"]);
+
+  /** 解析社区名称的候选页面。分享详情须由内容脚本按指南面包屑确认所属游戏 */
+  function communityTitlePage(value) {
+    let url;
+    try {
+      url = new URL(value);
+    } catch {
+      return null;
+    }
+    if (url.origin !== ORIGINS.steamCommunity) return null;
+
+    const [app, id, section = "", ...rest] = url.pathname.replace(/\/$/, "").slice(1).split("/");
+    if (app === "app" && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))
+      && COMMUNITY_TITLE_SECTIONS.has(section) && (!rest.length || COMMUNITY_FORUM_SECTIONS.has(section))) {
+      return { appid: Number(id), section };
+    }
+    if ((url.pathname === "/sharedfiles/filedetails/" || url.pathname === "/sharedfiles/filedetails")
+      && /^[1-9]\d*$/.test(url.searchParams.get("id") || "")) {
+      return { section: "guide-detail" };
+    }
+    return null;
+  }
+
+  /** 客服首页和具备向导入口的页面，只有合法 AppID 才能进入游戏卡片判断 */
+  function helpWizardPage(value) {
+    let url;
+    try {
+      url = new URL(value);
+    } catch {
+      return null;
+    }
+    if (url.origin !== ORIGINS.steamHelp) return null;
+
+    const path = /^\/(?:[a-z]{2}(?:-[a-z0-9]{2,5})?\/)?(?:wizard\/([a-zA-Z]+)\/?)?$/.exec(url.pathname);
+    if (!path) return null;
+    const ids = url.searchParams.getAll("appid");
+    // Steam 自己生成的部分 DLC 链接会给 appid 参数带尾斜杠
+    const id = ids.length === 1 ? /^([1-9]\d*)\/?$/.exec(ids[0])?.[1] : undefined;
+    const appid = Number(id);
+    return { section: path[1] || "", appid: Number.isSafeInteger(appid) ? appid : null };
+  }
+
   const matchers = Object.freeze({
     host,
     isHost,
@@ -229,6 +287,8 @@
     isSteamCheckoutHost: (value) => isHost(value, HOSTS.steamCheckout),
     isSteamHelpHost: (value) => isHost(value, HOSTS.steamHelp),
     isSteamCommunityHost: (value) => isHost(value, HOSTS.steamCommunity),
+    communityTitlePage,
+    helpWizardPage,
     isSteamCommunityLikeHost: (value) => isSubHost(value, HOSTS.steamCommunity),
     isSteamPoweredLikeHost: (value) => isSubHost(value, HOSTS.steamPowered),
     isTrustedNameHost: (value) => isHost(value, HOSTS.steamLoopback) || isHost(value, HOSTS.steamStore),
@@ -339,6 +399,8 @@
     },
   });
 
+  const onboardingPath = "/wizard/v2/";
+  const onboardingWizard = join(ORIGINS.onboarding, onboardingPath);
   const urls = Object.freeze({
     siteOrigin: ORIGINS.site,
     apiOrigin: ORIGINS.api,
@@ -355,8 +417,10 @@
     // 待移除: 旧最新日志地址别名，新代码不得引用
     updateLogs: join(STEAM_BUFF_BASE, "/update-logs/latest"),
     updateLog: (version) => join(STEAM_BUFF_BASE, `/update-logs/${encoded(version)}`),
-    userSettings: join(STEAM_BUFF_BASE, "/user/settings"),
-    userSettingsMeta: join(STEAM_BUFF_BASE, "/user/settings/meta"),
+    userSettings: STEAM_BUFF_SETTINGS_BASE,
+    userSettingsMeta: join(STEAM_BUFF_SETTINGS_BASE, "/meta"),
+    userSettingsAccess: join(STEAM_BUFF_SETTINGS_BASE, "/access"),
+    userSettingsObject: digest => join(STEAM_BUFF_SETTINGS_BASE, "/objects/" + encoded(digest)),
     steamFestivals: (anchorDate, beforeMonths = 36, afterMonths = 12) => `${join(STEAM_FESTIVALS_BASE, "/festivals")}?anchor_date=${encoded(anchorDate)}&before_months=${encoded(beforeMonths)}&after_months=${encoded(afterMonths)}`,
     homepage: join(ORIGINS.site, "/25.html"),
     updatePage: join(ORIGINS.site, "/25.html"),
@@ -370,9 +434,10 @@
     helpSearch,
     aiTranslateProxy: join(ORIGINS.aiProxy, "/"),
     onboardingOrigin: ORIGINS.onboarding,
-    onboardingWizard: join(ORIGINS.onboarding, "/wizard/v1/"),
-    onboardingFlow: join(ORIGINS.onboarding, "/wizard/v1/flow.json"),
-    onboardingPage: (page) => `${join(ORIGINS.onboarding, "/wizard/v1/")}?page=${encoded(page)}`,
+    onboardingPath,
+    onboardingWizard,
+    onboardingFlow: onboardingWizard + "flow.json",
+    onboardingPage: (page) => `${onboardingWizard}?page=${encoded(page)}`,
     subscriptionInfoGameData: join(ORIGINS.subscriptionInfo, "/SubscriptionInfo/ajax/gamedata.php"),
   });
 
@@ -426,13 +491,26 @@
     steamStore: Object.freeze({
       host: HOSTS.steamStore,
       origin: ORIGINS.steamStore,
+      cartMethods: Object.freeze({
+        get: "/um/AccountCart/GetCart/",
+        remove: "/um/AccountCart/RemoveItemFromCart/",
+        add: "/um/AccountCart/AddItemsToCart/",
+      }),
       app: (appId) => join(ORIGINS.steamStore, `/app/${encoded(appId)}/`),
+      bundle: (bundleId) => join(ORIGINS.steamStore, `/bundle/${encoded(bundleId)}/`),
+      search: join(ORIGINS.steamStore, "/search"),
+      searchResults: join(ORIGINS.steamStore, "/search/results"),
       appDetails: (appId, filters = "basic", lang = "english") => `${join(ORIGINS.steamStore, "/api/appdetails")}?appids=${encoded(appId)}&filters=${encoded(filters)}&l=${encoded(lang)}`,
       appDetailsForCountry: (appId, cc, filters = "price_overview", lang = "schinese") => `${join(ORIGINS.steamStore, "/api/appdetails")}?appids=${encoded(appId)}&filters=${encoded(filters)}&l=${encoded(lang)}&cc=${encoded(String(cc || "CN").toUpperCase())}`,
       packageDetailsForCountry: (packageId, cc, lang = "schinese") => `${join(ORIGINS.steamStore, "/api/packagedetails")}?packageids=${encoded(packageId)}&l=${encoded(lang)}&cc=${encoded(String(cc || "CN").toUpperCase())}`,
       dynamicStoreUserdata,
       dynamicStoreUserdataBase: join(ORIGINS.steamStore, "/dynamicstore/userdata/"),
+      wishlistChange: Object.freeze({ add: join(ORIGINS.steamStore, "/api/addtowishlist"), remove: join(ORIGINS.steamStore, "/api/removefromwishlist") }),
       familyManagement: () => join(ORIGINS.steamStore, "/account/familymanagement/?tab=library"),
+      accountLicenses: join(ORIGINS.steamStore, "/account/licenses/"),
+      purchaseHistory: join(ORIGINS.steamStore, "/account/history/"),
+      walletRedeemPage: join(ORIGINS.steamStore, "/account/redeemwalletcode"),
+      walletRedeemSubmit: join(ORIGINS.steamStore, "/account/ajaxredeemwalletcode/"),
     }),
     gmCharts: Object.freeze({
       host: HOSTS.gmCharts,
@@ -443,15 +521,24 @@
       host: HOSTS.steamApi,
       origin: ORIGINS.steamApi,
       currentPlayers: (appId) => join(ORIGINS.steamApi, `/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=${encoded(appId)}`),
-      cartAddItems: () => join(ORIGINS.steamApi, "/IAccountCartService/AddItemsToCart/v1/"),
-      cartAddItemsBody: (token, inputJson, storeOrigin = ORIGINS.steamStore) => `access_token=${encoded(token)}&origin=${encoded(storeOrigin)}&input_json=${encoded(inputJson)}`,
       familyGroupForUser: () => join(ORIGINS.steamApi, "/IFamilyGroupsService/GetFamilyGroupForUser/v1/"),
       sharedLibraryApps: () => join(ORIGINS.steamApi, "/IFamilyGroupsService/GetSharedLibraryApps/v1/"),
       playerLinkDetails: () => join(ORIGINS.steamApi, "/IPlayerService/GetPlayerLinkDetails/v1/"),
+      playerSummaries: steamIds => join(ORIGINS.steamApi, `/ISteamUser/GetPlayerSummaries/v2/?steamids=${encoded(steamIds.join(","))}`),
+      friendList: steamId => join(ORIGINS.steamApi, `/ISteamUser/GetFriendList/v1/?steamid=${encoded(steamId)}&relationship=friend`),
+      ownedGames: steamId => join(ORIGINS.steamApi, `/IPlayerService/GetOwnedGames/v1/?steamid=${encoded(steamId)}&include_appinfo=1&include_played_free_games=1&skip_unvetted_apps=0`),
+      playerAchievements: (steamId, appId) => join(ORIGINS.steamApi, `/ISteamUserStats/GetPlayerAchievements/v1/?steamid=${encoded(steamId)}&appid=${encoded(appId)}`),
+      achievementSchema: appId => join(ORIGINS.steamApi, `/ISteamUserStats/GetSchemaForGame/v2/?appid=${encoded(appId)}`),
+      appReviews: input => join(ORIGINS.steamApi, `/IUserReviewsService/GetAppReviews/v1/?input_json=${encoded(JSON.stringify(input))}`),
+      appNews: (appId, count) => join(ORIGINS.steamApi, `/ISteamNews/GetNewsForApp/v2/?appid=${encoded(appId)}&count=${encoded(count)}&maxlength=500`),
+      playerBadges: steamId => join(ORIGINS.steamApi, `/IPlayerService/GetBadges/v1/?steamid=${encoded(steamId)}`),
+      playerLevel: steamId => join(ORIGINS.steamApi, `/IPlayerService/GetSteamLevel/v1/?steamid=${encoded(steamId)}`),
     }),
     steamCommunity: Object.freeze({
       host: HOSTS.steamCommunity,
       origin: ORIGINS.steamCommunity,
+      profile: steamId => join(ORIGINS.steamCommunity, `/profiles/${encoded(steamId)}/`),
+      badges: (steamId, page) => join(ORIGINS.steamCommunity, `/profiles/${encoded(steamId)}/badges/?l=english&p=${encoded(page)}`),
     }),
     steamCommunityCdn: Object.freeze({
       host: HOSTS.steamCommunityCdn,
@@ -546,7 +633,42 @@
     }),
   });
 
+  // AI 服务表单使用的官方入口。有模型目录的预设单独声明其路径。
+  const aiProviders = Object.freeze([
+    { id: "deepseek", label: "DeepSeek", base: "https://api.deepseek.com", models: ["deepseek-flash", "deepseek-v4-pro"], list: "/models" },
+    { id: "zhipu", label: "智谱 GLM", base: "https://open.bigmodel.cn/api/paas/v4", models: ["glm-4-flash-250414", "glm-4-flashx-250414"] },
+    { id: "qwen", label: "通义千问", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", models: ["qwen-flash", "qwen-plus", "qwen3.8-max"] },
+    { id: "hunyuan", label: "腾讯混元", base: "https://tokenhub.tencentmaas.com/v1", models: ["hy4-flash", "hy4"], list: "/v1/models" },
+    { id: "qianfan", label: "百度千帆", base: "https://qianfan.baidubce.com/v2", models: ["ernie-4.5-turbo-32k"], list: "/v2/models" },
+    { id: "mimo", label: "小米 MiMo", base: "https://api.xiaomimimo.com/v1", models: ["mimo-v2.6-pro", "mimo-v2.6-pro-ultraspeed"], temperature: "1", list: "/v1/models", keyMode: "header", keyName: "api-key" },
+    { id: "kimi", label: "Kimi", base: "https://api.moonshot.cn/v1", models: ["kimi-k3.1-pro", "kimi-k3"], temperature: "1", list: "/v1/models" },
+    { id: "baichuan", label: "百川", base: "https://api.baichuan-ai.com/v1", models: ["Baichuan4-Turbo", "Baichuan4"] },
+    { id: "minimax", label: "MiniMax", base: "https://api.minimax.cn/v1", models: ["MiniMax-M3.1-Flash", "MiniMax-M3"] },
+    { id: "doubao", label: "字节豆包", base: "https://ark.cn-beijing.volces.com/api/v3", models: ["doubao-seed-2-1-pro-260915"], list: "/api/v3/models" },
+    { id: "openai", label: "OpenAI", base: "https://api.openai.com/v1", models: ["gpt-4o-mini"], list: "/v1/models" },
+    { id: "grok", label: "Grok", base: "https://api.x.ai/v1", models: ["grok-4.7"], list: "/v1/models" },
+    { id: "gemini", label: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", models: ["gemini-4-hydrogen"], list: "/v1beta/openai/models" },
+    { id: "custom", label: "自定义", base: "", models: [] },
+  ].map(row => Object.freeze({ ...row, models: Object.freeze(row.models) })));
+
+  const aiSearchProviders = Object.freeze([
+    { id: "deepseek", name: "DeepSeek Search", endpoint: "https://api.deepseek.com/v1/tools/search" },
+    { id: "bocha", name: "Bocha Web Search", endpoint: "https://api.bochaai.com/v1/web-search" },
+    { id: "tavily", name: "Tavily Search", endpoint: "https://api.tavily.com/search" },
+    { id: "brave", name: "Brave LLM Context", endpoint: "https://api.search.brave.com/res/v1/llm/context", transientSources: true },
+  ].map(Object.freeze));
+
   root.STConfig = Object.freeze({
+    aiProviders,
+    aiSearchProviders,
+    aiSearchKey: "st.settings.ai-search.v1",
+    aiOpenRouterBase: "https://openrouter.ai/api/v1",
+    aiChatName: "蒸汽机",
+    // Steam Popup 的拖动区域与隔离页的会话控件必须共享同一组尺寸。
+    aiChatWindowLayout: Object.freeze({ titleHeight: 44, brandWidth: 94, controlsWidth: 112, toolSlotWidth: 44, minDragWidth: 44, sessionWidth: 284 }),
+    automationConfigKey: "st.settings.workflow.v1",
+    aiChatSendShortcutKey: "st.settings.ai-chat-send-shortcut.value",
+    aiChatPromptKey: "st.settings.ai-chat-prompt.value",
     hosts,
     urls,
     vendors,
@@ -578,8 +700,10 @@
     libraryNameMode: Object.freeze({
       key: LIBRARY_NAME_MODE_KEY,
       values: LIBRARY_NAME_MODES,
+      snapshotChangedEvent: "steam-buff-user-names-changed",
     }),
     effectiveLibraryNameMode,
+    friendsListNameMode,
     customNamesAllowed,
     site: (path = "") => join(ORIGINS.site, path),
     api: (path = "") => join(ORIGINS.api, path),

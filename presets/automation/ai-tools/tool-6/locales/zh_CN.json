@@ -1,0 +1,19 @@
+{
+  ".name": "批量添加到收藏分组",
+  ".note": "将游戏加入已有可写收藏分组。传 appIds 和 collectionIds 或唯一的 collectionName；不同游戏对应不同分组时传 changes。",
+  ".parameters.appIds": "Steam 游戏 AppID 列表。",
+  ".parameters.changes": "也可逐项传入游戏 AppID 与明确的分组 ID 列表。",
+  ".variables.items": "逐项结果",
+  ".variables.item": "本项",
+  ".variables.index": "序号",
+  ".variables.error": "本项错误",
+  ".variables.args": "工具参数",
+  ".variables.groups": "可写收藏分组",
+  ".variables.rows": "实际修改项",
+  ".description": "将游戏加入已有可写收藏分组。传 appIds 和 collectionIds 或唯一的 collectionName；不同游戏对应不同分组时传 changes。",
+  ".error.badCollection": "将游戏加入已有可写收藏分组。传 appIds 和 collectionIds 或唯一的 collectionName；不同游戏对应不同分组时传 changes。",
+  ".error.noCollection": "未找到唯一可写的收藏分组，请确认分组 ID。",
+  ".variables.prepared": "准备的修改",
+  ".parameters.collectionName": "完整可写收藏分组名称，须唯一匹配。",
+  ".parameters.collectionIds": "可写收藏分组 ID 列表。"
+}

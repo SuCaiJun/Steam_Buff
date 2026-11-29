@@ -18,34 +18,18 @@
   const MENU_ENTRY_ATTR = "data-steam-buff-independent-name-entry";
   const REQ_ATTR = "data-steam-buff-user-names-request";
   const RES_ATTR = "data-steam-buff-user-names-response";
+  const SYNC_HOLD_ATTR = "data-steam-buff-user-names-sync-hold";
+  const ACCESS_ATTR = "data-steam-buff-user-names-access-revision";
   const PINYIN_LIB = "vendor/pinyin-pro/index.js";
   const MNEMONIC_CORE = "steam/features/library-custom-name/mnemonic.js";
-  const TABLE_LIB = "steam/features/library-independent-name/table.js";
+  const TABLE_LIB = "steam/shared/name-table.js";
   const TABLE = window.STNameTable;
-  const TRANSFER_LIB = "steam/features/library-independent-name/transfer.js";
-  const IO_LABELS = Object.freeze({
-    import: "导入自定义名称", export: "导出自定义名称", format: "格式", json: "JSON", xlsx: "Excel (.xlsx)",
-    choose: "选择文件", template: "下载 Excel 模板", scope: "范围", all: "全部数据", selected: "已勾选数据",
-    saved: "导出已保存内容；存在未保存草稿，请先保存需要导出的修改。", hint: "首行需包含 APPID，以及自定义名称或别名；列顺序不限。", jsonHint: "JSON 顶层使用 items 数组，别名使用 aliases 数组；支持原有导出文件。",
-    aliases: '别名格式："别名一","别名二"，每项使用英文双引号，中英文逗号均可。',
-    empty: "空值处理", skip: "跳过空值", clear: "清空对应字段", preview: "导入预览", sheet: "工作表", back: "重新选择文件",
-    nameHint: "实际导入名称时重置助记符和拼音；文件中的辅助字段优先。预览可直接编辑，重新生成拼音会先生成拼音全拼，再生成助记符，并更新这两个字段。",
-    generatePinyin: "重新生成拼音", apply: "应用到主窗口草稿",
-    validOnly: "仅导入有效行", working: "正在处理…", summary: "总 $total$ 行 · 修改 $changed$ 款 · 无变化 $same$ 款 · 无效 $invalid$ 行",
-    applied: "已导入 $n$ 款到草稿并勾选，请点击保存修改。", line: "第 $n$ 行", before: "修改前", next: "修改后",
-    unavailable: "APPID 不在当前游戏库中", duplicate: "APPID 重复，请修改后再导入", updated: "目标内容或账号已更新，请重新选择文件预览。",
-    failed: "文件操作失败，请重试。", generated: "已重新生成 $n$ 款", exported: "已导出 $n$ 款", wrongFile: "请选择对应格式的文件。",
-  });
-  const ioText = (key, params) => i18n(`steam.independentName.transfer.${key}`, IO_LABELS[key], params);
-  // 行槽必须保持这个高度，表头在滚动区外，占位才是行数乘这个高度
   const ROW_HEIGHT = 64;
   const VIEWPORT_HEIGHT = 420;
   const OVERSCAN = 8;
   const ALIAS_MAX = 10;
   const SEARCH_MS = 180;
   const READINGS_MS = 300;
-  const FILTER_ICON_PATH = "images/ui/filter.svg";
-  const FILTER_DELETE_ICON_PATH = "images/ui/delete.svg";
   const BULK_LABELS = Object.freeze({
     menu: "批量操作", add: "添加", generate: "生成", clear: "清空", selection: "选择", other: "其他",
     name: "修改名称", aliases: "添加别名", mnemonic: "添加助记符", pinyin: "添加拼音全拼",
@@ -65,85 +49,9 @@
   });
 
   function bulkText(key, params) {
+    if(key === "sort") return i18n("steam.libraryCustomName.editSortNames","修改自定义排序名称");
     return i18n(`steam.independentName.bulk.${key}`, BULK_LABELS[key], params);
   }
-
-  // 两个序号标签共用同一转换；中文以四位分组，英文使用从 1 开始的字母编号。
-  function formatSequence(number, type) {
-    if (!Number.isSafeInteger(number) || number < 1) throw new RangeError("序号超出正整数范围");
-    if (type === "number") return String(number);
-    if (type === "lower" || type === "upper") {
-      let output = "";
-      while (number > 0) {
-        number -= 1;
-        output = String.fromCharCode((type === "lower" ? 97 : 65) + number % 26) + output;
-        number = Math.floor(number / 26);
-      }
-      return output;
-    }
-    if (type !== "chinese") throw new TypeError("未知序号类型");
-    const digits = "零一二三四五六七八九";
-    const groups = [];
-    while (number) { groups.push(number % 10000); number = Math.floor(number / 10000); }
-    let output = "";
-    let gap = false;
-    for (let index = groups.length - 1; index >= 0; index -= 1) {
-      const value = groups[index];
-      if (!value) { gap = !!output; continue; }
-      if (output && (gap || value < 1000)) output += "零";
-      let part = "";
-      let innerGap = false;
-      for (let place = 3; place >= 0; place -= 1) {
-        const digit = Math.floor(value / 10 ** place) % 10;
-        if (!digit) { innerGap = !!part; continue; }
-        if (innerGap) part += "零";
-        part += digits[digit] + ["", "十", "百", "千"][place];
-        innerGap = false;
-      }
-      output += part + ["", "万", "亿", "万亿"][index];
-      gap = false;
-    }
-    return output.replace(/^一十/, "十");
-  }
-  const FILTER_GROUPS = Object.freeze([
-    ["名称", ["custom_name", "aliases", "mnemonic", "pinyin", "original_language"]],
-    ["应用", ["app_type", "sources", "collections", "modes", "status", "privacy"]],
-    ["内容", ["languages", "genres", "features", "tags"]],
-    ["硬件", ["hardware"]],
-    ["辅助功能", ["accessibility"]],
-    ["评价", ["review_score", "metacritic_score"]],
-    ["时间", ["date_added", "date_release", "date_last_played", "playtime_minutes"]],
-  ]);
-  const LANGUAGE_LABELS = Object.freeze({
-    sc_schinese: "简体中文", schinese: "简体中文", tchinese: "繁体中文", english: "英文", koreana: "韩语", japanese: "日语",
-    german: "德语", french: "法语", italian: "意大利语", spanish: "西班牙语", latam: "拉丁美洲西班牙语", russian: "俄语",
-    portuguese: "葡萄牙语", brazilian: "巴西葡萄牙语", polish: "波兰语", dutch: "荷兰语", danish: "丹麦语", finnish: "芬兰语",
-    norwegian: "挪威语", swedish: "瑞典语", hungarian: "匈牙利语", czech: "捷克语", romanian: "罗马尼亚语", turkish: "土耳其语",
-    greek: "希腊语", bulgarian: "保加利亚语", ukrainian: "乌克兰语", thai: "泰语", arabic: "阿拉伯语", vietnamese: "越南语",
-    indonesian: "印尼语", malay: "马来语",
-  });
-  const ACCESSIBILITY_LABELS = Object.freeze({
-    adjustable_difficulty: "可调整难度", save_anytime: "随时保存", adjustable_text: "可调整文字大小", subtitles: "字幕选项",
-    color_alternatives: "可选颜色", contrast: "对比度控制", camera_comfort: "镜头舒适度", playable_without_vision: "无需视觉也可游玩",
-    custom_volume: "自定义音量控制", stereo: "立体声", surround: "环绕声", narrated_menus: "朗读游戏菜单", keyboard_only: "可以仅用键盘",
-    mouse_only: "可以仅用鼠标", touch_only: "可以仅用触控", without_quick_time: "无需快速反应事件即可游玩", own_pace: "可按自己的节奏游玩",
-    speech_to_text: "聊天语音转文字", text_to_speech: "聊天文字转语音",
-  });
-  const REVIEW_LABELS = Object.freeze({ 9: "好评如潮", 8: "特别好评", 7: "好评", 6: "多半好评", 5: "褒贬不一", 4: "多半差评", 3: "差评", 2: "特别差评", 1: "差评如潮", 0: "无评测分数" });
-  const DATE_PRESET_DEFS = Object.freeze([
-    ["30m", "近30分钟"], ["1h", "近1小时"], ["6h", "近6小时"], ["24h", "近24小时"],
-    ["today", "今日"], ["yesterday", "昨日"], ["3d", "近3日"], ["7d", "近7日"],
-    ["14d", "近14日"], ["30d", "近30日"], ["custom", "自定义"],
-  ]);
-  const FIELD_LABELS = Object.freeze({
-    sources: "游戏来源", original_language: "原名称语言", collections: "收藏分组", modes: "游戏模式", status: "游戏状态", privacy: "私密筛选",
-    languages: "游戏语言", genres: "游戏题材", features: "游戏特色", tags: "商店标签", hardware: "硬件支持", accessibility: "辅助功能",
-    review_score: "Steam 评测", metacritic_score: "Metacritic 分数", date_added: "添加到库日期", date_release: "发行日期", date_last_played: "最后运行日期", playtime_minutes: "游戏时间",
-  });
-  const ORIGINAL_LANGUAGE_OPTIONS = Object.freeze([
-    ["zh_hans", "简体中文"], ["zh_hant", "繁体中文"], ["english", "英文"], ["japanese", "日语"],
-    ["korean", "韩语"], ["russian", "俄语"], ["other", "其他"],
-  ]);
 
   function i18n(key, fallback, params) {
     return globalThis.STI18n.text(key, fallback, params);
@@ -222,7 +130,7 @@
 
   let bridgeTail = Promise.resolve();
   // 布局使用独立属性槽，只串行化布局读写，不阻塞原有名称查询或 AI 生成。
-  function request(type, extra = {}, timeoutMs = 20000, signal) {
+  function request(type, extra = {}, timeoutMs = type === "snapshot" ? 52_000 : 20_000, signal) {
     if (type !== "table-settings-get" && type !== "table-settings-save") return sendRequest(type, extra, timeoutMs, signal);
     const task = bridgeTail.then(() => sendRequest(type, extra, timeoutMs, signal));
     bridgeTail = Promise.allSettled([task]);
@@ -242,7 +150,7 @@
         observer?.disconnect();
         signal?.removeEventListener("abort", onAbort);
         if (ok) resolve(payload);
-        else reject(new Error(payload?.error || i18n("steam.independentName.requestFailed", "名称请求失败")));
+        else reject(Object.assign(new Error(payload?.error || i18n("steam.independentName.requestFailed", "名称请求失败")), { code: payload?.code }));
       }
       function read() {
         try {
@@ -268,6 +176,8 @@
     });
   }
 
+  // 未保存的编辑只在本页面内按账号暂存，重新启用权益或切回原账号时可以继续编辑。
+  const accountDrafts = new Map();
   function start(api, _feature, _context, scope) {
     const old = window.__SteamBuffLibraryIndependentNameUi;
     if (old?.started) {
@@ -285,6 +195,7 @@
       filteredIds: new Set(),
       filteredSelected: 0,
       snapshot: { items: {}, count: 0, quota: -1 },
+      syncRetry: null,
       meta: { options: {}, capabilities: {} },
       drafts: new Map(),
       search: "",
@@ -309,7 +220,6 @@
       message: "",
       transfer: null,
       importSelection: new Set(),
-      batchSession: null,
       singleSession: null,
       currentGame: null,
       singleAiRun: null,
@@ -349,16 +259,26 @@
       closedMenuBox: null,
     };
     let painted = null;
+    let syncHoldObserver = null;
+    let batchAccess = null, batchOwner = "", draftOwner = "", batchRefresh = null;
     let libsTask = null;
-    let transferLibsTask = null;
     let tableTask = null, prefsQueued = null, prefsSaving = null;
 
     const tableText = (key, fallback, params) => i18n(`steam.independentName.table.${key}`, fallback, params);
-    function tableNotice(message) {
+    function resultNotice(message, single = false) {
       if (!state.started) return;
-      state.tableMessage = message;
-      const notice = document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-table-status]");
-      if (notice) { notice.textContent = message; notice.hidden = !message; }
+      if (single) state.singleMessage = "";
+      else state.message = "";
+      const host = single ? document.body : batchDocument().body;
+      void window.STFeedback.show(host, { message });
+    }
+
+    function tableNotice(message, progress = false) {
+      if (!state.started) return;
+      if (message && !progress) resultNotice(message);
+      state.tableMessage = progress ? message : "";
+      const notice = state.batchElement?.querySelector("[data-lin-table-status]");
+      if (notice) { notice.textContent = state.tableMessage; notice.hidden = !state.tableMessage; }
     }
     function saveTablePrefs() {
       prefsQueued = { value: TABLE.parse(state.tablePrefs), operationId: `name-table-${Date.now()}-${Math.random().toString(36).slice(2)}` };
@@ -379,32 +299,34 @@
         }
       })().finally(() => { prefsSaving = null; });
     }
-    function loadTableLib() {
-      if (window.SteamBuff.nameTable) return Promise.resolve();
-      if (tableTask) return tableTask;
-      tableTask = new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = api.path.url(TABLE_LIB);
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error(TABLE_LIB));
-        document.documentElement.appendChild(script);
-      }).finally(() => { tableTask = null; });
-      return tableTask;
+    async function loadTableLib() {
+      if (window.SteamBuff.nameTable && window.SteamBuff.nativeWindow && window.STNameEdit) return;
+      if (!tableTask) tableTask=(async()=>{
+        for (const path of [TABLE_LIB,"steam/shared/native-window.js","shared/name-edit.js"]) {
+          await new Promise((resolve,reject)=>{
+            const script=document.createElement("script"); script.src=api.path.url(path);
+            script.onload=()=>{script.remove();resolve();};
+            script.onerror=()=>{script.remove();reject(new Error(path));};
+            document.documentElement.appendChild(script);
+          });
+        }
+      })();
+      try { await tableTask; } finally { tableTask=null; }
     }
     function attachTable(modal) {
       state.tableControl?.stop();
       if (!window.SteamBuff.nameTable) return;
       state.tableControl = window.SteamBuff.nameTable.create({
-        root: modal, prefs: state.tablePrefs,
+        root: modal, model: TABLE, prefs: state.tablePrefs,
         enabled: () => state.tableReady && !state.busy && !state.batchSaving,
         onChange(value) { state.tablePrefs = value; saveTablePrefs(); },
         onSort(id) {
-          if (id === "sort" && state.filtered.some(row => !state.nativeSort.get(row.appid)?.ready)) {
+          const next = TABLE.nextSort(state.tablePrefs.sort, id);
+          if (next?.id === "sort" && state.filtered.some(row => !state.nativeSort.get(row.appid)?.ready)) {
             tableNotice(tableText("sortUnavailable", "部分 Steam 排序名称尚未读取成功，请先重新读取。"));
             return;
           }
-          const current = state.tablePrefs.sort;
-          state.tablePrefs.sort = current?.id !== id ? { id, direction: "asc" } : current.direction === "asc" ? { id, direction: "desc" } : null;
+          state.tablePrefs.sort = next;
           state.tableControl?.update(state.tablePrefs);
           sortRows();
           modal.querySelector("[data-lin-scroll]").scrollTop = 0;
@@ -424,18 +346,19 @@
       return `<th scope="col" class="st-lin-check"><input type="checkbox" data-lin-select-all aria-label="${esc(i18n("steam.independentName.selectAll", "全选"))}"></th>${state.tablePrefs.order.map(id => {
         const column = TABLE.columns.find(column => column.id === id);
         const title = i18n(`steam.independentName.${column.label}`, column.title);
-        return `<th scope="col" data-lin-col="${id}"><button type="button" data-lin-col-sort="${id}" title="${esc(tableText("headerHint", "点击排序；拖动更换列位置；Alt + 左右键移动列"))}"><span>${esc(title)}</span><span data-lin-sort-mark aria-hidden="true">↕</span></button><span data-lin-col-resize="${id}" tabindex="0" role="separator" aria-orientation="vertical" aria-label="${esc(tableText("resizeColumn", "调整 $name$ 列宽", { name: title }))}"></span></th>`;
+        const label = tableText("sortCycle", "$name$：点击循环升序、降序、不排序", { name: title });
+        const icon = `<svg viewBox="224 0 576 1024" aria-hidden="true" focusable="false"><path data-lin-sort-indicator="asc" fill="currentColor" d="${TABLE.icons.sort.asc}"></path><path data-lin-sort-indicator="desc" fill="currentColor" d="${TABLE.icons.sort.desc}"></path></svg>`;
+        return `<th scope="col" data-lin-col="${id}"><div class="st-lin-column-header"><button type="button" data-lin-col-sort="${id}" title="${esc(tableText("headerHint", "点击排序；拖动更换列位置；Alt + 左右键移动列"))}"><span>${esc(title)}</span></button><span data-lin-sort-mark><button type="button" data-lin-sort-toggle="${id}" aria-label="${esc(label)}" title="${esc(label)}">${icon}</button></span></div><span data-lin-col-resize="${id}" tabindex="0" role="separator" aria-orientation="vertical" aria-label="${esc(tableText("resizeColumn", "调整 $name$ 列宽", { name: title }))}"></span></th>`;
       }).join("")}`;
     }
     function refreshTableHeaders() {
-      const modal = document.getElementById(BATCH_MODAL);
+      const modal = state.batchElement;
       if (!modal) return;
       const sorted = state.tablePrefs.sort;
       for (const th of modal.querySelectorAll("th[data-lin-col]")) {
         const active = !state.sortBlocked && sorted?.id === th.dataset.linCol;
         if (active) th.setAttribute("aria-sort", sorted.direction === "asc" ? "ascending" : "descending");
         else th.removeAttribute("aria-sort");
-        th.querySelector("[data-lin-sort-mark]").textContent = active ? sorted.direction === "asc" ? "↑" : "↓" : "↕";
       }
     }
     function sortRows() {
@@ -443,7 +366,7 @@
       state.sortBlocked = false;
       if (order?.id === "sort" && state.filtered.some(row => !state.nativeSort.get(row.appid)?.ready)) {
         state.sortBlocked = true;
-        tableNotice(tableText("sortUnavailable", "部分 Steam 排序名称尚未读取成功，请先重新读取。"));
+        tableNotice(tableText("sortUnavailable", "部分 Steam 排序名称尚未读取成功，请先重新读取。"), true);
         state.filtered.sort((a, b) => a.tableIndex - b.tableIndex);
         return;
       }
@@ -492,8 +415,8 @@
     function nativeCell(appid) {
       const sort = state.nativeSort.get(appid);
       const error = sort?.error || "";
-      const status = error || i18n("steam.nativeSortName.tableHint", "保存至 Steam");
-      return `<input class="st-lin-native-sort" data-lin-native-sort type="text" value="${esc(sort?.value ?? "")}" ${sort?.ready && !sort.loading ? "" : "disabled"}><div class="st-lin-native-note"><small title="${esc(status)}">${esc(status)}</small>${error ? `<button type="button" data-lin-native-retry="${appid}" ${sort?.loading ? "disabled" : ""}>${esc(i18n("steam.nativeSortName.reload", "重新读取"))}</button>` : ""}</div>`;
+      const note = error ? `<div class="st-lin-native-note"><small title="${esc(error)}">${esc(error)}</small><button type="button" data-lin-native-retry="${appid}" ${sort?.loading ? "disabled" : ""}>${esc(i18n("steam.nativeSortName.reload", "重新读取"))}</button></div>` : "";
+      return `<input class="st-lin-native-sort" data-lin-native-sort type="text" value="${esc(sort?.value ?? "")}" ${sort?.ready && !sort.loading ? "" : "disabled"}>${note}`;
     }
     async function reloadNative(appid) {
       const sort = state.nativeSort.get(appid), generation = state.batchGeneration;
@@ -514,6 +437,7 @@
       } catch (error) {
         if (generation !== state.batchGeneration || !state.started || controller.signal.aborted) return;
         sort.ready = false; sort.error = error.message;
+        resultNotice(error.message);
         log.error("native-sort-table-reread-failed", "批量表格重新读取排序名称失败", { error, appid });
       } finally {
         if (state.nativeReads.get(appid) === controller) { state.nativeReads.delete(appid); sort.loading = false; }
@@ -577,7 +501,7 @@
           }
           updatePaused(data.paused === true);
           const phase = data.paused ? tableText("batchPaused", "已暂停") : data.batch?.waiting ? tableText("batchWaiting", "等待下一批") : "";
-          tableNotice(tableText("batchProgress", "Steam 排序名称：已处理 $done$ / $total$", { done: data.stats?.processed, total: items.length }) + (phase ? ` · ${phase}` : ""));
+          tableNotice(tableText("batchProgress", "Steam 排序名称：已处理 $done$ / $total$", { done: data.stats?.processed, total: items.length }) + (phase ? ` · ${phase}` : ""), true);
           renderTable();
           if (data.type === "sort-batch-save-done") finish(null, data);
         }
@@ -643,22 +567,69 @@
       for (const appid of state.selected) syncSelectedDraft(appid);
     }
 
+    function parkDrafts() {
+      if (!draftOwner) return;
+      if (state.drafts.size || state.nativeDirty.size) {
+        const sorts = new Map();
+        for (const id of state.nativeDirty) sorts.set(id, { ...state.nativeSort.get(id), loading: false });
+        accountDrafts.set(draftOwner, { names: state.drafts, sorts, selected: new Set(state.selectedDrafts) });
+      } else accountDrafts.delete(draftOwner);
+    }
+
     function adoptSnapshot(snapshot) {
       if (snapshot) {
+        const owner = snapshot.userId || "";
+        if (owner !== draftOwner) {
+          parkDrafts();
+          const edits = accountDrafts.get(owner);
+          accountDrafts.delete(owner);
+          state.drafts = edits?.names || new Map();
+          state.nativeSort = edits?.sorts || new Map();
+          state.nativeDirty = new Set(state.nativeSort.keys());
+          state.selected = edits?.selected || new Set();
+          state.importSelection.clear();
+          draftOwner = owner;
+        }
         state.snapshot = snapshot;
         if (snapshot.meta && typeof snapshot.meta === "object") state.meta = snapshot.meta;
       }
       state.drafts = adoptDrafts(state.drafts, cloudOf);
       state.dirtyRows = new Set([...state.drafts.keys(), ...state.nativeDirty]);
       syncSelectedDrafts();
+      refreshSyncHold();
+    }
+
+    function captureBatchAccess() {
+      const owner = batchOwner, generation = state.batchGeneration, access = batchAccess;
+      return () => !!owner && state.started && generation === state.batchGeneration && owner === batchOwner && owner === state.snapshot.userId
+        && state.snapshot.allowed === true && access === document.documentElement.getAttribute(ACCESS_ATTR);
+    }
+    const accessMessage = () => i18n("steam.independentName.transfer.accessChanged", "账号或名称权限已变化，请重新打开名称窗口。");
+    function endBatchAccess() {
+      closeBatchModal();
+      void window.STFeedback.show(document.body, { message: accessMessage() });
     }
 
     function css() {
       api.styles?.ensureFeatureStyle?.(ID);
     }
 
+    function batchDocument() { return state.batchElement?.ownerDocument || document; }
+    function batchWindow() { return batchDocument().defaultView; }
     function closeBatchModal() {
+      if (state.batchHost?.kind()) state.batchHost.close("close", true);
+      else finishBatchClose();
+    }
+    function finishBatchClose() {
       state.batchGeneration++;
+      state.batchOpening=false;
+      batchOwner = "";
+      batchRefresh = null;
+      state.batchSaving = false;
+      syncHoldObserver?.disconnect();
+      syncHoldObserver = null;
+      state.syncRetry?.abort();
+      state.syncRetry = null;
       state.tableControl?.stop(); state.tableControl = null;
       for (const [appid, controller] of state.nativeReads) {
         controller.abort();
@@ -671,6 +642,7 @@
         state.nativeJob.controller.abort();
       }
       closeTransfer();
+      transferUI?.stop(); transferUI=null;
       closeActionsMenu(false);
       closeBulkEditor();
       closeFilterEditor();
@@ -689,41 +661,59 @@
       state.search = "";
       state.meta = { options: {}, capabilities: {} };
       painted = null;
-      const session = state.batchSession;
-      state.batchSession = null;
-      session?.close?.();
-      const modal = document.getElementById(BATCH_MODAL);
+      const modal = state.batchElement;
       if (modal) {
         modal.hidden = true;
       }
     }
 
-    function bindBatchModal(modal) {
-      state.batchSession?.close?.();
-      state.batchSession = null;
-      const life = window.STDialogLifecycle;
-      if (!modal || typeof life?.open !== "function") {
-        return;
-      }
-      modal.setAttribute("role", "dialog");
-      modal.setAttribute("aria-modal", "true");
-      modal.setAttribute("aria-labelledby", "st-lin-batch-title");
-      state.batchSession = life.open({
-        root: modal,
-        restore: state.opener,
-        initial: () => modal.querySelector("[data-lin-search]") || modal.querySelector("[data-lin-close]"),
-        onEscape: () => {
-          if (state.transfer) closeTransfer();
-          else if (state.actionsMenu) closeActionsMenu();
-          else if (state.filterDraft) closeFilterEditor();
-          else if (state.referencePending) closeReferenceConfirm();
-          else closeBatchModal();
+    function escapeBatch() {
+      if(state.tableControl?.cancelGesture())return true;
+      if (state.transfer) closeTransfer();
+      else if (state.bulk) closeBulkEditor();
+      else if (state.filterPicker) closeFilterPicker();
+      else if (state.filterDraft) closeFilterEditor();
+      else if (state.actionsMenu) closeActionsMenu();
+      else if (state.aliasEditor) closeAliasEditor();
+      else if (state.referencePending) closeReferenceConfirm();
+      else closeBatchModal();
+      return true;
+    }
+
+    function createBatchHost(trigger) {
+      const geometry = () => {
+        const width = Math.min(state.tablePrefs.dialogWidth, screen.availWidth - 48);
+        const height = Math.min(state.tablePrefs.dialogHeight, screen.availHeight - 64);
+        return { width, height, x: Math.round((innerWidth-width)/2), y: Math.round((innerHeight-height)/2) };
+      };
+      return window.SteamBuff.nativeWindow.create({
+        id: "SteamBuffIndependentNameBatch", trigger, log, follow: false, resizable: true,
+        canResize: () => state.tableReady && !state.batchSaving,
+        onBoundsChanged({width,height}) {
+          state.tablePrefs.dialogWidth=width; state.tablePrefs.dialogHeight=height;
+          state.tableControl?.update(state.tablePrefs); saveTablePrefs();
+        },
+        mainPopup: manager => Array.from(manager.GetPopups()).find(popup => popup.title === "Steam"),
+        css: () => "html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:var(--st-color-steam-property-window)}#popup_target{width:100%;height:100%}",
+        prepareDocument(host) {
+          host.doc.documentElement.dataset.steamNameBatchWindow="true";
+          api.styles.ensureFeatureStyle(ID,{target:host.doc.head});
+        },
+        geometry,
+        params() { const size=geometry(); return {title:i18n("steam.independentName.batchTitle","Steam Buff · 批量设置自定义名称"),modal:false,dimensions:{width:size.width,height:size.height,left:screenX+size.x,top:screenY+size.y}}; },
+        onResize() { state.tableControl?.beforeRender(); closeActionsMenu(false); renderTable("scroll"); },
+        onEscape: escapeBatch,
+        beforeClose: finishBatchClose,
+        onClosed(_kind,reason) { if(reason==='native-close'&&state.batchSaving) log.info("independent-name-window-closed","名称批量原生窗口已关闭",{saving:state.batchSaving}); },
+        reportFailure(error,phase) {
+          log.error("independent-name-window-failed","名称批量原生窗口操作失败",{error,phase});
+          resultNotice(error.message, false); renderTable();
         },
       });
-      state.batchSession.focusInitial?.();
     }
 
     function closeSingleModal() {
+      state.currentGame?.accessObserver.disconnect();
       state.currentGame?.controller.abort();
       closeSingleReadingPreview();
       const run = state.singleAiRun;
@@ -757,7 +747,7 @@
       state.singleSession = life.open({
         root: modal,
         restore: state.opener,
-        initial: () => modal.querySelector("[data-lin-single-name]") || modal.querySelector("[data-lin-single-close]"),
+        initial: () => modal.querySelector("[data-lin-single-name]:enabled") || modal.querySelector("[data-lin-single-close]"),
         onEscape: () => closeSingleModal(),
       });
       state.singleSession.focusInitial?.();
@@ -783,8 +773,8 @@
     function singleModalHtml() {
       const game = state.currentGame || {};
       const appid = Number(game.appid) || 0;
-      const draft = draftOf(appid);
-      const status = appid ? syncStatus(appid) : { kind: "", text: "" };
+      const draft = game.owner ? draftOf(appid) : {};
+      const status = game.owner ? syncStatus(appid) : { kind: "", text: "" };
       const message = state.singleMessage || status.text || "";
       const disabled = state.singleBusy || !appid ? "disabled" : "";
       const original = Array.from(game.official_name || "");
@@ -924,7 +914,7 @@
     function sortStatus(sort) {
       if (sort.loading) return i18n("steam.nativeSortName.loading", "正在读取 Steam 排序名称…");
       if (sort.error) return i18n("steam.nativeSortName.readFailed", "读取 Steam 排序名称失败：$error$", { error: sort.error });
-      return i18n("steam.nativeSortName.hint", "保存至 Steam；清空后点确定会移除排序名称。已打开的属性窗口需重开。");
+      return i18n("steam.nativeSortName.hint", "自定义排序名称填写后，点击“确定”会自动保存至 Steam 的“属性 → 自定义 → 自定义排序名称”中。");
     }
 
     function refreshSingleSort(game) {
@@ -959,6 +949,7 @@
         if (state.currentGame !== game || !state.started) return;
         sort.ready = false;
         sort.error = error.message || String(error);
+        resultNotice(error.message, true);
         log.error("independent-name-sort-read-failed", "单游戏弹窗读取 Steam 排序名称失败", { error, appid: game.appid });
       } finally {
         sort.loading = false;
@@ -994,12 +985,12 @@
         const draft = ensureEdited(game.appid);
         Object.assign(draft, { custom_name: name, pinyin: generated.pinyin, mnemonic: generated.mnemonic, pinyin_locked: false, mnemonic_locked: false, readingsPrepared: true });
         state.singleReading = null;
-        state.singleMessage = i18n("steam.independentName.aiGenerated", "已生成，请核对后点击确认保存。");
+        resultNotice(i18n("steam.independentName.aiGenerated", "已生成，请核对后点击确认保存。"), true);
         log.info("independent-name-ai-generated", "AI 名称及本地拼音已填入当前游戏草稿", { appid: game.appid, operationId: run.rid, requestId: run.rid, durationMs: Math.round(performance.now() - run.started) });
       } catch (error) {
         if (run.controller.signal.aborted || state.singleAiRun !== run || state.currentGame !== game || !state.started) return;
         const detail = error.message || String(error);
-        state.singleMessage = i18n("steam.independentName.aiFailed", "Ai生成失败：$error$", { error: detail });
+        resultNotice(i18n("steam.independentName.aiFailed", "Ai生成失败：$error$", { error: detail }), true);
         log.error("independent-name-ai-failed", "当前游戏的 AI 名称生成失败", { error, appid: game.appid, operationId: run.rid, requestId: run.rid, durationMs: Math.round(performance.now() - run.started) });
       } finally {
         if (state.singleAiRun === run && state.currentGame === game && state.started) {
@@ -1033,9 +1024,17 @@
       // 排序草稿只属于本次窗口，不进入独立名称快照；关闭会丢弃它并取消尚未完成的回填。
       state.currentGame = {
         appid, official_name: officialName, controller: new AbortController(),
+        owner: "", access: document.documentElement.getAttribute(ACCESS_ATTR),
+        accessObserver: new MutationObserver(() => {
+          if (state.currentGame === currentGame && currentGame.access !== document.documentElement.getAttribute(ACCESS_ATTR)) {
+            closeSingleModal();
+            void window.STFeedback.show(document.body, { message: accessMessage() });
+          }
+        }),
         sort: { initial: null, value: "", edited: false, ready: false, loading: false, error: "", reload: false },
       };
       const currentGame = state.currentGame;
+      currentGame.accessObserver.observe(document.documentElement, { attributes: true, attributeFilter: [ACCESS_ATTR] });
       state.singleBusy = true;
       state.singleMessage = i18n("steam.independentName.loading", "正在加载...");
       state.aliasPending.delete(appid);
@@ -1048,7 +1047,9 @@
         if (state.currentGame !== currentGame) {
           return;
         }
-        adoptSnapshot(snap.data || state.snapshot);
+        if (!snap.data?.userId || snap.data.allowed !== true || currentGame.access !== document.documentElement.getAttribute(ACCESS_ATTR)) throw new Error(accessMessage());
+        currentGame.owner = snap.data.userId;
+        adoptSnapshot(snap.data);
         state.singleBusy = false;
         state.singleMessage = "";
         renderSingleModal();
@@ -1056,316 +1057,42 @@
         void loadSingleReference(currentGame);
       } catch (error) {
         if (state.currentGame !== currentGame) return;
-        state.singleBusy = false;
-        state.singleMessage = error?.message || String(error);
+        closeSingleModal();
+        resultNotice(error?.message || String(error), true);
         log.warn("independent-name-open-failed", "独立版单游戏名称弹窗打开失败", { error, appid });
-        renderSingleModal();
       }
     }
 
-    function filterFields() {
-      const labels = {
-        custom_name: i18n("steam.independentName.colCustom", "自定义名称"),
-        aliases: i18n("steam.independentName.colAlias", "别名"),
-        mnemonic: i18n("steam.independentName.colMnemonic", "助记符"),
-        pinyin: i18n("steam.independentName.colPinyin", "拼音全拼"),
-        app_type: i18n("steam.independentName.gameType", "游戏类型"),
-        ...Object.fromEntries(Object.entries(FIELD_LABELS).map(([key, value]) => [key, i18n(`steam.independentName.filterField${key}`, value)])),
-      };
-      return FILTER_GROUPS.flatMap(([, fields]) => fields.map(field => [field, labels[field] || field]));
-    }
-
-    function filterGroups() {
-      const labels = Object.fromEntries(filterFields());
-      return FILTER_GROUPS.map(([group, fields]) => [group, fields.map(field => [field, labels[field]])]);
-    }
-
-    function gameTypes() {
-      return [
-        ["game", i18n("steam.independentName.typeGame", "游戏")],
-        ["software", i18n("steam.independentName.typeSoftware", "软件")],
-        ["tool", i18n("steam.independentName.typeTool", "工具")],
-        ["audio", i18n("steam.independentName.typeAudio", "音频")],
-        ["video", i18n("steam.independentName.typeVideo", "视频")],
-        ["other", i18n("steam.independentName.typeOther", "其他")],
-      ];
-    }
-
-    function isDiscreteField(field) {
-      return ["app_type", "sources", "original_language", "collections", "modes", "status", "privacy", "languages", "genres", "features", "tags", "hardware", "accessibility", "review_score"].includes(field);
-    }
-
-    const FILTER_SET_OPERATORS = Object.freeze(["equals", "notEquals", "contains", "notContains"]);
-    const FILTER_TEXT_OPERATORS = Object.freeze(["startsWith", "endsWith", "lengthGt", "lengthLt", "regex"]);
-    const FILTER_EMPTY_OPERATORS = Object.freeze(["empty", "notEmpty"]);
-
-    function isAliasField(field) {
-      return field === "aliases";
-    }
-
-    function usesFilterOptionValues(field, op) {
-      return isDiscreteField(field) && FILTER_SET_OPERATORS.includes(op);
-    }
-
-    function defaultFilterOperator(field) {
-      if (isRangeField(field)) return "between";
-      if (isDiscreteField(field)) return "equals";
-      return "notEmpty";
-    }
-
-    function isRangeField(field) {
-      return ["metacritic_score", "date_added", "date_release", "date_last_played", "playtime_minutes"].includes(field);
-    }
-
-    function isDateField(field) {
-      return ["date_added", "date_release", "date_last_played"].includes(field);
-    }
-
-    function operators(field) {
-      const keys = isRangeField(field)
-        ? ["between", "unknown"]
-        : isAliasField(field)
-          ? ["equals", "notEquals", "startsWith", "endsWith", "contains", "notContains", "empty", "notEmpty", "regex", "countGt", "countLt"]
-          : ["equals", "notEquals", "startsWith", "endsWith", "contains", "notContains", "empty", "notEmpty", "lengthGt", "lengthLt", "regex"];
-      const labels = {
-        notEmpty: "不为空", empty: "为空",
-        contains: "包含", notContains: "不包含", equals: "等于", notEquals: "不等于", between: "范围内", unknown: "未提供",
-        startsWith: "以…开头", endsWith: "以…结尾", lengthGt: "长度大于", lengthLt: "长度小于", regex: "正则匹配", countGt: "数量大于", countLt: "数量小于",
-      };
-      return keys.map(key => [key, i18n(`steam.independentName.filterOp${key[0].toUpperCase()}${key.slice(1)}`, labels[key])]);
-    }
-
-    function newFilter() {
-      return { field: "custom_name", op: "notEmpty", value: "", values: [], min: "", max: "", preset: "", dateStart: "", dateEnd: "" };
-    }
-
-    function gameType(type) {
-      if (!Number.isSafeInteger(type)) throw new TypeError(i18n("steam.independentName.typeMissing", "游戏类型数据不可用，请更新扩展后重试"));
-      // Steam AppOverview 的 EProtoAppType 枚举；其余实际类型归入“其他”
-      return ({ 1: "game", 2: "software", 4: "tool", 8192: "audio", 2048: "video" })[type] || "other";
-    }
-
-    function filterAvailability(field) {
-      if (field === "custom_name" || field === "aliases" || field === "mnemonic" || field === "pinyin") {
-        return { ready: true, message: "" };
-      }
-      if (field === "app_type") {
-        const ready = state.rows.length > 0 && state.rows.some(row => Number.isSafeInteger(row.app_type));
-        return { ready, message: ready ? "" : i18n("steam.independentName.typeMissing", "游戏类型数据不可用，请更新扩展后重试") };
-      }
-      if (state.meta?.capabilities?.[field] === false) {
-        const label = filterFields().find(([key]) => key === field)?.[1] || field;
-        return { ready: false, message: i18n("steam.independentName.metadataUnavailable", "$field$数据不可用，请更新扩展后重试", { field: label }) };
-      }
-      const ready = state.rows.some(row => rowMetadata(row, field).ready);
-      const label = filterFields().find(([key]) => key === field)?.[1] || field;
-      return { ready, message: ready ? "" : i18n("steam.independentName.metadataUnavailable", "$field$数据不可用，请更新扩展后重试", { field: label }) };
-    }
-
-    function optionList(field) {
-      const fallback = {
-        sources: [["mine", "自己的游戏"], ["family", "家庭组游戏"]],
-        original_language: ORIGINAL_LANGUAGE_OPTIONS,
-        modes: [["single", "单人"], ["multiplayer", "多人"], ["coop", "合作"], ["local_multiplayer", "本地多人"]],
-        status: [["ready", "准备就绪"], ["installed", "已本地安装"], ["played", "已玩过"], ["unplayed", "未玩过"]],
-        privacy: [["normal", "正常"], ["private", "私密"], ["hidden", "隐藏"]],
-        languages: Object.entries(LANGUAGE_LABELS),
-        genres: [["action", "动作"], ["adventure", "冒险"], ["casual", "休闲"], ["indie", "独立"], ["massively_multiplayer", "大型多人在线"], ["racing", "竞速"], ["rpg", "角色扮演"], ["simulation", "模拟"], ["sports", "体育"], ["strategy", "策略"]],
-        features: [["trading_cards", "集换式卡牌"], ["workshop", "创意工坊"], ["achievements", "成就"], ["steam_cloud", "Steam 云"], ["remote_play", "远程同乐"], ["family_sharing", "家庭共享"]],
-        tags: [["19", "动作"], ["21", "冒险"], ["122", "角色扮演"], ["492", "独立"], ["597", "休闲"], ["599", "模拟"], ["699", "竞速"], ["701", "体育"]],
-        hardware: [["controller_full", "完全支持控制器"], ["controller_partial", "部分支持控制器"], ["controller_recommended", "建议使用控制器"], ["vr", "VR"], ["non_vr", "非 VR"], ["deck_0", "Steam Deck：未知"], ["deck_1", "Steam Deck：Unsupported"], ["deck_2", "Steam Deck：Playable"], ["deck_3", "Steam Deck：Verified"]],
-        accessibility: Object.entries(ACCESSIBILITY_LABELS),
-        review_score: Object.entries(REVIEW_LABELS),
-      };
-      const dynamic = state.meta?.options?.[field === "collections" ? "collections" : field === "tags" ? "tags" : field === "languages" ? "languages" : field === "original_language" ? "originalLanguages" : ""];
-      const source = Array.isArray(dynamic) && dynamic.length ? dynamic.map(item => [String(item.value), text(item.label)]) : fallback[field] || [];
-      const unique = new Map();
-      for (const [rawValue, rawLabel] of source) {
-        const value = field === "languages" ? (String(rawValue) === "sc_schinese" ? "schinese" : String(rawValue)) : String(rawValue);
-        const label = text(rawLabel);
-        if (value && label && !unique.has(value)) unique.set(value, label);
-      }
-      return Array.from(unique, ([value, label]) => [value, label]);
-    }
-
-    function sortedFilterOptions(field, selected = []) {
-      const selectedSet = new Set(selected.map(String));
-      const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-      return optionList(field).slice().sort((left, right) => {
-        const leftSelected = selectedSet.has(String(left[0])) ? 0 : 1;
-        const rightSelected = selectedSet.has(String(right[0])) ? 0 : 1;
-        return leftSelected - rightSelected || collator.compare(left[1], right[1]) || collator.compare(left[0], right[0]);
+    let filterView = null;
+    function filterUI() {
+      if (!filterView) filterView = window.SteamBuff.nameBatch.create({
+        state, getRoot: () => state.batchElement, i18n, esc, iconHtml, setHtml,
+        expressions: filterExpressions, lifecycle: window.STDialogLifecycle, locked: () => !!state.referenceRun || state.busy,
+        fields: filters(),
+        apply: applyFilters, change() { applySearch(); renderTable(); },
       });
+      return filterView;
     }
 
-    function filterValueDisplay(field, values) {
-      const labels = new Map((field === "app_type" ? gameTypes() : optionList(field)).map(([value, label]) => [String(value), label]));
-      const selected = values.map(String).map(value => labels.get(value) || value);
-      const placeholder = i18n("steam.independentName.filterChooseValue", "选择或输入");
-      const text = selected.length > 2 ? `${selected.slice(0, 2).join("、")} +${selected.length - 2}` : selected.join("、");
-      return { text: text || placeholder, title: selected.join("、") || placeholder };
+    let filterModel = null;
+    function filters() {
+      if (!filterModel) filterModel=window.SteamBuff.nameBatch.createFilters({state,i18n,expressions:filterExpressions,defaultField:'custom_name',
+        nameFields:[['appid','AppID'],['official',i18n('steam.independentName.colOfficial','Steam 原名称')],['current',i18n('steam.libraryCustomName.colCurrent','当前名称')],['custom_name',i18n('steam.independentName.colCustom','自定义名称')],['sort',i18n('steam.independentName.colSort','自定义排序名称')],['aliases',i18n('steam.independentName.colAlias','别名')],['mnemonic',i18n('steam.independentName.colMnemonic','助记符')],['pinyin',i18n('steam.independentName.colPinyin','拼音全拼')],['original_language',i18n('steam.independentName.filterFieldoriginal_language','原名称语言')]],
+        isNameReady(row,field){return field==='sort'?state.nativeSort.get(row.appid)?.ready===true:field==='current'?typeof row.current_name==='string':true;},
+        readValues(row,field){
+          if(field==='appid') return [String(row.appid)];
+          if(field==='official') return [row.official_name];
+          if(field==='current') return [row.current_name];
+          if(field==='sort') return [state.nativeSort.get(row.appid).value];
+          const draft=draftOf(row.appid);return field==='aliases'?draft.aliases:[draft[field]];
+        }});
+      return filterModel;
     }
-
-    function filterOptionMenuHtml(field, filter) {
-      const options = field === "app_type" ? gameTypes() : sortedFilterOptions(field, filter.values);
-      const searchLabel = i18n("steam.independentName.filterOptionSearch", "搜索选项");
-      const inputPlaceholder = i18n("steam.independentName.filterChooseValue", "选择或输入");
-      const optionsHtml = options.map(([key, label]) => `<label class="st-lin-filter-option"><input type="checkbox" data-lin-filter-option="${esc(key)}" ${field === "app_type" ? `data-lin-filter-type="${esc(key)}"` : ""} data-lin-filter-search-text="${esc(`${key} ${label}`.toLocaleLowerCase())}" ${filter.values.includes(key) ? "checked" : ""}> <span>${esc(label)}</span></label>`).join("");
-      const display = filterValueDisplay(field, filter.values);
-      const valueLabel = i18n("steam.independentName.filterValue", "筛选值");
-      return `<div class="st-lin-filter-value-select"><input class="st-lin-btn st-lin-filter-value-button" type="text" role="combobox" data-lin-filter-values data-lin-filter-option-search value="${filter.values.length ? esc(display.text) : ""}" placeholder="${esc(inputPlaceholder)}" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-label="${esc(valueLabel)}" title="${esc(display.title)}"><div class="st-lin-filter-option-menu" data-lin-filter-option-menu popover="manual" hidden><div class="st-lin-filter-types">${optionsHtml}</div></div></div>`;
-    }
-
-    function datePresets() {
-      return DATE_PRESET_DEFS.map(([value, label]) => [value, i18n(`steam.independentName.datePreset${value}`, label)]);
-    }
-
-    function dateRange(filter, now = Date.now()) {
-      if (!isDateField(filter.field)) return null;
-      if (filter.preset && filter.preset !== "custom") {
-        const seconds = Math.floor(now / 1000);
-        const durations = { "30m": 30 * 60, "1h": 60 * 60, "6h": 6 * 60 * 60, "24h": 24 * 60 * 60, "3d": 3 * 86400, "7d": 7 * 86400, "14d": 14 * 86400, "30d": 30 * 86400 };
-        if (durations[filter.preset]) return { min: seconds - durations[filter.preset], max: seconds };
-        const today = new Date(now);
-        today.setHours(0, 0, 0, 0);
-        const start = Math.floor(today.getTime() / 1000);
-        if (filter.preset === "today") return { min: start, max: seconds };
-        if (filter.preset === "yesterday") return { min: start - 86400, max: start - 1 };
-      }
-      if (filter.preset === "custom") {
-        const start = filter.dateStart ? new Date(`${filter.dateStart}T00:00:00`).getTime() : NaN;
-        const end = filter.dateEnd ? new Date(`${filter.dateEnd}T23:59:59`).getTime() : NaN;
-        return { min: Number.isFinite(start) ? Math.floor(start / 1000) : -Infinity, max: Number.isFinite(end) ? Math.floor(end / 1000) : Infinity };
-      }
-      return null;
-    }
-
-    function rowMetadata(row, field) {
-      const metadata = row?.metadata;
-      if (!metadata || metadata.ready?.[field] === false) return { ready: false, values: [] };
-      if (field === "date_added" || field === "date_release" || field === "date_last_played") {
-        const value = metadata.dates?.[{ date_added: "added", date_release: "release", date_last_played: "last_played" }[field]];
-        return { ready: Number.isFinite(value), value };
-      }
-      if (field === "metacritic_score" || field === "playtime_minutes") {
-        const value = metadata[field];
-        return { ready: Number.isFinite(value), value };
-      }
-      const value = metadata[field];
-      if (field === "privacy" && Array.isArray(value) && value.length === 0 && metadata.ready?.privacy !== false) {
-        return { ready: true, values: ["normal"], empty: true };
-      }
-      if (field === "original_language") {
-        const values = Array.isArray(value) ? value.map(String) : value == null ? [] : [String(value)];
-        return { ready: value !== undefined && value !== null, values, empty: values.length === 0 };
-      }
-      if (field === "languages") {
-        const values = Array.isArray(value) ? value.map(item => String(item) === "sc_schinese" ? "schinese" : String(item)) : [];
-        return { ready: Array.isArray(value), values, empty: Array.isArray(value) && values.length === 0 };
-      }
-      const values = Array.isArray(value) ? value.map(String) : value === undefined || value === null ? [] : [String(value)];
-      return { ready: value !== undefined && value !== null, values, empty: values.length === 0 };
-    }
-
-    function optionLabels(field) {
-      return new Map((field === "app_type" ? gameTypes() : optionList(field)).map(([value, label]) => [String(value), label]));
-    }
-
-    function displayValues(field, values) {
-      const labels = optionLabels(field);
-      return values.filter(value => labels.has(String(value))).map(value => labels.get(String(value)));
-    }
-
-    function unicodeLength(value) {
-      return Array.from(text(value)).length;
-    }
-
-    // 仅语法错误作为输入校验结果返回；其他异常由应用筛选的责任层记录
-    function compileFilterRegex(value) {
-      try {
-        return { expression: new RegExp(text(value), "i"), error: null };
-      } catch (error) {
-        if (!(error instanceof SyntaxError)) throw error;
-        return { expression: null, error };
-      }
-    }
-
-    function matchesText(filter, candidates) {
-      const values = candidates.map(value => text(value)).filter(Boolean);
-      if (filter.op === "regex") {
-        const expression = filterExpressions.get(filter);
-        if (!expression) throw new Error("正则筛选缺少已验证表达式");
-        return values.some(value => expression.test(value));
-      }
-      const query = text(filter.value);
-      const normalizedQuery = query.toLocaleLowerCase();
-      if (filter.op === "startsWith") return values.some(value => value.toLocaleLowerCase().startsWith(normalizedQuery));
-      if (filter.op === "endsWith") return values.some(value => value.toLocaleLowerCase().endsWith(normalizedQuery));
-      if (filter.op === "lengthGt") return values.some(value => unicodeLength(value) > Number(filter.value));
-      if (filter.op === "lengthLt") return values.some(value => unicodeLength(value) < Number(filter.value));
-      const found = values.some(value => {
-        const normalized = value.toLocaleLowerCase();
-        if (filter.op === "contains" || filter.op === "notContains") return normalized.includes(normalizedQuery);
-        return normalized === normalizedQuery;
-      });
-      return filter.op === "notContains" || filter.op === "notEquals" ? !found : found;
-    }
-
-    function matchesDiscrete(filter, metadata) {
-      if (!metadata.ready) return false;
-      if (filter.op === "empty") return metadata.empty ?? metadata.values.length === 0;
-      if (filter.op === "notEmpty") return !(metadata.empty ?? metadata.values.length === 0);
-      if (FILTER_TEXT_OPERATORS.includes(filter.op)) {
-        const labels = optionLabels(filter.field);
-        if (metadata.values.some(value => !labels.has(String(value)))) return false;
-        return matchesText(filter, displayValues(filter.field, metadata.values));
-      }
-      const wanted = new Set(filter.values.map(String));
-      const foundValues = new Set(metadata.values.map(String));
-      if (filter.field === "original_language") {
-        const intersects = Array.from(foundValues).some(value => wanted.has(value));
-        const exact = foundValues.size === wanted.size && Array.from(foundValues).every(value => wanted.has(value));
-        if (filter.op === "contains") return intersects;
-        if (filter.op === "notContains") return !intersects;
-        if (filter.op === "equals") return exact;
-        return !exact;
-      }
-      const found = Array.from(foundValues).some(value => wanted.has(value));
-      return filter.op === "equals" || filter.op === "contains" ? found : !found;
-    }
-
-    function matchesAppType(filter, row) {
-      if (!Number.isSafeInteger(row?.app_type)) return false;
-      return matchesDiscrete(filter, { ready: true, values: [gameType(row.app_type)], empty: false });
-    }
-
-    function matchesRange(filter, metadata) {
-      if (filter.op === "unknown") return !metadata.ready;
-      if (!metadata.ready) return false;
-      const value = Number(metadata.value);
-      const preset = dateRange(filter);
-      const min = preset ? preset.min : (filter.min == null || filter.min === "" ? -Infinity : Number(filter.min));
-      const max = preset ? preset.max : (filter.max == null || filter.max === "" ? Infinity : Number(filter.max));
-      return Number.isFinite(value) && Number.isFinite(min) && Number.isFinite(max) && min <= max && value >= min && value <= max;
-    }
-
     function matchesRow(row) {
-      const draft = draftOf(row.appid);
-      const q = text(state.search).toLowerCase();
-      if (q && ![row.official_name, String(row.appid), draft.custom_name, draft.mnemonic, draft.pinyin, ...draft.aliases].join(" ").toLowerCase().includes(q)) return false;
-      return state.filters.every(filter => {
-        if (filter.field === "app_type") return matchesAppType(filter, row);
-        if (isDiscreteField(filter.field)) return matchesDiscrete(filter, rowMetadata(row, filter.field));
-        if (isRangeField(filter.field)) return matchesRange(filter, rowMetadata(row, filter.field));
-        const values = (filter.field === "aliases" ? draft.aliases : [draft[filter.field]]).map(value => text(value).toLowerCase()).filter(Boolean);
-        if (filter.op === "empty") return values.length === 0;
-        if (filter.op === "notEmpty") return values.length > 0;
-        if (filter.op === "countGt" || filter.op === "countLt") {
-          const count = values.length;
-          return filter.op === "countGt" ? count > Number(filter.value) : count < Number(filter.value);
-        }
-        return matchesText(filter, values);
-      });
+      const draft = draftOf(row.appid), q = text(state.search).toLowerCase();
+      const sort=state.nativeSort.get(row.appid);
+      if (q && ![row.official_name,row.current_name,String(row.appid),draft.custom_name,draft.mnemonic,draft.pinyin,...draft.aliases,...(sort?.ready?[sort.value]:[])].join(' ').toLowerCase().includes(q)) return false;
+      return state.filters.every(filter=>filters().matches(filter,row));
     }
 
     // 普通选择限定筛选结果；本次导入草稿保留隐藏目标，防止主窗口保存漏项。
@@ -1397,203 +1124,25 @@
       renderTable();
     }
 
-    function renderFilterChips() {
-      const modal = document.getElementById(BATCH_MODAL);
-      const chips = modal?.querySelector("[data-lin-filter-chips]");
-      if (!chips) return;
-      setHtml(chips, state.filters.map((filter, index) => {
-        const field = filterFields().find(([key]) => key === filter.field)?.[1] || filter.field;
-        const op = operators(filter.field).find(([key]) => key === filter.op)[1];
-        const value = usesFilterOptionValues(filter.field, filter.op)
-          ? displayValues(filter.field, filter.values).join(" / ")
-          : isRangeField(filter.field) ? (isDateField(filter.field) && filter.preset
-            ? (datePresets().find(([key]) => key === filter.preset)?.[1] || filter.preset)
-            : `${filter.min || filter.dateStart || "-∞"} ~ ${filter.max || filter.dateEnd || "∞"}`)
-            : FILTER_EMPTY_OPERATORS.includes(filter.op) ? "" : filter.value;
-        const removeLabel = i18n("steam.independentName.removeFilter", "移除筛选");
-        return `<span class="st-lin-filter-chip"><button type="button" data-lin-filter-edit>${esc(`${field} ${op} ${value}`)}</button><button class="st-lin-filter-chip-remove" type="button" data-lin-filter-remove="${index}" aria-label="${esc(removeLabel)}" title="${esc(removeLabel)}">${iconHtml(FILTER_DELETE_ICON_PATH, "st-lin-filter-delete-icon")}</button></span>`;
-      }).join(""), "library-independent-name-filter-chips");
-      const clear = modal.querySelector("[data-lin-filter-clear]");
-      clear.hidden = state.filters.length === 0;
-      clear.disabled = state.filters.length === 0 || !!state.referenceRun;
-    }
+    function renderFilterChips(...args) { return filterUI().renderFilterChips(...args); }
 
     // 原 select 保留值、options 和 change 契约；弹层从同一运算符目录生成，不维护第二套筛选规则
-    function filterOperatorHtml(filter, index, ready) {
-      const label = i18n("steam.independentName.filterOperator", "筛选关系");
-      const list = operators(filter.field);
-      const current = list.find(([key]) => key === filter.op)[1];
-      const id = `st-lin-filter-operator-${index}`;
-      const options = list.map(([key, text]) => `<option value="${key}" ${key === filter.op ? "selected" : ""}>${esc(text)}</option>`).join("");
-      const choices = list.map(([key, text]) => `<button class="st-lin-filter-operator-option" type="button" role="option" data-lin-filter-op-value="${key}" aria-selected="${key === filter.op}" tabindex="${key === filter.op ? 0 : -1}"><span>${esc(text)}</span><span aria-hidden="true">${key === filter.op ? "✓" : ""}</span></button>`).join("");
-      return `<div class="st-lin-filter-operator"><select data-lin-filter-op hidden aria-label="${esc(label)}" ${ready ? "" : "disabled"}>${options}</select><button class="st-lin-btn st-lin-filter-operator-button" type="button" data-lin-filter-op-trigger aria-label="${esc(`${label}: ${current}`)}" aria-haspopup="listbox" aria-controls="${id}" aria-expanded="false" ${ready ? "" : "disabled"}><span>${esc(current)}</span><span aria-hidden="true">▾</span></button><div id="${id}" class="st-lin-filter-operator-menu" data-lin-filter-op-menu role="listbox" aria-label="${esc(label)}" popover="manual" hidden>${choices}</div></div>`;
-    }
 
-    function renderFilterEditor() {
-      const editor = document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-filter-editor]");
-      if (!editor || !state.filterDraft) return;
-      closeFilterPicker();
-      setHtml(editor.querySelector("[data-lin-filter-rows]"), state.filterDraft.map((filter, index) => {
-        const field = filterFields().find(([key]) => key === filter.field)?.[1] || filter.field;
-        const value = usesFilterOptionValues(filter.field, filter.op)
-          ? filterOptionMenuHtml(filter.field, filter)
-          : isRangeField(filter.field)
-              ? isDateField(filter.field)
-                ? `<div class="st-lin-filter-date"><select data-lin-filter-date-preset aria-label="${esc(i18n("steam.independentName.filterDatePreset", "日期范围"))}" ${filter.op === "unknown" ? "hidden" : ""}>${datePresets().map(([key, label]) => `<option value="${esc(key)}" ${filter.preset === key ? "selected" : ""}>${esc(label)}</option>`).join("")}</select><div class="st-lin-filter-range" ${filter.preset !== "custom" || filter.op === "unknown" ? "hidden" : ""}><label class="st-lin-filter-date-bound"><span>${esc(i18n("steam.independentName.filterDateStart", "开始日期"))}</span><input data-lin-filter-date-start type="date" value="${esc(filter.dateStart)}"></label><label class="st-lin-filter-date-bound"><span>${esc(i18n("steam.independentName.filterDateEnd", "结束日期"))}</span><input data-lin-filter-date-end type="date" value="${esc(filter.dateEnd)}"></label></div></div>`
-                : `<div class="st-lin-filter-range"><input data-lin-filter-min type="number" value="${esc(filter.min)}" placeholder="${esc(i18n("steam.independentName.filterMin", "最小"))}" ${filter.op === "unknown" ? "hidden" : ""}><input data-lin-filter-max type="number" value="${esc(filter.max)}" placeholder="${esc(i18n("steam.independentName.filterMax", "最大"))}" ${filter.op === "unknown" ? "hidden" : ""}></div>`
-              : `<input data-lin-filter-value type="${["lengthGt", "lengthLt", "countGt", "countLt"].includes(filter.op) ? "number" : "text"}" ${["lengthGt", "lengthLt", "countGt", "countLt"].includes(filter.op) ? "min=\"0\" step=\"1\" inputmode=\"numeric\"" : "maxlength=\"200\""} aria-label="${esc(i18n("steam.independentName.filterValue", "筛选值"))}" value="${esc(filter.value)}" ${FILTER_EMPTY_OPERATORS.includes(filter.op) ? "hidden" : ""}>`;
-        const fieldPicker = filterGroups().map(([group, fields]) => `<div class="st-lin-filter-picker-group"><strong>${esc(group)}</strong>${fields.map(([key, label]) => {
-          const availability = filterAvailability(key);
-          const selected = key === filter.field;
-          return `<button class="st-lin-btn st-lin-filter-picker-option" type="button" data-lin-filter-field-value="${key}" aria-current="${selected ? "true" : "false"}" ${availability.ready ? "" : `disabled title="${esc(availability.message)}" aria-disabled="true"`}>${esc(label)}</button>`;
-        }).join("")}</div>`).join("");
-        const availability = filterAvailability(filter.field);
-        const unavailable = availability.ready ? "" : `<p class="st-lin-filter-unavailable" data-lin-filter-unavailable role="status">${esc(availability.message)}</p>`;
-        const renderedValue = availability.ready ? value : unavailable;
-        const removeLabel = i18n("steam.independentName.removeFilter", "移除筛选");
-        return `<div class="st-lin-filter-row" data-lin-filter-row="${index}"><div class="st-lin-filter-field"><button class="st-lin-btn st-lin-filter-field-button" type="button" data-lin-filter-field aria-expanded="false">${esc(field)} <span aria-hidden="true">▾</span></button><div class="st-lin-filter-picker" data-lin-filter-picker popover="manual" hidden><div class="st-lin-filter-picker-scroll">${fieldPicker}</div></div></div>${filterOperatorHtml(filter, index, availability.ready)}<div class="st-lin-filter-value">${renderedValue}</div><button class="st-lin-btn st-lin-filter-delete" type="button" data-lin-filter-delete="${index}" aria-label="${esc(removeLabel)}" title="${esc(removeLabel)}">${iconHtml(FILTER_DELETE_ICON_PATH, "st-lin-filter-delete-icon")}</button></div>`;
-      }).join(""), "library-independent-name-filter-editor");
-      const unavailable = state.filterDraft.map(filter => filterAvailability(filter.field)).find(result => !result.ready);
-      const message = editor.querySelector("[data-lin-filter-msg]");
-      if (message) message.textContent = unavailable?.message || "";
-    }
-
-    function openFilterEditor(opener, add) {
-      if (state.referenceRun || state.busy) return;
-      const editor = document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-filter-editor]");
-      if (!editor) return;
-      state.filterDraft = state.filters.map(filter => ({ ...filter, values: filter.values.slice() }));
-      if (add || !state.filterDraft.length) state.filterDraft.push(newFilter());
-      renderFilterEditor();
-      editor.hidden = false;
-      editor.addEventListener("scroll", closeFilterPicker, { passive: true });
-      editor.querySelector("[data-lin-filter-editor-scroll]")?.addEventListener("scroll", closeFilterPicker, { passive: true });
-      state.filterSession = window.STDialogLifecycle.open({ root: editor, restore: opener, initial: () => editor.querySelector("[data-lin-filter-field]"), onEscape: () => {
-        if (state.filterPicker) closeFilterPicker();
-        else closeFilterEditor();
-      } });
-      state.filterSession.focusInitial();
-    }
-
-    function closeFilterEditor() {
-      const editor = document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-filter-editor]");
-      if (editor) {
-        closeFilterPicker();
-        editor.removeEventListener("scroll", closeFilterPicker);
-        editor.querySelector("[data-lin-filter-editor-scroll]")?.removeEventListener("scroll", closeFilterPicker);
-        editor.hidden = true;
-      }
-      state.filterDraft = null;
-      state.filterSession?.close();
-      state.filterSession = null;
-    }
+    function closeFilterEditor(...args) { return filterView?.closeFilterEditor(...args); }
 
     // 菜单进入 top layer，避免条件列表滚动容器裁剪；展开和视口调整只计算当前菜单
-    function positionFilterPicker(picker = state.filterPicker, anchorButton = state.filterPickerAnchor) {
-      if (!picker || !anchorButton) return;
-      const anchor = anchorButton.getBoundingClientRect();
-      if (picker.matches("[data-lin-filter-option-menu]")) {
-        picker.style.width = `${Math.min(Math.max(anchor.width, 220), window.innerWidth - 16)}px`;
-      }
-      if (picker.matches("[data-lin-filter-op-menu]")) {
-        picker.style.width = `${Math.min(Math.max(anchor.width, 144), window.innerWidth - 16)}px`;
-        const available = Math.max(anchor.top - 16, window.innerHeight - anchor.bottom - 16);
-        picker.style.maxHeight = `${Math.max(0, available)}px`;
-      }
-      if (picker.matches("[data-lin-actions-menu]")) {
-        // 两侧都放不下整份菜单时只缩小内部滚动区，保留触发按钮和三角之间的间隙。
-        const available = Math.max(anchor.top - 16, window.innerHeight - anchor.bottom - 16);
-        picker.querySelector(".st-lin-actions-scroll").style.maxHeight = `${Math.max(0, available - 2)}px`;
-      }
-      const rect = picker.getBoundingClientRect();
-      const left = Math.max(8, Math.min(anchor.left, window.innerWidth - rect.width - 8));
-      picker.style.left = `${left}px`;
-      if (picker.matches("[data-lin-actions-menu]")) picker.style.setProperty("--st-lin-actions-arrow-x", `${Math.max(12, Math.min(anchor.left + anchor.width / 2 - left, rect.width - 12))}px`);
-      const below = anchor.bottom + 8 + rect.height <= window.innerHeight - 8;
-      picker.dataset.linFilterPlacement = below ? "below" : "above";
-      picker.style.top = `${below ? anchor.bottom + 8 : Math.max(8, anchor.top - rect.height - 8)}px`;
-    }
 
-    function onFilterResize() {
-      if (state.filterPicker) positionFilterPicker(state.filterPicker);
-    }
+    function positionFilterPicker(...args) { return filterUI().positionFilterPicker(...args); }
+    function closeFilterPicker(...args) { return filterView?.closeFilterPicker(...args); }
 
-    function closeFilterPicker(restoreFocus = true) {
-      const picker = state.filterPicker;
-      if (!picker) return;
-      const button = state.filterPickerAnchor;
-      state.filterPicker = null;
-      state.filterPickerAnchor = null;
-      window.removeEventListener("resize", onFilterResize);
-      picker.hidePopover();
-      picker.hidden = true;
-      button?.setAttribute("aria-expanded", "false");
-      if (picker.matches("[data-lin-filter-op-menu]")) {
-        for (const option of picker.querySelectorAll("[data-lin-filter-op-value]")) option.tabIndex = option.getAttribute("aria-selected") === "true" ? 0 : -1;
-      }
-      if (picker.matches("[data-lin-filter-option-menu]")) {
-        for (const option of picker.querySelectorAll("[data-lin-filter-option]")) option.closest("label").hidden = false;
-        const row = button?.closest("[data-lin-filter-row]");
-        const filter = row && state.filterDraft?.[Number(row.dataset.linFilterRow)];
-        if (button && filter) {
-          const display = filterValueDisplay(filter.field, filter.values);
-          button.value = filter.values.length ? display.text : "";
-          button.title = display.title;
-        }
-      }
-      if (restoreFocus) button?.focus({ preventScroll: true });
-    }
-
-    function toggleFilterPicker(button, picker, initialSelector) {
-      if (button.disabled) return;
-      if (state.filterPicker === picker) {
-        closeFilterPicker(false);
-        return;
-      }
-      closeFilterPicker(false);
-      picker.hidden = false;
-      picker.showPopover();
-      state.filterPicker = picker;
-      state.filterPickerAnchor = button;
-      button.setAttribute("aria-expanded", "true");
-      positionFilterPicker();
-      window.addEventListener("resize", onFilterResize);
-      picker.querySelector(initialSelector)?.focus({ preventScroll: true });
-    }
+    function toggleFilterPicker(...args) { return filterUI().toggleFilterPicker(...args); }
 
     // 校验与编译共用一条路径；失败只返回原因，不替换已生效筛选
-    function validateFilterDraft(filters) {
-      let regexError = null;
-      const invalid = filters.some(filter => {
-        if (!filterAvailability(filter.field).ready) return true;
-        if (usesFilterOptionValues(filter.field, filter.op)) return !filter.values.length;
-        if (isRangeField(filter.field)) {
-          const hasRange = isDateField(filter.field)
-            ? !!filter.preset || !!filter.dateStart || !!filter.dateEnd || filter.min !== "" || filter.max !== ""
-            : filter.min !== "" || filter.max !== "";
-          return filter.op !== "unknown" && !hasRange;
-        }
-        if (FILTER_EMPTY_OPERATORS.includes(filter.op)) return false;
-        if (!text(filter.value)) return true;
-        if (["lengthGt", "lengthLt", "countGt", "countLt"].includes(filter.op)) {
-          return !/^\d+$/.test(text(filter.value)) || !Number.isSafeInteger(Number(filter.value));
-        }
-        if (filter.op === "regex") {
-          const compiled = compileFilterRegex(filter.value);
-          if (compiled.error) {
-            regexError = compiled.error;
-            return true;
-          }
-          filterExpressions.set(filter, compiled.expression);
-        }
-        return false;
-      });
-      return { invalid, regexError };
-    }
+    function validateFilterDraft(filters) { return filterUI().validateFilterDraft(filters); }
 
     function applyFilters() {
       if (!state.filterDraft) return;
-      const editor = document.getElementById(BATCH_MODAL).querySelector("[data-lin-filter-editor]");
+      const editor = state.batchElement.querySelector("[data-lin-filter-editor]");
       let validation;
       try {
         validation = validateFilterDraft(state.filterDraft);
@@ -1603,7 +1152,7 @@
         return;
       }
       if (validation.invalid) {
-        const unavailable = state.filterDraft.map(filter => filterAvailability(filter.field)).find(result => !result.ready);
+        const unavailable = state.filterDraft.map(filter => filters().filterAvailability(filter.field)).find(result => !result.ready);
         const regexMessage = validation.regexError ? i18n("steam.independentName.filterRegexInvalid", "正则表达式格式错误，请修改后重试") : "";
         editor.querySelector("[data-lin-filter-msg]").textContent = unavailable?.message || regexMessage || i18n("steam.independentName.filterIncomplete", "请填写筛选值或选择游戏类型");
         return;
@@ -1629,7 +1178,7 @@
       state.filteredSelected = mode === "clear" || mode === "clear-filtered" ? 0
         : mode === "invert" ? state.filtered.length - state.filteredSelected : state.filtered.length;
       syncSelectedDrafts();
-      const modal = document.getElementById(BATCH_MODAL);
+      const modal = state.batchElement;
       for (const input of modal.querySelectorAll("[data-lin-select]")) input.checked = state.selected.has(Number(input.dataset.linSelect));
       refreshBatchSave();
     }
@@ -1758,7 +1307,7 @@
       const apply = event.target.closest("[data-lin-reading-apply]");
       if (!choice && !apply) return true;
       if (state.currentGame?.appid !== control.appid || !sameReadingBase(control.base, readingBase(control.appid))) {
-        state.singleMessage = i18n("steam.independentName.draftConflict", "名称内容已更新，请重新打开后编辑。");
+        resultNotice(i18n("steam.independentName.draftConflict", "名称内容已更新，请重新打开后编辑。"), true);
         renderSingleModal();
         return true;
       }
@@ -1815,7 +1364,7 @@
     }
 
     function refreshBatchReading(appid) {
-      const row = document.getElementById(BATCH_MODAL)?.querySelector(`tr[data-appid="${appid}"]`);
+      const row = state.batchElement?.querySelector(`tr[data-appid="${appid}"]`);
       const panel = row?.querySelector("[data-lin-batch-readings]");
       if (!panel) return;
       setHtml(panel, readingsHtml(batchReading(appid)), "library-independent-name-readings");
@@ -1839,8 +1388,8 @@
 
     function actionsMenuHtml() {
       const action = key => `<button class="st-lin-btn" type="button" data-lin-bulk-action="${key}" disabled>${esc(bulkText(key))}</button>`;
-      const group = (key, contents) => `<div class="st-lin-actions-group" data-lin-actions-group="${key}"><strong>${esc(bulkText(key))}</strong><div>${contents}</div></div>`;
-      return group("add", ["name", "aliases", "mnemonic", "pinyin"].map(action).join(""))
+      const group = (key,contents) => window.SteamBuff.nameBatch.actionGroupsHtml([[key,contents]],esc,i18n);
+      return group("add", ["name", "sort", "aliases", "mnemonic", "pinyin"].map(action).join(""))
         + group("generate", `<button class="st-lin-btn" type="button" data-lin-reference-many disabled>${esc(i18n("steam.independentName.fetchCommunity", "获取社区名称"))}</button>` + ["generate-mnemonic", "generate-pinyin"].map(action).join(""))
         + group("clear", ["clear-name", "clear-aliases", "clear-mnemonic", "clear-pinyin"].map(action).join(""))
         + group("selection", `<button class="st-lin-btn" type="button" data-lin-selection="all">${esc(i18n("steam.independentName.selectAll", "全选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="invert">${esc(i18n("steam.independentName.invertSelection", "反选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="clear">${esc(bulkText("cancelSelection"))}</button>`)
@@ -1853,9 +1402,9 @@
       state.actionsMenu = null;
       menu.hidePopover();
       menu.hidden = true;
-      document.removeEventListener("pointerdown", onActionsOutside, true);
-      window.removeEventListener("resize", onActionsResize);
-      const button = document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-actions-toggle]");
+      batchDocument().removeEventListener("pointerdown", onActionsOutside, true);
+      batchWindow().removeEventListener("resize", onActionsResize);
+      const button = state.batchElement?.querySelector("[data-lin-actions-toggle]");
       button?.setAttribute("aria-expanded", "false");
       if (restore) button?.focus({ preventScroll: true });
     }
@@ -1865,33 +1414,32 @@
     }
 
     function onActionsResize() {
-      positionFilterPicker(state.actionsMenu, document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-actions-toggle]"));
+      positionFilterPicker(state.actionsMenu, state.batchElement?.querySelector("[data-lin-actions-toggle]"));
     }
 
     function toggleActionsMenu(button) {
       if (state.actionsMenu) { closeActionsMenu(false); return; }
       if (state.busy || state.batchSaving || state.referenceRun || state.bulk) return;
-      const menu = document.getElementById(BATCH_MODAL).querySelector("[data-lin-actions-menu]");
+      const menu = state.batchElement.querySelector("[data-lin-actions-menu]");
       menu.hidden = false;
       menu.showPopover();
       state.actionsMenu = menu;
       button.setAttribute("aria-expanded", "true");
       onActionsResize();
-      document.addEventListener("pointerdown", onActionsOutside, true);
-      window.addEventListener("resize", onActionsResize);
+      batchDocument().addEventListener("pointerdown", onActionsOutside, true);
+      batchWindow().addEventListener("resize", onActionsResize);
       menu.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
     }
 
     function bulkRoot() {
-      return document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-bulk-editor]");
+      return state.batchElement?.querySelector("[data-lin-bulk-editor]");
     }
 
     function closeBulkEditor(reason = "cancel") {
       const bulk = state.bulk;
-      if (bulk && reason !== "applied") log.info("independent-name-bulk-cancelled", "选中游戏批量操作已取消，未应用草稿", { operation: bulk.kind, operationId: bulk.operationId, count: bulk.rows.length, durationMs: Math.round(performance.now() - bulk.startedAt) });
-      if (bulk?.frame) window.cancelAnimationFrame(bulk.frame);
+      if (bulk?.frame) batchWindow().cancelAnimationFrame(bulk.frame);
       if (bulk?.commitFrame) {
-        window.cancelAnimationFrame(bulk.commitFrame.id);
+        batchWindow().cancelAnimationFrame(bulk.commitFrame.id);
         bulk.commitFrame.resolve();
       }
       state.bulk = null;
@@ -1909,7 +1457,7 @@
       const select = (key, values) => `<label><span>${esc(bulkText(key))}</span><select data-lin-bulk-param="${key}">${values.map(value => `<option value="${value}" ${params[key] === value ? "selected" : ""}>${esc(bulkText(value))}</option>`).join("")}</select></label>`;
       const numbering = () => select("type", ["number", "chinese", "lower", "upper"]) + input("start", "number") + input("prefix") + input("suffix");
       let html = "";
-      if (bulk.kind === "name") {
+      if (["name","sort"].includes(bulk.kind)) {
         if (bulk.tab === "replace") html = input("find") + input("value");
         if (bulk.tab === "sequence") html = numbering();
         if (bulk.tab === "insert") html = select("insertType", ["text", "sequence"]) + select("position", ["before", "after"]) + (params.insertType === "text" ? input("value") : numbering());
@@ -1921,27 +1469,29 @@
       if (!state.selected.size || state.busy || state.referenceRun || state.batchSaving || state.bulk) return;
       window.clearTimeout(state.searchTimer);
       applySearch();
-      const rows = state.rows.filter(row => state.selected.has(row.appid));
+      const rows = state.filtered.filter(row => state.selected.has(row.appid));
+      if(rows.length<state.selected.size){const included=new Set(rows.map(row=>row.appid));for(const row of state.rows)if(state.selected.has(row.appid)&&!included.has(row.appid))rows.push(row);}
+      if(kind === "sort" && rows.some(row => !state.nativeSort.get(row.appid)?.ready || state.nativeSort.get(row.appid).error)) throw new Error(tableText("sortUnavailable","部分 Steam 排序名称尚未读取成功，请先重新读取。"));
       if (!rows.length) { refreshBatchSave(); return; }
       if (typeof state.snapshot.userId !== "string" || !state.snapshot.userId) throw new TypeError("名称快照缺少当前账号");
       closeActionsMenu(false);
       const root = bulkRoot();
       const bulk = {
-        kind, tab: kind === "name" ? "replace" : "value", userId: state.snapshot.userId,
+        kind, tab: ["name","sort"].includes(kind) ? "replace" : "value", valid: captureBatchAccess(),
         operationId: `bulk-${Date.now()}-${Math.random().toString(36).slice(2)}`, startedAt: performance.now(),
-        rows: rows.map(row => ({ appid: row.appid, official_name: row.official_name, base: { ...draftOf(row.appid), aliases: draftOf(row.appid).aliases.slice() } })),
+        rows: rows.map(row => ({ appid: row.appid, official_name: row.official_name, base: transferBase(row.appid) })),
         params: { replace: { find: "", value: "" }, sequence: { type: "number", start: "1", prefix: "", suffix: "" }, insert: { insertType: "text", position: "before", value: "", type: "number", start: "1", prefix: "", suffix: "" }, manual: {}, value: { value: "" } },
         manual: new Map(), useOriginal: false, preview: [], revision: 0, frame: 0, ready: false, running: true, error: "", changed: 0, invalid: 0, clearedNames: 0,
         virtual: VIRTUAL.createVirtualWindow({ rowHeight: 80, viewportHeight: 320, overscan: 4 }),
       };
       bulk.index = new Map(bulk.rows.map((row, index) => [row.appid, index]));
       state.bulk = bulk;
-      const tabs = kind === "name" ? `<div class="st-lin-bulk-tabs" role="tablist">${["replace", "sequence", "insert", "manual"].map(tab => `<button class="st-lin-btn" type="button" role="tab" id="st-lin-bulk-tab-${tab}" aria-controls="st-lin-bulk-panel" aria-selected="${tab === bulk.tab}" tabindex="${tab === bulk.tab ? 0 : -1}" data-lin-bulk-tab="${tab}">${esc(bulkText(tab))}</button>`).join("")}</div>` : "";
-      setHtml(root, `<div class="st-lin-bulk-dialog"><header class="st-lin-head"><h3 id="st-lin-bulk-title">Steam Buff · ${esc(bulkText(kind))}</h3><button class="st-lin-btn" type="button" data-lin-bulk-cancel>${esc(i18n("common.close", "关闭"))}</button></header>${tabs}<div id="st-lin-bulk-panel" ${kind === "name" ? 'role="tabpanel" aria-labelledby="st-lin-bulk-tab-replace"' : ""}><div class="st-lin-bulk-params" data-lin-bulk-params></div>${kind === "name" ? `<label class="st-lin-bulk-original"><input type="checkbox" data-lin-bulk-original>${esc(bulkText("original"))}</label>` : ""}<div class="st-lin-bulk-columns"><span>AppID · ${esc(i18n("steam.independentName.colOfficial", "Steam 原名称"))}</span><span>${esc(bulkText("old"))}</span><span>${esc(bulkText("next"))}</span></div><div class="st-lin-bulk-scroll" data-lin-bulk-scroll><div data-lin-bulk-rows></div></div></div><p class="st-lin-msg" data-lin-bulk-warning></p><p class="st-lin-msg" role="status" data-lin-bulk-status></p><footer class="st-lin-filter-actions"><button class="st-lin-btn" type="button" data-lin-bulk-cancel>${esc(i18n("common.cancel", "取消"))}</button><button class="st-lin-btn st-lin-primary" type="button" data-lin-bulk-apply disabled>${esc(bulkText("apply"))}</button></footer></div>`, "library-independent-name-bulk-editor");
+      const tabs = ["name","sort"].includes(kind) ? `<div class="st-lin-bulk-tabs" role="tablist">${["replace", "sequence", "insert", "manual"].map(tab => `<button class="st-lin-btn" type="button" role="tab" id="st-lin-bulk-tab-${tab}" aria-controls="st-lin-bulk-panel" aria-selected="${tab === bulk.tab}" tabindex="${tab === bulk.tab ? 0 : -1}" data-lin-bulk-tab="${tab}">${esc(bulkText(tab))}</button>`).join("")}</div>` : "";
+      setHtml(root, `<div class="st-lin-bulk-dialog"><header class="st-lin-head"><h3 id="st-lin-bulk-title">Steam Buff · ${esc(bulkText(kind))}</h3><button class="st-lin-btn" type="button" data-lin-bulk-cancel>${esc(i18n("common.close", "关闭"))}</button></header>${tabs}<div id="st-lin-bulk-panel" ${["name","sort"].includes(kind) ? 'role="tabpanel" aria-labelledby="st-lin-bulk-tab-replace"' : ""}><div class="st-lin-bulk-params" data-lin-bulk-params></div>${["name","sort"].includes(kind) ? `<label class="st-lin-bulk-original"><input type="checkbox" data-lin-bulk-original>${esc(bulkText("original"))}</label>` : ""}<div class="st-lin-bulk-columns"><span>AppID · ${esc(i18n("steam.independentName.colOfficial", "Steam 原名称"))}</span><span>${esc(bulkText("old"))}</span><span>${esc(bulkText("next"))}</span></div><div class="st-lin-bulk-scroll" data-lin-bulk-scroll><div data-lin-bulk-rows></div></div></div><p class="st-lin-msg" data-lin-bulk-warning></p><p class="st-lin-msg" role="status" data-lin-bulk-status></p><footer class="st-lin-filter-actions"><button class="st-lin-btn" type="button" data-lin-bulk-cancel>${esc(i18n("common.cancel", "取消"))}</button><button class="st-lin-btn st-lin-primary" type="button" data-lin-bulk-apply disabled>${esc(bulkText("apply"))}</button></footer></div>`, "library-independent-name-bulk-editor");
       root.hidden = false;
       bulkParameters();
       root.querySelector("[data-lin-bulk-scroll]").addEventListener("scroll", () => { if (state.bulk === bulk && !bulk.composing) renderBulkRows(); }, { passive: true });
-      state.bulkSession = window.STDialogLifecycle.open({ root, restore: document.getElementById(BATCH_MODAL).querySelector("[data-lin-actions-toggle]"), initial: () => root.querySelector("input") || root.querySelector("[data-lin-bulk-cancel]"), onEscape: closeBulkEditor });
+      state.bulkSession = window.STDialogLifecycle.open({ root, restore: state.batchElement.querySelector("[data-lin-actions-toggle]"), initial: () => root.querySelector("input") || root.querySelector("[data-lin-bulk-cancel]"), onEscape: closeBulkEditor });
       state.bulkSession.focusInitial();
       refreshBulkStatus();
       refreshBatchSave();
@@ -1953,7 +1503,7 @@
     }
 
     function bulkField(kind) {
-      return kind === "name" || kind === "clear-name" ? "custom_name" : kind.replace(/^(generate|clear)-/, "");
+      return kind === "sort" ? "native_sort_name" : kind === "name" || kind === "clear-name" ? "custom_name" : kind.replace(/^(generate|clear)-/, "");
     }
 
     // 只产生目标字段补丁。名称派生字段复用 fillGenerated，并先用既有读音契约校验生成结果。
@@ -1962,27 +1512,21 @@
       const base = row.base;
       const field = bulkField(bulk.kind);
       const params = bulk.params[bulk.tab];
-      const source = base.custom_name || (bulk.useOriginal && typeof row.official_name === "string" ? row.official_name : "");
+      const source = base[field] || (bulk.useOriginal && typeof row.official_name === "string" ? row.official_name : "");
       let patch = {};
       let value;
       let error = "";
       let note = "";
-      if (bulk.kind === "name") {
-        if (!base.custom_name && bulk.useOriginal && !source) error = bulkText("originalMissing");
-        if (bulk.tab === "replace" && params.find && source.includes(params.find)) value = source.split(params.find).join(params.value);
-        if (bulk.tab === "manual" && bulk.manual.has(row.appid)) value = bulk.manual.get(row.appid);
-        if (bulk.tab === "sequence" || bulk.tab === "insert") {
-          const added = bulk.tab === "insert" && params.insertType === "text" ? params.value : params.prefix + formatSequence(Number(params.start) + index, params.type) + params.suffix;
-          if (bulk.tab === "sequence") value = added;
-          else if (added) value = params.position === "before" ? added + source : source + added;
-        }
+      if (["name","sort"].includes(bulk.kind)) {
+        if (!base[field] && bulk.useOriginal && !source) error = bulkText("originalMissing");
+        value = window.STNameEdit.transform({ source, tab: bulk.tab, params, index, manual: bulk.manual.get(row.appid) });
         if (value !== undefined && !error) {
           value = text(value);
-          if (!base.custom_name && bulk.useOriginal && bulk.tab !== "sequence" && value === source) value = undefined;
+          if (!base[field] && bulk.useOriginal && bulk.tab !== "sequence" && value === source) value = undefined;
         }
         if (value !== undefined && !error) {
-          patch.custom_name = value;
-          if (value !== base.custom_name) {
+          patch[field] = value;
+          if (field === "custom_name" && value !== base.custom_name) {
             const next = { ...base, custom_name: value };
             const pair = value && (!base.mnemonic_locked || !base.pinyin_locked) ? window.SteamBuff.libraryCustomNameMnemonic.readings(value, {}, window.pinyinPro) : null;
             fillGenerated(next, base.custom_name, value, pair);
@@ -2012,14 +1556,14 @@
       }
       if (Object.values(patch).some(value => typeof value === "string" && value.length > 200)) error = bulkText("tooLong");
       const changed = !error && Object.keys(patch).some(key => JSON.stringify(base[key]) !== JSON.stringify(patch[key]));
-      return { appid: row.appid, original: row.official_name, before: bulk.kind === "name" ? source : base[field], next: patch[field] ?? (bulk.kind === "name" ? source : base[field]), source, patch, changed, error, note };
+      return { appid: row.appid, original: row.official_name, before: ["name","sort"].includes(bulk.kind) ? source : base[field], next: patch[field] ?? (["name","sort"].includes(bulk.kind) ? source : base[field]), source, patch, changed, error, note };
     }
 
     function refreshBulkStatus() {
       const bulk = state.bulk;
       if (!bulk) return;
       const root = bulkRoot();
-      root.querySelector("[data-lin-bulk-status]").textContent = bulk.error || (bulk.running ? bulkText("calculating") : bulkText("summary", { total: bulk.rows.length, changed: bulk.changed, unchanged: bulk.rows.length - bulk.changed - bulk.invalid, invalid: bulk.invalid }));
+      root.querySelector("[data-lin-bulk-status]").textContent = (!bulk.errorShown && bulk.error) || (bulk.running ? bulkText("calculating") : bulkText("summary", { total: bulk.rows.length, changed: bulk.changed, unchanged: bulk.rows.length - bulk.changed - bulk.invalid, invalid: bulk.invalid }));
       root.querySelector("[data-lin-bulk-apply]").disabled = bulk.running || bulk.composing || !!bulk.error || bulk.invalid > 0 || !bulk.changed;
       for (const field of root.querySelectorAll("input, select, [data-lin-bulk-tab]")) field.disabled = bulk.committing === true;
       const clearsName = bulk.kind === "clear-name" || bulk.clearedNames > 0;
@@ -2034,9 +1578,9 @@
       const scroller = root.querySelector("[data-lin-bulk-scroll]");
       const range = bulk.virtual.update({ scrollTop: scroller.scrollTop, viewportHeight: scroller.clientHeight || 320 }).range(bulk.preview.length);
       const display = value => Array.isArray(value) ? value.join(" · ") : value || bulkText("unset");
-      const active = document.activeElement;
+      const active = batchDocument().activeElement;
       const focus = active?.matches("[data-lin-bulk-manual]") ? { appid: active.dataset.linBulkManual, start: active.selectionStart, end: active.selectionEnd } : null;
-      setHtml(root.querySelector("[data-lin-bulk-rows]"), `<div style="height:${range.before}px"></div>${bulk.preview.slice(range.start, range.end).map(row => `<div class="st-lin-bulk-row" ${row.changed ? 'data-changed="true"' : ""}><span title="${esc(row.original)}"><b>${row.appid}</b><small>${esc(row.original)}</small></span><span title="${esc(display(row.before))}">${esc(display(row.before))}</span><span>${bulk.kind === "name" && bulk.tab === "manual" ? `<input type="text" maxlength="200" data-lin-bulk-manual="${row.appid}" value="${esc(bulk.manual.has(row.appid) ? bulk.manual.get(row.appid) : row.source)}" aria-label="${row.appid} ${esc(bulkText("next"))}">` : `<span title="${esc(display(row.next))}">${esc(display(row.next))}</span>`}<small class="st-lin-bulk-error">${esc(row.error || row.note)}</small></span></div>`).join("")}<div style="height:${range.after}px"></div>`, "library-independent-name-bulk-preview");
+      setHtml(root.querySelector("[data-lin-bulk-rows]"), `<div style="height:${range.before}px"></div>${bulk.preview.slice(range.start, range.end).map(row => `<div class="st-lin-bulk-row" ${row.changed ? 'data-changed="true"' : ""}><span title="${esc(row.original)}"><b>${row.appid}</b><small>${esc(row.original)}</small></span><span title="${esc(display(row.before))}">${esc(display(row.before))}</span><span>${["name","sort"].includes(bulk.kind) && bulk.tab === "manual" ? `<input type="text" maxlength="200" data-lin-bulk-manual="${row.appid}" value="${esc(bulk.manual.has(row.appid) ? bulk.manual.get(row.appid) : row.source)}" aria-label="${row.appid} ${esc(bulkText("next"))}">` : `<span title="${esc(display(row.next))}">${esc(display(row.next))}</span>`}<small class="st-lin-bulk-error">${esc(row.error || row.note)}</small></span></div>`).join("")}<div style="height:${range.after}px"></div>`, "library-independent-name-bulk-preview");
       if (focus) {
         const input = root.querySelector(`[data-lin-bulk-manual="${focus.appid}"]`);
         input?.focus({ preventScroll: true });
@@ -2048,25 +1592,25 @@
     function scheduleBulkPreview() {
       const bulk = state.bulk;
       if (!bulk) return;
-      if (bulk.frame) window.cancelAnimationFrame(bulk.frame);
+      if (bulk.frame) batchWindow().cancelAnimationFrame(bulk.frame);
       const revision = ++bulk.revision;
       bulk.running = true;
-      bulk.error = "";
+      bulk.error = ""; bulk.errorShown = false;
       refreshBulkStatus();
       if (!bulk.ready || bulk.composing) return;
       const params = bulk.params[bulk.tab];
-      if (bulk.kind === "name" && (bulk.tab === "sequence" || bulk.tab === "insert" && params.insertType === "sequence") && (!/^[1-9]\d*$/.test(params.start) || !Number.isSafeInteger(Number(params.start) + bulk.rows.length - 1))) {
+      if (["name","sort"].includes(bulk.kind) && (bulk.tab === "sequence" || bulk.tab === "insert" && params.insertType === "sequence") && (!/^[1-9]\d*$/.test(params.start) || !Number.isSafeInteger(Number(params.start) + bulk.rows.length - 1))) {
         bulk.running = false; bulk.error = bulkText("invalidSequence"); refreshBulkStatus(); return;
       }
       const results = [];
       const step = () => {
         bulk.frame = 0;
         if (state.bulk !== bulk || !state.started || revision !== bulk.revision) return;
-        if (bulk.userId !== state.snapshot.userId) { bulk.running = false; bulk.error = bulkText("updated"); refreshBulkStatus(); return; }
+        if (!bulk.valid()) { bulk.running = false; bulk.error = accessMessage(); refreshBulkStatus(); return; }
         try {
           const end = Math.min(results.length + 16, bulk.rows.length);
           while (results.length < end) results.push(bulkRow(bulk.rows[results.length], results.length));
-          if (results.length < bulk.rows.length) { bulk.frame = window.requestAnimationFrame(step); return; }
+          if (results.length < bulk.rows.length) { bulk.frame = batchWindow().requestAnimationFrame(step); return; }
           bulk.preview = results;
           bulk.changed = results.filter(row => row.changed).length;
           bulk.invalid = results.filter(row => row.error).length;
@@ -2076,7 +1620,7 @@
           refreshBulkStatus();
         } catch (error) { bulk.running = false; bulk.error = bulkText("failed"); refreshBulkStatus(); log.error("independent-name-bulk-preview-failed", "批量名称预览失败", { error, operation: bulk.kind, operationId: bulk.operationId, count: bulk.rows.length, durationMs: Math.round(performance.now() - bulk.startedAt) }); }
       };
-      bulk.frame = window.requestAnimationFrame(step);
+      bulk.frame = batchWindow().requestAnimationFrame(step);
     }
 
     function switchBulkTab(tab) {
@@ -2099,7 +1643,7 @@
       bulk.composing = event.isComposing === true;
       const field = event.target;
       if (bulk.composing) {
-        if (bulk.frame) window.cancelAnimationFrame(bulk.frame);
+        if (bulk.frame) batchWindow().cancelAnimationFrame(bulk.frame);
         bulk.frame = 0;
         bulk.revision += 1;
         if (!field.matches("[data-lin-bulk-manual]")) bulk.running = true;
@@ -2132,52 +1676,122 @@
 
     function reportFailure(error, bulk = state.bulk) {
       if (!state.started || state.bulk !== bulk) return;
-      if (bulk) { bulk.running = false; bulk.committing = false; bulk.error = error.message || bulkText("failed"); refreshBulkStatus(); }
-      else { state.message = bulkText("failed"); renderTable(); }
+      if (bulk) { bulk.running = false; bulk.committing = false; bulk.error = error.message || bulkText("failed"); bulk.errorShown = true; refreshBulkStatus(); }
+      else renderTable();
+      resultNotice(error.message || bulkText("failed"));
       log.error("independent-name-bulk-failed", "选中游戏批量操作失败", { error, operation: bulk?.kind, operationId: bulk?.operationId, count: bulk?.rows.length, durationMs: bulk ? Math.round(performance.now() - bulk.startedAt) : undefined });
     }
 
-    // 在独立 Map 中分批校验、合并；最后替换草稿集合，取消或账号变化不留下半批草稿。
+    // 分批准备目标补丁。最后复核目标，再合入最新草稿，等价刷新和无关编辑均可保留。
     async function applyBulkEditor() {
       const bulk = state.bulk;
       if (!bulk || bulk.running || bulk.composing || bulk.error || bulk.invalid || !bulk.changed) return;
       bulk.running = true;
       bulk.committing = true;
       refreshBulkStatus();
-      const previousDrafts = state.drafts;
-      const nextDrafts = new Map(previousDrafts);
-      const unchanged = (row, base) => {
-        return sameNameDraft(draftOf(row.appid), base);
-      };
+      if(bulk.kind === "sort") { await applySortBulk(bulk); return; }
+      const prepared = [];
+      const unchanged = (appid, base) => sameNameDraft(draftOf(appid), base) && sameNameDraft(cloudOf(appid), base.saved);
       for (let index = 0; index < bulk.preview.length; index += 1) {
         if (state.bulk !== bulk || !state.started) return;
-        if (bulk.userId !== state.snapshot.userId || previousDrafts !== state.drafts) throw new Error(bulkText("updated"));
+        if (!bulk.valid()) throw new Error(accessMessage());
         const row = bulk.preview[index];
         if (row.changed) {
-          const current = draftOf(row.appid);
           const base = bulk.rows[index].base;
-          if (!unchanged(row, base)) throw new Error(bulkText("updated"));
-          nextDrafts.set(row.appid, { ...current, aliases: current.aliases.slice(), edited: true, conflict: false, base: previousDrafts.get(row.appid)?.base || cloudOf(row.appid), ...row.patch });
+          if (!unchanged(row.appid, base)) throw new Error(bulkText("updated"));
+          prepared.push({ row, base });
         }
-        if ((index + 1) % 16 === 0) await new Promise(resolve => { bulk.commitFrame = { resolve, id: window.requestAnimationFrame(() => { bulk.commitFrame = null; resolve(); }) }; });
+        if ((index + 1) % 16 === 0) await new Promise(resolve => { bulk.commitFrame = { resolve, id: batchWindow().requestAnimationFrame(() => { bulk.commitFrame = null; resolve(); }) }; });
       }
       if (state.bulk !== bulk || !state.started) return;
-      if (bulk.userId !== state.snapshot.userId || previousDrafts !== state.drafts) throw new Error(bulkText("updated"));
-      // 分批等待期间的就地修改也必须拒绝；校验结束到替换 Map 之间没有异步间隙。
-      for (let index = 0; index < bulk.preview.length; index += 1) if (bulk.preview[index].changed && !unchanged(bulk.preview[index], bulk.rows[index].base)) throw new Error(bulkText("updated"));
-      state.drafts = nextDrafts;
+      if (batchRefresh) await batchRefresh;
+      if (state.bulk !== bulk || !state.started) return;
+      if (!bulk.valid()) throw new Error(accessMessage());
+      if (prepared.some(({row, base}) => !unchanged(row.appid, base))) throw new Error(bulkText("updated"));
+      for (const {row, base} of prepared) {
+        const current = draftOf(row.appid);
+        state.drafts.set(row.appid, { ...current, aliases: current.aliases.slice(), edited: true, base: current.base || base.saved, ...row.patch });
+      }
       syncSelectedDrafts();
-      state.message = bulkText("applied", { n: bulk.changed });
+      resultNotice(bulkText("applied", { n: bulk.changed }), false);
       log.info("independent-name-bulk-applied", "选中游戏批量修改已应用到草稿", { operation: bulk.kind, operationId: bulk.operationId, count: bulk.rows.length, changed: bulk.changed, durationMs: Math.round(performance.now() - bulk.startedAt) });
       closeBulkEditor("applied");
       renderTable();
     }
 
+    // 排序名称与云端名称是不同目标；预览只提交此 Map，绝不触发名称派生字段。
+    async function applySortBulk(bulk) {
+      const prepared = new Map();
+      const unchanged = row => {
+        const current=state.nativeSort.get(row.appid), base=bulk.rows[bulk.index.get(row.appid)].base;
+        return current?.ready && !current.error && current.value===base.native_sort_name && current.initial===base.native_sort_initial;
+      };
+      for(let index=0;index<bulk.preview.length;index++) {
+        if(state.bulk!==bulk || !state.started) return;
+        if(!bulk.valid()) throw new Error(accessMessage());
+        const row=bulk.preview[index];
+        if(row.changed) {
+          if(!unchanged(row)) throw new Error(bulkText("updated"));
+          const current=state.nativeSort.get(row.appid);
+          prepared.set(row.appid,{...current,value:row.patch.native_sort_name,edited:row.patch.native_sort_name!==current.initial});
+        }
+        if((index+1)%16===0) await new Promise(resolve=>{bulk.commitFrame={resolve,id:batchWindow().requestAnimationFrame(()=>{bulk.commitFrame=null;resolve();})};});
+      }
+      if(state.bulk!==bulk || !state.started) return;
+      if(!bulk.valid()) throw new Error(accessMessage());
+      if(bulk.preview.some(row=>row.changed&&!unchanged(row))) throw new Error(bulkText("updated"));
+      for(const [appid,value] of prepared) { state.nativeSort.set(appid,value); syncNativeDirty(appid); }
+      resultNotice(bulkText("applied",{n:prepared.size}), false);
+      log.info("independent-name-sort-bulk-applied","Steam 排序名称批量修改已应用到草稿",{operationId:bulk.operationId,count:prepared.size});
+      closeBulkEditor("applied"); applySearch(); renderTable();
+    }
+
+    function refreshSyncHold() {
+      const panel = state.batchElement?.querySelector("[data-lin-sync-hold]");
+      if (!panel) return;
+      const owner = state.snapshot.userId;
+      const hold = document.documentElement.getAttribute(SYNC_HOLD_ATTR);
+      const upload = owner && hold === `${owner}:upload`;
+      const read = owner && hold === `${owner}:read`;
+      panel.hidden = !upload && !read;
+      const message = panel.querySelector("[data-lin-sync-message]");
+      const text = upload ? i18n("steam.independentName.syncUploadPaused", "名称已保存在本机，云端同步受阻")
+        : read ? i18n("steam.independentName.syncReadPaused", "云端名称读取受阻") : "";
+      if (message.textContent !== text) message.textContent = text;
+      panel.querySelector("[data-lin-sync-retry]").disabled = state.busy || !!state.syncRetry;
+    }
+
+    async function retryNameSync() {
+      if (state.syncRetry || state.busy) return;
+      const ownerId = state.snapshot.userId;
+      const controller = new AbortController();
+      state.syncRetry = controller;
+      refreshSyncHold();
+      try {
+        const { data } = await request("retry-sync", { ownerId }, 122_000, controller.signal);
+        if (controller.signal.aborted || ownerId !== state.snapshot.userId) return;
+        adoptSnapshot(data);
+        state.message = "";
+        applySearch();
+        renderTable();
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        state.message = i18n("steam.independentName.syncRetryFailed", "重试同步未完成");
+        log.warn("independent-name-retry-failed", "独立名称手动重试未完成", { error });
+        renderTable();
+      } finally {
+        if (state.syncRetry === controller) {
+          state.syncRetry = null;
+          refreshSyncHold();
+        }
+      }
+    }
+
     function refreshBatchSave() {
-      const modal = document.getElementById(BATCH_MODAL);
+      const modal = state.batchElement;
       const button = modal?.querySelector("[data-lin-save-all]");
       if (!button) return;
-      const locked = state.busy || !!state.referenceRun || !!state.bulk || !!state.transfer;
+      const locked = !batchOwner || state.busy || !!state.referenceRun || !!state.bulk || !!state.transfer;
       // 输入和滚动复用已维护的筛选内计数，三态同步不遍历整库或重建列表
       const selectAll = modal.querySelector("[data-lin-select-all]");
       selectAll.checked = state.filtered.length > 0 && state.filteredSelected === state.filtered.length;
@@ -2197,8 +1811,8 @@
       if (reset) reset.disabled = !state.tableReady || state.busy || state.batchSaving;
       const quota = Number(state.snapshot.quota);
       const quotaText = quota === -1 ? i18n("steam.independentName.quotaUnlimited", "额度不限") : i18n("steam.independentName.quotaUsed", "已用 $count$ / $quota$", { count: state.snapshot.count, quota });
-      modal.querySelector("[data-lin-stats]").textContent = `${i18n("steam.independentName.batchStats", "总 $total$ 款 · 筛选后 $filtered$ 款 · 已勾选 $selected$ 款 · 未保存修改 $dirty$ 款", { total: state.rows.length, filtered: state.filtered.length, selected: state.selected.size, dirty: state.dirtyRows.size })} · ${i18n("steam.independentName.nameQuota", "名称额度：")} ${quotaText}`;
-      modal.querySelector("[data-lin-selected-count]").textContent = i18n("steam.independentName.selectedCount", "已选 $n$ 款", { n: state.selected.size });
+      modal.querySelector("[data-lin-stats]").textContent = batchOwner ? `${i18n("steam.independentName.batchStats", "总 $total$ 款 · 筛选后 $filtered$ 款 · 已勾选 $selected$ 款 · 未保存修改 $dirty$ 款", { total: state.rows.length, filtered: state.filtered.length, selected: state.selected.size, dirty: state.dirtyRows.size })} · ${i18n("steam.independentName.nameQuota", "名称额度：")} ${quotaText}` : "";
+      modal.querySelector("[data-lin-selected-count]").textContent = batchOwner ? i18n("steam.independentName.selectedCount", "已选 $n$ 款", { n: state.selected.size }) : "";
       modal.querySelector("[data-lin-export]").disabled = locked || state.batchSaving;
       const reference = modal.querySelector("[data-lin-reference-many]");
       reference.disabled = locked || state.batchSaving || !state.selected.size;
@@ -2233,10 +1847,10 @@
       control.base = readingBase(control.appid);
       const root = control.root || document.getElementById(MODAL);
       const pinyin = control.root
-        ? document.getElementById(BATCH_MODAL)?.querySelector(`tr[data-appid="${control.appid}"] input.st-lin-pinyin`)
+        ? state.batchElement?.querySelector(`tr[data-appid="${control.appid}"] input.st-lin-pinyin`)
         : root.querySelector("[data-lin-single-pinyin]");
       const mnemonic = control.root
-        ? document.getElementById(BATCH_MODAL)?.querySelector(`tr[data-appid="${control.appid}"] input.st-lin-mnemonic`)
+        ? state.batchElement?.querySelector(`tr[data-appid="${control.appid}"] input.st-lin-mnemonic`)
         : root.querySelector("[data-lin-single-mnemonic]");
       if (pinyin) pinyin.value = draft.pinyin;
       if (mnemonic) mnemonic.value = draft.mnemonic;
@@ -2266,7 +1880,7 @@
       const session = state.aliasSession;
       state.aliasSession = null;
       state.aliasEditor = null;
-      const modal = document.getElementById(BATCH_MODAL);
+      const modal = state.batchElement;
       const editor = modal?.querySelector("[data-lin-alias-editor]");
       if (editor) editor.hidden = true;
       session?.close?.();
@@ -2275,7 +1889,7 @@
 
     // 编辑区只维护当前游戏的别名副本，确认后写回待统一保存的草稿。
     function openAliasEditor(appid, opener) {
-      const modal = document.getElementById(BATCH_MODAL);
+      const modal = state.batchElement;
       const editor = modal?.querySelector("[data-lin-alias-editor]");
       if (!editor || !appid) return;
       const aliases = draftOf(appid).aliases.slice();
@@ -2316,7 +1930,7 @@
 
     function renderAliasEditor() {
       const draft = state.aliasEditor;
-      const editor = document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-alias-editor]");
+      const editor = state.batchElement?.querySelector("[data-lin-alias-editor]");
       if (!draft || !editor) return;
       setHtml(editor.querySelector("[data-lin-alias-tags]"), draft.aliases.map((alias, index) => `
         <span class="st-lin-alias-tag">
@@ -2341,7 +1955,7 @@
       const alias = text(draft.input);
       if (!alias) return draft.editing < 0;
       if (hasAlias(draft.aliases, alias, draft.editing)) {
-        draft.message = i18n("steam.independentName.aliasDuplicate", "这个别名已存在");
+        resultNotice(i18n("steam.independentName.aliasDuplicate", "这个别名已存在"));
         renderAliasEditor();
         return false;
       }
@@ -2352,7 +1966,7 @@
       draft.editing = -1;
       draft.message = "";
       renderAliasEditor();
-      const editor = document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-alias-editor]");
+      const editor = state.batchElement?.querySelector("[data-lin-alias-editor]");
       (editor?.querySelector("[data-lin-alias-editor-input]:not(:disabled)") || editor?.querySelector("[data-lin-alias-confirm]"))?.focus({ preventScroll: true });
       return true;
     }
@@ -2366,13 +1980,13 @@
         if (!commitAliasInput()) return true;
         const current = draftOf(draft.appid).aliases;
         if (JSON.stringify(current) !== JSON.stringify(draft.base)) {
-          draft.message = i18n("steam.independentName.aliasChanged", "别名已更新，请关闭后重新打开编辑区");
+          resultNotice(i18n("steam.independentName.aliasChanged", "别名已更新，请关闭后重新打开编辑区"));
           renderAliasEditor();
           return true;
         }
         if (JSON.stringify(draft.aliases) !== JSON.stringify(current)) ensureEdited(draft.appid).aliases = draft.aliases.slice();
         refreshDraftFilter(draft.appid);
-        const summary = document.getElementById(BATCH_MODAL)?.querySelector(`tr[data-appid="${draft.appid}"] [data-lin-alias-edit]`);
+        const summary = state.batchElement?.querySelector(`tr[data-appid="${draft.appid}"] [data-lin-alias-edit]`);
         if (summary) setHtml(summary, aliasSummaryHtml(draft.aliases), "library-independent-name-alias-summary");
         refreshBatchSave();
         closeAliasEditor();
@@ -2395,7 +2009,7 @@
         } else return true;
         draft.message = "";
         renderAliasEditor();
-        document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-alias-editor-input]:not(:disabled)")?.focus({ preventScroll: true });
+        state.batchElement?.querySelector("[data-lin-alias-editor-input]:not(:disabled)")?.focus({ preventScroll: true });
       }
       return true;
     }
@@ -2477,7 +2091,7 @@
 
     // 名称类字段只抄当前焦点，避免把上一帧画面写回已更新的草稿
     function rememberEditing(body) {
-      const active = document.activeElement;
+      const active = batchDocument().activeElement;
       let focus = null;
       const inputs = typeof body.querySelectorAll === "function" ? body.querySelectorAll("input") : [];
       for (const input of inputs) {
@@ -2539,7 +2153,7 @@
     }
 
     function renderTable(reason) {
-      const modal = document.getElementById(BATCH_MODAL);
+      const modal = state.batchElement;
       const body = modal?.querySelector("[data-lin-body]");
       const scroller = modal?.querySelector("[data-lin-scroll]");
       if (!body || !scroller) {
@@ -2583,46 +2197,26 @@
     }
 
     function batchModalHtml() {
+      const resetLabel = esc(tableText("reset", "恢复默认表格"));
+      const closeLabel = esc(i18n("common.close", "关闭"));
+      const resetIcon = `<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false">${TABLE.icons.reset.map(path => `<path d="${path}"></path>`).join("")}</svg>`;
       return `
         <div class="st-lin-dialog">
-          <span data-lin-dialog-resize="left" aria-hidden="true"></span><span data-lin-dialog-resize="right" aria-hidden="true"></span>
+
           <header class="st-lin-head">
             <h2 id="st-lin-batch-title">${esc(i18n("steam.independentName.batchTitle", "Steam Buff · 批量设置自定义名称"))}</h2>
-            <button class="st-lin-btn" type="button" data-lin-table-reset>${esc(tableText("reset", "恢复默认表格"))}</button>
-            <button class="st-lin-btn" type="button" data-lin-close>${esc(i18n("common.close", "关闭"))}</button>
+            <button class="st-lin-close" type="button" data-lin-table-reset aria-label="${resetLabel}" title="${resetLabel}">${resetIcon}</button>
+            <button class="st-lin-close" type="button" data-lin-close aria-label="${closeLabel}" title="${closeLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2.5 2.5l19 19M21.5 2.5l-19 19"></path></svg></button>
           </header>
           <div class="st-lin-top">
-            <div class="st-lin-filter-shell" data-lin-filter-shell>
-              <div class="st-lin-filter-bar">
-                <button class="st-lin-filter-icon-button" type="button" data-lin-filter-open aria-label="${esc(i18n("steam.independentName.filter", "筛选"))}" title="${esc(i18n("steam.independentName.filter", "筛选"))}">${iconHtml(FILTER_ICON_PATH, "st-lin-filter-icon")}</button>
-                <div class="st-lin-filter-chips" data-lin-filter-chips></div>
-                <button class="st-lin-btn st-lin-link st-lin-filter-add" type="button" data-lin-filter-add>${esc(i18n("steam.independentName.addFilter", "+ 添加筛选"))}</button>
-                <button class="st-lin-btn st-lin-link st-lin-filter-clear" type="button" data-lin-filter-clear hidden disabled>${esc(i18n("steam.independentName.clearFilters", "清空筛选"))}</button>
-              </div>
-              <section class="st-lin-filter-editor" data-lin-filter-editor role="dialog" aria-modal="true" aria-label="${esc(i18n("steam.independentName.filter", "筛选"))}" hidden>
-                <div class="st-lin-filter-editor-scroll" data-lin-filter-editor-scroll>
-                  <div data-lin-filter-rows></div>
-                  <button class="st-lin-btn st-lin-link" type="button" data-lin-filter-row-add>${esc(i18n("steam.independentName.addAndFilter", "+ 添加 AND 条件"))}</button>
-                  <p class="st-lin-msg" data-lin-filter-msg role="status"></p>
-                  <div class="st-lin-filter-actions">
-                    <button class="st-lin-btn" type="button" data-lin-filter-cancel>${esc(i18n("common.cancel", "取消"))}</button>
-                    <button class="st-lin-btn st-lin-primary" type="button" data-lin-filter-apply>${esc(i18n("steam.independentName.applyFilter", "应用"))}</button>
-                  </div>
-                </div>
-              </section>
-            </div>
+            ${filterUI().shellHtml()}
             <p class="st-lin-msg st-lin-filter-stats" data-lin-stats></p>
-            <div class="st-lin-toolbar st-lin-selection-bar">
-              <button class="st-lin-btn st-lin-primary" type="button" data-lin-save-all disabled>${esc(i18n("steam.independentName.saveChanges", "保存修改"))}</button>
-              <span class="st-lin-msg" data-lin-selected-count></span>
-              <div class="st-lin-file-tools">
-                <button class="st-lin-btn" type="button" data-lin-actions-toggle aria-controls="st-lin-actions-menu" aria-expanded="false">${esc(bulkText("menu"))} ▾</button>
-                <div id="st-lin-actions-menu" class="st-lin-actions-menu" data-lin-actions-menu popover="manual" hidden><div class="st-lin-actions-scroll">${actionsMenuHtml()}</div></div>
-                <input data-lin-search type="search" value="${esc(state.search)}" aria-label="${esc(i18n("steam.independentName.search", "搜索名称 / AppID / 别名"))}" placeholder="${esc(i18n("steam.independentName.search", "搜索名称 / AppID / 别名"))}">
-                <input data-lin-file type="file" accept="application/json" hidden>
-              </div>
-            </div>
+            ${window.SteamBuff.nameBatch.toolbarHtml({esc,i18n,saveAttr:"data-lin-save-all",saveDisabled:true,selectedAttr:"data-lin-selected-count",actionsAttr:"data-lin-actions-toggle",menuId:"st-lin-actions-menu",menuAttr:"data-lin-actions-menu",menuHtml:actionsMenuHtml(),searchAttr:"data-lin-search",searchValue:state.search,searchLabel:i18n("steam.independentName.search","搜索名称 / AppID / 别名"),fileAttr:"data-lin-file"})}
             <p class="st-lin-msg" data-lin-msg role="status" hidden></p>
+            <div data-lin-sync-hold hidden>
+              <p class="st-lin-msg" data-lin-sync-message role="status"></p>
+              <button class="st-lin-btn" type="button" data-lin-sync-retry>${esc(i18n("steam.independentName.retrySync", "重试同步"))}</button>
+            </div>
             <p class="st-lin-msg" data-lin-table-status role="status" hidden></p>
             <div data-lin-native-controls hidden><button class="st-lin-btn" type="button" data-lin-native-command="pause">${esc(tableText("pause", "暂停"))}</button><button class="st-lin-btn" type="button" data-lin-native-command="resume">${esc(tableText("resume", "继续"))}</button><button class="st-lin-btn" type="button" data-lin-native-command="cancel">${esc(tableText("cancel", "停止保存"))}</button></div>
           </div>
@@ -2649,7 +2243,7 @@
         </section>
         <section class="st-lin-alias-layer" data-lin-alias-editor role="dialog" aria-modal="true" aria-labelledby="st-lin-alias-title" hidden></section>
         <section class="st-lin-alias-layer" data-lin-bulk-editor role="dialog" aria-modal="true" aria-labelledby="st-lin-bulk-title" hidden></section>
-        <section class="st-lin-alias-layer" data-lin-transfer role="dialog" aria-modal="true" aria-labelledby="st-lin-transfer-title" hidden></section>
+        <dialog class="st-lin-transfer-layer" data-lin-transfer aria-labelledby="st-lin-transfer-title"></dialog>
       `;
     }
 
@@ -2703,35 +2297,38 @@
       }
     }
 
-    async function loadRows() {
+    async function loadRows(generation) {
       if (!state.ch) {
         throw new Error(i18n("steam.independentName.channelMissing", "名称列表通道不可用"));
       }
-      state.rows = [];
-      state.rowsByAppid.clear();
       state.meta = { options: {}, capabilities: {} };
       let offset = 0;
       let done = false;
       while (!done) {
         const page = await new Promise((resolve, reject) => {
-          const rid = `${Date.now()}-${offset}`;
-          const timer = window.setTimeout(() => reject(new Error(i18n("steam.independentName.listTimeout", "名称列表读取超时"))), 15000);
+          const rid = `${Date.now()}-${generation}-${offset}`;
+          const channel = state.ch;
+          const timer = window.setTimeout(() => {
+            channel.removeEventListener("message", onMsg);
+            reject(new Error(i18n("steam.independentName.listTimeout", "名称列表读取超时")));
+          }, 15000);
           const onMsg = (event) => {
             const data = event.data;
             if (data?.script !== ID || data.type !== "list-result" || data.rid !== rid) {
               return;
             }
             window.clearTimeout(timer);
-            state.ch.removeEventListener("message", onMsg);
+            channel.removeEventListener("message", onMsg);
             if (data.ok !== true) {
               reject(new Error(data.error || i18n("steam.independentName.listFailed", "名称列表读取失败")));
               return;
             }
             resolve(data);
           };
-          state.ch.addEventListener("message", onMsg);
-          state.ch.postMessage({ script: ID, side: "ui", type: "list", rid, offset });
+          channel.addEventListener("message", onMsg);
+          channel.postMessage({ script: ID, side: "ui", type: "list", rid, offset });
         });
+        if (generation !== state.batchGeneration || !state.started) return;
         for (const row of page.rows || []) { row.tableIndex = state.rows.length; adoptNative(row); state.rows.push(row); }
         for (const row of page.rows || []) state.rowsByAppid.set(row.appid, row);
         if (page.meta && typeof page.meta === "object") {
@@ -2748,29 +2345,43 @@
     }
 
     async function openBatchModal() {
+      if (state.batchHost?.ready()) { await state.batchHost.open("batch",state.batchElement,()=>{}); return; }
+      if (state.batchOpening) return;
+      state.batchOpening=true;
       const generation = ++state.batchGeneration;
+      batchAccess = document.documentElement.getAttribute(ACCESS_ATTR);
+      batchOwner = "";
+      state.rows = []; state.rowsByAppid.clear();
+      state.filtered = []; state.filteredIds.clear(); state.filteredSelected = 0;
       state.tableControl?.stop(); state.tableControl = null; state.tableReady = false;
       css();
-      let modal = document.getElementById(BATCH_MODAL);
+      let modal = state.batchElement;
       if (!modal) {
         modal = document.createElement("section");
         modal.id = BATCH_MODAL;
+        modal.tabIndex=-1;modal.setAttribute("role","main");modal.setAttribute("aria-labelledby","st-lin-batch-title");
         modal.addEventListener("click", onBatchClick);
         modal.addEventListener("keydown", onBatchKey);
         modal.addEventListener("input", onBatchInput);
         modal.addEventListener("change", onBatchChange);
         modal.addEventListener("compositionend", onBatchInput);
         modal.addEventListener("compositionend", scheduleBatchReadings);
-        document.body.appendChild(modal);
+        state.batchElement=modal;
       }
-      state.opener = document.activeElement;
+      const trigger=document.activeElement;
       state.aliasPending.clear();
       state.busy = true;
       painted = null;
       setHtml(modal, batchModalHtml(), "library-independent-name-batch-modal");
       renderFilterChips();
       modal.hidden = false;
-      bindBatchModal(modal);
+      syncHoldObserver?.disconnect();
+      syncHoldObserver = new MutationObserver(() => {
+        if (batchAccess !== document.documentElement.getAttribute(ACCESS_ATTR)) endBatchAccess();
+        else refreshSyncHold();
+      });
+      syncHoldObserver.observe(document.documentElement, { attributes: true, attributeFilter: [SYNC_HOLD_ATTR, ACCESS_ATTR] });
+
       const scroller = modal.querySelector("[data-lin-scroll]");
       scroller?.addEventListener("scroll", () => {
         state.scrollTop = scroller.scrollTop;
@@ -2782,29 +2393,44 @@
         const layout = Promise.all([loadTableLib(), request("table-settings-get")]).then(([, result]) => {
           if (generation !== state.batchGeneration || !state.started) return;
           if (!result.value) throw new TypeError(tableText("invalidResponse", "表格配置响应缺少有效数据。"));
-          state.tablePrefs = TABLE.parse(result.value); state.tableReady = true; attachTable(modal);
+          state.tablePrefs = TABLE.fromResponse(result); state.tableReady = true;
         }).catch(error => {
           if (generation !== state.batchGeneration || !state.started) return;
-          state.tableReady = true; attachTable(modal);
+          state.tableReady = true;
           const detail = error.message;
           tableNotice(tableText("loadFailed", "表格设置读取失败：$error$", { error: detail }));
           log.error("independent-name-table-load-failed", "名称表格本地展示配置读取失败", { error });
         });
-        const [snap] = await Promise.all([request("snapshot"), loadLibs(), layout]);
+        const snapshotTask=Promise.allSettled([request("snapshot")]);
+        // Create the native window with loading controls before the library/snapshot requests finish.
+        await loadTableLib();
         if (generation !== state.batchGeneration || !state.started) return;
-        adoptSnapshot(snap.data || state.snapshot);
-        await loadRows();
+        if (!state.batchHost) state.batchHost=createBatchHost(trigger);
+        await state.batchHost.open("batch",modal,()=>{attachTable(modal);});
+        const [snap] = await Promise.all([snapshotTask, loadLibs(), layout]);
         if (generation !== state.batchGeneration || !state.started) return;
+        if (state.tableReady && state.batchHost.ready()) { state.tableControl?.update(state.tablePrefs); await state.batchHost.resize(state.tablePrefs.dialogWidth,state.tablePrefs.dialogHeight); }
+        if (generation !== state.batchGeneration || !state.started) return;
+        if(snap[0].status!=="fulfilled") throw snap[0].reason;
+        const snapshot = snap[0].value.data;
+        if (!snapshot?.userId || snapshot.allowed !== true || batchAccess !== document.documentElement.getAttribute(ACCESS_ATTR)) { endBatchAccess(); return; }
+        adoptSnapshot(snapshot);
+        await loadRows(generation);
+        if (generation !== state.batchGeneration || !state.started) return;
+        if (batchAccess !== document.documentElement.getAttribute(ACCESS_ATTR) || snapshot.userId !== state.snapshot.userId || state.snapshot.allowed !== true) { endBatchAccess(); return; }
+        batchOwner = snapshot.userId;
         applySearch();
         state.message = "";
         state.busy = false;
+        refreshSyncHold();
         renderTable();
       } catch (error) {
+        if (generation !== state.batchGeneration || !state.started) return;
         state.busy = false;
-        state.message = error?.message || String(error);
+        closeBatchModal();
+        void window.STFeedback.show(document.body, { message: error.message });
         log.warn("independent-name-open-failed", "独立版名称页打开失败", { error });
-        renderTable();
-      }
+      } finally { if (generation === state.batchGeneration) state.batchOpening=false; }
     }
 
     function savedItem(appid, value = draftOf(appid)) {
@@ -2836,8 +2462,10 @@
     async function saveRow(appid) {
       const game = state.currentGame;
       await loadLibs();
+      if (state.currentGame !== game || !game?.owner || game.owner !== state.snapshot.userId || game.access !== document.documentElement.getAttribute(ACCESS_ATTR)) throw new Error(accessMessage());
       const saved = savedItem(appid);
-      const result = await request("save", { item: saved });
+      const result = await request("save", { item: saved, ownerId: game.owner, accessRevision: game.access });
+      if (state.currentGame !== game || game.access !== document.documentElement.getAttribute(ACCESS_ATTR)) return;
       if (!result.data?.items || typeof result.data.items !== "object" || Array.isArray(result.data.items)) {
         throw new TypeError(i18n("steam.independentName.saveSnapshotMissing", "名称保存结果异常，请重新打开确认。"));
       }
@@ -2871,7 +2499,7 @@
         return;
       }
       if (sortChanged && (!sort.ready || sort.loading)) {
-        state.singleMessage = sortStatus(sort);
+        resultNotice(sortStatus(sort), true);
         renderSingleModal();
         return;
       }
@@ -2898,13 +2526,14 @@
           sort.reload = false;
         }
         closeSingleModal();
+        resultNotice(i18n("steam.independentName.saved", "名称已保存。"), true);
       } catch (error) {
         if (state.currentGame !== game || !state.started) return;
         if (sortStarted) sort.reload = true;
         const detail = error.message || String(error);
-        state.singleMessage = nameSaved
+        resultNotice(nameSaved
           ? i18n("steam.nativeSortName.partial", "自定义名称已保存，Steam 排序名称保存失败：$error$", { error: detail })
-          : detail;
+          : detail, true);
         if (nameSaved) log.warn("independent-name-save-partial", "单游戏名称已保存但 Steam 排序名称未完成", { error, appid, operationId });
         else log.error("independent-name-save-failed", "独立版单游戏名称保存失败", { error, appid, operationId });
       } finally {
@@ -2917,6 +2546,8 @@
 
     async function saveAllDrafts() {
       if (state.batchSaving || state.referenceRun || state.busy || !state.selectedDrafts.size) return;
+      const valid = captureBatchAccess(), ownerId = state.snapshot.userId;
+      if (!valid()) { endBatchAccess(); return; }
       const generation = state.batchGeneration;
       const items = [], native = [];
       for (const appid of state.selected) {
@@ -2924,7 +2555,7 @@
         if (draft) items.push(savedItem(appid, draft));
         const sort = state.nativeSort.get(appid);
         if (sort?.edited) {
-          if (!sort.ready || sort.loading) { state.message = sort.error; renderTable(); return; }
+          if (!sort.ready || sort.loading) { resultNotice(sort.error, false); renderTable(); return; }
           native.push({ appid, name: sort.value, expected: sort.initial });
         }
       }
@@ -2936,7 +2567,8 @@
       refreshBatchSave();
       try {
         if (items.length) {
-          const result = await request("save-all", { items, operationId });
+          const result = await request("save-all", { items, operationId, ownerId, accessRevision: batchAccess });
+          if (!valid()) return;
           if (!result.data?.items || typeof result.data.items !== "object" || Array.isArray(result.data.items)) throw new TypeError("批量保存响应缺少名称快照");
           for (const item of items) {
             const current = state.drafts.get(item.appid);
@@ -2947,31 +2579,30 @@
           adoptSnapshot(result.data);
           namesSaved = true;
         }
-        if (!state.started || generation !== state.batchGeneration) return;
+        if (!valid()) return;
         if (native.length) {
           const result = await saveNativeBatch(native, operationId);
-          if (result.cancelled) { state.message = tableText("batchCancelled", "已停止保存，已成功的内容已保留。"); return; }
+          if (!valid()) return;
+          if (result.cancelled) { resultNotice(tableText("batchCancelled", "已停止保存，已成功的内容已保留。"), false); return; }
           const success = new Set((result.items || []).filter(item => item.status === "success").map(item => item.appid));
           const remaining = native.filter(item => !success.has(item.appid)).length;
           if (remaining) throw new Error(result.error || tableText("batchIncomplete", "$n$ 款 Steam 排序名称未保存，已成功的内容已保留。", { n: remaining }));
         }
         applySearch();
-        state.message = i18n("steam.independentName.savedAll", "已保存 $n$ 款游戏", { n: total });
+        resultNotice(i18n("steam.independentName.savedAll", "已保存 $n$ 款游戏", { n: total }), false);
         log.info("independent-name-save-all-success", "独立版自定义名称批量已保存", { count: total, nativeCount: native.length, operationId });
       } catch (error) {
         if (error.name === "AbortError" && generation !== state.batchGeneration) return;
         const detail = error.message;
-        if (generation === state.batchGeneration) state.message = namesSaved && native.length ? i18n("steam.nativeSortName.partial", "自定义名称已保存，Steam 排序名称保存失败：$error$", { error: detail }) : detail;
+        if (generation === state.batchGeneration) resultNotice(namesSaved && native.length ? i18n("steam.nativeSortName.partial", "自定义名称已保存，Steam 排序名称保存失败：$error$", { error: detail }) : detail, false);
         log.error("independent-name-save-all-failed", "独立版自定义名称批量保存未全部完成", { error, count: total, namesSaved, nativeCount: native.length, operationId });
       } finally {
-        state.batchSaving = false;
-        if (state.started && generation === state.batchGeneration) renderTable();
-        else if (state.started) refreshBatchSave();
+        if (state.started && generation === state.batchGeneration) { state.batchSaving = false; renderTable(); }
       }
     }
 
     function closeReferenceConfirm() {
-      const box = document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-reference-confirm]");
+      const box = state.batchElement?.querySelector("[data-lin-reference-confirm]");
       if (box) box.hidden = true;
       state.referencePending = null;
       state.referenceSession?.close();
@@ -2989,7 +2620,7 @@
         void fetchCommunity(appids);
         return;
       }
-      const box = document.getElementById(BATCH_MODAL).querySelector("[data-lin-reference-confirm]");
+      const box = state.batchElement.querySelector("[data-lin-reference-confirm]");
       state.referencePending = appids;
       box.querySelector("[data-lin-reference-confirm-msg]").textContent = i18n("steam.independentName.replaceCommunityPrompt", "已勾选 $n$ 款，其中 $existing$ 款已有自定义名称。确认后获取社区名称并替换；没有社区名称的游戏保留原内容。", { n: appids.length, existing });
       box.hidden = false;
@@ -3030,12 +2661,12 @@
           if ((index + 1) % 100 === 0) await new Promise(resolve => window.setTimeout(resolve, 0));
         }
         applySearch();
-        state.message = i18n("steam.independentName.communityFilled", "已填入 $filled$ 款，无社区名称 $missing$ 款，保留新修改 $preserved$ 款；请点击保存修改。", { filled, missing, preserved });
+        resultNotice(i18n("steam.independentName.communityFilled", "已填入 $filled$ 款，无社区名称 $missing$ 款，保留新修改 $preserved$ 款；请点击保存修改。", { filled, missing, preserved }), false);
         log.info("independent-name-community-success", "社区名称已填入待保存草稿", { count: appids.length, filled, missing, preserved, requestId: run.rid });
       } catch (error) {
         if (state.referenceRun !== run || !state.started) return;
         postReq({ type: "cancel-reference", rid: run.rid });
-        state.message = error?.message || i18n("steam.independentName.requestFailed", "名称请求失败");
+        resultNotice(error?.message || i18n("steam.independentName.requestFailed", "名称请求失败"), false);
         log.error("independent-name-community-failed", "勾选游戏的社区名称获取失败", { error, count: appids.length, requestId: run.rid });
       } finally {
         if (state.referenceRun === run) {
@@ -3045,341 +2676,69 @@
       }
     }
 
-    const transferRoot = () => document.getElementById(BATCH_MODAL)?.querySelector("[data-lin-transfer]");
-
-    async function loadTransferLibs() {
-      if (window.STNameTransfer) return;
-      if (!transferLibsTask) transferLibsTask = (async () => {
-        for (const path of ["shared/user-names-snapshot.js", TRANSFER_LIB]) {
-          if (path.startsWith("shared/") && window.STUserNamesSnapshot) continue;
-          await new Promise((resolve, reject) => {
-            const script = document.createElement("script"); script.src = api.path.url(path);
-            script.onload = () => { script.remove(); resolve(); };
-            script.onerror = () => { script.remove(); reject(new Error(`无法加载 ${path}`)); };
-            document.documentElement.appendChild(script);
-          });
-        }
-      })();
-      try { await transferLibsTask; } finally { transferLibsTask = null; }
-    }
-
-    function closeTransfer(reason = "cancel") {
-      const io = state.transfer;
-      if (!io) return;
-      state.transfer = null;
-      io.worker?.close();
-      if (io.frame) { window.cancelAnimationFrame(io.frame.id); io.frame.resolve(); }
-      transferRoot().hidden = true;
-      refreshBatchSave();
-      io.session?.close();
-      if (reason === "cancel") log.info("independent-name-transfer-cancelled", "名称文件操作已取消", { operation: io.kind, operationId: io.id, durationMs: Math.round(performance.now() - io.started) });
-    }
-
-    function reportError(error, io) {
-      if (!state.started) return;
-      if (!io) {
-        state.message = error.message || ioText("failed");
-        log.error("independent-name-transfer-failed", "名称文件弹窗打开失败", { error, phase: "open" });
-        renderTable(); return;
-      }
-      if (state.transfer !== io) return;
-      io.working = false; io.error = error.message || ioText("failed");
-      refreshTransferStatus();
-      log.error("independent-name-transfer-failed", "名称文件操作失败", { error, operation: io.kind, operationId: io.id, phase: io.phase, durationMs: Math.round(performance.now() - io.started) });
-    }
-
-    function transferOptions(io) {
-      const choice = (key, values, current) => `<label>${esc(ioText(key))}<select data-lin-io-${key}>${values.map(value => `<option value="${value}" ${current === value ? "selected" : ""} ${key === "scope" && value === "selected" && !state.selected.size ? "disabled" : ""}>${esc(ioText(value))}</option>`).join("")}</select></label>`;
-      return choice("format", ["json", "xlsx"], io.format) + (io.kind === "export" ? choice("scope", ["all", "selected"], io.scope) : "");
-    }
-
+    let transferUI=null, transferUITask=null;
+    const transferBase=appid=>{
+      const sort=state.nativeSort.get(appid);
+      const draft=draftOf(appid);
+      return {...draft,aliases:draft.aliases.slice(),saved:cloudOf(appid),native_sort_name:sort?.value,native_sort_initial:sort?.initial,native_sort_ready:sort?.ready===true};
+    };
+    const sameTransfer=(left,right)=>sameNameDraft(left,right)&&sameNameDraft(left.saved,right.saved)&&left.native_sort_name===right.native_sort_name&&left.native_sort_initial===right.native_sort_initial&&left.native_sort_ready===right.native_sort_ready;
+    function closeTransfer(reason) { transferUI?.close(reason); }
     async function openTransfer(kind) {
-      if (state.transfer || state.busy || state.batchSaving || state.referenceRun || state.bulk) return;
-      window.clearTimeout(state.searchTimer);
-      applySearch();
-      closeActionsMenu(false);
-      const io = { kind, format: "json", scope: state.selected.size ? "selected" : "all", phase: "format", records: [], rows: [], manual: new Map(), bases: new Map(), clearEmpty: false, validOnly: false, changed: 0, invalid: 0, working: true, revision: 0, userId: state.snapshot.userId, id: `transfer-${Date.now()}-${Math.random().toString(36).slice(2)}`, started: performance.now(), virtual: VIRTUAL.createVirtualWindow({ rowHeight: 112, viewportHeight: 336, overscan: 4 }) };
-      state.transfer = io;
-      const root = transferRoot(); root.tabIndex = -1;
-      setHtml(root, `<div class="st-lin-transfer-dialog"><header class="st-lin-head"><h3 id="st-lin-transfer-title">Steam Buff · ${esc(ioText(kind))}</h3><button class="st-lin-btn" type="button" data-lin-io-close>${esc(i18n("common.close", "关闭"))}</button></header><div class="st-lin-transfer-options" data-lin-io-options>${transferOptions(io)}</div><p data-lin-io-hint>${esc(io.kind === "import" ? ioText("hint") : state.drafts.size ? ioText("saved") : "")}</p><div data-lin-io-sheet-box hidden><label>${esc(ioText("sheet"))}<select data-lin-io-sheet></select></label></div><div data-lin-io-preview hidden><p>${esc(ioText("nameHint"))}</p><p>${esc(ioText("aliases"))}</p><div class="st-lin-transfer-options"><label>${esc(ioText("empty"))}<select data-lin-io-empty><option value="skip">${esc(ioText("skip"))}</option><option value="clear">${esc(ioText("clear"))}</option></select></label><button class="st-lin-btn" type="button" data-lin-io-generate>${esc(ioText("generatePinyin"))}</button><label><input type="checkbox" data-lin-io-valid-only>${esc(ioText("validOnly"))}</label></div><div class="st-lin-transfer-scroll" data-lin-io-scroll tabindex="0"><div class="st-lin-transfer-columns">${["APPID", ...["colCustom", "colAlias", "colMnemonic", "colPinyin"].map(key => i18n("steam.independentName." + key, key))].map(value => `<b>${esc(value)}</b>`).join("")}</div><div data-lin-io-rows></div></div></div><p class="st-lin-msg" role="status" data-lin-io-status></p><footer class="st-lin-filter-actions"><button class="st-lin-btn" type="button" data-lin-io-template>${esc(ioText("template"))}</button><button class="st-lin-btn" type="button" data-lin-io-back hidden>${esc(ioText("back"))}</button><button class="st-lin-btn" type="button" data-lin-io-close>${esc(i18n("common.cancel", "取消"))}</button><button class="st-lin-btn st-lin-primary" type="button" data-lin-io-primary>${esc(ioText(kind === "import" ? "choose" : "export"))}</button></footer></div>`, "independent-name-transfer-dialog");
-      root.hidden = false;
-      io.session = window.STDialogLifecycle.open({ root, restore: document.getElementById(BATCH_MODAL).querySelector("[data-lin-actions-toggle]"), initial: () => io.working || !io.ready ? root.querySelector("[data-lin-io-close]") : io.phase === "preview" ? root.querySelector('[data-lin-io-field="custom_name"]') || root.querySelector("[data-lin-io-close]") : root.querySelector("select"), onEscape: () => closeTransfer() });
-      io.session.focusInitial();
-      root.querySelector("[data-lin-io-scroll]").addEventListener("scroll", () => { if (state.transfer === io && !io.composing) renderTransferRows(); }, { passive: true });
-      refreshBatchSave(); refreshTransferStatus();
-      log.info("independent-name-transfer-start", "已打开名称文件操作", { operation: kind, operationId: io.id });
-      try {
-        await loadTransferLibs();
-        if (state.transfer === io) { io.ready = true; io.working = false; refreshTransferStatus(); }
-      } catch (error) { reportError(error, io); }
-    }
-
-    function refreshTransferStatus() {
-      const io = state.transfer, root = transferRoot();
-      if (!io || !root) return;
-      root.querySelector("[data-lin-io-status]").textContent = io.error || (io.working ? ioText("working") : io.phase === "preview" ? (io.message ? io.message + " · " : "") + ioText("summary", { total: io.rows.length, changed: io.changed, same: io.rows.length - io.changed - io.invalid, invalid: io.invalid }) : io.message || "");
-      const primary = root.querySelector("[data-lin-io-primary]");
-      primary.textContent = ioText(io.phase === "preview" ? "apply" : io.kind === "import" ? "choose" : "export");
-      primary.disabled = !io.ready || io.working || io.composing || (io.phase === "preview" && (io.error || !io.changed || io.invalid > 0 && !io.validOnly));
-      for (const control of root.querySelectorAll("input, select, [data-lin-io-generate], [data-lin-io-template], [data-lin-io-back]")) control.disabled = !io.ready || io.working;
-      root.querySelector("#st-lin-transfer-title").textContent = "Steam Buff · " + ioText(io.phase === "preview" ? "preview" : io.kind);
-      root.querySelector("[data-lin-io-hint]").textContent = io.phase === "preview" ? "" : io.kind === "import" ? ioText(io.format === "json" ? "jsonHint" : "hint") : state.drafts.size ? ioText("saved") : "";
-      root.querySelector("[data-lin-io-options]").hidden = io.phase === "preview";
-      root.querySelector("[data-lin-io-preview]").hidden = io.phase !== "preview";
-      root.querySelector("[data-lin-io-back]").hidden = io.phase !== "preview";
-      root.querySelector("[data-lin-io-template]").hidden = io.kind !== "import" || io.phase === "preview";
-      const active = document.activeElement;
-      if (!root.contains(active) || active.disabled || active.closest("[hidden]")) {
-        if (io.working || !io.ready) root.querySelector("[data-lin-io-close]").focus({ preventScroll: true });
-        else io.session?.focusInitial();
+      if(!window.SteamBuff.nameTransferUI) {
+        if(!transferUITask)transferUITask=new Promise((resolve,reject)=>{
+          const script=document.createElement("script");script.src=api.path.url("steam/shared/name-transfer-ui.js");
+          script.onload=()=>{script.remove();resolve();};script.onerror=()=>{script.remove();reject(new Error("名称文件组件加载失败"));};document.documentElement.appendChild(script);
+        });
+        try{await transferUITask;}finally{transferUITask=null;}
       }
-    }
-
-    function yieldTransfer(io) {
-      return new Promise(resolve => { io.frame = { resolve, id: window.requestAnimationFrame(() => { io.frame = null; resolve(); }) }; });
-    }
-
-    function transferWorker(io) {
-      if (!io.worker) io.worker = window.STNameTransfer.createSession(api.path.url);
-      return io.worker;
-    }
-
-    function downloadTransfer(blob, filename) {
-      const url = URL.createObjectURL(blob);
-      try { const link = document.createElement("a"); link.href = url; link.download = filename; link.click(); }
-      finally { URL.revokeObjectURL(url); }
-    }
-
-    async function exportTransfer(template = false) {
-      const io = state.transfer;
-      if (!io || io.working) return;
-      io.working = true; io.error = ""; refreshTransferStatus();
-      const rows = state.rows, selected = new Set(state.selected), snapshot = state.snapshot;
-      const items = [];
-      if (!template) for (let index = 0; index < rows.length; index += 1) {
-        if (state.transfer !== io) return;
-        const row = rows[index];
-        if (io.scope === "all" || selected.has(row.appid)) items.push({ appid: row.appid, name: row.official_name, ...cloudOf(row.appid, snapshot) });
-        if ((index + 1) % 100 === 0) await yieldTransfer(io);
+      if(!transferUI || transferUI.root!==state.batchElement) {
+        transferUI?.stop();
+        const editor=window.SteamBuff.nameTransferUI.create({
+          mode:"independent",root:state.batchElement.querySelector("[data-lin-transfer]"),esc,i18n,setHtml,log,url:api.path.url,virtual:VIRTUAL,
+          locked:()=>state.busy||state.batchSaving||state.referenceRun||state.bulk,
+          beforeOpen(){window.clearTimeout(state.searchTimer);applySearch();closeActionsMenu(false);},
+          getRows:()=>state.rows,getRow:id=>state.rowsByAppid.get(id),hasSelected:()=>state.selected.size>0,getSelected:()=>state.selected,official:row=>row?.official_name||"",
+          capture:captureBatchAccess,
+          getBase:transferBase,same:sameTransfer,
+          emptyBase:()=>({custom_name:"",aliases:[],mnemonic:"",pinyin:"",mnemonic_locked:false,pinyin_locked:false,native_sort_name:"",native_sort_initial:"",native_sort_ready:false}),
+          captureSaved(rows,includeSort){
+            const snapshot=state.snapshot;
+            if(!includeSort)return row=>cloudOf(row.appid,snapshot);
+            const names=new Map();
+            for(const row of rows){
+              const sort=state.nativeSort.get(row.appid);
+              if(!sort?.ready||sort.error)throw new Error(tableText("sortUnavailable","部分 Steam 排序名称尚未读取成功，请先重新读取。"));
+              names.set(row.appid,sort.initial);
+            }
+            return row=>({...cloudOf(row.appid,snapshot),native_sort_name:names.get(row.appid)});
+          },
+          hasDrafts:()=>state.drafts.size>0||state.nativeDirty.size>0,
+          onState(io){state.transfer=io;refreshBatchSave();},
+          onError(error){resultNotice(error.message, false);renderTable();},
+          onApplied(message){resultNotice(message, false);applySearch();renderTable();},
+          loadReadings:loadLibs,
+          async commit(rows,valid,yieldUI){
+            const names=new Map(),sorts=new Map(),selected=new Set();
+            for(let index=0;index<rows.length;index++){
+              if(!valid()||!sameTransfer(transferBase(rows[index].appid),rows[index].before))throw new Error(i18n("steam.independentName.transfer.updated","目标游戏的内容已更新，请重新选择文件预览。"));
+              const row=rows[index],{native_sort_name,native_sort_ready,native_sort_initial,saved,...name}=row.next;
+              if(!sameNameDraft(name,draftOf(row.appid)))names.set(row.appid,{...name,aliases:name.aliases.slice(),edited:true,importPrepared:true,base:state.drafts.get(row.appid)?.base||saved});
+              if(native_sort_name!==row.before.native_sort_name){const current=state.nativeSort.get(row.appid);sorts.set(row.appid,{...current,value:native_sort_name,edited:native_sort_name!==current.initial});}
+              selected.add(row.appid);if((index+1)%16===0)await yieldUI();
+            }
+            if(batchRefresh)await batchRefresh;
+            if(!valid()||rows.some(row=>!sameTransfer(transferBase(row.appid),row.before)))throw new Error(i18n("steam.independentName.transfer.updated","目标游戏的内容已更新，请重新选择文件预览。"));
+            const next=new Map(state.drafts);for(const [appid,draft]of names)next.set(appid,draft);state.drafts=next;
+            for(const [appid,sort]of sorts){state.nativeSort.set(appid,sort);syncNativeDirty(appid);}
+            state.selected=selected;state.importSelection=new Set(selected);syncSelectedDrafts();
+          },
+        });
+        transferUI={...editor,root:state.batchElement};
       }
-      const format = template ? "xlsx" : io.format;
-      const result = await transferWorker(io).request({ type: "export", format, items });
-      if (state.transfer !== io) return;
-      if (state.snapshot.userId !== io.userId) throw new Error(ioText("updated"));
-      downloadTransfer(result.blob, template ? "steam-buff-name-template.xlsx" : `steam-buff-independent-names.${format}`);
-      io.working = false; io.message = template ? "" : ioText("exported", { n: items.length }); refreshTransferStatus();
-      log.info("independent-name-export-success", "独立版名称文件已导出", { operationId: io.id, format, scope: template ? "template" : io.scope, count: items.length });
+      await transferUI.open(kind);
     }
-
-    async function readTransferFile(file) {
-      const io = state.transfer;
-      if (!io || io.kind !== "import" || io.working) return;
-      if (!file.name.toLowerCase().endsWith("." + io.format)) throw new Error(ioText("wrongFile"));
-      io.worker?.close(); io.worker = null;
-      io.working = true; io.error = ""; io.message = ""; io.manual.clear(); io.bases.clear(); refreshTransferStatus();
-      const result = await transferWorker(io).request({ type: "read", format: io.format, file });
-      if (state.transfer !== io) return;
-      if (io.format === "xlsx") {
-        const select = transferRoot().querySelector("[data-lin-io-sheet]");
-        setHtml(select, result.sheets.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join(""), "independent-name-import-sheets");
-        transferRoot().querySelector("[data-lin-io-sheet-box]").hidden = result.sheets.length < 2;
-        await readTransferSheet(result.sheets[0]);
-      } else { io.records = result.records; await rebuildTransfer(io); }
-    }
-
-    async function readTransferSheet(name) {
-      const io = state.transfer;
-      io.working = true; io.error = ""; io.message = ""; refreshTransferStatus();
-      const result = await transferWorker(io).request({ type: "sheet", name });
-      if (state.transfer !== io) return;
-      io.records = result.records; io.manual.clear(); io.bases.clear();
-      await rebuildTransfer(io);
-    }
-
-    function compileTransferRow(io, index) {
-      const core = window.STNameTransfer, record = io.records[index], manual = io.manual.get(index) || {};
-      const id = Number(Object.hasOwn(manual, "appid") ? manual.appid : record.values.appid);
-      if (!io.bases.has(id)) { const base = draftOf(id); io.bases.set(id, { ...base, aliases: base.aliases.slice() }); }
-      const base = io.bases.get(id);
-      const row = { index, line: record.line, before: base, ...core.compile(record, base, io.clearEmpty, manual) };
-      if (!state.rowsByAppid.has(row.appid)) row.errors.push(ioText("unavailable"));
-      row.changed = !row.errors.length && !sameNameDraft(row.next, base);
-      return row;
-    }
-
-    // 改空值策略或 APPID 时只重算文件目标，16 项一批；普通字段输入只更新当前行。
-    async function rebuildTransfer(io) {
-      const active = document.activeElement;
-      io.focus = active?.matches("[data-lin-io-field]") ? { row: active.dataset.linIoRow, field: active.dataset.linIoField, start: active.selectionStart, end: active.selectionEnd } : null;
-      const revision = ++io.revision;
-      io.working = true; io.error = ""; io.phase = "preview"; refreshTransferStatus();
-      const rows = [], counts = new Map();
-      for (let index = 0; index < io.records.length; index += 1) {
-        if (state.transfer !== io || revision !== io.revision) return;
-        const row = compileTransferRow(io, index); rows.push(row);
-        counts.set(row.appid, (counts.get(row.appid) || 0) + 1);
-        if ((index + 1) % 16 === 0) await yieldTransfer(io);
-      }
-      let changed = 0, invalid = 0;
-      for (let index = 0; index < rows.length; index += 1) {
-        const row = rows[index];
-        if (counts.get(row.appid) > 1) row.errors.push(ioText("duplicate"));
-        row.changed = !row.errors.length && row.changed;
-        changed += Number(row.changed); invalid += Number(row.errors.length > 0);
-        if ((index + 1) % 16 === 0) await yieldTransfer(io);
-        if (state.transfer !== io || revision !== io.revision) return;
-      }
-      if (state.snapshot.userId !== io.userId) throw new Error(ioText("updated"));
-      io.rows = rows; io.counts = counts; io.changed = changed; io.invalid = invalid; io.working = false;
-      renderTransferRows(); refreshTransferStatus();
-    }
-
-    function renderTransferRows() {
-      const io = state.transfer, root = transferRoot();
-      if (!io || io.phase !== "preview" || io.composing) return;
-      const core = window.STNameTransfer, scroll = root.querySelector("[data-lin-io-scroll]");
-      const range = io.virtual.update({ scrollTop: Math.max(0, scroll.scrollTop - 32), viewportHeight: scroll.clientHeight || 336 }).range(io.rows.length);
-      const active = document.activeElement;
-      const focus = active?.matches("[data-lin-io-field]") ? { row: active.dataset.linIoRow, field: active.dataset.linIoField, start: active.selectionStart, end: active.selectionEnd } : io.focus;
-      io.focus = null;
-      const fieldValue = (row, field) => {
-        const manual = io.manual.get(row.index);
-        if (manual && Object.hasOwn(manual, field)) return manual[field];
-        if (field === "appid") return io.records[row.index].values.appid ?? "";
-        if (row.errors.length && Object.hasOwn(io.records[row.index].values, field)) {
-          const raw = io.records[row.index].values[field];
-          return field === "aliases" && Array.isArray(raw) ? (raw.every(value => typeof value === "string") ? core.quoteAliases(raw) : JSON.stringify(raw)) : String(raw ?? "");
-        }
-        return field === "aliases" ? core.quoteAliases(row.next.aliases) : row.next[field];
-      };
-      setHtml(root.querySelector("[data-lin-io-rows]"), `<div style="height:${range.before}px"></div>${io.rows.slice(range.start, range.end).map(row => `<div class="st-lin-transfer-row" data-lin-io-preview-row="${row.index}" data-changed="${row.changed}">${["appid", ...core.fields].map((field, col) => `<label><span class="st-lin-transfer-mobile-label">${esc(core.headers[col])}</span><input type="text" data-lin-io-field="${field}" data-lin-io-row="${row.index}" value="${esc(fieldValue(row, field))}" aria-label="${esc(ioText("line", { n: row.line }))} ${esc(core.headers[col])}"><small title="${esc(field === "appid" ? state.rowsByAppid.get(row.appid)?.official_name || "" : field === "aliases" ? core.quoteAliases(row.before.aliases) : row.before[field])}">${esc(field === "appid" ? ioText("line", { n: row.line }) : ioText("before") + "：" + (field === "aliases" ? core.quoteAliases(row.before.aliases) : row.before[field]))}</small></label>`).join("")}<p class="st-lin-transfer-row-status" title="${esc(row.errors.join("；"))}">${esc(row.errors.join("；"))}</p></div>`).join("")}<div style="height:${range.after}px"></div>`, "independent-name-import-preview");
-      if (focus) { const input = root.querySelector(`[data-lin-io-row="${focus.row}"][data-lin-io-field="${focus.field}"]`); input?.focus({ preventScroll: true }); input?.setSelectionRange(focus.start, focus.end); }
-      if (!root.contains(document.activeElement) || document.activeElement.disabled || document.activeElement.closest("[hidden]")) scroll.focus({ preventScroll: true });
-    }
-
-    function onTransferInput(event) {
-      const io = state.transfer, field = event.target;
-      if (!io || io.working || !field.matches("[data-lin-io-field]")) return;
-      io.error = ""; io.message = "";
-      const index = Number(field.dataset.linIoRow);
-      io.manual.set(index, { ...io.manual.get(index), [field.dataset.linIoField]: field.value });
-      io.composing = event.isComposing === true;
-      if (io.composing) { refreshTransferStatus(); return; }
-      if (field.dataset.linIoField === "appid") { void rebuildTransfer(io).catch(error => reportError(error, io)); return; }
-      const previous = io.rows[index], row = compileTransferRow(io, index);
-      if (io.counts.get(row.appid) > 1) row.errors.push(ioText("duplicate"));
-      row.changed = !row.errors.length && row.changed;
-      io.rows[index] = row;
-      io.changed += Number(row.changed) - Number(previous.changed);
-      io.invalid += Number(!!row.errors.length) - Number(!!previous.errors.length);
-      const element = field.closest("[data-lin-io-preview-row]");
-      element.dataset.changed = String(row.changed);
-      const status = element.querySelector(".st-lin-transfer-row-status");
-      status.textContent = row.errors.join("；"); status.title = status.textContent;
-      if (field.dataset.linIoField === "custom_name") for (const input of element.querySelectorAll("[data-lin-io-field]")) {
-        const key = input.dataset.linIoField;
-        if (["mnemonic", "pinyin"].includes(key) && !Object.hasOwn(io.manual.get(index), key)) input.value = row.next[key];
-      }
-      refreshTransferStatus();
-    }
-
-    async function generateTransfer() {
-      const io = state.transfer;
-      if (!io || io.working || io.composing) return;
-      io.working = true; io.error = ""; refreshTransferStatus();
-      await loadLibs();
-      const edits = new Map(io.manual), core = window.SteamBuff.libraryCustomNameMnemonic;
-      let count = 0;
-      for (let index = 0; index < io.rows.length; index += 1) {
-        if (state.transfer !== io) return;
-        const row = io.rows[index];
-        if (!row.errors.length && row.next.custom_name) {
-          const { pinyin, mnemonic } = core.readings(row.next.custom_name, {}, window.pinyinPro);
-          if (typeof pinyin !== "string" || typeof mnemonic !== "string") throw new TypeError("读音生成返回值必须是文本");
-          // 严格核心对无汉字名称返回空结果；这类项目保留预览原值，不能阻止其他有效项目生成。
-          if (pinyin.trim()) { edits.set(index, { ...edits.get(index), pinyin, mnemonic }); count += 1; }
-        }
-        if ((index + 1) % 16 === 0) await yieldTransfer(io);
-      }
-      if (state.transfer !== io) return;
-      io.manual = edits;
-      await rebuildTransfer(io);
-      if (state.transfer === io) {
-        io.message = ioText("generated", { n: count }); refreshTransferStatus();
-        log.info("independent-name-import-generated", "导入预览拼音全拼和助记符已重新生成", { operationId: io.id, fields: ["pinyin", "mnemonic"], count });
-      }
-    }
-
-    async function applyTransfer() {
-      const io = state.transfer;
-      if (!io || io.working || io.composing || !io.changed || io.invalid && !io.validOnly) return;
-      io.working = true; io.error = ""; refreshTransferStatus();
-      const current = state.drafts, prepared = new Map(), selected = new Set();
-      for (let index = 0; index < io.rows.length; index += 1) {
-        if (state.transfer !== io) return;
-        const row = io.rows[index];
-        if (!row.errors.length && row.changed) {
-          if (!sameNameDraft(draftOf(row.appid), row.before)) throw new Error(ioText("updated"));
-          prepared.set(row.appid, { ...row.next, aliases: row.next.aliases.slice(), edited: true, importPrepared: true, conflict: false, base: current.get(row.appid)?.base || cloudOf(row.appid) });
-          selected.add(row.appid);
-        }
-        if ((index + 1) % 16 === 0) await yieldTransfer(io);
-      }
-      if (state.transfer !== io) return;
-      if (state.snapshot.userId !== io.userId || state.drafts !== current) throw new Error(ioText("updated"));
-      for (const row of io.rows) if (selected.has(row.appid) && !sameNameDraft(draftOf(row.appid), row.before)) throw new Error(ioText("updated"));
-      // 分批准备期间，未导入的草稿可能被就地更新；提交时才复制当前集合，只合并本次字段补丁。
-      const next = new Map(current);
-      for (const [appid, draft] of prepared) next.set(appid, draft);
-      state.drafts = next; state.selected = selected; state.importSelection = new Set(selected);
-      syncSelectedDrafts(); applySearch();
-      state.message = ioText("applied", { n: selected.size });
-      log.info("independent-name-import-success", "名称文件已应用到主窗口草稿", { operationId: io.id, format: io.format, count: selected.size, invalid: io.invalid, durationMs: Math.round(performance.now() - io.started) });
-      closeTransfer("applied"); renderTable();
-    }
-
-    function onTransferClick(event) {
-      const io = state.transfer, target = event.target;
-      if (!io || !target.closest("[data-lin-transfer]")) return;
-      if (target.closest("[data-lin-io-close]")) { closeTransfer(); return; }
-      if (io.working || io.composing) return;
-      let task;
-      if (target.closest("[data-lin-io-template]")) task = exportTransfer(true);
-      else if (target.closest("[data-lin-io-back]")) {
-        io.worker?.close(); io.worker = null; io.records = []; io.rows = []; io.manual.clear(); io.bases.clear(); io.phase = "format"; io.error = "";
-        transferRoot().querySelector("[data-lin-io-sheet-box]").hidden = true; refreshTransferStatus();
-      } else if (target.closest("[data-lin-io-primary]")) {
-        if (io.phase === "preview") task = applyTransfer();
-        else if (io.kind === "export") task = exportTransfer();
-        else {
-          const input = document.getElementById(BATCH_MODAL).querySelector("[data-lin-file]");
-          input.accept = io.format === "json" ? ".json,application/json" : ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-          input.click();
-        }
-      } else {
-        const button = target.closest("[data-lin-io-generate]");
-        if (button) task = generateTransfer();
-      }
-      if (task) void task.catch(error => reportError(error, io));
-    }
-
-    function onTransferChange(event) {
-      const io = state.transfer, target = event.target;
-      if (io.working || io.composing) return;
-      let task;
-      if (target.matches("[data-lin-io-format]")) {
-        io.format = target.value; io.error = ""; io.message = "";
-        io.worker?.close(); io.worker = null;
-        transferRoot().querySelector("[data-lin-io-sheet-box]").hidden = true;
-      }
-      else if (target.matches("[data-lin-io-scope]")) io.scope = target.value;
-      else if (target.matches("[data-lin-io-empty]")) { io.clearEmpty = target.value === "clear"; task = rebuildTransfer(io); }
-      else if (target.matches("[data-lin-io-valid-only]")) io.validOnly = target.checked;
-      else if (target.matches("[data-lin-io-sheet]")) task = readTransferSheet(target.value);
-      else if (target.matches("[data-lin-file]") && target.files?.[0]) { const file = target.files[0]; target.value = ""; task = readTransferFile(file); }
-      refreshTransferStatus();
-      if (task) void task.catch(error => reportError(error, io));
-    }
+    function reportError(error,io=state.transfer){if(transferUI)transferUI.report(error,io);else{resultNotice(error.message, false);log.error("name-transfer-open-failed","名称文件弹窗打开失败",{error});renderTable();}}
 
     function addSingleAlias(appid, value) {
       const alias = text(value);
@@ -3668,17 +3027,15 @@
       if (event.target.closest("[data-lin-table-reset]")) {
         if (!state.tableReady || state.busy || state.batchSaving) return;
         state.tablePrefs = TABLE.defaults(); state.tableControl?.update(state.tablePrefs);
-        document.getElementById(BATCH_MODAL).querySelector("[data-lin-scroll]").scrollLeft = 0;
+        void state.batchHost.resize(state.tablePrefs.dialogWidth,state.tablePrefs.dialogHeight).catch(error=>{log.error("independent-name-window-reset-failed","恢复批量窗口尺寸失败",{error});tableNotice(error.message);});
+        state.batchElement.querySelector("[data-lin-scroll]").scrollLeft = 0;
         sortRows(); renderTable(); refreshTableHeaders(); saveTablePrefs(); return;
       }
       const reload = event.target.closest("[data-lin-native-retry]");
       if (reload) { void reloadNative(Number(reload.dataset.linNativeRetry)); return; }
       const command = event.target.closest("[data-lin-native-command]");
       if (command && state.nativeJob) { state.ch.postMessage({ script: ID, side: "ui", type: "sort-batch-" + command.dataset.linNativeCommand, rid: state.nativeJob.rid }); return; }
-      if (state.transfer) {
-        try { onTransferClick(event); } catch (error) { reportError(error, state.transfer); }
-        return;
-      }
+      if (state.transfer) return;
       const target = event.target;
       if (state.bulk) {
         if (!target.closest("[data-lin-bulk-editor]")) return;
@@ -3701,58 +3058,7 @@
         void task.catch(error => reportFailure(error, bulk));
         return;
       }
-      if (state.filterDraft) {
-        const editor = target.closest("[data-lin-filter-editor]");
-        if (!editor || target.closest("[data-lin-filter-cancel]")) { closeFilterEditor(); return; }
-        if (state.filterPicker && !state.filterPicker.contains(target) && !target.closest("[data-lin-filter-field], [data-lin-filter-values], [data-lin-filter-op-trigger]")) closeFilterPicker(false);
-        if (target.closest("[data-lin-filter-apply]")) { applyFilters(); return; }
-        if (target.closest("[data-lin-filter-row-add]")) { state.filterDraft.push(newFilter()); renderFilterEditor(); return; }
-        const del = target.closest("[data-lin-filter-delete]");
-        if (del) { state.filterDraft.splice(Number(del.dataset.linFilterDelete), 1); renderFilterEditor(); return; }
-        const row = target.closest("[data-lin-filter-row]");
-        if (!row) return;
-        const operator = target.closest("[data-lin-filter-op-value]");
-        if (operator) {
-          const select = row.querySelector("[data-lin-filter-op]");
-          select.value = operator.dataset.linFilterOpValue;
-          select.dispatchEvent(new Event("change", { bubbles: true }));
-          return;
-        }
-        const operatorTrigger = target.closest("[data-lin-filter-op-trigger]");
-        if (operatorTrigger) {
-          toggleFilterPicker(operatorTrigger, row.querySelector("[data-lin-filter-op-menu]"), '[aria-selected="true"]');
-          return;
-        }
-        const value = target.closest("[data-lin-filter-field-value]");
-        if (value) {
-          if (value.disabled) return;
-          const filter = state.filterDraft[Number(row.dataset.linFilterRow)];
-          filter.field = value.dataset.linFilterFieldValue;
-          filter.op = defaultFilterOperator(filter.field);
-          filter.value = "";
-          filter.values = [];
-          filter.min = "";
-          filter.max = "";
-          filter.preset = isDateField(filter.field) ? "30m" : "";
-          filter.dateStart = "";
-          filter.dateEnd = "";
-          renderFilterEditor();
-          editor.querySelector(`[data-lin-filter-row="${row.dataset.linFilterRow}"] [data-lin-filter-field]`).focus({ preventScroll: true });
-          return;
-        }
-        const field = target.closest("[data-lin-filter-field]");
-        if (field) {
-          const picker = row.querySelector("[data-lin-filter-picker]");
-          toggleFilterPicker(field, picker, "button");
-          return;
-        }
-        const values = target.closest("[data-lin-filter-values]");
-        if (values) {
-          const picker = row.querySelector("[data-lin-filter-option-menu]");
-          toggleFilterPicker(values, picker, null);
-        }
-        return;
-      }
+      if (filterUI().click(event)) return;
       if (target.closest("[data-lin-reference-cancel]")) { closeReferenceConfirm(); return; }
       if (target.closest("[data-lin-reference-accept]")) {
         const appids = state.referencePending;
@@ -3760,25 +3066,13 @@
         if (appids) void fetchCommunity(appids);
         return;
       }
-      if (target.closest("[data-lin-filter-open], [data-lin-filter-add], [data-lin-filter-edit]")) {
-        openFilterEditor(target.closest("button"), !!target.closest("[data-lin-filter-add]"));
-        return;
-      }
-      const remove = target.closest("[data-lin-filter-remove]");
-      if (remove && !state.referenceRun) {
-        state.filters.splice(Number(remove.dataset.linFilterRemove), 1);
-        applySearch(); renderFilterChips(); renderTable(); return;
-      }
-      if (target.closest("[data-lin-filter-clear]") && !state.referenceRun) {
-        state.filters = []; applySearch(); renderFilterChips(); renderTable(); return;
-      }
       const selection = target.closest("[data-lin-selection]");
       if (selection) { changeSelection(selection.dataset.linSelection); return; }
       const community = target.closest("[data-lin-reference-many]");
       if (community) {
         if (community.disabled) return;
         closeActionsMenu();
-        fetchSelectedCommunity(document.getElementById(BATCH_MODAL).querySelector("[data-lin-actions-toggle]"));
+        fetchSelectedCommunity(state.batchElement.querySelector("[data-lin-actions-toggle]"));
         return;
       }
       const panel = event.target.closest("[data-lin-batch-readings]");
@@ -3801,6 +3095,11 @@
       const save = event.target.closest("[data-lin-save-all]");
       if (save) {
         void saveAllDrafts();
+        return;
+      }
+      const retry = event.target.closest("[data-lin-sync-retry]");
+      if (retry) {
+        if (!retry.disabled && !retry.parentElement.hidden) void retryNameSync();
         return;
       }
       if (event.target.closest("[data-lin-export]")) {
@@ -3843,70 +3142,16 @@
     }
 
     // 单选弹层只在明确选择时修改运算符，方向键仅移动焦点；Tab 返回触发器后继续正常导航
-    function onFilterOperatorKey(event) {
-      const trigger = event.target.closest("[data-lin-filter-op-trigger]");
-      const option = event.target.closest("[data-lin-filter-op-value]");
-      if (trigger && ["ArrowDown", "ArrowUp"].includes(event.key)) {
-        event.preventDefault();
-        if (!trigger.disabled) {
-          const picker = trigger.closest("[data-lin-filter-row]").querySelector("[data-lin-filter-op-menu]");
-          if (state.filterPicker !== picker) toggleFilterPicker(trigger, picker, '[aria-selected="true"]');
-        }
-        return true;
-      }
-      if (!option || state.filterPicker !== option.closest("[data-lin-filter-op-menu]")) return false;
-      if (event.key === "Tab") { closeFilterPicker(); return true; }
-      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return false;
-      event.preventDefault();
-      const options = Array.from(state.filterPicker.querySelectorAll("[data-lin-filter-op-value]"));
-      const index = options.indexOf(option);
-      const next = options[event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
-        : Math.max(0, Math.min(options.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)))];
-      option.tabIndex = -1;
-      next.tabIndex = 0;
-      next.focus({ preventScroll: true });
-      next.scrollIntoView({ block: "nearest" });
-      return true;
-    }
+    function onFilterOperatorKey(...args) { return filterUI().onFilterOperatorKey(...args); }
 
     function onBatchInput(event) {
-      if (state.transfer) {
-        try { onTransferInput(event); } catch (error) { reportError(error, state.transfer); }
-        return;
-      }
+      if (state.transfer) return;
       if (state.bulk) {
         try { onBulkInput(event); } catch (error) { reportFailure(error); }
         return;
       }
       if (event.target.matches?.("[data-lin-select], [data-lin-select-all]")) return;
-      if (event.target.matches?.("[data-lin-filter-option-search]")) {
-        const query = text(event.target.value).toLocaleLowerCase();
-        const menu = event.target.closest("[data-lin-filter-option-menu]")
-          || event.target.closest("[data-lin-filter-row]")?.querySelector("[data-lin-filter-option-menu]");
-        for (const option of menu?.querySelectorAll("[data-lin-filter-option]") || []) {
-          option.closest("label").hidden = !!query && !text(option.dataset.linFilterSearchText).includes(query);
-        }
-        return;
-      }
-      if (event.target.matches?.("[data-lin-filter-value]") && state.filterDraft) {
-        const index = Number(event.target.closest("[data-lin-filter-row]").dataset.linFilterRow);
-        state.filterDraft[index].value = event.target.value;
-        return;
-      }
-      if (event.target.matches?.("[data-lin-filter-min], [data-lin-filter-max]") && state.filterDraft) {
-        const index = Number(event.target.closest("[data-lin-filter-row]").dataset.linFilterRow);
-        const filter = state.filterDraft[index];
-        if (event.target.matches("[data-lin-filter-min]")) filter.min = event.target.value;
-        else filter.max = event.target.value;
-        return;
-      }
-      if (event.target.matches?.("[data-lin-filter-date-start], [data-lin-filter-date-end]") && state.filterDraft) {
-        const index = Number(event.target.closest("[data-lin-filter-row]").dataset.linFilterRow);
-        const filter = state.filterDraft[index];
-        if (event.target.matches("[data-lin-filter-date-start]")) filter.dateStart = event.target.value;
-        else filter.dateEnd = event.target.value;
-        return;
-      }
+      if (filterUI().input(event)) return;
       if (event.target.matches?.("[data-lin-alias-editor-input]") && state.aliasEditor) {
         state.aliasEditor.input = event.target.value;
         const editor = event.target.closest("[data-lin-alias-editor]");
@@ -3958,10 +3203,7 @@
     }
 
     function onBatchChange(event) {
-      if (state.transfer) {
-        try { onTransferChange(event); } catch (error) { reportError(error, state.transfer); }
-        return;
-      }
+      if (state.transfer) return;
       if (state.bulk) {
         if (event.target.matches("select, [data-lin-bulk-original]")) {
           try { onBulkInput(event); } catch (error) { reportFailure(error); }
@@ -3985,32 +3227,7 @@
         refreshBatchSave();
         return;
       }
-      const filterRow = event.target.closest("[data-lin-filter-row]");
-      if (filterRow && state.filterDraft) {
-        const filter = state.filterDraft[Number(filterRow.dataset.linFilterRow)];
-        if (event.target.matches("[data-lin-filter-op]")) {
-          filter.op = event.target.value;
-          const index = filterRow.dataset.linFilterRow;
-          renderFilterEditor();
-          document.getElementById(BATCH_MODAL).querySelector(`[data-lin-filter-row="${index}"] [data-lin-filter-op-trigger]`).focus({ preventScroll: true });
-        } else if (event.target.matches("[data-lin-filter-date-preset]")) {
-          filter.preset = event.target.value;
-          renderFilterEditor();
-          document.getElementById(BATCH_MODAL).querySelector(`[data-lin-filter-row="${filterRow.dataset.linFilterRow}"] [data-lin-filter-date-preset]`)?.focus({ preventScroll: true });
-        } else if (event.target.matches("[data-lin-filter-option], [data-lin-filter-type]")) {
-          const type = event.target.dataset.linFilterOption || event.target.dataset.linFilterType;
-          filter.values = filter.values.filter(value => value !== type);
-          if (event.target.checked) filter.values.push(type);
-          const input = filterRow.querySelector("[data-lin-filter-values]");
-          const display = filterValueDisplay(filter.field, filter.values);
-          if (input) {
-            input.value = display.text;
-            input.title = display.title;
-            input.setAttribute("aria-label", `${i18n("steam.independentName.filterValue", "筛选值")}: ${display.title}`);
-          }
-        }
-        return;
-      }
+      filterUI().change(event);
     }
 
     function onVisibility() {
@@ -4030,19 +3247,27 @@
       if (state.started !== true || window.__SteamBuffLibraryIndependentNameUi !== state || document.hidden) {
         return;
       }
-      const modal = document.getElementById(BATCH_MODAL);
-      if (!modal || modal.hidden !== false) {
+      const modal = state.batchElement;
+      if (!modal || modal.hidden !== false || state.busy || batchRefresh) {
         return;
       }
-      request("snapshot").then((snap) => {
-        if (state.started !== true || window.__SteamBuffLibraryIndependentNameUi !== state) {
-          return;
-        }
-        adoptSnapshot(snap.data || state.snapshot);
+      const generation = state.batchGeneration, before = state.snapshot;
+      const current = () => state.started && generation === state.batchGeneration && before === state.snapshot;
+      const refresh = request("snapshot").then((snap) => {
+        if (!current() || state.busy) return;
+        if (before.userId !== snap.data.userId || snap.data.allowed !== true) { endBatchAccess(); return; }
+        adoptSnapshot(snap.data);
         // 新快照到达后丢掉上一次操作提示，横幅改看当前拒绝或额度
         state.message = "";
         renderTable();
-      }).catch(() => {});
+      });
+      batchRefresh = refresh;
+      refresh.catch(error => {
+        if (!current()) return;
+        if (error.code === 401 || error.code === 403 || error.code === "owner-changed") endBatchAccess();
+        else resultNotice(error.message);
+        log.warn("independent-name-refresh-failed", "重新读取名称快照失败", { error });
+      }).finally(() => { if (batchRefresh === refresh) batchRefresh = null; });
     }
 
     css();
@@ -4067,6 +3292,7 @@
       }
       closeSingleModal();
       closeBatchModal();
+      parkDrafts();
       if (!scope?.listener) {
         document.removeEventListener("contextmenu", onLibraryContextMenu, true);
       }
@@ -4076,7 +3302,8 @@
       window.clearTimeout(state.batchReadingTimer);
       state.ch?.close?.();
       document.getElementById(MODAL)?.remove();
-      document.getElementById(BATCH_MODAL)?.remove();
+      state.batchHost?.stop();
+      state.batchElement?.remove();
       if (window.__SteamBuffLibraryIndependentNameUi === state) {
         delete window.__SteamBuffLibraryIndependentNameUi;
       }

@@ -128,6 +128,7 @@
     }
 
     function callPageOpen(shadow, id = getActiveCat()) {
+      if (options.setupPending?.()) return;
       const page = pageById(id);
       if (typeof page?.onOpen === "function") {
         runPage(page.onOpen, shadow, pageCtx(shadow), {
@@ -140,6 +141,7 @@
     }
 
     function callPanelOpen(shadow) {
+      if (options.setupPending?.()) return;
       const ctx = pageCtx(shadow);
       for (const page of pageList()) {
         if (typeof page.onPanelOpen === "function") {
@@ -176,11 +178,9 @@
     }
 
     function itemPanelHtml(cat, item) {
+      if (item?.aiTasks) return root.STWorkflowView.taskBindingsHtml(item.aiTasks);
       if (item?.panel === "game-links") {
         return panels.gameLinks().html();
-      }
-      if (item?.panel === "family-library") {
-        return panels.familyLibrary().html(cat);
       }
       if (item?.panel === "search-suggestion") {
         return panels.searchSuggestion().html(cat);
@@ -239,11 +239,18 @@
       if (cat.kind === "review-filter") {
         return panels.review().html(cat);
       }
-      if (cat.kind === "ai") {
-        return `${items.map((item) => deps.masterItemHtml?.(item) || "").join("")}${panels.ai().html(cat)}`;
+      if (cat.kind === "ai-services") {
+        return panels.ai().html() + panels.ai().searchHtml() + panels.ai().chatHtml();
       }
       if (cat.kind === "third-party-services") {
-        return panels.thirdPartyServices().html(cat);
+        const classifier = items.find((item) => item.id === "purchase-history-classifier");
+        return panels.thirdPartyServices().html(cat) + `
+          <details class="settings-card section-card classifier-settings-card">
+            <summary class="section-header settings-fold-title">
+              <span class="dot"></span><span class="title">${esc(tr("settings.thirdParty.title", "第三方服务"))}</span>
+            </summary>
+            ${deps.itemHtml(cat, classifier)}
+          </details>`;
       }
       return itemListHtml(cat, items);
     }
@@ -336,6 +343,12 @@
     }
 
     function afterRender(shadow) {
+      void root.STWorkflowView.mount(shadow,pageCtx(shadow));
+      void root.STWorkflowView.mountTaskBindings(shadow, pageCtx(shadow));
+      if (shadow.querySelector(".translate-form")) void panels.translate().loadBindings(shadow);
+      if (shadow.querySelector("[data-ai-search-form]")) void panels.ai().loadSearchForm(shadow);
+      if (shadow.querySelector("[data-ai-chat-form]")) void panels.ai().loadChatForm(shadow);
+      if (getActiveCat() === "third-party-services") void panels.thirdPartyServices().loadSteamKeyStatus(shadow);
       void refreshUpdateCheck(shadow);
       panels.review?.().renderDynamicLists?.(shadow);
       const cloudUi = root.STSettingsCloudUi;
@@ -347,6 +360,22 @@
       }
     }
 
+    let renderedLocale;
+    function refreshLocale(shadow) {
+      if (renderedLocale === root.STI18n.locale()) return;
+      const body = shadow.querySelector(".body");
+      const hasDraft = shadow.querySelector(".settings-dialog-layer") || (body && root.STSettingsFields.hasEdits(body))
+        || root.STSettingsCloudUi?.hasFrameDraft();
+      if (hasDraft) {
+        // 保留正在填写的表单；主内容在下一次正常渲染时使用新语言。
+        syncChromeText(shadow);
+        syncModuleNav(shadow);
+        renderedLocale = root.STI18n.locale();
+        return;
+      }
+      render(shadow);
+    }
+
     function render(shadow) {
       const categories = allCategories();
       const nav = shadow.querySelector(".nav");
@@ -355,7 +384,36 @@
         return;
       }
 
+      renderedLocale = root.STI18n.locale();
       syncChromeText(shadow);
+      const pending = options.setupPending?.() === true;
+      nav.parentElement.hidden = pending;
+      if (pending) {
+        nav.replaceChildren();
+        const title = root.document.createElement("h2");
+        title.className = "page-title";
+        const retry = options.getSetupRetry?.();
+        if (retry) {
+          title.textContent = tr("setup.readFailed", "首次设置已完成，读取设置失败。");
+          title.setAttribute("role", "alert");
+          const button = root.document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-blue";
+          button.textContent = tr("common.retry", "重试");
+          button.addEventListener("click", () => { button.disabled = true; void retry(); });
+          body.replaceChildren(title, button);
+          return;
+        }
+        title.textContent = tr("setup.pending", "请先完成首次设置");
+        const link = root.document.createElement("a");
+        link.href = root.STConfig.urls.onboardingPage(1);
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.className = "btn btn-blue";
+        link.textContent = tr("setup.open", "打开安装引导");
+        body.replaceChildren(title, link);
+        return;
+      }
       const visible = categories.filter(showCat);
       if (!visible.some((cat) => cat.id === getActiveCat())) {
         setActiveCat(visible[0]?.id || categories[0].id);
@@ -472,6 +530,7 @@
     return Object.freeze({
       allCategories,
       refreshUpdateCheck,
+      refreshLocale,
       pageCtx,
       pageList,
       pageById,

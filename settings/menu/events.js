@@ -58,10 +58,22 @@
       if (!target?.addEventListener || typeof handler !== "function") {
         return;
       }
-      target.addEventListener(type, handler, eventOptions);
-      addDisposer(() => target.removeEventListener(type, handler, eventOptions));
+      const onEvent = event => {
+        if (!options.setupPending?.()) handler(event);
+      };
+      target.addEventListener(type, onEvent, eventOptions);
+      addDisposer(() => target.removeEventListener(type, onEvent, eventOptions));
     }
 
+    const onLocaleChange = () => shell.refreshLocale(shadow);
+    root.addEventListener(root.STI18n.CHANGE_EVENT, onLocaleChange);
+    addDisposer(() => root.removeEventListener(root.STI18n.CHANGE_EVENT, onLocaleChange));
+    const syncToolPage = (changes, area) => {
+      const change = area === "local" && changes[root.STConfig.automationConfigKey];
+      if (change) root.STAutomationEditor?.syncToolPage(shadow, change.newValue);
+    };
+    chrome.storage.onChanged.addListener(syncToolPage);
+    addDisposer(() => chrome.storage.onChanged.removeListener(syncToolPage));
     const translateView = root.STSettingsPageTranslate.mount(shadow.querySelector(".page-translate-slot"));
     addDisposer(translateView.dispose);
     const controller = root.STSettingsMenuController.create({
@@ -81,6 +93,7 @@
       getActiveCat: shell.getActiveCat,
       setActiveCat: shell.setActiveCat,
       render: shell.render,
+      setupPending: options.setupPending,
       callPanelOpen: shell.callPanelOpen,
       callPageOpen: shell.callPageOpen,
       playStartupAnimation: options.playStartupAnimation,
@@ -113,16 +126,13 @@
     }
 
     function syncModule(id) {
-      if (["translate", "ai", "review-filter"].includes(id)) {
+      if (["translate", "review-filter"].includes(id)) {
         shell.syncModuleNav(shadow);
       }
     }
 
     function applySwitchState(id, enabled) {
       setState(id, enabled);
-      if (id === "ai") {
-        panels.ai().setEnabled(enabled);
-      }
       const sw = switchById(id);
       sw?.setAttribute("aria-checked", enabled ? "true" : "false");
       deps.updateFeature(shadow, id);
@@ -178,6 +188,10 @@
       deps.updateFeature(shadow, id);
     }
 
+    function notifySaveFailed(message = tr("common.saveFailed", "保存失败，请重试。")) {
+      void root.STSettingsDialogs.notice(shadow, { title: tr("common.saveFailed", "保存失败"), message });
+    }
+
     function notifyOrderSaveFailed() {
       const dialog = root.STSettingsDialogs?.dialog;
       if (typeof dialog !== "function") {
@@ -220,6 +234,7 @@
           }
           applySwitchState(id, previous);
           syncDependents(dependents, true);
+          notifySaveFailed();
         }
       } catch (error) {
         log.error("setting-save-failed", "设置开关保存异常", {
@@ -230,6 +245,7 @@
         });
         applySwitchState(id, previous);
         syncDependents(dependents, true);
+        notifySaveFailed(error.message);
       } finally {
         const sw = switchById(id);
         if (pendingSwitches.get(id) === enabled) {
@@ -259,6 +275,7 @@
           }
           applyModeState(id, previous);
           syncDependents(dependents, true);
+          notifySaveFailed();
         }
       } catch (error) {
         log.error("setting-save-failed", "设置模式保存异常", {
@@ -269,6 +286,7 @@
         });
         applyModeState(id, previous);
         syncDependents(dependents, true);
+        notifySaveFailed(error.message);
       } finally {
         if (pendingSwitches.get(id) === value) {
           pendingSwitches.delete(id);
@@ -476,6 +494,7 @@
     });
 
     listen(shadow, "input", (event) => {
+      root.STSettingsFields.recordEdit(event.target);
       panels.gameLinks().handleInput(event, shadow);
       panels.storePriceChart().handleInput(event, shadow);
     });
@@ -488,14 +507,14 @@
         if (note) note.textContent = root.STI18n.text("settings.updateCheck.desc", "扩展运行期间在后台检查；选择不检查后仍可手动检查更新。");
       } catch (error) {
         log.error("setting-save-failed", "检查更新频率保存失败", { error, kind: "update-check" });
-        const note = shadow.querySelector("#st-update-check-note");
-        if (note) note.textContent = root.STI18n.text("settings.updateCheck.saveFailed", "保存失败，请重试。");
+        notifySaveFailed(error.message);
       } finally {
         await shell.refreshUpdateCheck(shadow);
       }
     }
 
     listen(shadow, "change", (event) => {
+      root.STSettingsFields.recordEdit(event.target);
       const frequency = event.target.closest("[data-update-hours]");
       if (frequency) { void saveUpdateCheck(frequency); return; }
       const locale = event.target.closest("[data-ui-locale]");
@@ -503,13 +522,21 @@
         const operationId = root.STLoggerFactory?.createOperationId?.() || "";
         const pending = api.storage?.setUiLocale?.(locale.value, { operationId });
         if (pending?.then) {
-          pending.then(() => shell.render(shadow)).catch((error) => {
+          pending.then(saved => {
+            if (saved === null) {
+              locale.value = root.STI18n.locale();
+              notifySaveFailed();
+              return;
+            }
+            onLocaleChange();
+          }).catch((error) => {
             log.error("setting-save-failed", "界面语言保存异常", {
               operationId,
               kind: "ui-locale",
               error,
             });
-            shell.render(shadow);
+            locale.value = root.STI18n.locale();
+            notifySaveFailed(error.message);
           });
         } else {
           log.error("setting-save-failed", "界面语言保存失败", {
@@ -517,7 +544,8 @@
             kind: "ui-locale",
             error: new Error("界面语言存储未初始化"),
           });
-          shell.render(shadow);
+          locale.value = root.STI18n.locale();
+          notifySaveFailed();
         }
         return;
       }
@@ -557,10 +585,6 @@
       }
 
       if (panels.translate().handleChange(event, shadow)) {
-        return;
-      }
-
-      if (panels.familyLibrary().handleChange(event, shadow)) {
         return;
       }
 
@@ -724,7 +748,7 @@
       dispose,
     });
 
-    panels.review().updateButton(shadow);
+    if (!options.setupPending?.()) panels.review().updateButton(shadow);
 
     api.open = controller.open;
     api.openCat = controller.openCat;

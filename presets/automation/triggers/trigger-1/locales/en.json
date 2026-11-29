@@ -1,0 +1,4 @@
+{
+  ".name": "Process names when games are added",
+  ".note": "Generate and save a custom name when a newly added game does not have one."
+}

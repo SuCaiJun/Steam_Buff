@@ -11,11 +11,239 @@
 ((root) => {
   'use strict';
 
-  const COMPONENT_VERSION = 'steam-buff-components-v2';
+  const searchComboCss = `
+  .st-search-combo__control {
+    position: relative;
+    min-width: 0;
+  }
+
+  .st-search-combo__control input:not(.settings-control) {
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    border: 1px solid var(--st-color-border-normal);
+    border-radius: var(--st-radius-sm);
+    background: var(--st-color-surface-control);
+    color: var(--st-color-text-primary);
+    padding: 0 34px 0 10px;
+    box-sizing: border-box;
+  }
+
+  .st-search-combo__control input:not(.settings-control):focus {
+    border-color: var(--st-color-primary);
+    outline: none;
+    box-shadow: 0 0 0 1px var(--st-color-primary-alpha-35);
+  }
+
+  .st-search-combo {
+    position: relative;
+    min-width: 0;
+  }
+
+  .st-search-combo__toggle {
+    position: absolute;
+    inset-block: 1px;
+    inset-inline-end: 1px;
+    width: 32px;
+    border: 0;
+    border-radius: 0 var(--st-radius-sm) var(--st-radius-sm) 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .st-search-combo__toggle::before {
+    content: "";
+    position: absolute;
+    top: 11px;
+    left: 11px;
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid var(--st-color-text-muted);
+    border-bottom: 2px solid var(--st-color-text-muted);
+    transform: rotate(45deg);
+    transition: transform var(--st-motion-fast, .15s ease);
+  }
+
+  .st-search-combo.is-open .st-search-combo__toggle::before {
+    top: 14px;
+    transform: rotate(225deg);
+  }
+
+  .st-search-combo__toggle:hover::before,
+  .st-search-combo__toggle:focus-visible::before {
+    border-color: var(--st-color-text-primary);
+  }
+
+  .st-search-combo__toggle:focus-visible {
+    outline: 1px solid var(--st-color-primary);
+    outline-offset: -2px;
+  }
+
+  .st-search-combo__options {
+    position: absolute;
+    z-index: var(--st-z-index-dropdown);
+    top: calc(100% + 4px);
+    right: 0;
+    left: 0;
+    border: 1px solid var(--st-color-border-hover);
+    border-radius: var(--st-radius-sm);
+    background: var(--st-color-bg-input);
+    box-shadow: var(--st-shadow-panel-menu);
+    box-sizing: border-box;
+    max-height: 330px;
+    overflow-y: auto;
+    padding: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--st-color-white-alpha-10) transparent;
+  }
+
+  .st-search-combo__options[popover] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    color: var(--st-color-text-secondary);
+  }
+
+  .st-search-combo__options::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .st-search-combo__options::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .st-search-combo__options::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: var(--st-color-white-alpha-10);
+  }
+
+  .st-search-combo__options::-webkit-scrollbar-thumb:hover {
+    background: var(--st-color-steam-blue-alpha-50);
+  }
+
+  .st-search-combo__options[hidden],
+  .st-search-combo__option[hidden],
+  .st-search-combo__empty[hidden] {
+    display: none;
+  }
+
+  .st-search-combo__option {
+    display: block;
+    width: 100%;
+    min-height: 32px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--st-color-text-secondary);
+    padding: 6px 10px;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .st-search-combo__option:hover,
+  .st-search-combo__option:focus-visible,
+  .st-search-combo__option[aria-selected="true"] {
+    background: var(--st-color-primary-surface-hover);
+    color: var(--st-color-text-primary);
+    outline: none;
+  }
+
+  .st-search-combo__empty {
+    min-height: 32px;
+    color: var(--st-color-text-muted);
+    padding: 7px 10px;
+    box-sizing: border-box;
+  }
+  `;
+
+  const COMPONENT_VERSION = 'steam-buff-components-v5';
 
   if (root.STComponents?.version === COMPONENT_VERSION) {
     return;
   }
+
+  const AI_SERVICE_EDITOR_CSS = `
+    .ai-connection-models { display: grid; gap: 10px; padding-block: 14px; }
+    .ai-model-heading, .ai-model-row-actions, .ai-model-picker-search {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .ai-model-heading strong { margin-inline-end: auto; }
+    [data-ai-model-list] { display: grid; gap: 8px; }
+    .ai-model-row {
+      padding: 7px;
+      border: 1px solid var(--st-dialog-divider);
+      border-radius: 9px;
+      background: var(--st-color-surface-subtle);
+    }
+    .ai-model-row[data-ai-model-default] { border-inline-start-color: var(--st-color-border-primary-strong); }
+    .ai-model-row.dragging { opacity: .6; }
+    .ai-model-main {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1.15fr) minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 6px;
+    }
+    .ai-model-main [draggable] { cursor: grab; }
+    .ai-model-main [aria-expanded="true"] .ai-service-icon { transform: rotate(90deg); }
+    .ai-model-main [data-ai-editor-action="remove"]:hover { color: var(--st-color-danger); }
+    .ai-model-details, .ai-model-fields, .ai-model-effort, .ai-model-effort label {
+      display: grid;
+      gap: 8px;
+    }
+    .ai-model-details[hidden] { display: none; }
+    .ai-model-details { padding: 12px 4px 4px; }
+    .ai-model-fields { grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); }
+    .ai-model-fields label { display: grid; gap: 5px; }
+    .ai-model-fields .settings-control::placeholder { color: var(--st-color-text-secondary); opacity: 1; }
+    .ai-model-fields label, .ai-model-input-types, .ai-model-effort label { color: var(--st-color-text-secondary); }
+    .ai-model-input-types { padding: 0; border: 0; margin: 0; min-width: 0; }
+    .ai-model-input-types label, [data-ai-reasoning-actions] label { margin-inline-end: 10px; }
+    .ai-model-effort { grid-template-columns: minmax(0, .65fr) minmax(0, 1.35fr) auto; align-items: end; margin-block: 7px; }
+    .ai-model-reasoning { margin-block: 2px; }
+    .ai-model-reasoning p:empty { display: none; }
+    .ai-model-reasoning p { margin-block: 5px; color: var(--st-color-text-secondary); }
+    .ai-connection-settings, .ai-model-row-actions { border-top: 1px solid var(--st-dialog-divider); padding-top: 8px; }
+    .ai-connection-settings summary, .ai-model-reasoning summary { cursor: pointer; width: fit-content; padding-block: 4px; }
+    .ai-connection-headers { resize: vertical; font-family: monospace; }
+    .ai-model-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .settings-native-layer .ai-model-picker { width: min(430px, 100%); }
+    .ai-model-picker-search input { flex: 1; min-width: 0; }
+    .ai-model-picker-list { display: grid; max-height: min(320px, 44vh); overflow-y: auto; margin-block: 8px; }
+    .ai-model-picker-list label { display: flex; align-items: center; gap: 8px; min-height: 30px; overflow-wrap: anywhere; }
+    .ai-model-picker [role="status"]:empty { display: none; }
+    @media (prefers-reduced-motion: no-preference) {
+      .ai-model-main [data-ai-editor-action="expand"] .ai-service-icon { transition: transform 140ms ease; }
+    }
+    .ai-service-icon-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      width: 32px;
+      height: 32px;
+      min-width: 32px;
+      padding: 8px;
+      color: var(--st-color-text-secondary);
+    }
+    .ai-service-icon {
+      display: block;
+      flex: none;
+      width: 16px;
+      height: 16px;
+      background: currentColor;
+      mask-position: center;
+      mask-repeat: no-repeat;
+      mask-size: contain;
+      pointer-events: none;
+      forced-color-adjust: none;
+    }
+  `;
 
   const THEME = root.STTheme || {};
   const colors = THEME.colors || {};
@@ -116,7 +344,7 @@
    * @returns {HTMLStyleElement|null} 样式节点。
    */
   function ensureStyle(id, cssText = '', target = null) {
-    const doc = root.document || document;
+    const doc = target?.ownerDocument || root.document || document;
     if (!id || !doc?.createElement) {
       return null;
     }
@@ -867,10 +1095,43 @@
     },
   });
 
+  // 只刷新显式注册的界面文案。输入值、Steam 数据与可编辑内容不参与取词。
+  const labelBindings = new WeakMap();
+  function bindLabel(node, attribute, read) {
+    let bindings = labelBindings.get(node);
+    if (!bindings) {
+      bindings = new Map();
+      labelBindings.set(node, bindings);
+      node.setAttribute('data-st-ui-label', '');
+    }
+    let write;
+    if (attribute === 'textContent') {
+      const label = node.ownerDocument.createTextNode('');
+      node.replaceChildren(label);
+      write = () => { if (label.parentNode === node) label.data = read(); };
+    } else {
+      if (!['aria-label', 'placeholder', 'title', 'data-label'].includes(attribute)) throw new TypeError('Unsupported UI label attribute');
+      write = () => node.setAttribute(attribute, read());
+    }
+    bindings.set(attribute, write);
+    write();
+  }
+
+  function refreshLabels(container) {
+    if (!container) return;
+    const refresh = node => labelBindings.get(node)?.forEach(write => write());
+    refresh(container);
+    container.querySelectorAll('[data-st-ui-label]').forEach(refresh);
+  }
+
   root.STComponents = deepFreeze({
     version: COMPONENT_VERSION,
+    aiServiceEditorCss: AI_SERVICE_EDITOR_CSS,
     applyStyles,
     appendContent,
+    bindLabel,
+    refreshLabels,
+    searchComboCss,
     createStyledElement,
     ensureStyle,
     css,

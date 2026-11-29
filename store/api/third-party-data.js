@@ -11,7 +11,7 @@
 (() => {
   "use strict";
 
-  const api = window.STStore;
+  const api = globalThis.STStore;
   if (!api) return;
 
   const DEFAULT_PROVIDER = "isthereanydeal";
@@ -20,7 +20,6 @@
     url: "https://isthereanydeal.com/",
   });
   const DEFAULT_HISTORY_SINCE = "1996-07-01T00:00:00Z";
-  const UNSUPPORTED_MESSAGE = "当前平台暂不支持该能力。";
   const READY_CAPABILITIES = Object.freeze(new Set(["stable", "optional"]));
   const FESTIVAL_DEFAULT_BEFORE_MONTHS = 36;
   const FESTIVAL_DEFAULT_AFTER_MONTHS = 12;
@@ -332,19 +331,19 @@
     const provider = providerOf(providerId);
     if (!provider) {
       logConfigMissing(providerId, capability, "PROVIDER_UNSUPPORTED");
-      return { config, provider, state: failure("PROVIDER_UNSUPPORTED", "当前第三方数据服务暂不支持。", { provider: providerId, capability }) };
+      return { config, provider, state: failure("PROVIDER_UNSUPPORTED", globalThis.STI18n.text("priceService.unsupported", "当前第三方数据服务暂不支持。"), { provider: providerId, capability }) };
     }
     if (!providerEnabled(config)) {
       logConfigMissing(providerId, capability, "PROVIDER_DISABLED");
-      return { config, provider, state: failure("PROVIDER_DISABLED", "第三方数据服务已关闭", { provider: providerId, capability, source: source(provider) }) };
+      return { config, provider, state: failure("PROVIDER_DISABLED", globalThis.STI18n.text("store_priceHistory_providerDisabled", "第三方数据服务已关闭"), { provider: providerId, capability, source: source(provider) }) };
     }
     const key = text(config.isthereanydeal?.key);
     if (!key) {
       logConfigMissing(providerId, capability, "PROVIDER_CONFIG_MISSING");
-      return { config, provider, state: failure("PROVIDER_CONFIG_MISSING", "请先在第三方服务中配置 API Key。", { provider: providerId, capability, source: source(provider) }) };
+      return { config, provider, state: failure("PROVIDER_CONFIG_MISSING", globalThis.STI18n.text("priceService.setup", "请先在第三方服务中配置 API Key。"), { provider: providerId, capability, source: source(provider) }) };
     }
     if (!READY_CAPABILITIES.has(provider.capabilities?.[capability])) {
-      return { config, provider, state: failure("CAPABILITY_UNSUPPORTED", UNSUPPORTED_MESSAGE, { provider: providerId, capability, source: source(provider) }) };
+      return { config, provider, state: failure("CAPABILITY_UNSUPPORTED", globalThis.STI18n.text("priceService.capability", "当前平台暂不支持该能力。"), { provider: providerId, capability, source: source(provider) }) };
     }
     return { config, provider, state: null };
   }
@@ -356,13 +355,14 @@
       includeSteam: options.includeSteam !== false,
       pageCountry: options.pageCountry || config.country || "",
       requestId: options.requestId,
+      signal: options.signal,
       since: options.since || DEFAULT_HISTORY_SINCE,
       until: options.until || "",
     };
   }
 
   function errorState(error, capability, provider) {
-    return failure(error?.code || "PROVIDER_REQUEST_FAILED", error?.message || "第三方数据加载失败，请稍后重试。", {
+    return failure(error?.code || "PROVIDER_REQUEST_FAILED", error?.message || globalThis.STI18n.text("priceService.loadFailed", "第三方数据加载失败，请稍后重试。"), {
       provider: provider?.id || DEFAULT_PROVIDER,
       capability,
       source: source(provider),
@@ -477,10 +477,6 @@
       globalThis.STLoggerFactory.reportError(error, { domain: "store", feature: "api-third-party-data", event: "optional-game-info-failed", message: "商店功能处理失败", level: "warn", phase: "optionalGameInfo" });
       return null;
     }
-  }
-
-  function forecastBuilder() {
-    return api.features?.dataDisplayForecastPack || null;
   }
 
   async function getProviderStatus(options = {}) {
@@ -641,7 +637,7 @@
     const { config, provider } = status;
     const items = provider.normalizeSteamItems(options.items || []);
     if (!items.length) {
-      return failure("STEAM_ITEM_MISSING", "当前页面没有可查询的 Steam 商品 ID。", {
+      return failure("STEAM_ITEM_MISSING", globalThis.STI18n.text("priceService.noSteamId", "当前页面没有可查询的 Steam 商品 ID。"), {
         provider: provider.id,
         capability: "prices",
         source: source(provider),
@@ -652,11 +648,19 @@
       const lookup = await provider.lookupSteamItems(items, config, opt);
       const ids = lookup.data.ids || [];
       if (!ids.length) {
-        return failure("PROVIDER_GAME_NOT_FOUND", "ITAD 暂未收录当前 Steam 商品。", {
+        return failure("PROVIDER_GAME_NOT_FOUND", globalThis.STI18n.text("store_priceHistory_providerGameNotFound", "ITAD 暂未收录当前 Steam 商品。"), {
           provider: provider.id,
           capability: "prices",
           source: source(provider),
           data: { lookup: lookup.data },
+        });
+      }
+      if (options.steamOnlySummary === true) {
+        const steam = { ...opt, shops: [61] };
+        const storeLow = await provider.getStoreLow(ids, steam, config);
+        return success("prices", provider, { lookup: lookup.data, ids, storeLow: storeLow.data }, {
+          hit: lookup.cache?.hit === true && storeLow.cache?.hit === true,
+          ttlMs: Math.min(lookup.cache?.ttlMs || 0, storeLow.cache?.ttlMs || 0),
         });
       }
       const includeHistory = options.includeHistory !== false && text(options.mode).toLowerCase() !== "summary";
@@ -918,7 +922,7 @@
       ? text(options.pageCountry || "CN").toUpperCase()
       : text(config.isthereanydeal?.country || "CN").toUpperCase();
     if (!globalThis.STPriceComparisonCatalog?.getSteamPriceRegion?.(mainCountry)) {
-      return failure("STORE_PRICE_REGION_UNSUPPORTED", "当前主定价区不在价格图表固定目录中，请先在设置里重新选择。", {
+      return failure("STORE_PRICE_REGION_UNSUPPORTED", globalThis.STI18n.text("priceService.region", "当前主定价区不在价格图表固定目录中，请先在设置里重新选择。"), {
         provider: provider.id,
         capability: "prices",
         source: source(provider),
@@ -955,7 +959,7 @@
       const lookup = reuse ? cachedPart(previous.data.lookup) : await provider.lookupSteamItems(items, config, lookupOptions);
       const id = providerGameId({ lookup: lookup.data }, items[0]);
       if (!id) {
-        return failure("PROVIDER_GAME_NOT_FOUND", "ITAD 暂未收录当前 Steam 商品。", {
+        return failure("PROVIDER_GAME_NOT_FOUND", globalThis.STI18n.text("store_priceHistory_providerGameNotFound", "ITAD 暂未收录当前 Steam 商品。"), {
           provider: provider.id,
           capability: "prices",
           source: source(provider),
@@ -1155,7 +1159,7 @@
     const { config, provider } = status;
     const id = text(providerGameId);
     if (!id) {
-      return failure("PROVIDER_GAME_ID_MISSING", "缺少 ITAD 游戏 ID，无法查询价格历史。", {
+      return failure("PROVIDER_GAME_ID_MISSING", globalThis.STI18n.text("priceService.noGameId", "缺少 ITAD 游戏 ID，无法查询价格历史。"), {
         provider: provider.id,
         capability: "history",
         source: source(provider),
@@ -1169,67 +1173,6 @@
     }
   }
 
-  async function buildDiscountForecastPack(pageInfo = {}, options = {}) {
-    const builder = forecastBuilder();
-    const startedAt = now();
-    const appid = numericPageId(pageInfo);
-    if (!builder?.build) {
-      log?.warn?.("forecast-pack-build-failed", "价格预测数据包构建器缺失", {
-        appid,
-        durationMs: now() - startedAt,
-        errorCode: "FORECAST_PACK_BUILDER_MISSING",
-      });
-      return failure("FORECAST_PACK_BUILDER_MISSING", "价格预测模块未就绪。", { capability: "discountForecast" });
-    }
-    log?.info?.("forecast-pack-build-start", "开始构建价格预测数据包", { appid });
-    try {
-      const pricePack = options.pricePack || await getPricePack(pageInfo, options);
-      const pack = builder.build(pricePack, pageInfo, {
-        country: options.country || options.pageCountry,
-        steamPagePrice: options.steamPagePrice,
-        document: options.document,
-        now: options.now,
-        festivalData: options.festivalData,
-      });
-      if (pricePack?.ok !== true) {
-        log?.warn?.("forecast-pack-build-failed", "价格预测数据源不可用", {
-          appid,
-          durationMs: now() - startedAt,
-          errorCode: pricePack?.code || "FORECAST_SOURCE_UNAVAILABLE",
-        });
-        return failure("FORECAST_SOURCE_UNAVAILABLE", "价格预测数据暂不可用。", {
-          capability: "discountForecast",
-          provider: pricePack?.provider || DEFAULT_PROVIDER,
-          source: pricePack?.source || SOURCE,
-          data: {
-            pack,
-            errorCode: text(pricePack?.code),
-          },
-        });
-      }
-      log?.info?.("forecast-pack-build-success", "价格预测数据包构建完成", {
-        appid,
-        pricePointCount: pack.priceEvents.length,
-        sourceCount: pack.providerSources.length,
-        durationMs: now() - startedAt,
-      });
-      return success("discountForecast", {
-        id: pricePack.provider || DEFAULT_PROVIDER,
-        source: pricePack.source || SOURCE,
-      }, pack, pricePack.cache || { hit: false, ttlMs: 0 });
-    } catch (error) {
-      log?.error?.("forecast-pack-build-failed", "价格预测数据包构建异常", {
-        appid,
-        durationMs: now() - startedAt,
-        errorCode: error?.code || error?.name || "FORECAST_PACK_BUILD_FAILED",
-      });
-      return failure("FORECAST_PACK_BUILD_FAILED", "价格预测数据构建失败。", {
-        capability: "discountForecast",
-        data: { errorCode: text(error?.code || error?.name) },
-      });
-    }
-  }
-
   api.thirdPartyData = Object.freeze({
     getProviderStatus,
     testProvider,
@@ -1240,6 +1183,5 @@
     getPriceHistory,
     summarizePricePack,
     getSteamFestivals,
-    buildDiscountForecastPack,
   });
 })();

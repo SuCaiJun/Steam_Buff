@@ -47,9 +47,9 @@
     return !!value && typeof value === "object" && !Array.isArray(value);
   }
 
-  function localeOf(value) {
+  function localeOf(value, fallback = "zh_CN") {
     if (typeof root.STI18n?.normalizeLocale === "function") {
-      return root.STI18n.normalizeLocale(value);
+      return root.STI18n.normalizeLocale(value, fallback);
     }
     const raw = String(value || "").trim().replace("-", "_");
     if (LOCALES.includes(raw)) {
@@ -68,7 +68,7 @@
     if (lower === "ko" || lower.startsWith("ko_")) {
       return "ko";
     }
-    return "zh_CN";
+    return fallback;
   }
 
   function sectionDefaults(name) {
@@ -149,7 +149,11 @@
   }
 
   function normalize(settingsValue, stats) {
-    const src = isPlainObject(settingsValue) ? settingsValue : {};
+    let src = isPlainObject(settingsValue) ? settingsValue : {};
+    if (isPlainObject(src.features) && !Object.hasOwn(src.features, "download-manager-enhancement") &&
+      ["download-auto-shutdown", "download-batch-actions"].some(key => Object.hasOwn(src.features, key)))
+      src = { ...src, features: { ...src.features, "download-manager-enhancement":
+        src.features["download-auto-shutdown"] !== false || src.features["download-batch-actions"] !== false } };
     const out = {};
     const box = stats || emptyStats();
     for (const name of sections()) {
@@ -158,7 +162,6 @@
           out.uiLocale = localeOf(src.uiLocale);
           box.imported += 1;
         } else {
-          out.uiLocale = localeOf();
           box.defaulted += 1;
         }
         continue;
@@ -175,10 +178,23 @@
         else box.defaulted += out[name].items.length;
         continue;
       }
+      if (name === "workflow") {
+        if (Object.hasOwn(src, name)) { out[name] = root.STAutomation.normalize(src[name]); box.imported += 1; }
+        continue;
+      }
+      if (name === "ai") {
+        out.ai = root.STAI.serviceSettings(root.STAI.migrateV222Service(src.ai, { snapshot: true }) ?? src.ai);
+        if (Object.hasOwn(src, name)) box.imported += 1;
+        continue;
+      }
       out[name] = copyKnown(src[name], sectionDefaults(name), box);
     }
+    if (!Object.hasOwn(src, "workflow") && Object.hasOwn(src, "familyLibrary")) {
+      out.familyLibrary = root.STFamilyLibrary.settings(src.familyLibrary);
+      box.imported += 1;
+    }
     for (const name of Object.keys(src)) {
-      if (!sections().includes(name)) {
+      if (!Object.hasOwn(out, name) && !sections().includes(name)) {
         const extra = src[name];
         box.skipped += isPlainObject(extra) ? (Object.keys(extra).length || 1) : 1;
       }
@@ -186,20 +202,27 @@
     return stats ? { settings: out, stats: box } : out;
   }
 
-  function defaultsPack() {
+  async function defaultsPack(locale = "zh_CN") {
     const out = {};
     for (const name of sections()) {
-      out[name] = name === "uiLocale" ? "zh_CN" : clone(sectionDefaults(name));
+      if (name === "workflow") out[name] = await root.STAutomation.loadDefaults(locale);
+      else if (name === "ai") {
+        const ai = root.STAI.serviceSettings();
+        await root.STI18n.load(locale);
+        ai.connections[0].name = root.STI18n.forLocale(locale)("seed.ai.default", "默认 AI 服务");
+        out.ai = ai;
+      }
+      else out[name] = name === "uiLocale" ? locale : clone(sectionDefaults(name));
     }
     return out;
   }
 
-  async function pack() {
+  async function pack(options = {}) {
     const store = storage();
     if (typeof store.getPanelSettings !== "function") {
       throw new Error("设置面板读取接口不可用");
     }
-    return normalize(await store.getPanelSettings());
+    return normalize(await store.getPanelSettings({ ...options, workflow: true }));
   }
 
   async function write(settingsValue, diagnostics = {}) {

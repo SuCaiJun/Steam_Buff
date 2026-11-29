@@ -14,6 +14,7 @@
   importScripts(chrome.runtime.getURL("shared/config.js"));
   importScripts(chrome.runtime.getURL("shared/client-environment.js"));
   importScripts(chrome.runtime.getURL("shared/family-library.js"));
+  importScripts(chrome.runtime.getURL("shared/cart-restore.js"));
   importScripts(chrome.runtime.getURL("onboarding/contract.js"));
   importScripts(chrome.runtime.getURL("shared/logger-schema.js"));
   importScripts(chrome.runtime.getURL("extension/background-logger.js"));
@@ -31,27 +32,58 @@
   importScripts(chrome.runtime.getURL("shared/logger-factory.js"));
   importScripts(chrome.runtime.getURL("extension/background-debug.js"));
   importScripts(chrome.runtime.getURL("shared/error-boundary.js"));
+  importScripts(chrome.runtime.getURL("shared/i18n.js"));
+  importScripts(chrome.runtime.getURL("shared/settings-bus.js"));
   importScripts(chrome.runtime.getURL("shared/utils/network-request.js"));
+  importScripts(chrome.runtime.getURL("extension/background-cart.js"));
   importScripts(chrome.runtime.getURL("shared/lifecycle-prompt-contract.js"));
   importScripts(chrome.runtime.getURL("extension/background-lifecycle.js"));
-  importScripts(chrome.runtime.getURL("extension/background-update.js"));
   importScripts(chrome.runtime.getURL("vendor/fflate/fflate.js"));
   importScripts(chrome.runtime.getURL("ai/config.js"));
+  importScripts(chrome.runtime.getURL("vendor/htmlparser2/parser.js"));
+  importScripts(chrome.runtime.getURL("extension/steam-store-search.js"));
+  importScripts(chrome.runtime.getURL("extension/background-ai-search.js"));
+  importScripts(chrome.runtime.getURL("extension/background-ai-chat.js"));
   importScripts(chrome.runtime.getURL("shared/price-comparison-catalog.js"));
   importScripts(chrome.runtime.getURL("shared/game-links.js"));
+  importScripts(chrome.runtime.getURL("shared/auth-session.js"));
   importScripts(chrome.runtime.getURL("settings/catalog.js"));
   importScripts(chrome.runtime.getURL("settings/membership.js"));
   importScripts(chrome.runtime.getURL("settings/storage.js"));
   importScripts(chrome.runtime.getURL("shared/achievement-translations.js"));
+  importScripts(chrome.runtime.getURL("shared/workflow-fields.js"));
+  importScripts(chrome.runtime.getURL("translate/ai-prompts.js"));
+  importScripts(chrome.runtime.getURL("ai/prompts.js"));
+  importScripts(chrome.runtime.getURL("shared/workflow-data.js"));
+  importScripts(chrome.runtime.getURL("shared/workflow.js"));
+  importScripts(chrome.runtime.getURL("shared/automation-calendar.js"));
+  importScripts(chrome.runtime.getURL("shared/automation.js"));
   importScripts(chrome.runtime.getURL("extension/background-achievements.js"));
   importScripts(chrome.runtime.getURL("shared/message-center.js"));
+  importScripts(chrome.runtime.getURL("extension/message-migration.js"));
   importScripts(chrome.runtime.getURL("extension/background-messages.js"));
+  importScripts(chrome.runtime.getURL("extension/background-update.js"));
+  importScripts(chrome.runtime.getURL("extension/background-steam-account.js"));
+  importScripts(chrome.runtime.getURL("extension/background-steam-read.js"));
+  importScripts(chrome.runtime.getURL("extension/background-steam-store-tools.js"));
+  importScripts(chrome.runtime.getURL("extension/background-steam-wishlist.js"));
+  importScripts(chrome.runtime.getURL("store/page/dlc-freelicense-inject.js"));
+  importScripts(chrome.runtime.getURL("extension/background-steam-commerce.js"));
+  importScripts(chrome.runtime.getURL("extension/background-steam-wallet.js"));
+  importScripts(chrome.runtime.getURL("extension/background-steam-checkout.js"));
+  importScripts(chrome.runtime.getURL("extension/background-account-tools.js"));
   importScripts(chrome.runtime.getURL("extension/background-family.js"));
+  importScripts(chrome.runtime.getURL("extension/automation-store.js"));
+  importScripts(chrome.runtime.getURL("extension/automation-schedule.js"));
+  importScripts(chrome.runtime.getURL("extension/workflow-script/client.js"));
+  importScripts(chrome.runtime.getURL("extension/background-automation.js"));
   importScripts(chrome.runtime.getURL("settings/panel-snapshot.js"));
   importScripts(chrome.runtime.getURL("settings/settings-cloud.js"));
-  importScripts(chrome.runtime.getURL("shared/auth-session.js"));
+  importScripts(chrome.runtime.getURL("extension/settings-cloud-vault.js"));
+  importScripts(chrome.runtime.getURL("extension/settings-cloud-data.js"));
   importScripts(chrome.runtime.getURL("shared/auth-client.js"));
   importScripts(chrome.runtime.getURL("shared/user-names-snapshot.js"));
+  importScripts(chrome.runtime.getURL("extension/settings-cloud-remotes.js"));
   importScripts(chrome.runtime.getURL("extension/background-settings-sync.js"));
   importScripts(chrome.runtime.getURL("extension/background-user-names-sync.js"));
 
@@ -98,6 +130,8 @@
     "shared/user-names-table.js",
     "shared/message-center.js",
     "extension/runtime/message-center-bridge.js",
+    "shared/review-regex.js",
+    "extension/runtime/automation-bridge.js",
     "extension/content.js",
   ]);
   const STEAM_LOOPBACK_GUARD_FILES = Object.freeze([
@@ -138,9 +172,20 @@
     "shared/auth-session.js",
     "shared/message-center.js",
     "extension/runtime/message-center-bridge.js",
+    "shared/review-regex.js",
+    "extension/runtime/automation-bridge.js",
   ]);
   const SETTINGS_SHARED_SCRIPTS = Object.freeze([
     "ai/config.js",
+    "shared/workflow-fields.js",
+    "shared/family-library.js",
+    "shared/achievement-translations.js",
+    "translate/ai-prompts.js",
+    "ai/prompts.js",
+    "shared/workflow-data.js",
+    "shared/workflow.js",
+    "shared/automation-calendar.js",
+    "shared/automation.js",
     "shared/client-environment.js",
     "shared/config.js",
     "shared/logger-schema.js",
@@ -151,6 +196,7 @@
     "shared/styles/theme.js",
     "shared/utils/dom.js",
     "shared/styles/components.js",
+    "shared/ui-feedback.js",
     "shared/page-context.js",
     "shared/runtime/kernel.js",
     "shared/runtime/message-bus.js",
@@ -172,10 +218,12 @@
     "shared/styles/theme.js",
     "shared/utils/dom.js",
     "shared/styles/components.js",
+    "shared/ui-feedback.js",
     "settings/ui/assets.js",
     "settings/ui/styles.js",
     "settings/ui/scroll-targets.js",
     "settings/ui/page-translate.js",
+    "ai/chat-launcher.js",
     "settings/floating-rail.js",
     "settings/api/request.js",
     "settings/update-log-renderer.js",
@@ -188,6 +236,7 @@
   const SETTINGS_UI_SCRIPTS = Object.freeze([
     "shared/styles/theme.js",
     "shared/styles/components.js",
+    "shared/ui-feedback.js",
     "settings/api/request.js",
     "settings/update-log-renderer.js",
     "settings/update-checker.js",
@@ -211,11 +260,16 @@
     "settings/pages/account/actions.js",
     "settings/pages/account.js",
     "settings/startup-animation.js",
-    "settings/ui/html.js",
+    "shared/utils/html.js",
+    "shared/ui/search-combo.js",
     "settings/ui/assets.js",
     "settings/ui/styles.js",
     "shared/dialog-lifecycle.js",
     "settings/ui/dialogs.js",
+    "settings/pages/automation-instructions.js",
+    "settings/pages/workflow-tools.js", "settings/pages/workflow-values.js", "settings/pages/automation-editor.js",
+    "settings/pages/workflow.js",
+    "settings/settings-cloud-prompt.js",
     "settings/settings-cloud-ui.js",
     "settings/ui/toast.js",
     "settings/ui/fields.js",
@@ -243,6 +297,7 @@
     "shared/errors.js",
     "shared/utils/dom.js",
     "shared/styles/components.js",
+    "shared/ui-feedback.js",
     "shared/utils/format.js",
     "shared/price-comparison-catalog.js",
     "shared/performance-monitor.js",
@@ -281,7 +336,7 @@
     "settings/catalog.js",
     "settings/membership.js",
     "settings/storage.js",
-    "settings/ui/html.js",
+    "shared/utils/html.js",
     "settings/ui/styles.js",
     "shared/dialog-lifecycle.js",
     "settings/ui/dialogs.js",
@@ -302,10 +357,6 @@
       "extension/runtime/qrcode.js",
       "store/features/game-links/feature.js",
       "store/features/data-display/forecast-pack.js",
-      "vendor/markdown-it/markdown-it.min.js",
-      "vendor/dompurify/purify.min.js",
-      "store/features/data-display/markdown.js",
-      "store/features/data-display/ai-forecast.js",
       "store/features/data-display/charts.js",
       "store/features/data-display/view.js",
       "store/features/data-display/feature.js",
@@ -322,13 +373,17 @@
       "store/features/dlc/dlc-bridge.js",
       "store/features/dlc/dlc-scan.js",
       "store/features/dlc/dlc-checkboxes.js",
+      "shared/cart-restore.js",
       "store/features/cart/cart-select.js",
       "shared/review-regex.js",
       "store/features/review/review-filter-core.js",
       "store/features/review/review-filter.js",
       "store/features/search/search-suggestions.js",
       "store/features/price/wishlist-dom.js",
+      "shared/app-title-names.js",
+      "shared/game-info-editor.js",
       "store/features/search/title-custom-name.js",
+      "shared/game-notes-api.js",
       "store/features/notes/game-notes.js",
     ]),
     wishlist: Object.freeze([
@@ -345,7 +400,10 @@
       "store/features/reminders/subscription-info.js",
       "store/features/reminders/family-library-owned-marker.js",
       "store/features/price/wishlist-dom.js",
+      "shared/app-title-names.js",
+      "shared/game-info-editor.js",
       "store/features/search/title-custom-name.js",
+      "shared/game-notes-api.js",
       "store/features/notes/game-notes.js",
     ]),
     search: Object.freeze([
@@ -356,11 +414,13 @@
       "store/features/search/search-suggestions.js",
       "store/features/reminders/subscription-info.js",
       "store/features/reminders/family-library-owned-marker.js",
+      "shared/game-notes-api.js",
       "store/features/notes/game-notes.js",
     ]),
     cart: Object.freeze([
       "store/api/subscription-info.js",
       "store/features/reminders/app-card-badge-scanner.js",
+      "shared/cart-restore.js",
       "store/features/cart/cart-select.js",
       "store/features/search/search-suggestions.js",
       "store/features/reminders/subscription-info.js",
@@ -377,6 +437,7 @@
       "store/features/search/search-suggestions.js",
       "store/features/reminders/subscription-info.js",
       "store/features/reminders/family-library-owned-marker.js",
+      "shared/game-notes-api.js",
       "store/features/notes/game-notes.js",
       "store/features/funds/custom-wallet-amount.js",
     ]),
@@ -388,6 +449,7 @@
   const STORE_INJECT_BATCH_SIZE = 16;
   // 登记加载期读取和初始化契约要求的依赖；业务启动仍等待基础脚本和当前页面模块全部就绪
   const STORE_SCRIPT_DEPENDENCIES = Object.freeze({
+    "shared/ui-feedback.js": ["shared/styles/components.js"],
     "shared/styles/components.js": ["shared/styles/theme.js", "shared/utils/dom.js"],
     "shared/utils/dom.js": ["shared/logger-factory.js"],
     "shared/page-context.js": ["shared/config.js"],
@@ -410,28 +472,30 @@
     "store/runtime/settings-gate.js": ["settings/storage.js", "settings/membership.js", "shared/logger-factory.js"],
     "store/runtime/url-watch.js": ["store/runtime/feature-registry.js", "shared/logger-factory.js"],
     "store/runtime/purchase-recover.js": ["store/runtime/dom.js", "shared/logger-factory.js"],
-    "settings/catalog.js": ["shared/price-comparison-catalog.js", "shared/game-links.js"],
+    "settings/catalog.js": ["shared/client-environment.js", "shared/price-comparison-catalog.js", "shared/game-links.js"],
     "settings/membership.js": ["shared/logger-factory.js"],
-    "settings/storage.js": ["settings/catalog.js", "settings/membership.js", "shared/logger-factory.js", "shared/i18n.js", "shared/settings-bus.js"],
+    "settings/storage.js": ["settings/catalog.js", "settings/membership.js", "shared/auth-session.js", "shared/logger-factory.js", "shared/i18n.js", "shared/settings-bus.js"],
     "settings/ui/styles.js": ["shared/styles/components.js"],
+    "shared/ui/search-combo.js": ["shared/utils/html.js"],
     "settings/ui/dialogs.js": ["shared/logger-factory.js"],
     "settings/ui/toast.js": ["shared/logger-factory.js"],
     "store/api/request.js": ["store/runtime/cache.js", "shared/config.js", "shared/runtime/message-bus.js", "shared/logger-factory.js"],
     "store/features/player-stats/feature.js": ["shared/utils/player-stats.js", "shared/utils/player-stats-ui.js"],
     "store/features/game-links/feature.js": ["shared/game-links.js", "shared/utils/game-links-ui.js", "extension/runtime/qrcode.js", "store/runtime/styles.js"],
     "extension/runtime/qrcode.js": ["vendor/qrcode-generator/qrcode-generator.js"],
-    "store/features/data-display/view.js": ["store/features/data-display/charts.js", "store/features/data-display/forecast-pack.js", "store/features/data-display/ai-forecast.js"],
+    "store/features/data-display/view.js": ["store/features/data-display/charts.js", "store/features/data-display/forecast-pack.js"],
     "store/features/data-display/feature.js": ["store/features/data-display/view.js"],
     "store/features/data-display/panel.js": ["store/features/data-display/feature.js", "store/runtime/dom.js"],
     "store/features/reminders/subscription-info.js": ["store/api/subscription-info.js"],
     "store/features/dlc/dlc-checkboxes.js": ["store/features/dlc/dlc-bridge.js", "store/features/dlc/dlc-scan.js"],
     "store/features/review/review-filter.js": ["store/features/review/review-filter-core.js"],
-    "store/features/search/title-custom-name.js": ["store/features/price/wishlist-dom.js"],
-    "store/features/notes/game-notes.js": ["store/features/price/wishlist-dom.js"],
+    "shared/game-info-editor.js": ["shared/app-title-names.js", "shared/ui-feedback.js"],
+    "store/features/search/title-custom-name.js": ["store/features/price/wishlist-dom.js", "shared/app-title-names.js", "shared/game-info-editor.js"],
+    "store/features/notes/game-notes.js": ["store/features/price/wishlist-dom.js", "shared/game-notes-api.js"],
     "store/main.js": ["store/features/features.js"],
   });
   const CONTENT_MARK = "steamBuffContentStarted";
-  const CONTENT_MARK_VERSION = "steam-buff-runtime-v59";
+  const CONTENT_MARK_VERSION = "steam-buff-runtime-v85";
   const RUNTIME_READY_ATTR = "steamBuffRuntimeReady";
   const RUNTIME_READY_OPERATION_ATTR = "steamBuffRuntimeReadyOperationId";
   const STEAM_RUNTIME_READY_WAIT_MS = 6000;
@@ -499,13 +563,16 @@
   const STEAM_ROOT_MENU_BROWSER_FALLBACK = "https://sucaijun.com/";
   const STEAM_ROOT_MENU_EXTENSIONS_URL = "chrome://extensions/";
   const STEAM_ROOT_MENU_SETTINGS_PAGE = "settings/center.html";
+  const CLOUD_CARD_PAGE = "settings/cloud-card.html";
+  const CLOUD_CARD_ACTIONS = ["select-provider", "authorize-webdav", "configure-webdav", "enable", "disable", "sync"];
+  const CLOUD_CONFIRMATIONS = ["devices", "restore", "reset", "conflict", "recovery"];
+  const cloudConfirmations = new Map();
   const STEAM_ROOT_MENU_REFOCUS_DELAY_MS = 200;
   const AI_PERMISSION_PAGE = "permissions/ai/index.html";
   const AI_PERMISSION_SESSION_PREFIX = "st.aiGatewayPermission.session.v1.";
   const AI_PERMISSION_TAB_PREFIX = "st.aiGatewayPermission.tab.v1.";
   const AI_PERMISSION_WINDOW_PREFIX = "st.aiGatewayPermission.window.v1.";
   const AI_PERMISSION_SESSION_TTL_MS = 5 * 60 * 1000;
-  const AI_STREAM_PORT = "AI_CHAT_COMPLETIONS_STREAM";
   const AI_FORECAST_SESSION_STORAGE_PREFIX = "st.aiDiscountForecast.session.v1.";
   const AI_FORECAST_SESSION_CLEANUP_ALARM = "steam-buff-ai-forecast-session-cleanup";
   const AI_FORECAST_SESSION_CLEANUP_PERIOD_MINUTES = 24 * 60;
@@ -1076,14 +1143,27 @@
     });
   }
 
-  // 云端只能从正式 HTTPS v1 顶层页面请求切换当前标签
+  // 只有当前版本的正式云端顶层页面可以请求切换当前标签
   function isOnboardingCloudSender(sender) {
     const url = senderUrlObject(sender);
     return !!url
       && url.origin === CFG.urls.onboardingOrigin
-      && url.pathname === "/wizard/v1/"
+      && url.pathname === CFG.urls.onboardingPath
       && sender?.frameId === 0
       && Number.isInteger(sender?.tab?.id);
+  }
+
+  async function onboardingLocale(request, sender, sendResponse) {
+    if (!isOnboardingCloudSender(sender)) throw new Error("云端引导页来源无效");
+    const { storage, panelSnapshot } = globalThis.STSettings;
+    if (request.type === ONBOARDING.MESSAGES.getLocale) {
+      sendResponse({ success: true, ...await storage.getOnboardingState() });
+      return;
+    }
+    if (!panelSnapshot.LOCALES.includes(request.locale)) throw new Error("引导语言无效");
+    const locale = await storage.setUiLocale(request.locale, { reason: "onboarding-language" });
+    if (locale !== request.locale) throw new Error("引导语言保存失败");
+    sendResponse({ success: true, locale });
   }
 
   function openOnboardingLocalPage(request, sender, sendResponse) {
@@ -1443,11 +1523,12 @@
       globalThis.STLoggerSchema?.markJsonError?.(error);
       const result = new TypeError("Steam 实时在线人数响应不是 JSON");
       result.cause = error;
+      result.code = "AI_TOOL_RESPONSE_INVALID";
       throw result;
     }
     const count = payload?.response?.player_count;
     if (typeof count !== "number" || !Number.isFinite(count) || count < 0) {
-      throw new TypeError("Steam 实时在线人数响应无效");
+      throw Object.assign(new TypeError("Steam 实时在线人数响应无效"), { code: "AI_TOOL_RESPONSE_INVALID" });
     }
     return count;
   }
@@ -1486,11 +1567,21 @@
     const startedAt = Date.now();
     try {
       return await globalThis.STNetworkRequest.run(timeoutMs, async (signal, check) => {
-        const response = await fetch(url, { ...init, signal });
+        let response;
+        try { response = await fetch(url, { ...init, signal }); }
+        catch (error) {
+          if (error.name === "TypeError") error.code = "NETWORK_REQUEST_FAILED";
+          throw error;
+        }
         diagnostics = { ...globalThis.STLoggerSchema.httpFacts(response), networkDurationMs: Date.now() - startedAt };
         phase = "response-read";
         const readStartedAt = Date.now();
-        const data = await response.text();
+        let data;
+        try { data = await response.text(); }
+        catch (error) {
+          if (error.name === "TypeError") error.code = "NETWORK_REQUEST_FAILED";
+          throw error;
+        }
         diagnostics.bodyLength = data.length;
         diagnostics.readDurationMs = Date.now() - readStartedAt;
         backgroundLogger("api-request").debug("api-response-details", "API 请求诊断正文", {
@@ -1541,7 +1632,7 @@
     let diagnostics;
     let phase = "network";
     try {
-      const result = await fetchDiagnosticText(url, { method: "GET", headers: { Accept: "application/json" }, cache: "no-cache", credentials: "omit" }, request?.timeoutMs ?? STORE_FETCH_TIMEOUT_MS);
+      const result = await fetchDiagnosticText(url, { method: "GET", headers: { Accept: "application/json" }, cache: "no-cache", credentials: "omit" }, request?.timeoutMs ?? STORE_FETCH_TIMEOUT_MS, request?.signal);
       const { response, data } = result;
       diagnostics = result.diagnostics;
       phase = "http";
@@ -1644,11 +1735,6 @@
     return `HTTP状态码错误: ${status}`;
   }
 
-  function aiLimit(conf) {
-    const limit = globalThis.STAI?.concurrency?.(conf);
-    return Number.isFinite(limit) ? limit : 10;
-  }
-
   function aiGatewayPermissionPattern(value) {
     return globalThis.STAI?.hostPermissionPattern?.(value) || "";
   }
@@ -1677,12 +1763,16 @@
     });
   }
 
+  function isAiGatewayPermissionSender(request, sender) {
+    return isSettingsSender(sender) || (request.purpose === undefined && isTopOnboardingSender(sender));
+  }
+
   function checkAiGatewayPermission(request, sender, sendResponse) {
-    if (!isSettingsSender(sender)) {
+    if (!isAiGatewayPermissionSender(request, sender)) {
       sendResponse({ success: false, code: "AI_HOST_PERMISSION_SENDER_REJECTED", error: "AI 网关权限检查来源无效" });
       return;
     }
-    const origin = aiGatewayPermissionPattern(request?.host);
+    const origin = request.purpose === "workflow-http" && !globalThis.STWorkflow.httpUrl(request.host) ? "" : aiGatewayPermissionPattern(request?.host);
     const sourceTabId = sender?.tab?.id;
     const sourceFrameId = sender?.frameId;
     if (!origin) {
@@ -1704,7 +1794,7 @@
   }
 
   function requestAiGatewayPermission(request, sender, sendResponse) {
-    if (!isSettingsSender(sender)) {
+    if (!isAiGatewayPermissionSender(request, sender)) {
       sendResponse({ success: false, code: "AI_HOST_PERMISSION_SENDER_REJECTED", error: "AI 网关权限申请来源无效" });
       return;
     }
@@ -1717,8 +1807,7 @@
       sendResponse({ success: false, code: "AI_HOST_PERMISSION_UNAVAILABLE", error: "AI 网关权限申请不可用" });
       return;
     }
-    chrome.permissions.request({ origins: [origin] }, (granted) => {
-      const error = chrome.runtime.lastError;
+    requestOptionalSitePermission(origin, (granted, error) => {
       if (error) {
         sendResponse({
           success: false,
@@ -1736,6 +1825,114 @@
           code: "AI_HOST_PERMISSION_DENIED",
           error: "未获得当前 AI 网关的访问权限",
         }),
+      });
+    });
+  }
+
+  function requestOptionalSitePermission(pattern, done) {
+    chrome.permissions.request({ origins: [pattern] }, granted => done(granted === true, chrome.runtime.lastError));
+  }
+
+  function isCloudCardSender(sender) {
+    const origin = "chrome-extension://" + chrome.runtime.id;
+    const source = senderUrlObject(sender);
+    if (!Number.isInteger(sender?.frameId) || sender.frameId <= 0 || sender.origin !== origin
+      || source?.protocol !== "chrome-extension:" || source.hostname !== chrome.runtime.id || source.pathname !== "/" + CLOUD_CARD_PAGE) return false;
+    const tab = senderUrlObject({ url: sender.tab?.url });
+    return tab?.protocol === "https:" && (MATCH.isSteamPoweredLikeHost(tab.hostname) || MATCH.isSteamCommunityLikeHost(tab.hostname));
+  }
+
+  function openPrivateCloudSettings(request, embedded, sendResponse) {
+    const url = new URL(chrome.runtime.getURL(STEAM_ROOT_MENU_SETTINGS_PAGE));
+    url.searchParams.set("category", "extension-settings");
+    let id;
+    if (Object.hasOwn(request, "intent")) {
+      const { intent, channelId, expectedSession, recoveryId } = request;
+      const hash = globalThis.STSettingsCloud.HASH;
+      if (!embedded || !CLOUD_CONFIRMATIONS.includes(intent) || (channelId !== null && typeof channelId !== "string")
+        || !(hash.test(expectedSession) || (intent === "restore" && expectedSession === ""))
+        || (intent === "recovery" && !hash.test(recoveryId))) {
+        sendResponse({ success: false, code: "cloud-sender", error: "云同步确认请求无效" });
+        return;
+      }
+      const now = Date.now();
+      for (const [key, entry] of cloudConfirmations) if (entry.expires <= now) cloudConfirmations.delete(key);
+      id = crypto.randomUUID();
+      cloudConfirmations.set(id, { intent, channelId, expectedSession, expires: now + 60000, ...(intent === "recovery" && { recoveryId }) });
+      url.searchParams.set("cloudRequest", id);
+    }
+    chrome.tabs.create({ url: url.href }, () => {
+      const error = chrome.runtime.lastError;
+      if (error) {
+        if (id) cloudConfirmations.delete(id);
+        globalThis.STLoggerFactory.reportError(new Error(error.message), {
+          domain: "background", feature: "settings-cloud", event: "settings-cloud-open-private-settings-failed",
+          message: "打开独立云同步设置页失败", operationId: request.operationId,
+        });
+      }
+      sendResponse(error ? { success: false, code: "cloud-open", error: "无法打开独立设置页" } : { success: true });
+    });
+  }
+
+  function settingsCloudMessage(request, sender, sendResponse) {
+    const loginSync = request.action === "sync" && request.reason === "login";
+    const embedded = isCloudCardSender(sender);
+    if (sender?.id !== chrome.runtime.id || (!embedded && (sender.frameId !== 0
+      || !(isSettingsSender(sender) || (loginSync && isOnboardingSender(sender)))))) {
+      sendResponse({ success: false, code: "cloud-sender", error: "云同步操作来源无效" });
+      return;
+    }
+    if (request.action === "take-private-confirmation") {
+      const source = senderUrlObject(sender);
+      const id = request.requestId;
+      const entry = cloudConfirmations.get(id);
+      if (embedded || source?.protocol !== "chrome-extension:" || source.searchParams.get("cloudRequest") !== id) {
+        sendResponse({ success: false, code: "cloud-sender", error: "云同步确认请求来源无效" });
+        return;
+      }
+      cloudConfirmations.delete(id);
+      if (!entry || entry.expires <= Date.now()) {
+        sendResponse({ success: false, code: "stale-prompt", error: "云同步确认请求已失效" });
+        return;
+      }
+      const { expires, ...confirmation } = entry;
+      sendResponse({ success: true, confirmation });
+      return;
+    }
+    if (request.action === "open-private-settings") {
+      return openPrivateCloudSettings(request, embedded, sendResponse);
+    }
+    if (embedded && (!CLOUD_CARD_ACTIONS.includes(request.action) || request.reason !== "manual"
+      || Object.hasOwn(request, "settingsClosed"))) {
+      sendResponse({ success: false, code: "cloud-sender", error: "请在扩展独立页确认此操作" });
+      return;
+    }
+    // 保留登录与面板生命周期触发的后台同步。用户操作与冲突选择来自独立扩展页
+    const panelLifecycle = request.action === "sync" && (request.reason === "open-settings"
+      || (request.reason === "debounce" && request.settingsClosed === true));
+    if (!loginSync && !panelLifecycle && senderUrlObject(sender)?.protocol !== "chrome-extension:") {
+      sendResponse({ success: false, code: "cloud-sender", error: "请在扩展设置中心操作云同步" });
+      return;
+    }
+    if (request.action !== "authorize-webdav") {
+      return globalThis.STBackgroundSettingsSync.handleMessage(request, sender, sendResponse, { embedded });
+    }
+    const url = globalThis.STSettingsCloud.webdavDirectory(request.directory);
+    const pattern = globalThis.STAI.hostPermissionPattern(url.origin);
+    if (!pattern || !chrome.permissions?.request) {
+      sendResponse({ success: false, code: "webdav-permission", error: "WebDAV 站点授权不可用" });
+      return;
+    }
+    // 浏览器权限请求必须直接使用设置按钮传来的用户手势
+    requestOptionalSitePermission(pattern, (granted, error) => {
+      if (error) {
+        globalThis.STLoggerFactory.reportError(new Error(error.message), {
+          domain: "background", feature: "settings-cloud", event: "settings-cloud-webdav-permission-failed",
+          message: "申请 WebDAV 站点授权失败", operationId: request.operationId,
+        });
+      }
+      sendResponse(granted ? { success: true } : {
+        success: false, code: error ? "webdav-permission" : "webdav-permission-denied", error: "未获得 WebDAV 站点访问权限",
       });
     });
   }
@@ -1911,13 +2108,13 @@
   }
 
   async function openAiGatewayPermission(request, sender, sendResponse) {
-    if (!isSettingsSender(sender)) {
+    if (!isAiGatewayPermissionSender(request, sender)) {
       sendResponse({ success: false, code: "AI_HOST_PERMISSION_SENDER_REJECTED", error: "AI 网关授权页打开来源无效" });
       return;
     }
     const requestId = aiPermissionRequestId(request?.requestId);
     const operationId = String(request?.operationId || "").slice(0, 120);
-    const origin = aiGatewayPermissionPattern(request?.host);
+    const origin = request.purpose === "workflow-http" && !globalThis.STWorkflow.httpUrl(request.host) ? "" : aiGatewayPermissionPattern(request?.host);
     const sourceTabId = sender?.tab?.id;
     const sourceFrameId = sender?.frameId;
     if (!requestId) {
@@ -1950,6 +2147,7 @@
       requestId,
       operationId,
       origin,
+      ...(request.purpose === "workflow-http" ? { purpose: "workflow-http" } : {}),
       sourceTabId,
       sourceFrameId,
       authTabId: null,
@@ -2041,7 +2239,7 @@
         sendResponse({ success: false, code: "AI_HOST_PERMISSION_SESSION_EXPIRED", error: "授权请求已失效，请返回设置中心重新发起" });
         return;
       }
-      sendResponse({ success: true, requestId, origin: session.origin, expiresAt: session.expiresAt });
+      sendResponse({ success: true, requestId, origin: session.origin, expiresAt: session.expiresAt, ...(session.purpose ? { purpose: session.purpose } : {}) });
     } catch (error) {
       logError("ai", "ai-permission-session-bind-failed", "AI 授权页面绑定失败", error, {
         operationId: session.operationId,
@@ -2073,7 +2271,7 @@
   }
 
   async function cancelAiGatewayPermission(request, sender, sendResponse) {
-    if (!isSettingsSender(sender)) {
+    if (!isAiGatewayPermissionSender(request, sender)) {
       sendResponse({ success: false, code: "AI_HOST_PERMISSION_SENDER_REJECTED", error: "AI 网关授权取消来源无效" });
       return;
     }
@@ -2238,8 +2436,33 @@
       : { url: STEAM_ROOT_MENU_BROWSER_FALLBACK, source: "fallback" };
   }
 
+  function isSteamRootMenuLabelsSender(sender) {
+    if (sender?.id !== chrome.runtime.id) return false;
+    if (isSteamLoopbackUrl(sender.url)) return true;
+    // Steam CEF 的顶层菜单以 about:blank 发送消息，浏览器在 origin 中提供继承的 Steam 来源
+    if (sender.frameId !== 0 || sender.origin !== `https://${CFG.hosts.steamLoopback}`) return false;
+    const url = senderUrlObject({ url: sender.url });
+    return url?.protocol === "about:" && url.pathname === "blank";
+  }
+
   async function openSteamRootMenuChromiumRequest(request, sender, sendResponse) {
     const action = String(request?.action || "");
+    if (action === "labels" && isSteamRootMenuLabelsSender(sender)) {
+      try {
+        const locale = await globalThis.STSettings.storage.getUiLocale({ strict: true });
+        await globalThis.STI18n.load(locale);
+        const label = globalThis.STI18n.forLocale(locale);
+        sendResponse({ success: true, labels: {
+          steamRootMenu_chromiumBrowser: label("steamRootMenu.chromiumBrowser", "浏览器"),
+          steamRootMenu_extensionManagement: label("steamRootMenu.extensionManagement", "扩展管理"),
+          steamRootMenu_settingsCenter: label("steamRootMenu.settingsCenter", "设置中心"),
+        } });
+      } catch (error) {
+        logError("steam-root-menu", "locale-read-failed", "读取 Steam 菜单显示语言失败", error);
+        sendResponse({ success: false, error: error.message });
+      }
+      return;
+    }
     if (!["browser", "extensions", "settings"].includes(action)) {
       sendResponse({ success: false, code: "STEAM_ROOT_MENU_ACTION_INVALID", error: "Steam Root Menu 操作无效" });
       return;
@@ -2459,24 +2682,41 @@
     });
   }
 
-  async function fetchAiChat(url, next, timeoutMs, signal) {
+  async function fetchAiChat(url, next, timeoutMs, signal, chat) {
     return await fetchDiagnosticText(url, {
       method: "POST", headers: next.headers, body: JSON.stringify(next.body), cache: "no-cache", credentials: "omit",
+      ...(chat || next.rejectRedirect ? { redirect: "error" } : {}),
     }, timeoutMs, signal, ({ response, data: text, diagnostics }, check) => {
       let phase = "http";
       try {
         if (!response.ok) {
           const error = new Error(httpError(response.status, text));
+          error.code = "AI_HTTP_FAILED";
           error.status = response.status;
           throw error;
         }
         phase = "parse";
-        const data = parseJson(text);
+        let data;
+        try { data = parseJson(text); }
+        catch (error) {
+          if (error.name === "SyntaxError") error.code = "AI_RESPONSE_INVALID";
+          throw error;
+        }
         check();
         phase = "validate";
-        const content = globalThis.STAI?.chatText?.(data);
-        if (!content) throw new Error("AI 响应格式异常");
-        return { content, status: response.status };
+        const content = globalThis.STAI.chatText(data);
+        if (chat) {
+          const choice = data?.choices?.[0], message = choice?.message;
+          if (!message || message.tool_calls != null && !Array.isArray(message.tool_calls))
+            throw Object.assign(new Error("AI 响应格式异常"), { code: "AI_RESPONSE_INVALID" });
+          chat.consume({
+            finish_reason: choice.finish_reason,
+            delta: { content: message.content, tool_calls: message.tool_calls?.map((call, index) => ({ ...call, index })) },
+          });
+        }
+        if (!content && !chat?.hasToolCalls()) throw Object.assign(new Error("AI 响应格式异常"), { code: "AI_RESPONSE_INVALID" });
+        const usage = chat && normalizeAiUsage(data?.usage);
+        return { content, status: response.status, ...(usage && { usage }) };
       } catch (error) {
         if (error && typeof error === "object" && Object.isExtensible(error)) {
           error.phase = phase;
@@ -2487,8 +2727,171 @@
     });
   }
 
-  function aiChat(request, sender, sendResponse) {
-    void sender;
+  const AI_PREPARED = Symbol("automation-ai-request");
+  function translationScene(sender, surface, config) {
+    if (sender?.id !== chrome.runtime.id || !Object.hasOwn(globalThis.STAI.TRANSLATION, surface))
+      throw new Error("AI 翻译请求来源无效");
+    if (surface === "news") {
+      if (!isSteamRuntimeSender(sender)) throw new Error("新闻翻译只允许 Steam 客户端访问");
+      return "steam-news";
+    }
+    const url = senderUrlObject({ url: sender.url });
+    const inherited = url?.protocol === "about:" && url.pathname === "blank";
+    const page = inherited ? senderUrlObject({ url: sender.origin }) : url;
+    if (!Number.isInteger(sender.tab?.id) || !Number.isInteger(sender.frameId) ||
+      !["http:", "https:"].includes(page?.protocol) ||
+      (!inherited && sender.origin !== undefined && sender.origin !== page.origin))
+      throw new Error("AI 翻译请求来源无效");
+    const steam = MATCH.isSteamTranslateHost(page.hostname);
+    if (!steam && config.scope !== "global") throw new Error("当前网站不在 AI 翻译范围内");
+    return steam ? "steam-content" : "web-translate";
+  }
+
+  function requireAiTask(sender, scene) {
+    const allowed = Object.hasOwn(globalThis.STAI.MANUAL_TASKS, scene) && isSteamRuntimeSender(sender);
+    if (sender?.id !== chrome.runtime.id || !allowed) throw new Error("当前入口无权执行此 AI 操作");
+  }
+
+  function serviceIdentity(service) {
+    return { serviceId: service.id, serviceRevision: service.revision, model: service.model, protocol: service.protocol };
+  }
+
+  async function resolveBinding(registry, bundle, binding, config, requestLocale) {
+    const plan = globalThis.STPromptPlans.resolve(bundle, binding.promptId);
+    const service = await globalThis.STAI.resolveService(registry, binding.serviceId);
+    const dependsOnLocale = globalThis.STPromptPlans.usesDisplay(plan, service.protocol) || config?.aiTarget === "display";
+    if (requestLocale !== undefined && !globalThis.STI18n.SUPPORTED.includes(requestLocale))
+      throw new TypeError("翻译请求的显示语言无效");
+    const locale = dependsOnLocale ? requestLocale ?? await globalThis.STSettings.storage.getUiLocale({ strict: true }) : null;
+    const info = {
+      ...(locale ? { displayLocale: locale, displayLanguage: globalThis.STI18n.languageName(locale) } : {}),
+      ...(config?.aiTarget === "display" ? { targetLanguage: globalThis.STI18n.translationLanguage(locale) } : {}),
+      ...serviceIdentity(service),
+      promptId: plan.id,
+      promptRevision: globalThis.STPromptPlans.revisionKey(bundle, plan) + (locale ? ':' + locale : ''),
+      aiConcurrency: service.aiConcurrency,
+    };
+    return { service, plan, info };
+  }
+
+  async function resolveTranslation(sender, surface, requestLocale) {
+    await globalThis.STBackgroundAutomation.ready();
+    const storage = globalThis.STSettings.storage;
+    const config = await storage.getTranslate({ storedBindings: true });
+    const scene = translationScene(sender, surface, config);
+    const binding = globalThis.STAI.translationBinding(config, surface, scene);
+    if (binding.method !== globalThis.STAI.TRANSLATION_SERVICE)
+      throw new Error("当前翻译入口未选择 AI 翻译");
+    const [registry, bundle] = await Promise.all([storage.getAi(), storage.getWorkflow()]);
+    return resolveBinding(registry, bundle, binding, config, requestLocale);
+  }
+
+  async function resolveTask(sender, scene) {
+    requireAiTask(sender, scene);
+    await globalThis.STBackgroundAutomation.ready();
+    const storage = globalThis.STSettings.storage;
+    const [registry, bundle] = await Promise.all([storage.getAi(), storage.getWorkflow()]);
+    return resolveBinding(registry, bundle, bundle.bindings[scene]);
+  }
+
+  async function prepareAiRequest(request, sender) {
+    const storage = globalThis.STSettings.storage;
+    let { messages } = request;
+    let body, ai, plan, displayLanguage;
+    if (request[AI_PREPARED] === true) {
+      ai = await globalThis.STAI.resolveService(await storage.getAi(), request.serviceId);
+      if (ai.revision !== request.serviceRevision) throw new Error("AI 服务已变化，请重试");
+      body = request.preparedBody;
+    } else if (request.translationSurface !== undefined || request.promptTask) {
+      const translation = request.translationSurface !== undefined;
+      const resolved = translation ? await resolveTranslation(sender, request.translationSurface, request.displayLocale)
+        : await resolveTask(sender, request.promptTask);
+      ({ service: ai, plan } = resolved);
+      displayLanguage = resolved.info.displayLanguage;
+      if (translation) {
+        for (const key of ["serviceId", "serviceRevision", "promptId", "promptRevision"])
+          if (request[key] !== resolved.info[key]) throw new Error("AI 绑定已更新，请重新发起本次操作");
+      }
+    } else {
+      if (request.action !== "test-connection" || sender?.id !== chrome.runtime.id ||
+        !(isSettingsSender(sender) || isOnboardingSender(sender)))
+        throw new Error("AI 连接测试只接受设置中心与安装引导");
+      ai = request.ai;
+    }
+    if (plan) {
+      let context = request.promptContext;
+      if (!context || typeof context !== "object" || Array.isArray(context))
+        throw new TypeError("AI 任务数据无效");
+      const task = request.translationSurface === undefined ? request.promptTask : null;
+      const prompts = globalThis.STPromptPlans;
+      const names = prompts.parameters(plan, ai.protocol);
+      const appid = Number(context.game?.appid);
+      if (task && Number.isSafeInteger(appid) && appid > 0) {
+        const required = prompts.requiredGameFields(names, plan).filter(field => context.game?.[field.slice(5)] === undefined);
+        if (required.length) context = {
+          ...context,
+          game: { ...(await globalThis.STBackgroundAutomation.context(appid, required)).game, ...context.game },
+        };
+      }
+      const values = prompts.contextValues(names, context, plan);
+      ({ messages, body } = prompts.prepare(plan, ai, values, { displayLanguage }));
+    }
+    return globalThis.STAI.chatRequest(ai, messages, body);
+  }
+
+
+  async function fetchPreparedAi(next, url, timeoutMs, signal, chat) {
+    if (next.body.stream !== true) return fetchAiChat(url, next, timeoutMs, signal, chat);
+    const controller = new AbortController();
+    const cancel = () => controller.abort(signal.reason);
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      return await fetchAiChatStream(url, next, timeoutMs, controller, chat);
+    } finally {
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  async function fetchAiModels(request, timeoutMs, signal) {
+    return globalThis.STNetworkRequest.run(timeoutMs, async (signal, check) => {
+      const url = new URL(request.url);
+      const read = async () => {
+        const response = await fetch(url.href, {
+          method: "GET", headers: request.headers, cache: "no-store", credentials: "omit", redirect: "error", signal,
+        });
+        if (!response.ok) {
+          throw Object.assign(new Error(`HTTP ${response.status}`), { code: "AI_MODELS_HTTP_FAILED", status: response.status, phase: "http" });
+        }
+        const data = parseJson(await response.text());
+        check();
+        return data;
+      };
+      const { modelDetails } = globalThis.STAI;
+      const unique = rows => [...new Map(rows.map(row => [row.id, row])).values()];
+      if (!request.paged) return unique(modelDetails((await read())?.data, request.gateway));
+
+      // 百炼返回分页目录。整个检测共用一个超时，缺页或总数变化时让用户重新检测。
+      const items = [];
+      let total;
+      for (let page = 1; total === undefined || items.length < total; page++) {
+        url.searchParams.set("page_no", String(page));
+        const data = await read();
+        const output = data?.output;
+        if (data?.success !== true || output?.page_no !== page ||
+            !Number.isSafeInteger(output.total) || output.total < 0 || (total !== undefined && total !== output.total))
+          throw new TypeError("百炼模型列表分页状态无效");
+        total = output.total;
+        const batch = modelDetails(output.models, request.gateway, "model");
+        if (items.length + batch.length > total || (!batch.length && items.length < total))
+          throw new TypeError("百炼模型列表返回不完整");
+        for (const item of batch) items.push(item);
+      }
+      return unique(items);
+    }, signal);
+  }
+
+  async function aiChat(request, sender, sendResponse) {
     if (!aiReady) {
       sendResponse({
         success: false,
@@ -2498,74 +2901,86 @@
       return;
     }
 
-    const next = globalThis.STAI?.chatRequest?.(request.ai, request.messages);
-    if (!next) {
-      sendResponse({ success: false, code: "AI_CONFIG_INCOMPLETE", error: "AI 配置不完整" });
-      return;
-    }
-
-    let url;
-    try {
-      url = new URL(next.url);
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "background", event: "ai-chat-failed", message: "扩展后台或桥接处理失败", level: "error", phase: "aiChat" });
-      sendResponse({ success: false, error: "无效的 AI 网关地址" });
-      return;
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      sendResponse({ success: false, error: "无效的 AI 网关协议" });
-      return;
-    }
-
+    let next, url;
+    const listModels = request.action === "list-models";
+    const workflowTools = request[AI_PREPARED] === true && request.workflowTools;
+    const toolReader = workflowTools && globalThis.STBackgroundAiChat.collector(() => {}, false);
     const timeoutMs = capTimeout(request.timeoutMs, AI_FETCH_TIMEOUT_MS, AI_FETCH_TIMEOUT_MAX_MS);
-    const limit = aiLimit(request.ai);
-    hasAiGatewayPermission(url.toString())
-      .then((granted) => {
-        if (!granted) {
-          const error = new Error("未获得当前 AI 网关的访问权限，请在设置中心重新保存 AI 配置并允许访问");
-          error.code = "AI_HOST_PERMISSION_REQUIRED";
-          throw error;
-        }
-        return runAiLimited(limit, () => fetchAiChat(url.toString(), next, timeoutMs, request.signal), request.signal);
-      })
-      .then((res) => {
-        sendResponse({ success: true, text: res.content, status: res.status });
-      })
-      .catch((error) => {
-        const msg = error.message || String(error);
-        if (error?.name !== "AbortError") logError("ai", "request-failed", "AI 请求失败", error, {
-          operationId: request.operationId, requestId: request.requestId, phase: error.phase || "permission",
-          request: globalThis.STLoggerSchema.requestFacts({ ...next, url: url.toString(), method: "POST", timeoutMs, endpointKey: "ai-chat" }),
+    try {
+      if (request.action === "resolve-translation") {
+        const { info } = await resolveTranslation(sender, request.translationSurface, request.displayLocale);
+        sendResponse({ success: true, value: info });
+        return;
+      }
+      if (request.action === "resolve-task") {
+        const { info } = await resolveTask(sender, request.promptTask);
+        sendResponse({ success: true, value: info });
+        return;
+      }
+      if (listModels && (sender?.id !== chrome.runtime.id ||
+        !(isSettingsSender(sender) || isTopOnboardingSender(sender)) || (sender.frameId ?? 0) !== 0))
+        throw new Error("模型检测只接受设置中心或安装引导");
+      const { aiConcurrency } = await globalThis.STSettings.storage.getAiFlags();
+      const result = await runAiLimited(aiConcurrency, async () => {
+        next = listModels ? globalThis.STAI.modelListRequest(request.ai) : await prepareAiRequest(request, sender);
+        if (!next) throw Object.assign(new Error("AI 配置不完整"), { code: "AI_CONFIG_INCOMPLETE" });
+        url = new URL(next.url);
+        if (toolReader) configureToolThinking(next.body, url);
+        if (!(await hasAiGatewayPermission(url.toString())))
+          throw Object.assign(
+            new Error("请在「自动化 → 域名授权」中授权当前 AI 网关"),
+            { code: "AI_HOST_PERMISSION_REQUIRED", origin: url.origin },
+          );
+        return listModels
+          ? fetchAiModels(next, timeoutMs, request.signal)
+          : fetchPreparedAi(next, url.href, timeoutMs, request.signal, toolReader);
+      }, request.signal);
+      const calls = toolReader ? toolReader.finish() : undefined;
+      sendResponse(listModels ? { success: true, models: result.map(row => row.id), modelDetails: result }
+        : { success: true, text: result.content, status: result.status, ...(toolReader ? { calls } : {}) });
+    } catch (error) {
+      if (error?.name === "SyntaxError") globalThis.STLoggerSchema.markJsonError(error);
+      if (error?.name !== "AbortError")
+        logError("ai", "request-failed", "AI 请求失败", error, {
+          operationId: request.operationId,
+          requestId: request.requestId,
+          phase: error.phase || "prepare",
+          ...(url
+            ? {
+                request: globalThis.STLoggerSchema.requestFacts({
+                  ...(listModels ? { accept: "application/json" } : next),
+                  url: listModels ? url.origin : url.href,
+                  method: listModels ? "GET" : "POST",
+                  timeoutMs,
+                  endpointKey: listModels ? "ai-models" : "ai-chat",
+                }),
+              }
+            : {}),
           response: error.diagnostics,
         });
-        sendResponse({ success: false, code: error?.code || "AI_REQUEST_FAILED", error: msg });
+      if (request[AI_PREPARED] === true) throw error;
+      sendResponse({
+        success: false,
+        code: error?.code || "AI_REQUEST_FAILED",
+        error: String(error.message || error),
       });
-  }
-
-  function validAiStreamMessages(messages) {
-    const roles = new Set(["system", "user", "assistant"]);
-    return Array.isArray(messages)
-      && messages.length > 0
-      && messages.every(message => (
-        message
-        && typeof message === "object"
-        && roles.has(String(message.role || ""))
-        && typeof message.content === "string"
-        && message.content.trim().length > 0
-      ));
-  }
-
-  function streamPortPost(port, payload) {
-    try {
-      port.postMessage(payload);
-      return true;
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "background", event: "stream-port-post-failed", message: "发送 AI 流式结果失败", level: "warn", phase: "streamPortPost" });
-      return false;
     }
   }
 
-  function parseAiStreamEvent(block) {
+  function normalizeAiUsage(usage) {
+    if (!usage || typeof usage !== "object" || Array.isArray(usage)) return null;
+    const counts = {
+      input: usage.prompt_tokens,
+      output: usage.completion_tokens,
+      total: usage.total_tokens,
+      cached: usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens,
+      reasoning: usage.completion_tokens_details?.reasoning_tokens,
+    };
+    const valid = Object.entries(counts).filter(([, count]) => Number.isSafeInteger(count) && count >= 0);
+    return valid.length ? Object.fromEntries(valid) : null;
+  }
+
+  function parseAiStreamEvent(block, chat) {
     const dataText = String(block || "")
       .split(/\r?\n/)
       .filter(line => line.startsWith("data:"))
@@ -2574,19 +2989,45 @@
       .trim();
     if (!dataText) return { done: false, text: "" };
     if (dataText === "[DONE]") return { done: true, text: "" };
-    const data = parseJson(dataText);
+    let data;
+    try { data = parseJson(dataText); }
+    catch (error) {
+      if (error.name === "SyntaxError") error.code = "AI_STREAM_EVENT_INVALID";
+      throw error;
+    }
     if (!data) {
       const error = new Error("AI 流式响应格式异常");
       error.code = "AI_STREAM_EVENT_INVALID";
       throw error;
     }
+    if (data.choices?.[0] && chat) chat.consume(data.choices[0]);
+    const usage = normalizeAiUsage(data.usage);
     return {
       done: false,
       text: globalThis.STAI?.chatDelta?.(data) || "",
+      ...(usage && { usage }),
     };
   }
 
-  async function fetchAiChatStream(url, next, timeoutMs, controller, onDelta) {
+  async function chatPricePack(appId, signal) {
+    const config = await globalThis.STSettings.storage.getThirdPartyServices();
+    const country = config.isthereanydeal.country;
+    const service = globalThis.STStore.thirdPartyData;
+    const item = { type: "app", id: appId };
+    const pack = await service.getPricePack({}, {
+      config, items: [item], overviewItems: [item], country, overviewSummary: true, includeHistory: false, signal,
+    });
+    signal.throwIfAborted();
+    if (!pack.ok) throw Object.assign(new Error("ITAD 价格查询失败"), { code: pack.code, aiToolFailure: true });
+    const summary = service.summarizePricePack(pack, item);
+    return {
+      source: "IsThereAnyDeal", appId, country, checkedAt: new Date(summary.updatedAt).toISOString(),
+      url: CFG.gameLinkTemplates.itad.replace("{APPID}", String(appId)),
+      current: summary.current, historicalLow: summary.historicalLow,
+    };
+  }
+
+  async function fetchAiChatStream(url, next, timeoutMs, controller, chat) {
     const timeout = normalizeTimeout(timeoutMs, 0);
     const timer = timeout > 0
       ? setTimeout(() => controller.abort(timeoutError(timeout)), timeout)
@@ -2595,14 +3036,19 @@
     let phase = "network";
     let diagnostics;
     try {
-      const response = await fetch(url, {
+      let response;
+      try { response = await fetch(url, {
         method: "POST",
         headers: next.headers,
         body: JSON.stringify(next.body),
         cache: "no-cache",
         credentials: "omit",
+        ...(chat || next.rejectRedirect ? { redirect: "error" } : {}),
         signal: controller.signal,
-      });
+      }); } catch (error) {
+        if (error.name === "TypeError") error.code = "NETWORK_REQUEST_FAILED";
+        throw error;
+      }
       diagnostics = globalThis.STLoggerSchema.httpFacts(response);
       phase = "http";
       if (!response.ok) {
@@ -2623,25 +3069,30 @@
       const decoder = new TextDecoder();
       let buffer = "";
       let content = "";
-      let chunks = 0;
-      let finished = false;
+      let finished = false, usage;
 
       const consume = (block) => {
         phase = "parse";
-        const event = parseAiStreamEvent(block);
+        if (chat && block.length > 1024 * 1024)
+          throw Object.assign(new Error("AI 流式事件数据过大"), { code: "CHAT_STREAM_EVENT_TOO_LARGE" });
+        const event = parseAiStreamEvent(block, chat);
         if (event.done) {
           finished = true;
           return;
         }
+        if (event.usage) usage = event.usage;
         if (!event.text) return;
         content += event.text;
-        chunks += 1;
-        onDelta(event.text);
       };
 
       while (!finished) {
         phase = "response-read";
-        const part = await reader.read();
+        let part;
+        try { part = await reader.read(); }
+        catch (error) {
+          if (error.name === "TypeError") error.code = "NETWORK_REQUEST_FAILED";
+          throw error;
+        }
         if (part.done) break;
         buffer += decoder.decode(part.value, { stream: true });
         let boundary = /\r?\n\r?\n/.exec(buffer);
@@ -2651,10 +3102,12 @@
           if (finished) break;
           boundary = /\r?\n\r?\n/.exec(buffer);
         }
+        if (chat && !finished && buffer.length > 1024 * 1024)
+          throw Object.assign(new Error("AI 流式事件数据过大"), { code: "CHAT_STREAM_EVENT_TOO_LARGE" });
       }
       buffer += decoder.decode();
       if (!finished && buffer.trim()) consume(buffer);
-      if (!content.trim()) {
+      if (!content.trim() && !chat?.hasToolCalls()) {
         const error = new Error("AI 流式响应没有返回文本");
         error.code = "AI_STREAM_TEXT_EMPTY";
         throw error;
@@ -2666,139 +3119,18 @@
           globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "background", event: "fetch-ai-chat-stream-failed", message: "清理 AI 流式请求失败", level: "warn", phase: "fetchAiChatStream" });
         }
       }
-      return { content, chunks, status: response.status };
+      return { content, status: response.status, ...(usage && { usage }) };
     } catch (error) {
-      if (error && typeof error === "object" && Object.isExtensible(error)) {
-        error.phase = phase;
-        error.diagnostics = diagnostics;
+      if (chat && !controller.signal.aborted) controller.abort(error);
+      const failure = controller.signal.aborted ? controller.signal.reason : error;
+      if (failure && typeof failure === "object" && Object.isExtensible(failure)) {
+        failure.phase = phase;
+        failure.diagnostics = diagnostics;
       }
-      throw error;
+      throw failure;
     } finally {
       if (timer) clearTimeout(timer);
     }
-  }
-
-  function aiStreamConnect(port) {
-    if (port?.name !== AI_STREAM_PORT) return;
-    const controller = new AbortController();
-    let started = false;
-    let disconnected = false;
-
-    port.onDisconnect.addListener(() => {
-      disconnected = true;
-      if (!controller.signal.aborted) controller.abort(new Error("AI 流式通道已断开"));
-    });
-
-    port.onMessage.addListener((request = {}) => {
-      if (started) {
-        streamPortPost(port, { event: "error", code: "AI_STREAM_ALREADY_STARTED", error: "流式通道已经开始请求" });
-        return;
-      }
-      started = true;
-      const startedAt = Date.now();
-      const requestId = String(request.requestId || "").trim();
-      const operationId = String(request.operationId || "").trim();
-      const model = String(globalThis.STAI?.normalize?.(request.ai)?.model || "");
-      const fail = (code, error, status = 0) => {
-        if (disconnected) return;
-        streamPortPost(port, {
-          event: "error",
-          code,
-          error,
-          status,
-          requestId,
-          operationId,
-        });
-      };
-
-      if (!aiReady) {
-        fail("AI_CONFIG_LOAD_FAILED", aiLoadError ? `AI 配置脚本加载失败：${aiLoadError}` : "AI 配置脚本未就绪");
-        return;
-      }
-      if (!validAiStreamMessages(request.messages)) {
-        fail("AI_MESSAGES_INVALID", "AI 对话上下文格式无效");
-        return;
-      }
-
-      const next = globalThis.STAI?.chatStreamRequest?.(request.ai, request.messages);
-      if (!next) {
-        fail("AI_CONFIG_INCOMPLETE", "AI 配置不完整");
-        return;
-      }
-      let url;
-      try {
-        url = new URL(next.url);
-      } catch (error) {
-        globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "background", event: "ai-stream-connect-failed", message: "扩展后台或桥接处理失败", level: "warn", phase: "aiStreamConnect", operationId, requestId });
-        fail("AI_URL_INVALID", "无效的 AI 网关地址");
-        return;
-      }
-      if (url.protocol !== "http:" && url.protocol !== "https:") {
-        fail("AI_URL_PROTOCOL_INVALID", "无效的 AI 网关协议");
-        return;
-      }
-
-      const timeoutMs = capTimeout(request.timeoutMs, AI_FETCH_TIMEOUT_MAX_MS, AI_FETCH_TIMEOUT_MAX_MS);
-      const limit = aiLimit(request.ai);
-      hasAiGatewayPermission(url.toString()).then((granted) => {
-        if (!granted) {
-          const error = new Error("未获得当前 AI 网关的访问权限，请在设置中心重新保存 AI 配置并允许访问");
-          error.code = "AI_HOST_PERMISSION_REQUIRED";
-          throw error;
-        }
-        backgroundLogger("ai").info("ai-stream-request-start", "AI 流式请求开始", {
-          operationId,
-          requestId,
-          model,
-          messageCount: request.messages.length,
-        });
-        streamPortPost(port, { event: "start", requestId, operationId });
-        return runAiLimited(limit, () => fetchAiChatStream(
-          url.toString(),
-          next,
-          timeoutMs,
-          controller,
-          chunk => {
-            if (!streamPortPost(port, { event: "delta", text: chunk, requestId, operationId })) {
-              throw new Error("AI 流式通道已断开");
-            }
-          }
-        ));
-      }).then((result) => {
-        if (disconnected) return;
-        backgroundLogger("ai").info("ai-stream-request-success", "AI 流式请求完成", {
-          operationId,
-          requestId,
-          model,
-          status: result.status,
-          chunkCount: result.chunks,
-          durationMs: Date.now() - startedAt,
-          debugData: () => ({ request: { url: url.toString(), headers: next.headers, body: next.body }, response: result }),
-        });
-        streamPortPost(port, {
-          event: "done",
-          text: result.content,
-          status: result.status,
-          requestId,
-          operationId,
-        });
-      }).catch((error) => {
-        if (disconnected) return;
-        const message = error?.message || String(error);
-        logError("ai", "ai-stream-request-failed", "AI 流式请求失败", error, {
-          operationId,
-          requestId,
-          model,
-          status: Number(error?.status) || 0,
-          phase: error.phase || "permission",
-          request: globalThis.STLoggerSchema.requestFacts({ ...next, url: url.toString(), method: "POST", timeoutMs, endpointKey: "ai-chat-stream" }),
-          response: error.diagnostics,
-          durationMs: Date.now() - startedAt,
-          debugData: () => ({ request: { url: url.toString(), headers: next.headers, body: next.body }, response: error.diagnostics, error }),
-        });
-        fail(error?.code || error?.name || "AI_STREAM_FAILED", message, Number(error?.status) || 0);
-      });
-    });
   }
 
   function storageLocalEntries() {
@@ -2973,6 +3305,10 @@
       && url.pathname.replace(/^\/+/, "") === ONBOARDING_PAGE;
   }
 
+  function isTopOnboardingSender(sender) {
+    return sender?.id === chrome.runtime.id && sender.frameId === 0 && isOnboardingSender(sender);
+  }
+
   function isStoreSender(sender) {
     const url = senderUrlObject(sender);
     return !!url && MATCH.isSteamStoreHost?.(url.hostname) === true;
@@ -2985,6 +3321,170 @@
     }
     return hasSteamSharedContextMarker(url) || isAllowedSteamLoopbackPath(url);
   }
+
+  async function verifyAutomationNative(sender) {
+    if (
+      sender?.id !== chrome.runtime.id ||
+      !isSteamRuntimeSender(sender) ||
+      !Number.isInteger(sender.tab?.id) ||
+      !Number.isInteger(sender.frameId)
+    )
+      throw new Error("自动化原生入口来源无效");
+    const results = await execScript({
+      target: { tabId: sender.tab.id, frameIds: [sender.frameId] },
+      world: "MAIN",
+      func: () =>
+        document.title === "SharedJSContext" &&
+        typeof window.SteamClient?.Apps?.GetMyAchievementsForApp === "function" &&
+        typeof window.appStore?.GetAppOverviewByAppID === "function",
+    });
+    if (results[0]?.result !== true) throw new Error("自动化只接受真实 SharedJSContext 数据入口");
+  }
+
+  async function automationNative(frame, action, value = {}, signal) {
+    const send = requestSignal => {
+      requestSignal?.throwIfAborted();
+      const request = { type: "STEAM_AUTOMATION_NATIVE", rid: `automation-command-${crypto.randomUUID()}`,
+        ...(frame.connectionId && { connectionId: frame.connectionId }) };
+      const target = { frameId: frame.frameId };
+      return new Promise((resolve, reject) => {
+        let pending = true;
+        const finish = (complete, result) => {
+          if (!pending) return;
+          pending = false;
+          requestSignal?.removeEventListener("abort", cancel);
+          complete(result);
+        };
+        const cancel = () => {
+          finish(reject, requestSignal.reason);
+          // 本次等待已经结束，接收端在连接仍有效时按请求号释放桥接任务
+          chrome.tabs.sendMessage(frame.tabId, { ...request, action: "cancel" }, target, () => { void chrome.runtime.lastError; });
+        };
+        requestSignal?.addEventListener("abort", cancel, { once: true });
+        try {
+          chrome.tabs.sendMessage(frame.tabId, { ...request, action, value, cancellable: !!requestSignal }, target, response => {
+            const transport = chrome.runtime.lastError;
+            if (!pending) return;
+            if (transport) {
+              finish(reject, Object.assign(new Error("Steam 数据连接已断开", { cause: new Error(transport.message) }), { code: "STEAM_NATIVE_DISCONNECTED" }));
+            } else if (response?.success !== true) {
+              finish(reject, Object.assign(new Error(response?.error || "Steam 自动化入口未响应"),
+                response?.code ? { code: response.code } : {}, response?.savedCount > 0 ? { savedCount: response.savedCount } : {}));
+            } else finish(resolve, response.value);
+          });
+        } catch (error) { finish(reject, error); }
+      });
+    };
+    const preflight = action === "configuration" || action === "account-query" && value.action === "owner";
+    try {
+      return await (preflight ? globalThis.STNetworkRequest.run(10_000, send, signal) : send(signal));
+    } catch (error) {
+      if (error.code === "STEAM_NATIVE_DISCONNECTED") await globalThis.STBackgroundAutomation.invalidateNativeFrame(frame);
+      if (preflight && error.name === "TimeoutError" && !signal?.aborted)
+        throw Object.assign(new Error("等待 Steam 数据入口响应超时", { cause: error }), { code: "STEAM_NATIVE_TIMEOUT" });
+      throw error;
+    }
+  }
+
+  const nativeToolWrites = new Map(), nativeAutomationFrameKey = "st.automation.native-frame.v1";
+  async function nativeAutomationCommand(action, value, permission) {
+    const frame = (await chrome.storage.session.get(nativeAutomationFrameKey))[nativeAutomationFrameKey];
+    permission?.checkFrame?.(frame);
+    if (!frame) throw Object.assign(new Error("请打开 Steam 客户端，等待游戏库加载"), { code: "STEAM_CLIENT_REQUIRED", aiToolFailure: true });
+    if (action !== "account-save-sort" && action !== "account-add-collections") return automationNative(frame, action, value, permission?.signal);
+    if (!permission) throw new Error("Steam 写入缺少已确认的操作授权");
+    const ticket = crypto.randomUUID();
+    const remaining = new Set(action === "account-save-sort" ? [value.name] : value.ids);
+    nativeToolWrites.set(ticket, { frame, action, value, remaining, permission });
+    try { return await automationNative(frame, action, { ...value, ticket }, permission.signal); }
+    finally { nativeToolWrites.delete(ticket); }
+  }
+
+  /** 原生命令执行前兑换一次性写入授权。页面提供的操作内容不能扩大批准范围。 */
+  async function authorizeNativeToolWrite(request, sender) {
+    const grant = nativeToolWrites.get(request.ticket);
+    const deny = () => Object.assign(new Error("Steam 写入确认已失效"), { code: "ACTION_NOT_WRITTEN" });
+    if (!grant || grant.frame.tabId !== sender.tab?.id || grant.frame.frameId !== sender.frameId || grant.action !== request.command ||
+      grant.value.steamId !== request.steamId || grant.value.appid !== request.appid || !grant.remaining.has(request.part) ||
+      grant.action === "account-save-sort" && grant.value.expected !== request.expected || Date.now() >= grant.value.deadline) throw deny();
+    if (grant.permission.signal.aborted) throw deny();
+    await grant.permission.check();
+    if (grant.permission.checkFrame)
+      grant.permission.checkFrame((await chrome.storage.session.get(nativeAutomationFrameKey))[nativeAutomationFrameKey]);
+    if (grant.permission.signal.aborted || Date.now() >= grant.value.deadline || nativeToolWrites.get(request.ticket) !== grant ||
+        !grant.remaining.delete(request.part)) throw deny();
+    return true;
+  }
+
+  async function automationRoute(request, sender, sendResponse, onPreviewLog) {
+    const nativeActions = ["native-ready", "native-connected", "native-disconnected", "events", "account-write-check"];
+    const onboardingAiSave = request.action === "save-ai-services" && isOnboardingSender(sender);
+    if (
+      sender?.id !== chrome.runtime.id ||
+      !(isSettingsSender(sender) || isSteamRuntimeSender(sender) || onboardingAiSave) ||
+      (nativeActions.includes(request.action) && !isSteamRuntimeSender(sender)) ||
+      (["test-instruction", "test-tool", "test-library", "test-workflow", "tool-credential", "cancel-instruction-test", "site-permissions", "remove-site-permission", "save-chat-preferences", "filter-options"].includes(request.action) && !isSettingsSender(sender))
+    )
+      throw new Error("自动化请求来源无效");
+    try {
+      const automation = globalThis.STBackgroundAutomation;
+      sendResponse({
+        success: true,
+        value: request.action === "account-write-check" ? await authorizeNativeToolWrite(request, sender)
+          : onboardingAiSave ? await automation.configureAi(request, { onboardingOnly: true })
+          : await automation.execute(request, sender, onPreviewLog),
+      });
+    } catch (error) {
+      if (error.name === "SyntaxError") globalThis.STLoggerSchema.markJsonError(error);
+      globalThis.STLoggerFactory.reportError(error, {
+        domain: "extension",
+        feature: "automation",
+        event: "automation-request-failed",
+        message: "自动化操作失败",
+        operationId: request.operationId,
+        phase: request.action,
+      });
+      sendResponse({
+        success: false,
+        error: error.name === "SyntaxError" ? "JSON 格式无效，请检查高级配置" : error.message,
+        ...(error.code ? { errorCode: error.code } : {}),
+        ...(error.code === "WORKFLOW_HTTP_PERMISSION_REQUIRED" && error.origin ? { origin: error.origin } : {}),
+      });
+    }
+  }
+
+  /** 一次预览使用一条 Port，不挂起长时间 sendResponse；关闭页面沿原取消路径结束 */
+  function automationPreviewConnect(port) {
+    if (port.name !== STAutomation.PREVIEW_CHANNEL) return;
+    const sender = port.sender;
+    if (sender?.id !== chrome.runtime.id || !isSettingsSender(sender) || typeof sender.documentId !== "string") { port.disconnect(); return; }
+    let id = null, disconnected = false, done = false;
+    port.onDisconnect.addListener(() => {
+      disconnected = true;
+      if (id && !done) void automationRoute({ action: "cancel-instruction-test", id }, sender, () => {});
+    });
+    port.onMessage.addListener(request => {
+      if (id && !done && request?.action === "cancel-instruction-test" && request.id === id) {
+        void automationRoute({ action: "cancel-instruction-test", id }, sender, () => {});
+        return;
+      }
+      if (id !== null || typeof request?.id !== "string" || !request.id) { port.disconnect(); return; }
+      const action = request.action ?? "test-instruction";
+      if (!["test-instruction", "test-tool", "test-library", "test-workflow"].includes(action)) { port.disconnect(); return; }
+      id = request.id;
+      void automationRoute({ ...request, action }, sender, response => {
+        done = true;
+        if (!disconnected) port.postMessage(response);
+      }, entries => {
+        if (!disconnected && !done) port.postMessage({ kind: "preview-log", entries });
+      });
+    });
+  }
+
+  const PAGE_TITLE_NAME_SCRIPTS = Object.freeze(["settings/membership.js", "shared/styles/theme.js", "shared/app-title-names.js", "shared/game-title-display.js"]);
+  const PAGE_TITLE_EDITOR_SCRIPTS = Object.freeze([
+    "shared/utils/dom.js", "shared/styles/components.js", "shared/ui-feedback.js", "shared/game-notes-api.js", "shared/game-info-editor.js",
+  ]);
 
   function contentBundle(request, sender) {
     const bundle = String(request?.bundle || "").trim();
@@ -3003,29 +3503,50 @@
         return isSettingsSender(sender) ? { files: SETTINGS_RAIL_SCRIPTS } : null;
       case "store-runtime":
         return isStoreSender(sender) ? storeFiles(request.meta, sender) : null;
+      case "community-title-name":
+        return sender.id === chrome.runtime.id && sender.frameId === 0 && MATCH.communityTitlePage(senderUrl(sender))
+          ? { files: [...PAGE_TITLE_NAME_SCRIPTS, "community/features/title-custom-name.js"] }
+          : null;
+      case "help-title-name":
+        return sender.id === chrome.runtime.id && sender.frameId === 0 && MATCH.helpWizardPage(senderUrl(sender))
+          ? { files: [...PAGE_TITLE_NAME_SCRIPTS, "help/features/title-custom-name.js"] }
+          : null;
+      case "page-title-editor":
+        return sender.id === chrome.runtime.id && sender.frameId === 0
+          && (MATCH.communityTitlePage(senderUrl(sender)) || MATCH.helpWizardPage(senderUrl(sender)))
+          ? { files: PAGE_TITLE_EDITOR_SCRIPTS }
+          : null;
       default:
         return null;
     }
   }
 
-  // 发布仅供扩展自身入口；Steam 页面桥只允许读取和处理已有提醒。
+  // 页面桥只允许读取和处理已有消息；发送仅由后台注册模块的句柄完成。
   async function messageCenter(request, sender, sendResponse) {
     const url = senderUrlObject(sender);
     const ownPage = url?.protocol === "chrome-extension:" && url.hostname === chrome.runtime.id;
     if (sender.id !== chrome.runtime.id || (!ownPage && !isSteamRuntimeSender(sender))) throw new Error("消息中心来源无效");
-    if (request.action === "publish" && !ownPage) throw new Error("当前页面不能发布消息");
+    if (request.protocol !== globalThis.STMessageCenter.PROTOCOL) throw new Error("消息中心已更新，请重新打开 Steam Buff 界面");
+    if (!globalThis.STMessageCenter.READ_ACTIONS.includes(request.action)) throw new Error("消息中心操作无效");
     if (request.withUnread !== undefined && typeof request.withUnread !== "boolean") throw new TypeError("消息快照参数无效");
     if (request.expectedSteamAccountId !== undefined && request.expectedSteamAccountId !== null && (typeof request.expectedSteamAccountId !== "string" || !/^\d{17}$/.test(request.expectedSteamAccountId))) throw new TypeError("消息账号前置条件无效");
-    const binding = await globalThis.STBackgroundFamily.identity();
+    const binding = await globalThis.STBackgroundSteamAccount.identity();
     if (request.expectedSteamAccountId !== undefined && request.expectedSteamAccountId !== binding.steamAccountId) throw new Error("Steam 账号已变化，请重新打开消息中心");
+    if (!globalThis.STBackgroundSteamAccount.current(binding)) throw new Error("Steam 账号已变化，请重新打开消息中心");
     const previewOnly = request.action === "summary" && request.withUnread === true;
     let value = await globalThis.STBackgroundMessages.execute(previewOnly ? { action: "list", filter: "unread" } : request, binding.steamAccountId);
+    // 业务动作或终止等待可能跨越异步执行；向原窗口返回前复核账号
+    if (["act", "delete", "delete-all"].includes(request.action)) {
+      const latest = await globalThis.STBackgroundSteamAccount.identity();
+      if (latest.steamAccountId !== binding.steamAccountId || !globalThis.STBackgroundSteamAccount.current(binding))
+        throw new Error("Steam 账号已变化，请重新打开消息中心");
+    }
     // 状态与未读页来自同一事务；处理后的列表复用本次会话绑定，不再发起第二次登录核验。
     if (request.withUnread === true) {
       const snapshot = previewOnly ? value : await globalThis.STBackgroundMessages.execute({ action: "list", filter: "unread" }, binding.steamAccountId);
       value = { ...(previewOnly ? {} : value), state: snapshot.state, unreadRows: snapshot.rows };
     }
-    if (!globalThis.STBackgroundFamily.current(binding)) throw new Error("Steam 账号已变化，请重新打开消息中心");
+    if (!globalThis.STBackgroundSteamAccount.current(binding)) throw new Error("Steam 账号已变化，请重新打开消息中心");
     value.state = { ...value.state, steamAccountId: binding.steamAccountId, ...(binding.accountError ? { accountError: binding.accountError } : {}) };
     sendResponse({ success: true, value });
   }
@@ -3074,7 +3595,7 @@
         await execScript({
           target,
           world: "ISOLATED",
-          files: [AI_CONFIG, "shared/price-comparison-catalog.js", "shared/game-links.js", "settings/catalog.js", "settings/storage.js"],
+          files: [AI_CONFIG, "shared/client-environment.js", "shared/price-comparison-catalog.js", "shared/game-links.js", "settings/catalog.js", "settings/storage.js"],
         });
         sendResponse({ success: true });
         return;
@@ -3186,7 +3707,9 @@
 
   async function injectContentFiles(request, sender, sendResponse) {
     const incremental = request.bundle === "store-runtime" && request.meta?.incremental === true;
-    const target = incremental
+    const documentScoped = incremental || request.bundle === "community-title-name" || request.bundle === "help-title-name"
+      || request.bundle === "page-title-editor";
+    const target = documentScoped
       ? (typeof sender?.tab?.id === "number" && typeof sender.documentId === "string"
         ? { tabId: sender.tab.id, documentIds: [sender.documentId] } : null)
       : senderTarget(sender);
@@ -3490,14 +4013,23 @@
       return;
     }
     try {
-      const settings = await globalThis.STSettings.storage.getPanelSettings();
+      const storage = globalThis.STSettings.storage;
+      const [features, translate] = await Promise.all([storage.getAll(), storage.getTranslate()]);
+      if (translate.aiTarget === "display")
+        translate.to = globalThis.STI18n.translationLanguage(await storage.getUiLocale({ strict: true }));
+      const settings = { features, translate };
+      if (request.action === "load") {
+        await globalThis.STBackgroundAutomation.ready();
+        [settings.ai, settings.workflow] = await Promise.all([storage.getAi(), storage.getWorkflow()]);
+      }
       const data = await globalThis.STAchievementTranslationStore.execute(request, settings,
-        input => new Promise(resolve => aiChat(input, sender, resolve)));
+        input => new Promise((resolve, reject) => { aiChat(input, sender, resolve).catch(reject); }));
       sendResponse({ success: true, data });
     } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "steam-achievement-translate", event: "achievement-request-failed", message: "处理成就翻译操作失败", level: "error", phase: request.action, appid: request.appId, operationId: request.operationId, requestId: request.requestId });
+      const cancelled = request.signal?.aborted && error === request.signal.reason && error.name === "AbortError";
+      if (!cancelled) globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "steam-achievement-translate", event: "achievement-request-failed", message: "处理成就翻译操作失败", level: "error", phase: request.action, appid: request.appId, operationId: request.operationId, requestId: request.requestId });
       const message = error.message || "成就翻译操作失败";
-      sendResponse({ success: false, error: message, reported: true });
+      sendResponse({ success: false, error: message, reported: !cancelled });
     }
   }
 
@@ -3576,7 +4108,7 @@
     globalThis.STBackgroundUserNamesSync.handleMessage(request, sendResponse);
   }
 
-  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS"]);
+  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS"]);
   const networkRequests = new Map();
 
   function networkRequestKey(request, sender, type = request.type) {
@@ -3698,6 +4230,11 @@
     }
   }
 
+  async function cartRestoreItems(request, sender, respond) {
+    const result = await globalThis.STBackgroundCart.handle(request, sender, execScript);
+    respond({ success: true, ...result });
+  }
+
   const ROUTES = Object.freeze({
     async LOG_DEBUG_GET(request, sender, sendResponse) {
       try {
@@ -3734,6 +4271,7 @@
     UPDATE_CHECK: globalThis.STBackgroundUpdate.updateCheck,
     NETWORK_REQUEST_CANCEL: cancelNetworkRequest,
     STORE_FETCH: networkRoute(storeFetch),
+    [globalThis.STCartRestore.ITEMS_TYPE]: networkRoute(cartRestoreItems),
     [PLAYER_STATS_FETCH]: playerStatsFetch,
     TRANSLATE_INJECT: translateInject,
     CONTENT_FILES_INJECT: injectContentFiles,
@@ -3750,11 +4288,19 @@
     AI_CHAT_COMPLETIONS: networkRoute(aiChat),
     AI_TRANSLATE_CACHE_GET: cacheGet,
     AI_TRANSLATE_CACHE_SET: cacheSet,
-    ACHIEVEMENT_TRANSLATIONS: achievementTranslations,
+    ACHIEVEMENT_TRANSLATIONS: networkRoute(achievementTranslations),
     MESSAGE_CENTER: messageCenter,
+    AUTOMATION: automationRoute,
     [ONBOARDING_OPEN_LOCAL_MESSAGE]: openOnboardingLocalPage,
+    [ONBOARDING.MESSAGES.getLocale]: onboardingLocale,
+    [ONBOARDING.MESSAGES.setLocale]: onboardingLocale,
+    [ONBOARDING.MESSAGES.complete]: async (_request, sender, respond) => {
+      if (!isOnboardingSender(sender)) throw new Error("引导页来源无效");
+      await globalThis.STBackgroundAutomation.completeSetup();
+      respond({ success: true });
+    },
     [ONBOARDING_OPEN_SETTINGS_MESSAGE]: openOnboardingSettings,
-    SETTINGS_CLOUD_SYNC: globalThis.STBackgroundSettingsSync.handleMessage,
+    SETTINGS_CLOUD_SYNC: settingsCloudMessage,
     USER_NAMES_COMMIT: commitUserNames,
     AUTH_COMMIT: commitAuthMessage,
     LOG_APPEND(request, sender, sendResponse) {
@@ -3803,10 +4349,188 @@
     }
     return false;
   });
-  chrome.runtime.onConnect.addListener(aiStreamConnect);
+  chrome.runtime.onConnect.addListener(automationPreviewConnect);
+  globalThis.STStore = { net: { async sendRequest(request) {
+    const url = new URL(request.url);
+    if (url.origin !== CFG.vendors.isthereanydeal.origin) throw new TypeError("ITAD 请求地址无效");
+    const { response, data } = await fetchDiagnosticText(url.href, {
+      method: request.method, headers: request.headers, body: request.data, redirect: "error", credentials: "omit",
+    }, request.timeoutMs, request.signal);
+    return { data, response: { status: response.status, ok: response.ok, headers: cleanResponseHeaders(response.headers) } };
+  } } };
+  importScripts(chrome.runtime.getURL("store/api/providers/isthereanydeal.js"));
+  importScripts(chrome.runtime.getURL("store/api/third-party-data.js"));
+  function configureToolThinking(body, url) {
+    const deepSeek = CFG.aiProviders.find(item => item.id === "deepseek");
+    // DeepSeek 的思考模式要求回传所有历史思考文本。工具对话仅保存可见消息
+    if (url.origin === deepSeek.base && deepSeek.models.includes(body.model)) body.thinking = { type: "disabled" };
+  }
+  async function steamStoreCountry() {
+    return (await globalThis.STSettings.storage.getThirdPartyServices()).isthereanydeal.country;
+  }
+  function steamStorePrice(price, message) {
+    if (!/^[A-Z]{3}$/.test(price.currency) || !Number.isSafeInteger(price.initial) || !Number.isSafeInteger(price.final) ||
+        price.initial < 0 || price.final < 0 || !Number.isSafeInteger(price.discount_percent) || price.discount_percent < 0 || price.discount_percent > 100)
+      throw Object.assign(new Error(message), { code: "AI_TOOL_RESPONSE_INVALID" });
+    return { currency: price.currency, originalMinor: price.initial, currentMinor: price.final, discountPercent: price.discount_percent };
+  }
+  async function steamGameDetails(appId, signal, { country, extended = true } = {}) {
+    if (extended) country ??= await steamStoreCountry();
+    const filters = "basic,developers,publishers,release_date,dlc,platforms,metacritic,price_overview,recommendations";
+    const url = extended ? CFG.vendors.steamStore.appDetailsForCountry(appId, country, filters, "english")
+      : CFG.vendors.steamStore.appDetails(appId);
+    const { response, data } = await fetchDiagnosticText(url, { credentials: "omit", redirect: "error" }, STORE_FETCH_TIMEOUT_MS, signal);
+    if (!response.ok) throw Object.assign(new Error("Steam 游戏资料查询失败"), { status: response.status });
+    let game;
+    try { game = JSON.parse(data)?.[appId]; }
+    catch (error) {
+      if (error.name === "SyntaxError") {
+        globalThis.STLoggerSchema.markJsonError(error);
+        error.code = "AI_TOOL_RESPONSE_INVALID";
+      }
+      throw error;
+    }
+    if (game?.success === false) return { found: false };
+    if (game?.success !== true || typeof game.data?.name !== "string")
+      throw Object.assign(new TypeError("Steam 游戏资料响应异常"), { code: "AI_TOOL_RESPONSE_INVALID" });
+    const { name, type, short_description, developers, publishers, release_date } = game.data;
+    const result = { found: true, name, type, short_description, developers, publishers, release_date };
+    if (!extended) return result;
+    const { is_free, dlc, platforms, metacritic, recommendations, price_overview, steam_appid } = game.data;
+    if ((steam_appid !== undefined && steam_appid !== appId) ||
+        (dlc !== undefined && (!Array.isArray(dlc) || !dlc.every(globalThis.STAI.isToolAppId))) ||
+        (platforms !== undefined && !["windows", "mac", "linux"].every(platform => typeof platforms?.[platform] === "boolean")) ||
+        (metacritic !== undefined && (!Number.isSafeInteger(metacritic?.score) || metacritic.score < 0 || metacritic.score > 100)) ||
+        (recommendations !== undefined && (!Number.isSafeInteger(recommendations?.total) || recommendations.total < 0)))
+      throw Object.assign(new TypeError("Steam 游戏补充资料字段异常"), { code: "AI_TOOL_RESPONSE_INVALID" });
+    return { ...result, country, isFree: typeof is_free === "boolean" ? is_free : null, dlcAppIds: dlc ?? null,
+      platforms: platforms ? { windows: platforms.windows, mac: platforms.mac, linux: platforms.linux } : null,
+      metacriticScore: metacritic?.score ?? null, recommendations: recommendations?.total ?? null,
+      price: price_overview ? steamStorePrice(price_overview, "Steam 游戏报价字段异常") : null };
+  }
+  const accountTools = globalThis.STBackgroundAccountTools.create({
+    native: nativeAutomationCommand,
+    steamGame: (appId, signal) => steamGameDetails(appId, signal, { extended: false }),
+    async wishlistPrices(ids, country, signal) {
+      const url = CFG.vendors.steamStore.appDetailsForCountry(ids.join(","), country);
+      const { response, data } = await fetchDiagnosticText(url, { credentials: "omit", redirect: "error" }, STORE_FETCH_TIMEOUT_MS, signal);
+      if (!response.ok) return { status: "STEAM_HTTP_" + response.status, prices: {} };
+      const results = parseJson(data);
+      if (!results || ids.some(id => typeof results[id]?.success !== "boolean"))
+        throw Object.assign(new Error("Steam 愿望单价格响应异常"), { code: "AI_TOOL_RESPONSE_INVALID" });
+      const prices = {};
+      for (const id of ids) {
+        const price = results[id].success === true ? results[id].data?.price_overview : null;
+        if (!price) continue;
+        prices[id] = steamStorePrice(price, "Steam 愿望单价格字段异常");
+      }
+      return { status: "ok", prices };
+    },
+    async wishlistLows(ids, config, country, signal) {
+      const service = globalThis.STStore.thirdPartyData;
+      const items = ids.map(id => ({ type: "app", id }));
+      const pack = await service.getPricePack({}, { items, config, country, steamOnlySummary: true, signal });
+      signal.throwIfAborted();
+      if (!pack.ok) return { prices: {}, status: pack.code || "ITAD_UNAVAILABLE" };
+      const prices = Object.fromEntries(items.map(item => [item.id, service.summarizePricePack(pack, item).historicalLow]));
+      return { prices, status: "ok" };
+    },
+  });
+  const aiTools = {
+    accountTool: accountTools.execute,
+    steamRead: globalThis.STBackgroundSteamRead.execute,
+    steamStoreTool(tool, args, signal, options) {
+      if (tool.checkout) return globalThis.STBackgroundSteamCheckout.execute(tool, args, signal, options?.commerce, execScript);
+      if (tool.commerce) return globalThis.STBackgroundSteamCommerce.execute(tool, args, signal, options?.commerce, execScript);
+      if (tool.kind === "wishlist_change") return globalThis.STBackgroundSteamWishlist.execute(args, signal, options?.wishlistChange);
+      return globalThis.STBackgroundSteamStoreTools.execute(tool, args, signal, { game: aiTools.steamGame, storeCountry: steamStoreCountry });
+    },
+    hasAiGatewayPermission,
+    async round(service, messages, tools, signal, chat, reasoning) {
+      const next = globalThis.STAI.chatRequest(service, messages);
+      const url = new URL(next.url);
+      next.body.stream = true;
+      const gateway = globalThis.STAI.reasoningGateway(service);
+      if (gateway === "openai") next.body.stream_options = { include_usage: true };
+      if (tools.length) next.body.tools = tools;
+      if (reasoning?.ignoreTemperature) delete next.body.temperature;
+      if (reasoning?.body) Object.assign(next.body, reasoning.body);
+      return runAiLimited(service.aiConcurrency, async () => {
+        signal.throwIfAborted();
+        if (!await hasAiGatewayPermission(url.href))
+          throw Object.assign(new Error("请在「自动化 → 域名授权」中授权当前 AI 网关"),
+            { code: "AI_HOST_PERMISSION_REQUIRED", origin: url.origin });
+        return fetchPreparedAi(next, url.href, AI_FETCH_TIMEOUT_MAX_MS, signal, chat);
+      }, signal);
+    },
+    steamGame: (appId, signal, country) => steamGameDetails(appId, signal, { country }),
+    currentPlayers(appId, signal) {
+      return fetchSteamCurrentPlayers({ signal }, appId);
+    },
+    itadPrices(appId, signal) {
+      return chatPricePack(appId, signal);
+    },
+    steamStoreSearch(args, signal) {
+      return globalThis.STSteamStoreSearch.search(args, (url, parent, accept) =>
+        globalThis.STNetworkRequest.run(STORE_FETCH_TIMEOUT_MS, async requestSignal => {
+          let response;
+          try {
+            response = await fetch(url.href, { headers: { Accept: accept }, credentials: "omit", redirect: "error", signal: requestSignal });
+          } catch (error) {
+            if (error.name === "TypeError") error.code = "NETWORK_REQUEST_FAILED";
+            throw error;
+          }
+          if (!response.ok) throw Object.assign(new Error("Steam 商店搜索请求失败"), { status: response.status });
+          if (!(response.headers.get("content-type") || "").toLowerCase().startsWith(accept))
+            throw Object.assign(new TypeError("Steam 商店搜索响应类型异常"), { code: "AI_TOOL_RESPONSE_INVALID" });
+          return response.text();
+        }, parent), signal);
+    },
+  };
+  chrome.runtime.onConnect.addListener(globalThis.STBackgroundAiChat.connect(aiTools));
+  chrome.runtime.onConnect.addListener(globalThis.STBackgroundSteamWallet.connect);
   globalThis.STBackgroundUpdate.start();
   globalThis.STBackgroundLifecycle.start();
-  globalThis.STBackgroundFamily.start();
+  void globalThis.STSettings.storage.initializeDownloadToolbar().catch(error =>
+    backgroundLogger("background-runtime").error("download-toolbar-settings-migration-failed", "下载工具栏设置迁移失败", { error }));
+  globalThis.STBackgroundAutomation.start({
+    native: automationNative,
+    verifyNative: verifyAutomationNative,
+    nativeFrameCommand: nativeAutomationCommand,
+    cancelChatTurns: globalThis.STBackgroundAiChat.cancelTurns,
+    batchPlan: accountTools.batchPlan,
+    ai: (input) => new Promise((resolve, reject) => {
+      void aiChat({ ...input, [AI_PREPARED]: true }, {}, resolve).catch(reject);
+    }),
+    aiTool: (id, args, signal, options) => globalThis.STBackgroundAiChat.execute(aiTools, id, args, signal, options),
+    taskContext: async (required) => {
+      const binding = await globalThis.STBackgroundSteamAccount.identity();
+      const fields = { logged_in: !!binding.steamAccountId };
+      if (binding.steamAccountId && required.includes("has_family")) {
+        const model = globalThis.STFamilyLibrary,
+          data = await chrome.storage.local.get([
+            model.PREFIX + binding.steamAccountId,
+            model.LEGACY_CACHE,
+            model.LEGACY_STATE,
+          ]),
+          record = model.record(data, binding.steamAccountId);
+        if (record.unavailable) fields.has_family = false;
+        else if (record.cache) fields.has_family = true;
+      }
+      return { fields, labels: {} };
+    },
+    showNotification: async (id) => {
+      const frame = (await chrome.storage.session.get("st.automation.native-frame.v1"))[
+        "st.automation.native-frame.v1"
+      ];
+      if (!frame) throw new Error("Steam 消息中心入口已关闭");
+      return automationNative(frame, "show-notification", { id });
+    },
+    family: (job, node, commit, signal) =>
+      globalThis.STBackgroundFamily.refresh({
+        expectedOwner: job.owner || null, requestTimeoutSeconds: node.requestTimeoutSeconds, commit, signal,
+      }),
+  });
   globalThis.addEventListener("error", event => globalThis.STLoggerFactory.reportError(event.error || event.message, {
     domain: "extension", feature: "background-runtime", event: "background-unhandled-error", message: "后台未捕获异常",
   }));
@@ -3832,6 +4556,8 @@
             { error: lifecycleError },
           );
         }
+        if (details?.reason === "update")
+          await globalThis.STBackgroundAutomation.restoreReleasedDefaults(details.previousVersion);
         await retireSteamLoopbackRecovery();
         injectSoon();
         if (details?.reason === "install") openOnboardingPage();

@@ -24,20 +24,25 @@
   const TRANS_PREFIX = `${PREFIX}translate.`;
   const REVIEW_FILTER_PREFIX = `${PREFIX}reviewFilter.`;
   const SEARCH_SUGGESTION_PREFIX = `${PREFIX}searchSuggestions.`;
-  const FAMILY_LIBRARY_PREFIX = `${PREFIX}familyLibrary.`;
   const AI_PREFIX = `${PREFIX}ai.`;
   const THIRD_PARTY_SERVICES_PREFIX = `${PREFIX}thirdPartyServices.`;
+  const STEAM_WEB_API_KEY = "st.credentials.steamWebApi.apiKey";
   const STORE_PRICE_CHART_KEY = `${PREFIX}storePriceChart`;
   const GAME_LINKS_KEY = "st.settings.gameLinks";
+  const SETUP_KEY = "st.settings.setup.locale";
   const UI_LOCALE_KEY = globalThis.STI18n?.STORAGE_KEY || api.catalog?.UI_LOCALE_KEY || "SETTING_UI_LOCALE";
   const AUTH_KEY = "steam_buff_auth";
   const MEMBERSHIP_KEY = globalThis.STSettingsMembership?.KEY || "steam_buff_membership";
-  // 退出登录必须同时切断设置云同步通道，避免下一账号沿用密钥和 revision
+  // 退出登录同时移除当前账号的备份目标、凭据和修订状态
   // 独立名称按账号分槽留在本地，退出时不删除
   const CLOUD_CHANNEL_KEYS = Object.freeze([
     "st.settings.cloud.enabled",
     "st.settings.cloud.secret",
     "st.settings.cloud.syncMeta",
+    "st.settings.cloud.channelV2",
+    "st.settings.cloud.metaV2",
+    "st.settings.cloud.channelV3",
+    "st.settings.cloud.metaV3",
   ]);
   const AUTH_CLEAR_KEYS = Object.freeze([AUTH_KEY, MEMBERSHIP_KEY, ...CLOUD_CHANNEL_KEYS]);
   const AI_SERVICE = "steam-buff.ai";
@@ -62,6 +67,7 @@
 
   function normalizeStored(id, value, fallback) {
     const control = api.catalog?.valueControl?.(id);
+    if (control === "prompt") return value === undefined ? fallback : globalThis.STAI.isPromptId(value) ? value : "";
     if (control === "choice") {
       const allowed = new Set((api.catalog?.featureById?.(id)?.options || []).map((option) => String(option.value)));
       const next = typeof value === "string" ? value : "";
@@ -97,26 +103,23 @@
     return typeof value === "boolean" ? value : fallback;
   }
 
-  function localeOf(value) {
+  function localeOf(value, fallback = "zh_CN") {
+    if (typeof value !== "string") return fallback;
     if (typeof globalThis.STI18n?.normalizeLocale === "function") {
-      return globalThis.STI18n.normalizeLocale(value);
+      return globalThis.STI18n.normalizeLocale(value, fallback);
     }
     if (typeof api.panelSnapshot?.localeOf === "function") {
-      return api.panelSnapshot.localeOf(value);
+      return api.panelSnapshot.localeOf(value, fallback);
     }
-    return "zh_CN";
+    return fallback;
   }
 
   function defaults() {
-    return api.catalog?.defaults?.() || {};
+    return api.catalog?.defaults?.(globalThis.STClientEnvironment.isSteamClientRuntime()) || {};
   }
 
   function translateDefaults() {
     return api.catalog?.translateDefaults?.() || {};
-  }
-
-  function aiDefaults() {
-    return api.catalog?.aiDefaults?.() || {};
   }
 
   function failureOperationMeta(ok, diagnostics = {}) {
@@ -171,31 +174,6 @@
 
   function searchSuggestionKey(id) {
     return `${SEARCH_SUGGESTION_PREFIX}${id}`;
-  }
-
-  function familyLibraryDefaults() {
-    return api.catalog?.familyLibraryDefaults?.() || {
-      refreshInterval: "1d",
-      autoRefresh: true,
-    };
-  }
-
-  function familyLibraryFields() {
-    return api.catalog?.familyLibraryFields?.() || [];
-  }
-
-  function familyLibraryKey(id) {
-    return `${FAMILY_LIBRARY_PREFIX}${id}`;
-  }
-
-  function normalizeFamilyLibrary(values) {
-    const defs = familyLibraryDefaults();
-    const fields = familyLibraryFields();
-    const intervalField = fields.find(field => field.key === "refreshInterval") || {};
-    const intervals = new Set((intervalField.options || []).map(opt => String(opt.value)));
-    const refreshInterval = String(values?.refreshInterval ?? defs.refreshInterval);
-    if (!intervals.has(refreshInterval) || (values?.autoRefresh !== undefined && typeof values.autoRefresh !== "boolean")) throw new TypeError("家庭库刷新设置无效");
-    return { refreshInterval, autoRefresh: values?.autoRefresh ?? defs.autoRefresh };
   }
 
   function normalizeSearchSuggestions(values) {
@@ -450,7 +428,8 @@
     });
   }
 
-  function put(data, diagnostics = {}) {
+  async function put(data, diagnostics = {}) {
+    if (diagnostics.beforeCloudWrite) await diagnostics.beforeCloudWrite();
     if (globalThis.STSettingsBus?.rawSet) {
       return globalThis.STSettingsBus.rawSet(data, {
         operationId: String(diagnostics?.operationId || ""),
@@ -514,7 +493,7 @@
       }
       if (api.catalog?.valueControl?.(id) === "order") {
         data[key(id)] = JSON.stringify(normalizeStored(id, values[id], defs[id]));
-      } else if (api.catalog?.valueControl?.(id) === "choice") {
+      } else if (["choice", "prompt"].includes(api.catalog?.valueControl?.(id))) {
         data[key(id)] = normalizeStored(id, values[id], defs[id]);
       } else {
         data[key(id)] = Boolean(values[id]);
@@ -573,36 +552,35 @@
     return true;
   }
 
-  async function getUiLocale() {
-    const rt = await get([UI_LOCALE_KEY]);
+  async function getUiLocale(options = {}) {
+    const rt = await get([UI_LOCALE_KEY], options);
+    if (options.confirmed && !Object.hasOwn(rt, UI_LOCALE_KEY)) return null;
     return localeOf(rt[UI_LOCALE_KEY]);
+  }
+
+  /** 向导只读取显示语言和首次设置标记；读取本身不生成模板。 */
+  async function getOnboardingState() {
+    const data = await get([UI_LOCALE_KEY, SETUP_KEY], { strict: true });
+    const selected = localeOf(data[UI_LOCALE_KEY], "");
+    return {
+      locale: selected || "zh_CN",
+      confirmed: Boolean(selected),
+      setupComplete: Boolean(data[SETUP_KEY]),
+    };
   }
 
   async function setUiLocale(value, diagnostics = {}) {
     const locale = localeOf(value);
     const operationId = String(diagnostics?.operationId || "");
-    let ok = true;
-    try {
-      if (globalThis.STI18n?.setLocaleResult) {
-        const result = await globalThis.STI18n.setLocaleResult(locale, { ...diagnostics, operationId });
-        ok = result?.persisted === true;
-      } else if (globalThis.STI18n?.setLocale) {
-        await globalThis.STI18n.setLocale(locale, { operationId });
-        ok = null;
-      } else {
-        ok = await put({ [UI_LOCALE_KEY]: locale }, { ...diagnostics, operationId });
-      }
-    } catch (error) {
-      log.error("setting-save-failed", "界面语言保存异常", {
-        operationId,
-        kind: "ui-locale",
-        locale,
-        error,
-      });
-      return null;
-    }
-    if (ok === null) {
+    let ok;
+    if (globalThis.STI18n?.setLocaleResult) {
+      const result = await globalThis.STI18n.setLocaleResult(locale, { ...diagnostics, operationId });
+      ok = result?.persisted === true;
+    } else if (globalThis.STI18n?.setLocale) {
+      await globalThis.STI18n.setLocale(locale, { operationId });
       return locale;
+    } else {
+      ok = await put({ [UI_LOCALE_KEY]: locale }, { ...diagnostics, operationId });
     }
     logSave("ui-locale", ok === true, { operationId, locale });
     return ok !== false ? locale : null;
@@ -615,13 +593,16 @@
   }
 
   // 一次读出令牌和会员 userId，认证请求绑定身份时不能拆成两次读取
-  async function getAuthIdentity() {
-    const rt = await get([AUTH_KEY, MEMBERSHIP_KEY]);
+  async function getAuthIdentity(options = {}) {
+    const rt = await get([AUTH_KEY, MEMBERSHIP_KEY], options);
     const auth = rt[AUTH_KEY] && typeof rt[AUTH_KEY] === "object" ? rt[AUTH_KEY] : null;
     const membership = rt[MEMBERSHIP_KEY] && typeof rt[MEMBERSHIP_KEY] === "object" ? rt[MEMBERSHIP_KEY] : null;
     return {
       auth,
       userId: String(membership?.userId || membership?.user?.id || "").trim(),
+      ...(options.withSettingsCloud === true && {
+        settingsCloud: normalizeMembership(membership, auth).permissions.settingsCloud === true,
+      }),
     };
   }
 
@@ -664,9 +645,21 @@
     });
   }
 
-  async function getMembership() {
-    const rt = await get([MEMBERSHIP_KEY, AUTH_KEY]);
-    return normalizeMembership(rt[MEMBERSHIP_KEY], rt[AUTH_KEY]);
+  async function workflowPermissionSession(snapshot, auth) {
+    const session = snapshot?.workflowSession;
+    if (!session || typeof snapshot.permissions?.workflowAdvanced !== "boolean") return "";
+    return session === await globalThis.STAuthSession.fingerprint(auth) ? session : "";
+  }
+
+  async function getMembership(options = {}) {
+    const rt = await get([MEMBERSHIP_KEY, AUTH_KEY], options);
+    const raw = rt[MEMBERSHIP_KEY], auth = rt[AUTH_KEY];
+    const membership = normalizeMembership(raw, auth);
+    if (typeof membership.permissions.workflowAdvanced === "boolean" && (auth?.access_token || auth?.refresh_token) &&
+      !await workflowPermissionSession(raw, auth)) {
+      delete membership.permissions.workflowAdvanced;
+    }
+    return membership;
   }
 
   async function setMembership(value, diagnostics = {}) {
@@ -680,8 +673,19 @@
         return null;
       }
     }
-    const rt = await get([AUTH_KEY]);
+    const rt = await get([AUTH_KEY, MEMBERSHIP_KEY]);
     const next = normalizeMembership(value, { access_token: "__snapshot__" });
+    if (expectedSession) {
+      if (globalThis.STAuthSession.authKey(rt[AUTH_KEY]) !== expectedSession) return null;
+      if (typeof next.permissions.workflowAdvanced === "boolean") next.workflowSession = await globalThis.STAuthSession.fingerprint(rt[AUTH_KEY]);
+    } else {
+      // 其他功能更新权益快照时，仅保留当前会话已确认的自动化权限
+      const previous = rt[MEMBERSHIP_KEY], session = await workflowPermissionSession(previous, rt[AUTH_KEY]);
+      if (session) {
+        next.workflowSession = session;
+        next.permissions.workflowAdvanced = previous.permissions.workflowAdvanced;
+      } else delete next.permissions.workflowAdvanced;
+    }
     const operationId = String(diagnostics?.operationId || "");
     const ok = await put({ [MEMBERSHIP_KEY]: next }, { operationId });
     const visible = normalizeMembership(next, rt[AUTH_KEY]);
@@ -693,11 +697,20 @@
     return ok ? visible : null;
   }
 
-  async function getTranslate() {
+  // 每次工作流运行固定一次语种，仅取与目标有关的三个设置。
+  async function getAiTargetLanguage() {
+    const target = transKey("to"), mode = transKey("aiTarget");
+    const saved = await get([target, mode, UI_LOCALE_KEY], { strict: true });
+    return saved[mode] === "display" ? globalThis.STI18n.translationLanguage(saved[UI_LOCALE_KEY])
+      : saved[target] || translateDefaults().to;
+  }
+
+  async function getTranslate({ storedBindings = false } = {}) {
     const defs = translateDefaults();
     const ids = Object.keys(defs);
     const keys = ids.map(transKey);
-    const rt = await get(keys);
+    const rt = await get(keys, { strict: true });
+    const bindings = storedBindings ? globalThis.STAI.translationDefaults() : {};
     const out = {};
 
     for (const id of ids) {
@@ -711,7 +724,7 @@
       } else {
         out[id] = typeof value === "string" && (id !== "local" || value.trim())
           ? value
-          : def;
+          : Object.hasOwn(bindings, id) ? "" : def;
       }
     }
     if (out.service === AI_SERVICE) {
@@ -721,7 +734,7 @@
     return out;
   }
 
-  async function setTranslate(values, diagnostics = {}) {
+  function translatePatch(values) {
     const defs = translateDefaults();
     const data = {};
     const src = values?.service === AI_SERVICE
@@ -747,21 +760,31 @@
       }
     }
 
-    if (!Object.keys(data).length) {
-      logSave("translate", false, { ...failureOperationMeta(false, diagnostics), reason: "empty" });
-      return false;
-    }
+    return data;
+  }
 
-    const ok = await put(data, diagnostics);
-    logSave("translate", ok, { ...failureOperationMeta(ok, diagnostics), count: Object.keys(data).length });
-    return ok;
+  async function configureAi(action, value, diagnostics = {}) {
+    const message = { type: "AUTOMATION", action, value, operationId: diagnostics.operationId };
+    if (globalThis.STBackgroundAutomation) return globalThis.STBackgroundAutomation.configureAi(message, diagnostics);
+    const response = await globalThis.STMessageBus.request(message, { timeoutMs: 120000, logFailures: false });
+    if (response?.success !== true) throw Object.assign(new Error(response?.error || "AI 与翻译设置保存失败"), { code: response?.errorCode });
+    return response.value;
+  }
+
+  async function setTranslate(values, diagnostics = {}) {
+    await configureAi("save-translate", values, diagnostics);
+    return true;
+  }
+
+  function setChatPreferences(values, diagnostics = {}) {
+    return configureAi("save-chat-preferences", values, diagnostics);
   }
 
   async function getReviewFilter() {
     const defs = reviewFilterDefaults();
     const ids = Object.keys(defs);
     const keys = ids.map(reviewFilterKey);
-    const rt = await get(keys);
+    const rt = await get(keys, { strict: true });
     const out = {};
 
     for (const id of ids) {
@@ -813,11 +836,11 @@
     return ok;
   }
 
-  async function getSearchSuggestions() {
+  async function getSearchSuggestions(options = {}) {
     const defs = searchSuggestionDefaults();
     const ids = Object.keys(defs);
     const keys = ids.map(searchSuggestionKey);
-    const rt = await get(keys);
+    const rt = await get(keys, options);
     const out = {};
 
     for (const id of ids) {
@@ -840,100 +863,90 @@
     return ok ? next : false;
   }
 
-  async function getFamilyLibrary() {
-    const defs = familyLibraryDefaults();
-    const ids = Object.keys(defs);
-    const keys = ids.map(familyLibraryKey);
-    const rt = await get(keys, { strict: true });
-    const out = {};
-
-    for (const id of ids) {
-      out[id] = Object.hasOwn(rt, familyLibraryKey(id)) ? rt[familyLibraryKey(id)] : defs[id];
-    }
-
-    return normalizeFamilyLibrary(out);
+  async function getAiFlags() {
+    const ai = globalThis.STAI;
+    return ai.flagsFromStorage(await get(ai.FLAG_KEYS, { strict: true }));
   }
 
-  async function setFamilyLibrary(values, diagnostics = {}) {
-    const next = normalizeFamilyLibrary(values);
-    const data = {};
-
-    for (const id of Object.keys(familyLibraryDefaults())) {
-      data[familyLibraryKey(id)] = next[id];
+  /** 等待后台完成 AI 及其绑定的初始化。失败时交由设置面板或备份入口处理 */
+  async function waitForAiSettings({ retry = false } = {}) {
+    if (globalThis.STBackgroundAutomation) {
+      return globalThis.STBackgroundAutomation.ready({ retry });
     }
-
-    const ok = await put(data, diagnostics);
-    logSave("family-library", ok, {
-      ...failureOperationMeta(ok, diagnostics),
-      refreshInterval: next.refreshInterval,
-      autoRefresh: next.autoRefresh === true,
-      count: Object.keys(data).length,
-    });
-    return ok ? next : false;
+    const response = await globalThis.STMessageBus.request({ type: "AUTOMATION", action: "settings-ready", ...(retry ? { retry: true } : {}) }, { logFailures: false });
+    if (response?.success !== true)
+      throw Object.assign(new Error(response?.error || "AI 设置初始化失败"), { code: response?.errorCode });
+    return response.value;
   }
 
   async function getAi() {
-    const defs = aiDefaults();
-    const ids = Object.keys(defs);
-    const legacyAiKeys = ids.includes("aiConcurrency") ? [transKey("aiConcurrency")] : [];
-    const keys = [...ids.map(aiKey), ...legacyAiKeys];
-    const rt = await get(keys);
-    const out = {};
-
-    for (const id of ids) {
-      const def = defs[id];
-      const storeKey = aiKey(id);
-      const value = id === "aiConcurrency" && !Object.hasOwn(rt, storeKey)
-        ? rt[transKey("aiConcurrency")]
-        : rt[storeKey];
-      if (typeof def === "boolean") {
-        out[id] = typeof value === "boolean" ? value : def;
-      } else if (typeof def === "number") {
-        const num = Number(value);
-        out[id] = Number.isFinite(num) ? num : def;
-      } else {
-        out[id] = typeof value === "string" ? value : def;
-      }
-    }
-
-    return globalThis.STAI?.normalize?.(out) || out;
+    const ai = globalThis.STAI;
+    return ai.servicesFromStorage(await get(ai.SETTINGS_KEYS, { strict: true }));
   }
 
-  async function setAi(values, diagnostics = {}) {
-    const defs = aiDefaults();
-    const data = {};
-    const normalized = globalThis.STAI?.normalize?.({ ...defs, ...(values || {}) }) || {};
-
-    for (const id of Object.keys(defs)) {
-      if (!Object.hasOwn(values || {}, id)) {
-        continue;
-      }
-      const def = defs[id];
-      if (typeof def === "boolean") {
-        data[aiKey(id)] = normalized[id] === true;
-      } else if (typeof def === "number") {
-        const num = Number(normalized[id] ?? values[id] ?? def);
-        data[aiKey(id)] = Number.isFinite(num) ? num : def;
-      } else {
-        data[aiKey(id)] = String(normalized[id] ?? values[id] ?? def);
-      }
-    }
-
-    if (!Object.keys(data).length) {
-      logSave("ai", false, { ...failureOperationMeta(false, diagnostics), reason: "empty" });
-      return false;
-    }
-
-    const ok = await put(data, diagnostics);
-    logSave("ai", ok, { ...failureOperationMeta(ok, diagnostics), count: Object.keys(data).length });
-    return ok;
+  function setAi(values, diagnostics = {}) {
+    return configureAi("save-ai-services", values, diagnostics);
   }
 
-  async function getThirdPartyServices() {
+  // 搜索凭据独立存于本机，AI 服务备份与云同步均不读取此键。
+  async function readAiSearch() {
+    const key = globalThis.STConfig.aiSearchKey;
+    return (await get([key], { strict: true }))[key];
+  }
+
+  async function getAiSearch() {
+    return globalThis.STAI.normalizeSearchSettings(await readAiSearch());
+  }
+
+  async function getAiSearchState() {
+    return globalThis.STAI.searchSettingsState(await readAiSearch());
+  }
+
+  async function setAiSearch(settings, diagnostics) {
+    const value = globalThis.STAI.normalizeSearchSettings(settings);
+    if (!await put({ [globalThis.STConfig.aiSearchKey]: value }, diagnostics))
+      throw new Error("保存搜索服务失败");
+  }
+
+  /** 三处关联配置在后台串行校验后一次写入，避免迁移或导入留下悬空引用 */
+  async function writeAiSettings({ ai, translate, workflow, familyFeature, setupLocale, gameLinks, finishPendingConnection, toolCredentials, chatPromptId, aiSearch }, diagnostics = {}) {
+    const data = translate ? translatePatch(translate) : {};
+    if (ai) {
+      const model = globalThis.STAI;
+      const { enabled, aiConcurrency, ...registry } = model.serviceSettings(ai);
+      if (typeof enabled === "boolean") data[aiKey("enabled")] = enabled;
+      if (typeof aiConcurrency === "number") data[aiKey("aiConcurrency")] = aiConcurrency;
+      const existing = diagnostics.onboardingOnly
+        ? await get([SETUP_KEY, model.SERVICES_KEY, model.ONBOARDING_CONNECTION_KEY], { strict: true }) : null;
+      if (existing && !existing[SETUP_KEY] && !Object.hasOwn(existing, model.SERVICES_KEY)) {
+        // 首装草稿沿用正式连接结构，出厂名称延至完成时写入
+        const prior = existing[model.ONBOARDING_CONNECTION_KEY];
+        const seedName = diagnostics.seedAiConnectionName ?? (prior?.schemaVersion !== 2 || prior.seedName === true);
+        if (seedName) {
+          const connection = registry.connections.find(item => item.models.some(row => row.id === registry.defaultModelId));
+          delete connection.name;
+        }
+        data[model.ONBOARDING_CONNECTION_KEY] = { ...registry, ...(seedName && { seedName }) };
+      } else {
+        data[model.SERVICES_KEY] = registry;
+      }
+    }
+    if (finishPendingConnection) data[globalThis.STAI.ONBOARDING_CONNECTION_KEY] = null;
+    if (workflow) data[globalThis.STAutomation.KEY] = workflow;
+    if (toolCredentials) data[globalThis.STAutomation.TOOL_CREDENTIALS_KEY] = toolCredentials;
+    if (aiSearch !== undefined) data[globalThis.STConfig.aiSearchKey] = globalThis.STAI.normalizeSearchSettings(aiSearch);
+    if (chatPromptId !== undefined) data[globalThis.STConfig.aiChatPromptKey] = chatPromptId;
+    if (setupLocale) data[SETUP_KEY] = setupLocale;
+    if (gameLinks) data[GAME_LINKS_KEY] = gameLinks;
+    if (typeof familyFeature === "boolean") data[key("family-library-owned-marker")] = familyFeature;
+    if (!Object.keys(data).length || !(await put(data, diagnostics))) throw new Error("AI、翻译与自动化配置写入失败");
+  }
+
+  async function getThirdPartyServices(options = {}) {
     const defs = thirdPartyServicesDefaults();
     const paths = thirdPartyServicesPaths();
     const keys = paths.map(thirdPartyServicesKey);
-    const rt = await get(keys);
+    const rt = await get(keys, options);
     const out = clone(defs);
 
     for (const path of paths) {
@@ -946,14 +959,44 @@
     return normalizeThirdPartyServices(out);
   }
 
+  /** 返回本机凭据，供后台 Steam Web API 请求使用 */
+  async function getSteamWebApiKey() {
+    const values = await get([STEAM_WEB_API_KEY], { strict: true });
+    const key = values[STEAM_WEB_API_KEY];
+    if (key === undefined) return "";
+    if (typeof key !== "string") throw new TypeError("Steam Web API Key 存储格式错误");
+    return key;
+  }
+
+  /** 设置面板只读取配置状态 */
+  async function hasSteamWebApiKey() {
+    return (await getSteamWebApiKey()) !== "";
+  }
+
+  function steamWebApiKeyData(value) {
+    if (typeof value !== "string") {
+      throw new TypeError("Steam Web API Key 必须是文本");
+    }
+    return { [STEAM_WEB_API_KEY]: value.trim() };
+  }
+
+  /** 仅写本机凭据。空串表示清除 */
+  function setSteamWebApiKey(value, diagnostics = {}) {
+    return put(steamWebApiKeyData(value), diagnostics);
+  }
+
+  /** 同时修改两类配置时，显式提供的 steamWebApiKey 随面板配置一并写入 */
   async function setThirdPartyServices(values, diagnostics = {}) {
-    const currentChart = await getStorePriceChart();
+    const steamKey = values?.steamWebApiKey;
+    const keyData = steamKey === undefined ? {} : steamWebApiKeyData(steamKey);
+    const currentChart = await getStorePriceChart({ strict: true });
     const normalized = normalizeStorePriceChartSettings({
       thirdPartyServices: values,
       storePriceChart: currentChart,
     });
     const { next, data } = thirdPartyServicesData(normalized.thirdPartyServices);
     data[STORE_PRICE_CHART_KEY] = normalized.storePriceChart;
+    Object.assign(data, keyData);
 
     const ok = await put(data, diagnostics);
     logSave("third-party-services", ok, {
@@ -966,16 +1009,16 @@
     return ok ? next : false;
   }
 
-  async function getStorePriceChart() {
+  async function getStorePriceChart(options = {}) {
     const [rt, services] = await Promise.all([
-      get([STORE_PRICE_CHART_KEY]),
-      getThirdPartyServices(),
+      get([STORE_PRICE_CHART_KEY], options),
+      getThirdPartyServices(options),
     ]);
     return normalizeStorePriceChart(rt[STORE_PRICE_CHART_KEY], services.isthereanydeal?.country);
   }
 
   async function setStorePriceChart(values, diagnostics = {}) {
-    const services = await getThirdPartyServices();
+    const services = await getThirdPartyServices({ strict: true });
     const normalized = normalizeStorePriceChartSettings({
       thirdPartyServices: services,
       storePriceChart: values,
@@ -996,7 +1039,7 @@
   }
 
   async function setStorePriceChartSettings(values = {}, diagnostics = {}) {
-    const rawServices = values.thirdPartyServices || await getThirdPartyServices();
+    const rawServices = values.thirdPartyServices || await getThirdPartyServices({ strict: true });
     const mainCountry = rawServices?.isthereanydeal?.country === "auto"
       ? "CN"
       : rawServices?.isthereanydeal?.country;
@@ -1047,80 +1090,228 @@
     return { top, side };
   }
 
-  async function getPanelSettings() {
-    const [
-      features,
-      uiLocale,
-      updateCheck,
-      familyLibrary,
-      storePriceChart,
-      gameLinks,
-      searchSuggestions,
-      reviewFilter,
-      translate,
-      ai,
-      thirdPartyServices,
-    ] = await Promise.all([
-      getAll(),
-      getUiLocale(),
-      getUpdateCheck(),
-      getFamilyLibrary(),
-      getStorePriceChart(),
-      getGameLinks(),
-      getSearchSuggestions(),
-      getReviewFilter(),
-      getTranslate(),
-      getAi(),
-      getThirdPartyServices(),
-    ]);
+  async function getChatTools() {
+    const key = globalThis.STConfig.automationConfigKey;
+    const data = await get([key], { strict: true });
+    return globalThis.STAI.chatToolsFromWorkflow(data[key]);
+  }
+
+  function chatPromptId(data) {
+    return normalizeStored("ai-chat-prompt", data[globalThis.STConfig.aiChatPromptKey], api.catalog.featureById("ai-chat-prompt").default);
+  }
+
+  async function getChatPromptId() {
+    return chatPromptId(await get([globalThis.STConfig.aiChatPromptKey], { strict: true }));
+  }
+
+  async function getChatConfiguration() {
+    const config = globalThis.STConfig;
+    const data = await get([config.automationConfigKey, config.aiChatPromptKey], { strict: true });
+    const workflow = data[config.automationConfigKey];
     return {
-      features,
-      uiLocale,
-      updateCheck,
-      familyLibrary,
-      storePriceChart,
-      gameLinks,
-      searchSuggestions,
-      reviewFilter,
-      translate,
-      ai,
-      thirdPartyServices,
+      tools: globalThis.STAI.chatToolsFromWorkflow(workflow),
+      prompts: workflow?.prompts ?? [],
+      promptId: chatPromptId(data),
     };
+  }
+
+  async function getPanelSettings(options = {}) {
+    await waitForAiSettings();
+    const readOptions = { strict: options.strict === true };
+    const sections = {
+      features: getAll(readOptions),
+      uiLocale: getUiLocale(readOptions),
+      updateCheck: getUpdateCheck(),
+      storePriceChart: getStorePriceChart(readOptions),
+      gameLinks: getGameLinks(),
+      searchSuggestions: getSearchSuggestions(readOptions),
+      reviewFilter: getReviewFilter(),
+      translate: getTranslate(),
+      ai: getAi(),
+      thirdPartyServices: getThirdPartyServices(readOptions),
+    };
+    if (options.workflow === true) sections.workflow = getWorkflow();
+    const entries = await Promise.all(Object.entries(sections).map(async ([section, read]) => {
+      try {
+        return [section, await read];
+      } catch (cause) {
+        throw Object.assign(new Error("设置分区读取失败：" + section, { cause }), { readSection: section });
+      }
+    }));
+    return Object.fromEntries(entries);
   }
 
   async function setPanelSettings(sections = {}, diagnostics = {}) {
     const updateCheck = sections.updateCheck === undefined ? { hours: globalThis.STConfig.updates.defaultHours } : sections.updateCheck;
     if (!updateCheck || typeof updateCheck !== "object") throw new TypeError("更新频率配置格式错误");
     globalThis.STConfig.updates.hours(updateCheck.hours);
-    const jobs = [
-      setAll(sections.features || {}, diagnostics),
-      setUiLocale(sections.uiLocale, diagnostics),
-      setUpdateCheck(updateCheck, diagnostics),
-      setFamilyLibrary(sections.familyLibrary || {}, diagnostics),
-      setGameLinks(sections.gameLinks, diagnostics),
-      setSearchSuggestions(sections.searchSuggestions || {}, diagnostics),
-      setReviewFilter(sections.reviewFilter || {}, diagnostics),
-      setTranslate(sections.translate || {}, diagnostics),
-      setAi(sections.ai || {}, diagnostics),
-      setStorePriceChartSettings({
+    const { ai: aiEnabled, "family-library-owned-marker": familyFeature, ...features } = sections.features || {};
+    const ai = sections.ai ?? (typeof aiEnabled === "boolean"
+      ? { ...globalThis.STAI.normalizeServices(), enabled: aiEnabled } : undefined);
+    await configureAi("apply-ai-settings", {
+      ai, translate: sections.translate, workflow: sections.workflow,
+      familyFeature, familySettings: sections.familyLibrary,
+    }, diagnostics);
+    const jobs = {
+      features: setAll(features, diagnostics),
+      ...(sections.uiLocale === undefined ? {} : { uiLocale: setUiLocale(sections.uiLocale, diagnostics) }),
+      updateCheck: setUpdateCheck(updateCheck, diagnostics),
+      gameLinks: setGameLinks(sections.gameLinks, { ...diagnostics, templateLocale: sections.uiLocale }),
+      searchSuggestions: setSearchSuggestions(sections.searchSuggestions || {}, diagnostics),
+      reviewFilter: setReviewFilter(sections.reviewFilter || {}, diagnostics),
+      storePriceChart: setStorePriceChartSettings({
         thirdPartyServices: sections.thirdPartyServices || {},
         storePriceChart: sections.storePriceChart || {},
       }, diagnostics),
-    ];
-    const out = await Promise.all(jobs);
-    return out.every(value => value !== false);
+    };
+    const results = await Promise.allSettled(Object.values(jobs));
+    const savedSections = ["ai", "translate", "workflow"].filter(id => sections[id] !== undefined && !Object.hasOwn(jobs, id));
+    const failedSections = [], errors = [];
+    Object.keys(jobs).forEach((section, index) => {
+      const result = results[index];
+      const group = section === "storePriceChart" ? [section, "thirdPartyServices"] : [section];
+      if (result.status === "fulfilled" && result.value != null && result.value !== false) savedSections.push(...group);
+      else {
+        failedSections.push(...group);
+        if (result.status === "rejected") errors.push(result.reason);
+      }
+    });
+    if (failedSections.length && diagnostics.reportSections) {
+      throw Object.assign(new AggregateError(errors, "部分设置未恢复"), { savedSections, failedSections });
+    }
+    if (errors.length) throw errors[0];
+    return !failedSections.length;
   }
 
   /** 相关链接采用严格配置契约，读取异常交由页面或备份入口提示，不静默覆盖已有配置。 */
   async function getGameLinks() {
     const rt = await get([GAME_LINKS_KEY], { strict: true });
-    return globalThis.STGameLinks.normalize(rt[GAME_LINKS_KEY]);
+    return rt[GAME_LINKS_KEY] === undefined ? globalThis.STGameLinks.empty() : globalThis.STGameLinks.normalize(rt[GAME_LINKS_KEY]);
   }
 
   async function setGameLinks(values, diagnostics = {}) {
-    const next = globalThis.STGameLinks.normalize(values);
-    const ok = await put({ [GAME_LINKS_KEY]: next }, diagnostics);
-    return ok ? next : false;
+    const model = globalThis.STGameLinks;
+    const next = model.normalize(values);
+    const saved = next.items.some(item => !Object.hasOwn(item, "name"))
+      ? model.seedNames(next, await templateLanguage(diagnostics.templateLocale ?? await getUiLocale({ strict: true })))
+      : next;
+    return await put({ [GAME_LINKS_KEY]: saved }, diagnostics) ? saved : false;
+  }
+
+  async function getWorkflow({ reset = false } = {}) {
+    const model = globalThis.STAutomation;
+    const data = await get([model.KEY], { strict: true });
+    if (!Object.hasOwn(data, model.KEY)) return model.empty();
+    const saved = data[model.KEY];
+    try {
+      if (!reset) return model.normalize(saved, { structureOnly: true });
+      // 只校验重置需要读取的原有字段，待替换的内容可以包含无效旧定义
+      const { version, epoch, revision, bindings, nextIds } = saved ?? {};
+      return model.normalize({ ...model.empty(), version, epoch, revision, bindings, nextIds }, { structureOnly: true });
+    } catch (error) {
+      if (error instanceof TypeError && !error.code) error.code = "WORKFLOW_CONFIG_INVALID";
+      throw error;
+    }
+  }
+
+  /** 2.2.2 的下载开关独立于工作流配置 */
+  async function initializeDownloadToolbar() {
+    const toolbar = key("download-manager-enhancement");
+    const toggles = [key("download-auto-shutdown"), key("download-batch-actions")];
+    const stored = await get([toolbar, ...toggles], { strict: true });
+    if (Object.hasOwn(stored, toolbar) || !toggles.some(id => Object.hasOwn(stored, id))) return;
+    if (!await put({ [toolbar]: toggles.some(id => stored[id] !== false) }, { reason: "initialize-download-toolbar" }))
+      throw new Error("下载工具栏设置迁移失败");
+  }
+
+  async function templateLanguage(locale) {
+    const i18n = globalThis.STI18n;
+    const messages = await i18n.load(locale);
+    const text = i18n.forLocale(locale);
+    return (key, fallback) => {
+      if (!Object.hasOwn(messages, key.replace(/[^A-Za-z0-9_]/g, "_"))) throw new Error("初始化模板缺少语言词条：" + key);
+      return text(key, fallback);
+    };
+  }
+
+  async function initializeWorkflow({ complete = false, previousVersion } = {}) {
+    const model = globalThis.STAutomation, aiConfig = globalThis.STAI, family = globalThis.STFamilyLibrary;
+    const defaults = aiConfig.translationDefaults(), familyFeatureKey = key("family-library-owned-marker");
+    const installedVersionKey = globalThis.STLifecyclePromptContract.installedVersionKey;
+    const legacyKeys = aiConfig.V222_CONNECTION_FIELDS.map(aiKey);
+    const stored = await get([SETUP_KEY, UI_LOCALE_KEY, GAME_LINKS_KEY, transKey("aiTarget"), transKey("to"), model.KEY, familyFeatureKey, installedVersionKey, ...Object.values(family.SETTINGS_KEYS),
+      ...aiConfig.SETTINGS_KEYS, ...legacyKeys, ...Object.keys(defaults).map(transKey)], { strict: true });
+    if (stored[SETUP_KEY]) return true;
+    const hasRegistry = Object.hasOwn(stored, aiConfig.SERVICES_KEY);
+    const flags = aiConfig.flagsFromStorage(stored);
+    const pending = stored[aiConfig.ONBOARDING_CONNECTION_KEY];
+    const pendingConnection = pending != null;
+    const legacy = hasRegistry || pendingConnection ? undefined : aiConfig.migrateV222Service({
+      ...flags,
+      ...Object.fromEntries(aiConfig.V222_CONNECTION_FIELDS.filter(field => Object.hasOwn(stored, aiKey(field)))
+        .map(field => [field, stored[aiKey(field)]])),
+    });
+    // 2.2.44 首次引入向导完成标记。该版本起未完成向导的用户，升级后仍应等待本人确认。
+    const sourceVersion = previousVersion || stored[installedVersionKey];
+    const alreadyInstalled = Boolean(sourceVersion && globalThis.STConfig.versions.compare(sourceVersion, "2.2.44") < 0);
+    const releasedFamily = !!legacy || family.hasReleasedSchedule(sourceVersion);
+    const familySettings = !Object.hasOwn(stored, model.KEY) && family.releasedSettings(stored, releasedFamily);
+    const existingWorkflow = Object.hasOwn(stored, model.KEY);
+    if (!complete && !existingWorkflow && !alreadyInstalled && !legacy && !familySettings) return false;
+    const selectedLocale = localeOf(stored[UI_LOCALE_KEY], "");
+    if (complete && !selectedLocale && !existingWorkflow && !alreadyInstalled && !legacy)
+      throw new Error("请先在安装引导中选择并确认语言");
+    const locale = selectedLocale || "zh_CN";
+    const text = await templateLanguage(locale);
+    const gameLinks = globalThis.STGameLinks.seedNames(stored[GAME_LINKS_KEY], text);
+    let workflow;
+    if (!existingWorkflow) {
+      workflow = await model.loadDefaults(locale);
+      workflow.presetImportVersion = chrome.runtime.getManifest().version;
+      if (familySettings) workflow = model.restoreFamilySchedule(workflow, familySettings,
+        stored[familyFeatureKey] !== false, true);
+    }
+    const ai = hasRegistry ? undefined : aiConfig.serviceSettings(legacy ?? aiConfig.servicesFromStorage(stored));
+    if (ai && (pending?.schemaVersion !== 2 || pending.seedName === true)) {
+      const connection = ai.connections.find(item => item.models.some(row => row.id === ai.defaultModelId));
+      connection.name = text("seed.ai.default", "默认 AI 服务");
+    }
+    const translate = workflow || ai
+      ? Object.fromEntries(Object.entries(defaults).filter(([id]) => !Object.hasOwn(stored, transKey(id))))
+      : undefined;
+    if (complete && workflow && !alreadyInstalled && !legacy && !familySettings && !Object.hasOwn(stored, transKey("to")) && !Object.hasOwn(stored, transKey("aiTarget")))
+      translate.aiTarget = "display";
+    await writeAiSettings({ workflow, ai, translate, gameLinks, setupLocale: locale, finishPendingConnection: pendingConnection }, { reason: "initialize-workflow" });
+    if (legacy) log.info("ai-v222-config-migrated", "2.2.2 AI 连接已迁移到默认服务");
+    return true;
+  }
+
+  async function setWorkflow(values, diagnostics = {}) {
+    const next = globalThis.STAutomation.normalize(values, { structureOnly: diagnostics.replaceWorkflow !== true });
+    const { promptDeletion, creation } = diagnostics;
+    if (globalThis.STBackgroundAutomation)
+      return globalThis.STBackgroundAutomation.saveConfig(next, {
+        operationId: diagnostics.operationId,
+        replace: diagnostics.replaceWorkflow === true,
+        promptDeletion, creation,
+      });
+    const response = await globalThis.STMessageBus.request(
+      {
+        type: globalThis.STAutomation.ROUTE,
+        action: diagnostics.replaceWorkflow === true ? "replace-config" : "save-config",
+        value: next,
+        operationId: diagnostics.operationId,
+        promptDeletion, creation,
+      },
+      { timeoutMs: 120000, logFailures: false },
+    );
+    if (response?.success !== true) {
+      const error = new Error(response?.error || "自动化配置保存失败");
+      if (response?.errorCode) error.code = response.errorCode;
+      throw error;
+    }
+    if (response.value.steamPending) diagnostics.onSteamPending?.();
+    return response.value.workflow;
   }
 
   api.storage = Object.freeze({
@@ -1130,6 +1321,7 @@
     setAll,
     set,
     getUiLocale,
+    getOnboardingState,
     setUiLocale,
     getUpdateCheck,
     setUpdateCheck,
@@ -1142,18 +1334,29 @@
     getMembership,
     setMembership,
     getTranslate,
+    getAiTargetLanguage,
     setTranslate,
     getReviewFilter,
     setReviewFilter,
     SEARCH_SUGGESTION_PREFIX,
     getSearchSuggestions,
     setSearchSuggestions,
-    FAMILY_LIBRARY_PREFIX,
-    getFamilyLibrary,
-    setFamilyLibrary,
     getAi,
+    getAiSearch,
+    getAiSearchState,
+    getAiFlags,
+    waitForAiSettings,
+    getChatTools,
+    getChatConfiguration,
+    getChatPromptId,
+    setChatPreferences,
     setAi,
+    setAiSearch,
+    writeAiSettings,
     getThirdPartyServices,
+    getSteamWebApiKey,
+    hasSteamWebApiKey,
+    setSteamWebApiKey,
     setThirdPartyServices,
     normalizeThirdPartyServices,
     STORE_PRICE_CHART_KEY,
@@ -1163,6 +1366,12 @@
     setStorePriceChartSettings,
     getGameLinks,
     setGameLinks,
+    getWorkflow,
+    initializeWorkflow,
+    templateLanguage,
+    SETUP_KEY,
+    initializeDownloadToolbar,
+    setWorkflow,
     getRailPos,
     setRailPos,
     getPanelSettings,
