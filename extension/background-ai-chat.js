@@ -69,7 +69,7 @@
     });
   }
 
-  async function save(thread, signal, { expectedTitle, expectedRevision, firstComposer, firstSearchEnabled } = {}) {
+  async function save(thread, signal, { expectedTitle, expectedRevision, firstComposer, firstSearchEnabled, modelFallback } = {}) {
     const db = await database();
     signal.throwIfAborted();
     // 正文和索引同事务提交。开启对话列表只读取索引，避免搬运其他会话内容
@@ -91,12 +91,15 @@
           // 生成、压缩和拟题可跨过一次独立的档位保存，以事务内的偏好为准
           const previous = summaries.get(record.id);
           previous.onsuccess = () => {
-            const composer = previous.result?.composer ?? firstComposer;
+            let composer = previous.result?.composer ?? firstComposer;
+            // 仅替换本轮开始前失效的选择，事务内保留另一窗口新选的模型和档位记录
+            if (modelFallback && composer?.serviceId === modelFallback.previousId)
+              composer = { ...composer, serviceId: record.serviceId, reasoning: modelFallback.reasoning };
             const searchEnabled = previous.result?.searchEnabled ?? firstSearchEnabled;
             summaries.put({ id: record.id, title: record.title, serviceId: record.serviceId, updatedAt: record.updatedAt,
               ...(composer && { composer }), ...(searchEnabled !== undefined && { searchEnabled }) });
+            saved = { record, preferences: { composer, searchEnabled } };
           };
-          saved = record;
         };
         if (expectedTitle === undefined && expectedRevision === undefined && thread.revision === 1) write(thread);
         else {
@@ -432,10 +435,11 @@
       last: complete.at(-1)?.usage, completed: complete.length, reported, totals };
   }
 
-  function publicThread(thread) {
+  function publicThread(thread, { composer, searchEnabled } = {}) {
     if (!thread) return null;
     const { summary, compaction, ...rest } = thread;
-    return { ...rest, usage: thread.messages.at(-1)?.usage, canCompact: hasOlderTurn(thread), compaction,
+    return { ...rest, ...(composer && { composer }), ...(searchEnabled !== undefined && { searchEnabled }),
+      usage: thread.messages.at(-1)?.usage, canCompact: hasOlderTurn(thread), compaction,
       awaitingUsage: summary?.atRevision === thread.revision
         ? { serviceId: summary.serviceId, serviceRevision: summary.serviceRevision } : undefined,
       messages: thread.messages.map(({ continuation, usage, receipts, ...message }) => message) };
@@ -785,20 +789,21 @@
       const summary = { through, content, atRevision: revision, serviceId: service.id, serviceRevision: service.revision };
       if (textPayloadSize([{ role: "system", content }, ...requestHistory({ ...thread, summary })]) > CONTEXT_LIMIT)
         throw fault("CHAT_CONTEXT_LIMIT", "压缩后已保留的对话仍超出请求长度限制");
-      const saved = await save({ ...checkpoint, revision, summary,
+      const saved = await save({ ...checkpoint.record, revision, summary,
         compaction: { ...identity, status: "done", atRevision: revision, usage } }, bounded, { expectedRevision: thread.revision });
       if (!saved) throw fault("CHAT_CHANGED", "此对话在其他窗口有更新");
       return saved;
     } catch (error) {
       if (!signal.aborted) log().warn("chat-compaction-failed", "上下文压缩失败，保留原上下文", { error });
-      const failed = { ...checkpoint, compaction: { ...identity, status: error.name === "AbortError" ? "stopped" : "failed", usage } };
-      if (error.code === "CHAT_CHANGED") return failed;
+      const failed = { ...checkpoint.record, compaction: { ...identity, status: error.name === "AbortError" ? "stopped" : "failed", usage } };
+      const failedUpdate = { ...checkpoint, record: failed };
+      if (error.code === "CHAT_CHANGED") return failedUpdate;
       if (signal.aborted) {
         try { root.STBackgroundAutomation.checkReset(); }
-        catch (reset) { if (reset.code === "AUTOMATION_RESET") return failed; throw reset; }
+        catch (reset) { if (reset.code === "AUTOMATION_RESET") return failedUpdate; throw reset; }
       }
       const writeSignal = signal.aborted ? AbortSignal.timeout(5000) : signal;
-      return await save(failed, writeSignal, { expectedRevision: thread.revision }) ?? failed;
+      return await save(failed, writeSignal, { expectedRevision: thread.revision }) ?? failedUpdate;
     }
   }
 
@@ -838,6 +843,10 @@
     const firstComposer = revision === 0 && request.composer !== undefined ? validateComposer(request.composer) : undefined;
     if (firstComposer && (firstComposer.serviceId !== serviceId || firstComposer.reasoning !== request.reasoning))
       throw fault("CHAT_INPUT_INVALID", "保存的档位与本轮选择不一致");
+    const { previousComposerServiceId } = request;
+    if (previousComposerServiceId !== undefined &&
+        (!revision || !root.STAI.isServiceId(previousComposerServiceId) || previousComposerServiceId === serviceId))
+      throw fault("CHAT_INPUT_INVALID", "原会话模型无效");
     if (active.has(id)) throw fault("CHAT_BUSY", "此对话正在生成回复");
     active.set(id, controller);
     try {
@@ -907,7 +916,9 @@
       const newPreferences = { firstComposer, firstSearchEnabled: revision === 0 ? request.searchEnabled : undefined };
       try {
         const answer = await generate(deps, service, messages, toolIds, mode, signal, emit, approve, receipts, reasoning, owner, requests, search, sourceTab);
-        saved = await save(updated(answer), signal, newPreferences);
+        const modelFallback = previousComposerServiceId === undefined ? undefined
+          : { previousId: previousComposerServiceId, reasoning: request.reasoning };
+        saved = await save(updated(answer), signal, { ...newPreferences, modelFallback });
       } catch (error) {
         if (!receipts.size) throw error;
         // 模型续答或取消不会抹掉已经批准的写入记录，也不会重发请求
@@ -938,60 +949,71 @@
           sources: [], interrupted: error.name === "AbortError" ? "CHAT_STOPPED" : error.code || "CHAT_FAILED",
         };
         saved = await save(updated(answer), new AbortController().signal, newPreferences);
-        return { updated: saved, titleService: null };
+        return saved;
       }
       log().info("chat-turn-success", "AI 对话已保存", { phase: "complete" });
       const last = requests.at(-1)?.usage;
       const contextWindow = root.STAI.chatContextWindow(service);
       if (last?.total !== undefined && contextWindow && last.total / contextWindow >= .9 &&
-          inputs.text && hasOlderTurn(saved)) {
-        const candidate = summaryCandidate(saved);
-        if (candidate && candidate.through > (saved.compaction?.through || 0)) {
+          inputs.text && hasOlderTurn(saved.record)) {
+        const candidate = summaryCandidate(saved.record);
+        if (candidate && candidate.through > (saved.record.compaction?.through || 0)) {
           try {
             const settings = await storage.getAi();
             const current = root.STAI.findService(settings, service.id);
             if (settings.enabled && current?.enabled && current.revision === service.revision)
-              saved = await compactThread(deps, saved, service, candidate, signal, emit);
+              saved = await compactThread(deps, saved.record, service, candidate, signal, emit);
           } catch (error) {
             if (!signal.aborted) log().warn("chat-auto-compaction-failed", "自动压缩未完成，对话已保存", { error });
           }
         }
       }
-      return { updated: saved, titleService: thread ? null : service };
+      return { ...saved, titleService: thread ? null : service };
     } finally {
       active.delete(id);
     }
   }
 
   async function listServices() {
-    const config = await root.STSettings.storage.getAi();
-    if (!config.enabled) return [];
-    const registry = root.STAI.serviceSettings(config);
-    const connections = new Map(registry.connections.flatMap(connection => connection.models.map(model => [model.id, connection.id])));
-    return root.STAI.connectedModels(registry).filter(item => item.enabled && item.host && item.model).map(service => {
-      const contextWindow = root.STAI.chatContextWindow(service);
-      return {
-        id: service.id, name: service.name, model: service.model, revision: service.revision,
-        connectionId: connections.get(service.id),
-        isDefault: service.id === registry.defaultModelId,
-        ...((service.displayName || service.directoryModel?.name) && { modelName: service.displayName || service.directoryModel.name }),
-        ...(contextWindow && { contextWindow }),
-        inputs: root.STAI.chatInputs(service),
-        reasoning: root.STAI.describeReasoning(service),
-        ...(service.directoryModel?.supportsTools === false && { supportsTools: false }),
-      };
-    });
+    const ai = root.STAI;
+    try {
+      const registry = ai.serviceSettings(await root.STSettings.storage.getAi());
+      return registry.connections.flatMap(({ models, ...connection }) => models
+        .filter(model => ai.chatModelIssues(registry, connection, model).length === 0)
+        .map(model => {
+          const service = { ...connection, ...model };
+          const contextWindow = ai.chatContextWindow(service);
+          const modelName = service.displayName || service.directoryModel?.name;
+          return {
+            id: service.id, name: service.name, model: service.model, revision: service.revision,
+            connectionId: connection.id,
+            isDefault: service.id === registry.defaultModelId,
+            ...(modelName && { modelName }),
+            ...(contextWindow && { contextWindow }),
+            inputs: ai.chatInputs(service),
+            reasoning: ai.describeReasoning(service),
+            ...(service.directoryModel?.supportsTools === false && { supportsTools: false }),
+          };
+        }));
+    } catch (cause) {
+      throw Object.assign(new Error("读取模型列表失败", { cause }), { code: "CHAT_MODEL_LIST_READ_FAILED" });
+    }
   }
 
   async function state() {
     const storage = root.STSettings.storage;
-    const [summaries, services, tools, search] = await Promise.all([
-      read("summaries"), listServices(), storage.getChatTools(), storage.getAiSearchState(),
+    const modelList = listServices().then(services => ({ services }), error => {
+      if (error.code !== "CHAT_MODEL_LIST_READ_FAILED") throw error;
+      log().error("chat-model-list-unavailable", "读取初始聊天模型列表失败", { error });
+      return { services: [], servicesError: error.code };
+    });
+    const [summaries, models, tools, search] = await Promise.all([
+      read("summaries"), modelList, storage.getChatTools(), storage.getAiSearchState(),
     ]);
     return {
       threads: summaries.sort((a, b) => b.updatedAt - a.updatedAt)
         .map(({ id, title, serviceId }) => ({ id, title, serviceId })),
-      services, tools, search,
+      ...models, tools, search,
     };
   }
 
@@ -1076,7 +1098,7 @@
           catch (error) { clear(); reject(error); }
         });
         void (async () => {
-          let result, titleService;
+          let result, preferences, titleService;
           try {
             if (request.action === "state") result = await state();
             else if (request.action === "services") result = await listServices();
@@ -1086,17 +1108,15 @@
               result = root.STAI.chatToolsFromWorkflow(workflow);
             }
             else if (request.action === "read" && idOK(request.id)) {
-              const [thread, summary] = await Promise.all([read("threads", request.id), read("summaries", request.id)]);
-              result = thread ? { ...thread, ...(summary?.composer && { composer: summary.composer }),
-                ...(summary?.searchEnabled !== undefined && { searchEnabled: summary.searchEnabled }) } : null;
+              [result, preferences] = await Promise.all([read("threads", request.id), read("summaries", request.id)]);
             }
             else if (request.action === "send") {
               if (request.searchProvider) await searchPreferenceWrite;
-              ({ updated: result, titleService } = await send(deps, request, controller, emit, approve, sender.tab));
+              ({ record: result, preferences, titleService } = await send(deps, request, controller, emit, approve, sender.tab));
             }
-            else if (request.action === "compact") result = await compact(deps, request, controller, emit);
+            else if (request.action === "compact") ({ record: result, preferences } = await compact(deps, request, controller, emit));
             else throw fault("CHAT_INPUT_INVALID", "对话操作无效");
-            emit({ type: "done", result: ["read", "send", "compact"].includes(request.action) ? publicThread(result) : result });
+            emit({ type: "done", result: ["read", "send", "compact"].includes(request.action) ? publicThread(result, preferences) : result });
           } catch (error) {
             if (error.name === "SyntaxError") root.STLoggerSchema.markJsonError(error);
             if (error.name !== "AbortError") log().error("chat-operation-failed", "AI 对话操作失败", { error, phase: request.action });

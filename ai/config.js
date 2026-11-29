@@ -279,6 +279,17 @@
     })));
   }
 
+  /** 聊天列表和诊断摘要共用的本地入选条件。空数组表示模型可选 */
+  function chatModelIssues(registry, connection, model) {
+    const issues = [];
+    if (!registry.enabled) issues.push("module-disabled");
+    if (!connection.enabled) issues.push("connection-disabled");
+    if (!model.enabled) issues.push("model-disabled");
+    if (!connection.host) issues.push("missing-host");
+    if (!model.model) issues.push("missing-model");
+    return issues;
+  }
+
   function normalizeGroupedServices(source) {
     if (source.schemaVersion !== 2 || !Array.isArray(source.connections) ||
         !Number.isSafeInteger(source.revision) || source.revision < 0 || !isServiceId(source.defaultModelId))
@@ -1135,6 +1146,7 @@
     normalizeServices,
     serviceSettings,
     connectedModels,
+    chatModelIssues,
     FLAG_KEYS,
     SETTINGS_KEYS,
     V222_CONNECTION_FIELDS,

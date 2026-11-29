@@ -11850,6 +11850,12 @@
   "ai_chat_assistant": {
     "message": "Steam Buff AI 助手"
   },
+  "ai_chat_no_available_models": {
+    "message": "沒有可用模型。請在「擴充設定 → AI 服務」設定或啟用模型。"
+  },
+  "ai_chat_model_list_read_failed": {
+    "message": "讀取模型清單失敗。"
+  },
   "ai_chat_setup_service": {
     "message": "請前往「擴充功能設定 → AI 服務」設定可用的服務。"
   },

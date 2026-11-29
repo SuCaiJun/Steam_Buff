@@ -45,6 +45,8 @@
   let needsSettings = false;
   let records = [], services = [];
   let servicesChanged = false;
+  let servicesReadFailed = false;
+  let modelSelection;
   let searchSettings = { provider: "", invalid: false }, searchSettingsChanged = false;
   let failedTurn;
   let composerView, composerBusy = true;
@@ -837,31 +839,39 @@
     else renderHistory();
   }
 
-  function renderServices(selectedService) {
+  function firstAvailableModel(models) {
+    return models.find(model => model.isDefault) ?? models[0];
+  }
+
+  function renderServices() {
+    // 同一会话的刷新沿用当前可用选择，打开其他会话时重新读取其偏好
+    const currentId = modelSelection?.threadId === thread.id ? service.value || modelSelection.serviceId : undefined;
+    const preferred = currentId ?? thread.composer?.serviceId ?? thread.serviceId;
+    const selected = services.find(item => item.id === preferred) ?? firstAvailableModel(services);
     service.replaceChildren(...services.map(item => option(item.id, item.name + " · " + (item.modelName || item.model))));
-    if (selectedService === STAI.DEFAULT_SERVICE_ID && !services.some(item => item.id === selectedService))
-      selectedService = services.find(item => item.isDefault)?.id ?? selectedService;
-    if (services.some(item => item.id === selectedService)) service.value = selectedService;
-    else if (!selectedService && services.length) service.value = services.find(item => item.isDefault)?.id ?? services[0].id;
-    else if (selectedService) {
-      service.prepend(option("", text("ai_chat_select_service", "选择 AI 服务")));
-      service.value = "";
-    }
+    service.value = selected?.id ?? "";
+    modelSelection = { threadId: thread.id, serviceId: selected?.id ?? currentId };
     composerView?.setServices(services, thread.composer);
     syncSearch();
     syncUsage();
     updateSettingsLink();
-    if (desktop) {
-      const setup = text("ai_chat_setup_service", "请前往「扩展设置 → AI 服务」配置可用的服务。");
-      if (!services.length && !status.textContent) status.textContent = setup;
-      else if (services.length && status.textContent === setup) status.textContent = "";
-    }
+    const empty = text("ai_chat_no_available_models", "没有可用模型。请在「扩展设置 → AI 服务」配置或启用模型。");
+    const failure = failureText("CHAT_MODEL_LIST_READ_FAILED");
+    if (servicesReadFailed) status.textContent = failure;
+    else if (!services.length) status.textContent = empty;
+    else if (status.textContent === empty || status.textContent === failure) status.textContent = "";
+  }
+
+  function applyThreadUpdate(next) {
+    const savedModel = next.composer?.serviceId;
+    if (savedModel && savedModel !== thread.composer?.serviceId && savedModel !== service.value) modelSelection = undefined;
+    thread = next;
   }
 
   function renderControls() {
     const draft = desktop ? drafts.get(thread.id) : undefined;
     renderHistory();
-    renderServices(thread.composer?.serviceId ?? thread.serviceId);
+    renderServices();
     composerView?.setDraft(thread.id, draft?.files);
     busy(false);
     syncUsage();
@@ -922,7 +932,7 @@
 
   function canSend() {
     const selected = selectedService(), typed = Boolean(input.value.trim()), images = composerView?.imageCount() ?? 0;
-    return !composerBusy && !pending && !savingTool && Boolean(selected) && Boolean(typed || images) &&
+    return !composerBusy && !pending && !savingTool && !servicesChanged && !servicesReadFailed && Boolean(selected) && Boolean(typed || images) &&
       (!typed || selected.inputs?.text !== false) && (composerView?.imagesSendable() ?? true);
   }
 
@@ -979,12 +989,12 @@
     if (composerBusy || pending || !thread?.canCompact || !selected || selected.inputs?.text === false) return;
     busy(true, true);
     beginCompaction();
-    const { composer, searchEnabled } = thread;
     try {
-      thread = await call("compact", { id: thread.id, revision: thread.revision, serviceId: selected.id, serviceRevision: selected.revision });
-      thread.composer = composer;
-      thread.searchEnabled = searchEnabled;
+      applyThreadUpdate(await call("compact", {
+        id: thread.id, revision: thread.revision, serviceId: selected.id, serviceRevision: selected.revision,
+      }));
       finishCompaction();
+      renderServices();
     } catch (error) {
       compressing = false;
       if (error.code !== "CHAT_STOPPED") log.error("chat-compaction-request-failed", "压缩操作未完成", { error });
@@ -997,7 +1007,7 @@
   }
 
   function newThread() {
-    return { id: crypto.randomUUID(), revision: 0, serviceId: services.find(item => item.isDefault)?.id ?? services[0]?.id, messages: [] };
+    return { id: crypto.randomUUID(), revision: 0, serviceId: firstAvailableModel(services)?.id, messages: [] };
   }
 
   function stashDraft() {
@@ -1048,16 +1058,17 @@
   async function refreshServices() {
     if (!servicesChanged || !thread || composerBusy || pending || savingTool) return;
     servicesChanged = false;
+    const result = call("services");
+    syncComposer();
     try {
-      const results = call("services");
-      syncComposer();
-      const updated = await results;
+      const updated = await result.catch(error => {
+        log.error("chat-services-refresh-failed", "刷新聊天服务信息失败", { error });
+        return null;
+      });
       if (servicesChanged) return;
-      services = updated;
-      renderServices(thread.composer?.serviceId ?? (service.value || thread.serviceId));
-    } catch (error) {
-      log.error("chat-services-refresh-failed", "刷新聊天服务信息失败", { error });
-      failed(error);
+      servicesReadFailed = updated === null;
+      services = updated ?? [];
+      renderServices();
     } finally {
       syncComposer();
       if (servicesChanged) void refreshServices();
@@ -1228,6 +1239,7 @@
       CHAT_BUSY: ["ai_chat_busy", "此对话正在另一个窗口生成。"],
       CHAT_CHANGED: ["ai_chat_changed", "此对话已更新，请查看最新记录后重新发送。"],
       CHAT_SERVICE_CHANGED: ["ai_chat_service_changed", "AI 模型设置已更新，请重新选择后再试。"],
+      CHAT_MODEL_LIST_READ_FAILED: ["ai_chat_model_list_read_failed", "读取模型列表失败。"],
       CHAT_COMPACTION_UNAVAILABLE: ["ai_chat_compaction_unavailable", "当前没有可压缩的完整旧对话。"],
       CHAT_COMPACTION_TOO_LARGE: ["ai_chat_compaction_too_large", "旧对话超出单次摘要请求的长度限制。原记录已保留。"],
       CHAT_IMAGE_INVALID: ["ai_chat_image_invalid", "无法发送图片，请检查文件类型和大小。"],
@@ -1472,11 +1484,15 @@
     const approvalMode = composerView?.getApprovalMode() ?? "ask";
     const reasoning = composerView?.getReasoning();
     const preference = thread.composer && { ...thread.composer, serviceId, reasoning };
+    const previousComposer = thread.composer?.serviceId;
+    const model = selectedService();
+    // 旧默认编号解析到真实默认时仍表示同一个选择
+    const replacedComposer = thread.revision && previousComposer && previousComposer !== serviceId &&
+      !(previousComposer === STAI.DEFAULT_SERVICE_ID && model.isDefault) ? previousComposer : undefined;
     const searchEnabled = thread.searchEnabled === true;
     const provider = enabledSearchProvider();
-    const serviceRevision = services.find(item => item.id === serviceId)?.revision;
+    const serviceRevision = model.revision;
     if (desktop) stashDraft();
-    else thread.serviceId = serviceId;
     let images = [];
     if (composerView?.imageCount()) {
       busy(true);
@@ -1505,15 +1521,14 @@
       approvalVersion: STAI.CHAT_APPROVAL_VERSION, supportsWishlistApproval: true, supportsCommerceApproval: true, supportsCheckoutApproval: true,
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
+      ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),
       ...(images.length && { images }) };
     try {
-      thread = await call("send", request, (update, decide) => {
+      applyThreadUpdate(await call("send", request, (update, decide) => {
         if (update.type === "usage") { liveUsage = update.usage; syncUsage(); }
         else if (update.type === "compaction") beginCompaction();
         else reply.progress(update, decide);
-      });
-      thread.composer = preference;
-      thread.searchEnabled = searchEnabled;
+      }));
       liveUsage = undefined;
       composerView?.clearImages();
       finishCompaction();
@@ -1529,6 +1544,7 @@
           const latest = await call("read", { id: thread.id });
           if (!latest) throw new Error("AI chat history record unavailable");
           thread = latest;
+          modelSelection = undefined;
           render();
           transcript.append(question, reply.row);
         }
@@ -1562,6 +1578,7 @@
     if (!sendShortcutChanged) applySendShortcut(prefs[sendShortcutKey]);
     if (!searchSettingsChanged && state.search) searchSettings = state.search;
     ({ threads: records, services } = state);
+    servicesReadFailed = state.servicesError === "CHAT_MODEL_LIST_READ_FAILED";
     thread = records.length ? await call("read", { id: records[0].id }) : newThread();
     render();
     if (web && document.hasFocus() && document.activeElement === document.body) history.focus();
