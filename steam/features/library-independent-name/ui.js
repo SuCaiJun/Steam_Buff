@@ -18,6 +18,7 @@
   const MENU_ENTRY_ATTR = "data-steam-buff-independent-name-entry";
   const REQ_ATTR = "data-steam-buff-user-names-request";
   const RES_ATTR = "data-steam-buff-user-names-response";
+  const PROGRESS_ATTR = "data-steam-buff-user-names-reference-progress";
   const SYNC_HOLD_ATTR = "data-steam-buff-user-names-sync-hold";
   const ACCESS_ATTR = "data-steam-buff-user-names-access-revision";
   const PINYIN_LIB = "vendor/pinyin-pro/index.js";
@@ -130,13 +131,13 @@
 
   let bridgeTail = Promise.resolve();
   // 布局使用独立属性槽，只串行化布局读写，不阻塞原有名称查询或 AI 生成。
-  function request(type, extra = {}, timeoutMs = type === "snapshot" ? 52_000 : 20_000, signal) {
-    if (type !== "table-settings-get" && type !== "table-settings-save") return sendRequest(type, extra, timeoutMs, signal);
+  function request(type, extra = {}, timeoutMs = type === "snapshot" ? 52_000 : 20_000, signal, onProgress) {
+    if (type !== "table-settings-get" && type !== "table-settings-save") return sendRequest(type, extra, timeoutMs, signal, onProgress);
     const task = bridgeTail.then(() => sendRequest(type, extra, timeoutMs, signal));
     bridgeTail = Promise.allSettled([task]);
     return task;
   }
-  function sendRequest(type, extra = {}, timeoutMs = 20000, signal) {
+  function sendRequest(type, extra = {}, timeoutMs = 20000, signal, onProgress) {
     const responseAttribute = type === "table-settings-get" || type === "table-settings-save" ? TABLE.RESPONSE : RES_ATTR;
     const rid = extra.rid || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     return new Promise((resolve, reject) => {
@@ -152,23 +153,30 @@
         if (ok) resolve(payload);
         else reject(Object.assign(new Error(payload?.error || i18n("steam.independentName.requestFailed", "名称请求失败")), { code: payload?.code }));
       }
-      function read() {
+      function read(attribute) {
         try {
-          return JSON.parse(document.documentElement?.getAttribute(responseAttribute) || "{}");
+          return JSON.parse(document.documentElement?.getAttribute(attribute) || "{}");
         } catch {
           return {};
         }
       }
-      observer = new MutationObserver(() => {
-        const body = read();
-        if (body.script !== ID || body.side !== "content" || body.rid !== rid) {
-          return;
+      let completed = 0;
+      const isReply = body => body.script === ID && body.side === "content" && body.rid === rid;
+      observer = new MutationObserver((records) => {
+        if (records.some(record => record.attributeName === responseAttribute)) {
+          const body = read(responseAttribute);
+          if (isReply(body)) { finish(body.ok === true, body); return; }
         }
-        finish(body.ok === true, body);
+        if (!onProgress || !records.some(record => record.attributeName === PROGRESS_ATTR)) return;
+        const progress = read(PROGRESS_ATTR);
+        if (isReply(progress) && Number.isSafeInteger(progress.completed) && progress.completed > completed && progress.completed <= extra.appids.length) {
+          completed = progress.completed;
+          onProgress(completed);
+        }
       });
       observer.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: [responseAttribute],
+        attributeFilter: onProgress ? [responseAttribute, PROGRESS_ATTR] : [responseAttribute],
       });
       if (signal?.aborted) { onAbort(); return; }
       signal?.addEventListener("abort", onAbort, { once: true });
@@ -211,6 +219,7 @@
       filterPicker: null,
       filterPickerAnchor: null,
       referenceRun: null,
+      communityProgress: null,
       referencePending: null,
       referenceSession: null,
       virtual: VIRTUAL?.createVirtualWindow?.({
@@ -655,6 +664,8 @@
         state.referenceRun.controller.abort();
         state.referenceRun = null;
       }
+      state.communityProgress?.close();
+      state.communityProgress = null;
       window.clearTimeout(state.batchReadingTimer);
       state.batchReadings.clear();
       closeAliasEditor();
@@ -2634,10 +2645,21 @@
       const run = { rid: `${Date.now()}-${Math.random().toString(36).slice(2)}`, controller: new AbortController() };
       state.referenceRun = run;
       state.message = "";
+      state.communityProgress?.close();
+      state.communityProgress = null;
       refreshBatchSave();
+      const restoreFocus = () => state.batchElement.querySelector("[data-lin-actions-toggle]").focus({ preventScroll: true });
       log.info("independent-name-community-start", "已开始获取勾选游戏的社区名称", { count: appids.length, requestId: run.rid });
       try {
-        const result = await request("reference-many", { appids, rid: run.rid }, Math.max(20000, Math.ceil(appids.length / 100) * 20000), run.controller.signal);
+        const progress = window.SteamBuff.nameBatch.openCommunityProgress(batchDocument().body, i18n, appids.length, {
+          onCancel() {
+            postReq({ type: "cancel-reference", rid: run.rid });
+            run.controller.abort();
+          },
+          restoreFocus,
+        });
+        state.communityProgress = progress;
+        const result = await request("reference-many", { appids, rid: run.rid }, Math.max(20000, Math.ceil(appids.length / 100) * 20000), run.controller.signal, progress.update);
         if (state.referenceRun !== run || !state.started) return;
         const expected = new Set(appids);
         if (!Array.isArray(result.rows) || result.rows.length !== appids.length || result.rows.some(row => !row || !expected.delete(row.appid) || typeof row.name !== "string")) throw new TypeError("社区名称响应格式错误");
@@ -2645,7 +2667,7 @@
         let missing = 0;
         let preserved = 0;
         for (let index = 0; index < result.rows.length; index += 1) {
-          if (state.referenceRun !== run || !state.started) return;
+          if (state.referenceRun !== run || run.controller.signal.aborted || !state.started) return;
           const row = result.rows[index];
           const name = text(row.name);
           if (!name) missing += 1;
@@ -2659,18 +2681,24 @@
           }
           if ((index + 1) % 100 === 0) await new Promise(resolve => window.setTimeout(resolve, 0));
         }
-        applySearch();
-        resultNotice(i18n("steam.independentName.communityFilled", "已填入 $filled$ 款，无社区名称 $missing$ 款，保留新修改 $preserved$ 款；请点击保存修改。", { filled, missing, preserved }), false);
+        if (state.referenceRun !== run || run.controller.signal.aborted || !state.started) return;
+        progress.complete(i18n("steam.independentName.communityFilled", "已填入 $filled$ 款，无社区名称 $missing$ 款，保留新修改 $preserved$ 款；请点击保存修改。", { filled, missing, preserved }));
         log.info("independent-name-community-success", "社区名称已填入待保存草稿", { count: appids.length, filled, missing, preserved, requestId: run.rid });
       } catch (error) {
-        if (state.referenceRun !== run || !state.started) return;
+        if (state.referenceRun !== run || run.controller.signal.aborted || !state.started) return;
         postReq({ type: "cancel-reference", rid: run.rid });
+        state.communityProgress?.close();
+        state.communityProgress = null;
         resultNotice(error?.message || i18n("steam.independentName.requestFailed", "名称请求失败"), false);
         log.error("independent-name-community-failed", "勾选游戏的社区名称获取失败", { error, count: appids.length, requestId: run.rid });
       } finally {
         if (state.referenceRun === run) {
           state.referenceRun = null;
-          if (state.started) renderTable();
+          if (run.controller.signal.aborted) state.communityProgress = null;
+          if (state.started) {
+            renderTable();
+            if (run.controller.signal.aborted) restoreFocus();
+          }
         }
       }
     }

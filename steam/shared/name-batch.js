@@ -1004,12 +1004,92 @@
     if (!Number.isSafeInteger(type)) throw new TypeError("游戏类型数据不可用");
     return { 1: "game", 2: "software", 4: "tool", 8192: "audio", 2048: "video" }[type] || "other";
   }
+  /** 打开本次社区名称查询的进度弹窗，关闭运行中的弹窗时交由调用方取消查询 */
+  function openCommunityProgress(host, i18n, total, { onCancel, restoreFocus }) {
+    const doc = host.ownerDocument;
+    const dialog = doc.createElement("dialog");
+    const style = doc.createElement("style");
+    const header = doc.createElement("header");
+    const title = doc.createElement("h2");
+    const body = doc.createElement("div");
+    const status = doc.createElement("p");
+    const progress = doc.createElement("progress");
+    const footer = doc.createElement("footer");
+    const button = doc.createElement("button");
+    const cancel = i18n("common.cancel", "取消");
+    const css = window.STComponents.css;
+    let running = true;
+
+    dialog.className = "st-feedback-dialog st-name-community-progress";
+    dialog.setAttribute("aria-labelledby", "st-name-community-title");
+    header.className = "st-name-community-head";
+    title.id = "st-name-community-title";
+    title.textContent = i18n("steam.independentName.fetchCommunity", "获取社区名称");
+    body.className = "st-name-community-body";
+    status.setAttribute("role", "status");
+    progress.max = total;
+    progress.setAttribute("aria-labelledby", title.id);
+    footer.className = "st-name-community-actions";
+    button.type = "button";
+    button.autofocus = true;
+    button.textContent = cancel;
+    style.textContent = css.compose(
+      css.dialog({ variant: "progress", surfaceSelectors: ".st-name-community-progress",
+        headerSelectors: ".st-name-community-head", titleSelectors: ".st-name-community-head h2",
+        bodySelectors: ".st-name-community-body", footerSelectors: ".st-name-community-actions",
+        surfacePadding: "0", surfaceTransform: "none" }),
+      css.button(".st-name-community-actions button", { variant: "primary", minWidth: "76px" }),
+      `.st-name-community-progress{box-sizing:border-box;max-width:calc(100vw - 32px);overscroll-behavior:contain;font-family:var(--st-font-family-base)}
+      .st-name-community-progress[open]{display:flex;flex-direction:column}
+      .st-name-community-progress::backdrop{background:var(--st-dialog-overlay-bg);overflow:hidden;overscroll-behavior:contain}
+      .st-name-community-body p{margin:0 0 12px}
+      .st-name-community-body progress{display:block;inline-size:100%;block-size:8px;appearance:none;border:0;border-radius:var(--st-radius-pill);overflow:hidden;background:var(--st-color-bg-input)}
+      .st-name-community-body progress::-webkit-progress-bar{background:transparent}
+      .st-name-community-body progress::-webkit-progress-value{background:var(--st-color-primary);transition:inline-size var(--st-motion-fast)}
+      @media (prefers-reduced-motion:reduce){.st-name-community-body progress::-webkit-progress-value{transition:none}}`,
+    );
+
+    function update(current) {
+      if (!running) return;
+      progress.value = current;
+      status.textContent = i18n("steam.libraryCustomName.fetchCloudProgress", "正在获取社区名称 $current$/$total$", { current, total });
+    }
+    function close() {
+      if (dialog.open) dialog.close();
+      dialog.remove();
+    }
+    function dismiss() {
+      close();
+      if (running) onCancel();
+      else restoreFocus();
+    }
+
+    update(0);
+    header.append(title);
+    body.append(status, progress);
+    footer.append(button);
+    dialog.append(style, header, body, footer);
+    dialog.addEventListener("cancel", (event) => { event.preventDefault(); dismiss(); });
+    button.addEventListener("click", dismiss);
+    host.append(dialog);
+    try { dialog.showModal(); }
+    catch (error) { close(); throw error; }
+    return { update, close, complete(message) {
+      if (!dialog.open) return;
+      running = false;
+      progress.value = total;
+      status.textContent = message;
+      button.textContent = i18n("common.confirm", "确定");
+    } };
+  }
+
   window.SteamBuff.nameBatch = Object.freeze({
     classifyAppType,
     createFilters,
     actionGroupsHtml,
     create,
     toolbarHtml,
+    openCommunityProgress,
     matchesText,
     operators,
   });

@@ -63,6 +63,7 @@
   const batch = {
     element: null,
     progressElement: null,
+    communityRun: null,
     host: null,
     opening: null,
     windowSeq: 0,
@@ -366,6 +367,7 @@
   }
 
   function onDocumentKeydown(event) {
+    if (event.target?.closest?.(".st-name-community-progress")) return;
     if(event.key==="Escape"&&batch.tableControl?.cancelGesture()){event.preventDefault();event.stopPropagation();return;}
     if(batch.transfer){if(event.key==="Escape"){event.preventDefault();event.stopPropagation();transferUI?.close();}return;}
     const one = visibleDialog(ONE);
@@ -595,6 +597,7 @@
   }
 
   function clearBatchAsyncState() {
+    closeCommunityRun();
     cancelVirtualFrame();
     rejectPendingRequests(pend, "feature stopped");
     rejectPendingRequests(qpend, "feature stopped");
@@ -842,10 +845,10 @@
     });
   }
 
-  function queryNames(appids) {
+  function queryNames(appids, signal) {
     ensureCloudFetch();
     const ids = Array.isArray(appids) ? appids : [appids];
-    return contentReq("community", { appids: ids });
+    return contentReq("community", { appids: ids }, { signal });
   }
 
   async function openAccountCenter() {
@@ -1118,13 +1121,15 @@
 
   function apiRows(data) { if (!Array.isArray(data?.data)) throw new TypeError(i18n('common.backgroundResponseInvalid','后台响应格式异常')); return data.data; }
 
-  function apiResult(parts) {
-    const names=new Map(),statuses=new Map();
-    for(const data of parts) for(const row of apiRows(data)) {
-      if (!Number.isSafeInteger(row.appid)||row.appid<=0||typeof row.name!=='string'||!['community','none'].includes(row.source)||(row.source==='none'&&row.name!=='')||(row.source==='community'&&!row.name.trim())) throw new TypeError(i18n('common.backgroundResponseInvalid','后台响应格式异常'));
-      if(row.source==='community')names.set(row.appid,row);else statuses.set(row.appid,'none');
+  function mergeQueryResult(data, { names, statuses }) {
+    for (const row of apiRows(data)) {
+      if (!Number.isSafeInteger(row.appid) || row.appid <= 0 || typeof row.name !== "string" || !["community", "none"].includes(row.source)
+        || (row.source === "none" && row.name !== "") || (row.source === "community" && !row.name.trim())) {
+        throw new TypeError(i18n("common.backgroundResponseInvalid", "后台响应格式异常"));
+      }
+      if (row.source === "community") names.set(row.appid, row);
+      else statuses.set(row.appid, "none");
     }
-    return {names,statuses};
   }
 
   function loadLib(path) {
@@ -1170,13 +1175,14 @@
   }
 
   // 社区名称按 100 个 AppID 分片，和后端 /names/resolve 的批量限制保持一致。
-  async function queryMap(appids) {
-    const parts = [];
+  async function queryMap(appids, signal, onProgress) {
+    const result = { names: new Map(), statuses: new Map() };
     for (let i = 0; i < appids.length; i += QUERY_MAX) {
       const ids = appids.slice(i, i + QUERY_MAX);
-      parts.push(await queryNames(ids));
+      mergeQueryResult(await queryNames(ids, signal), result);
+      onProgress(i + ids.length);
     }
-    return apiResult(parts);
+    return result;
   }
 
   function syncStatusText(status) {
@@ -3542,6 +3548,7 @@
     batch.filterView?.closeFilterEditor();
     batch.windowSeq++; batch.opening = null;
     batch.previewSeq += 1; batch.busy = false; batch.loadingLocal = false;
+    closeCommunityRun();
     if (batch.pendingFilters) {
       batch.pendingFilters = null;
       batch.searching = false;
@@ -3563,8 +3570,17 @@
     batch.restoreFocus = null;
   }
 
+  function closeCommunityRun() {
+    const run = batch.communityRun;
+    if (!run) return;
+    batch.communityRun = null;
+    run.controller.abort();
+    run.progress?.close();
+  }
+
   async function fetchCommunityNames() {
-    ensureCloudFetch();
+    if (batch.busy || batch.searching) return;
+    const windowSeq = batch.windowSeq;
     const seq = batch.previewSeq + 1;
     const startedAt = now();
     if (!batch.localRows.length) {
@@ -3590,8 +3606,14 @@
         return;
       }
     }
+    if (!s.started || windowSeq !== batch.windowSeq || batch.busy) return;
+    closeCommunityRun();
+    const run = { controller: new AbortController(), progress: null };
+    batch.communityRun = run;
+    const { signal } = run.controller;
     batch.previewSeq = seq;
     batch.busy = true;
+    const restoreFocus = () => batch.element.querySelector('[data-lcn-action="menu"]').focus({ preventScroll: true });
     setMessage(i18n("steam.libraryCustomName.preparingCloudRequest", "正在整理社区名称请求"));
     renderModal();
     log.info("library-custom-name-preview-start", "开始获取库自定义名称社区名称", {
@@ -3600,20 +3622,21 @@
     });
     try {
       ensureOn();
+      ensureCloudFetch();
       const total = targets.length;
+      run.progress = window.SteamBuff.nameBatch.openCommunityProgress(dialogDocument().body, i18n, total, {
+        onCancel: () => run.controller.abort(),
+        restoreFocus,
+      });
+      let filled = 0, missing = 0, preserved = 0;
       for (let offset = 0; offset < total; offset += BACKEND_PAGE_SIZE) {
         const part = targets.slice(offset, offset + BACKEND_PAGE_SIZE);
         const ids = await collectAppids(part, seq);
-        if (!ids || seq !== batch.previewSeq) {
+        if (!ids || signal.aborted || seq !== batch.previewSeq) {
           return;
         }
-        setMessage(i18n("steam.libraryCustomName.fetchCloudProgress", "正在获取社区名称 $current$/$total$", {
-          current: Math.min(offset + part.length, total),
-          total,
-        }));
-        refreshMessage();
-        const result = await queryMap(ids);
-        if (seq !== batch.previewSeq) {
+        const result = await queryMap(ids, signal, completed => run.progress.update(offset + completed));
+        if (signal.aborted || seq !== batch.previewSeq) {
           return;
         }
         for (const appid of ids) {
@@ -3631,11 +3654,13 @@
               row.mnemonicTouched = false;
               row.state = ""; row.error = "";
               keepRowState(row);
-            }
+              filled += 1;
+            } else preserved += 1;
           }
           if (got) {
             setSyncStatus(id, "");
           } else {
+            missing += 1;
             const status = result.statuses.get(id) || "";
             setSyncStatus(id, status);
           }
@@ -3644,15 +3669,19 @@
         renderVisibleRows();
         await yieldUI();
       }
+      if (signal.aborted || seq !== batch.previewSeq) return;
       setMessage(previewMessage(), "preview");
+      run.progress.complete(i18n("steam.independentName.communityFilled", "已填入 $filled$ 款，无社区名称 $missing$ 款，保留新修改 $preserved$ 款；请点击保存修改。", { filled, missing, preserved }));
       log.info("library-custom-name-preview-success", "库自定义名称社区名称获取完成", {
         ...statsMeta(),
         durationMs: now() - startedAt,
       });
     } catch (error) {
-      if (seq !== batch.previewSeq) {
+      if (signal.aborted || seq !== batch.previewSeq) {
         return;
       }
+      run.progress?.close();
+      batch.communityRun = null;
       if (Number(error?.code) === 401) {
         setMessage(previewMessage(), "preview");
         oneFail(error);
@@ -3665,8 +3694,11 @@
       });
     } finally {
       if (seq === batch.previewSeq) {
+        if (signal.aborted && batch.communityRun === run) closeCommunityRun();
         batch.busy = false;
+        if (signal.aborted) setMessage(previewMessage(), "preview");
         renderModal();
+        if (signal.aborted) restoreFocus();
       }
     }
   }
