@@ -158,7 +158,6 @@
     } catch {
       return false;
     }
-    if (location.protocol === "chrome-extension:") return location.pathname === "/settings/center.html";
     return location.protocol === "https:" && globalThis.STConfig.matchers.isSteamTranslateHost(location.hostname);
   }
 
