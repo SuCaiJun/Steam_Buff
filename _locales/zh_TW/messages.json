@@ -12729,7 +12729,7 @@
     "message": "用戶端 AI 對話入口"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "在 Steam 收藏庫的首頁、收藏和下載頁面右下角顯示 AI 對話入口"
+    "message": "在 Steam 收藏庫的首頁、收藏、下載和遊戲詳情頁右下角顯示 AI 對話入口"
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "傳送快捷鍵"

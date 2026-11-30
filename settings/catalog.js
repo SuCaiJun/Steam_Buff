@@ -1081,7 +1081,7 @@
         {
           id: "ai-chat-main",
           name: "客户端 AI 对话入口",
-          desc: "在 Steam 库的主页、收藏和下载页面右下角显示 AI 对话入口",
+          desc: "在 Steam 库的主页、收藏、下载和游戏详情页右下角显示 AI 对话入口",
           area: "steam",
           defaultInSteamClientOnly: true,
         },

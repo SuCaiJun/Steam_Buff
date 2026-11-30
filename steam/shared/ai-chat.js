@@ -228,7 +228,8 @@
     const entry = launch(document, document.body, "main");
     // 切换页面只更新头像显隐，已打开的独立对话窗由用户控制
     const routeSubscription = router.subscribe(route => {
-      const display = MAIN_ENTRY_ROUTES.has(route) ? "" : "none";
+      const visible = MAIN_ENTRY_ROUTES.has(route) || route.startsWith("/library/app/");
+      const display = visible ? "" : "none";
       if (entry.host.style.display !== display) entry.host.style.display = display;
     });
     return () => {
