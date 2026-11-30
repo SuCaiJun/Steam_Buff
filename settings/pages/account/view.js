@@ -327,6 +327,7 @@
               <div class="auth-msg" data-auth-note role="status" ${rt.copyMsg ? "" : "hidden"}>${ctx.esc(rt.copyMsg || "")}</div>
             </div>
             <div class="hero-actions">
+              <span class="settings-action-status is-brief" data-account-refresh-status role="status"></span>
               <button class="icon-btn refresh${rt.centerBusy ? " busy" : ""}" type="button" data-center-action="refresh-center" title="${rt.centerBusy ? t("settings.account.syncing", "正在同步用户信息") : t("settings.account.refresh", "刷新数据")}" aria-label="${t("settings.account.refresh", "刷新数据")}" aria-busy="${rt.centerBusy ? "true" : "false"}" ${rt.centerBusy ? "disabled" : ""}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M23 4v6h-6"/>

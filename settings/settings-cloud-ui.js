@@ -173,6 +173,7 @@
           <button class="dialog-btn primary" type="submit" form="st-cloud-dav-form" data-cloud-dav-save hidden disabled>${t("settings.cloud.webdavSave", "保存配置")}</button>
         </div>
         <div class="settings-card-note" data-cloud-status role="status" hidden></div>
+        <div class="settings-action-status cloud-sync-feedback" data-cloud-sync-feedback role="status"></div>
         <div class="settings-card-note cloud-dav-feedback" id="st-cloud-dav-feedback" data-cloud-dav-feedback role="status"></div>
       </section>`;
   }
@@ -386,6 +387,7 @@
 
   async function showPrompt(shadow, payload, stamp = openRev, submit) {
     if (!active(shadow, stamp) || prompting) return;
+    const target = { channelId: payload.channelId, expectedSession: view.getSnapshot()?.session };
     prompting = true;
     try {
       const result = await prompt.present(payload, options => dialog(shadow, { ...options, native: true }),
@@ -395,17 +397,29 @@
       if (!active(shadow, stamp)) return;
       const message = resultText(result);
       if (message) void dialogs().notice(shadow, { message });
-      else if (!result.skipped) void noticeSuccess(shadow, result);
+      else if (!result.skipped) showSyncResult(shadow, target);
     } finally {
       prompting = false;
     }
   }
 
-  function noticeSuccess(shadow, result) {
-    const message = result.pending
-      ? tr("settings.cloud.dirty", "本机有未上传的设置。")
+  function showSyncResult(shadow, target) {
+    const card = shadow?.querySelector(".settings-cloud-card");
+    const feedback = card?.querySelector("[data-cloud-sync-feedback]");
+    if (!feedback) return;
+    if (!target) {
+      feedback.textContent = "";
+      return;
+    }
+    const state = view.getSnapshot();
+    if (!state?.allowed || !state.channel?.enabled || state.channel.id !== target.channelId || state.session !== target.expectedSession
+      || state.failed || state.meta?.lastError || state.meta?.conflict) return;
+    const pending = state.meta?.dirty === true;
+    feedback.dataset.channelId = state.channel.id;
+    feedback.dataset.tone = pending ? "warning" : "success";
+    feedback.textContent = pending ? tr("settings.cloud.dirty", "本机有未上传的设置。")
       : tr("settings.cloud.syncDoneBody", "设置云同步已完成。");
-    return dialogs().notice(shadow, { title: tr("settings.cloud.title", "设置云同步"), message });
+    paintStatus(card, state);
   }
 
   function confirm(shadow, title, message, label, danger = false) {
@@ -476,7 +490,7 @@
     if (message) void dialogs().notice(shadow, { message });
     else if (result.recovery) await recoveryFollowup(shadow, stamp, result.recovery, { channelId: result.channelId, expectedSession });
     else if (action === "reset") void dialogs().notice(shadow, { message: tr("settings.cloud.resetDoneBody", "远端备份已删除。") });
-    else if (action === "sync" && !result.skipped) void noticeSuccess(shadow, result);
+    else if (action === "sync" && !result.skipped) showSyncResult(shadow, target);
   }
 
   function downloadJson(value, name) {
@@ -898,9 +912,15 @@
 
   function paintStatus(card, state) {
     const note = card.querySelector("[data-cloud-status]");
+    const syncFeedback = card.querySelector("[data-cloud-sync-feedback]");
     const feedback = card.querySelector("[data-cloud-dav-feedback]");
+    if (syncFeedback?.textContent && (!state.allowed || !state.channel?.enabled || state.failed || state.meta?.lastError || state.meta?.conflict
+      || syncFeedback.dataset.channelId !== state.channel.id || Boolean(state.meta?.dirty) !== (syncFeedback.dataset.tone === "warning"))) {
+      syncFeedback.textContent = "";
+    }
     note.textContent = status(state);
-    note.hidden = !note.textContent || (Boolean(feedback.textContent) && !state.meta?.lastError && !state.meta?.conflict);
+    note.hidden = !note.textContent || note.textContent === syncFeedback?.textContent
+      || (Boolean(feedback.textContent) && !state.meta?.lastError && !state.meta?.conflict);
   }
 
   function webdavFeedback(form, message, tone = "") {
@@ -995,6 +1015,7 @@
 
   async function perform(shadow, fn, onFailure) {
     if (!active(shadow) || busy) return;
+    showSyncResult(shadow);
     busy = true;
     paint(shadow);
     const stamp = openRev;
@@ -1159,6 +1180,7 @@
 
   async function notifyClose() {
     openRev += 1;
+    showSyncResult(panelShadow);
     unmountCardFrame();
     const form = panelShadow?.querySelector("[data-cloud-dav-form]");
     if (form) {

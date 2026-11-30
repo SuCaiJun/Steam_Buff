@@ -7175,6 +7175,9 @@
       }
     }
   },
+  "gameLinks_deleteConfirm": {
+    "message": "將從相關連結清單中刪除此連結及其自訂設定。"
+  },
   "gameLinks_deleteItem": {
     "message": "刪除 $name$",
     "placeholders": {

@@ -1158,6 +1158,7 @@
       return;
     }
 
+    const hadFocus = modal.contains(modal.ownerDocument.activeElement);
     setMonitorModalBusy(modal, true);
     setMonitorExplanationStatus(modal, t("store_priceHistory_monitorSaving", "正在保存..."));
     const startedAt = Date.now();
@@ -1170,8 +1171,10 @@
       }
       monitorCache.set(context.key, monitor);
       refreshMonitorHost(context);
-      closeMonitorModal();
-      void window.STFeedback.show(document.body, { title: t("common.success", "操作成功"), message: t("store_priceHistory_monitorSaved", "打折监控已保存。") });
+      if (monitorModalState === context) {
+        closeMonitorModal();
+        if (hadFocus && isCurrentMonitorContext(context)) context.host.querySelector(".st-price-monitor-trigger")?.focus({ preventScroll: true });
+      }
       log.info("price-monitor-save-success", "打折监控保存完成", {
         operationId,
         itemType: context.target.type,

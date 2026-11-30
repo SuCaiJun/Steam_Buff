@@ -130,6 +130,9 @@
       const startedAt = Date.now();
       const operationId = String(opts.operationId || "")
         || (opts.force === true ? root.STLoggerFactory?.createOperationId?.() || "" : "");
+      const signal = opts.force ? root.STSettingsToast.capture(shadow) : undefined;
+      const restoreFocus = opts.force && shadow.activeElement?.matches('[data-center-action="refresh-center"], [data-center-action="retry-center"]');
+      let refreshed = false;
       log.info("account-center-sync-start", "开始同步用户中心", {
         operationId,
         force: opts.force === true,
@@ -215,7 +218,7 @@
             error,
           });
         }
-        if (opts.force) void root.STSettingsDialogs.notice(shadow, { title: t("common.success", "操作成功"), message: t("settings.account.refreshed", "用户中心已刷新。") });
+        refreshed = opts.force === true;
         return rt.center;
       } catch (error) {
         rt.centerError = opts.force ? "" : error?.message || String(error);
@@ -237,6 +240,13 @@
       } finally {
         rt.centerBusy = false;
         refresh(ctx);
+        if (refreshed) {
+          const status = shadow.querySelector("[data-account-refresh-status]");
+          root.STSettingsToast.setStatus(status, t("settings.account.refreshed", "用户中心已刷新。"), "success", signal);
+          if (restoreFocus && !shadow.activeElement && root.STSettingsToast.isCurrent(status, signal)) {
+            shadow.querySelector('[data-center-action="refresh-center"]')?.focus({ preventScroll: true });
+          }
+        }
       }
     }
 

@@ -1278,7 +1278,6 @@
           if (action === "confirm-delete-all" && deleteConfirm.open) deleteConfirm.close();
           if (isDetailOpen()) closeDetail();
           else if (fullOpen) showList();
-          if (action === "confirm-delete-all" && !deleteSelection) void window.STFeedback.show(dialog.ownerDocument.body, { message: text("messageCenter.allDeleted", "消息已全部删除。") });
 
         }
       } catch (error) { endReadFeedback(feedback, true); renderPreview(); reportFailure(error, action, errorTarget); }

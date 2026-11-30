@@ -11,31 +11,58 @@
 (() => {
   "use strict";
 
-  const log = globalThis.STLoggerFactory?.createLogger?.("settings", "toast") || {
-    info() {},
-    warn() {},
-  };
+  const openPanels = new WeakMap();
+  const timeouts = new WeakMap();
 
   function text(key, fallback) {
     return globalThis.STI18n.text(key, fallback);
   }
 
-  function savePrompt(shadow) {
-    const startedAt = Date.now();
-    log.info("settings-save-prompt-open", "设置保存提示打开", {
-      hasShadow: !!shadow,
-    });
-    return globalThis.STSettingsDialogs.notice(shadow, {
-      title: text("settings.savePrompt.title", "保存成功"),
-      message: text("common.saved", "设置已保存。"),
-    }).then(() => {
-      log.info("settings-save-prompt-close", "设置保存提示关闭", {
-        durationMs: Date.now() - startedAt,
-      });
-    });
+  function capture(shadow) {
+    const overlay = shadow?.querySelector(".overlay");
+    if (!overlay) return;
+    let scope = openPanels.get(overlay);
+    if (!scope) {
+      scope = new AbortController();
+      openPanels.set(overlay, scope);
+    }
+    return scope.signal;
   }
 
-  const api = Object.freeze({ savePrompt });
+  function dismiss(overlay) {
+    openPanels.get(overlay)?.abort();
+    openPanels.delete(overlay);
+    for (const status of overlay.querySelectorAll("[data-settings-inline-result]")) setStatus(status);
+  }
+
+  function isCurrent(node, signal) {
+    return !!node?.isConnected && !signal?.aborted && !node.closest(".overlay[hidden], .overlay:not(.open)");
+  }
+
+  function setStatus(node, message = "", tone = "", signal) {
+    if (!isCurrent(node, signal)) return;
+    if (timeouts.has(node)) {
+      clearTimeout(timeouts.get(node));
+      timeouts.delete(node);
+    }
+    if (node.textContent !== message) node.textContent = message;
+    node.toggleAttribute("data-settings-inline-result", Boolean(message));
+    if (tone) node.dataset.tone = tone;
+    else node.removeAttribute("data-tone");
+    if (message && node.classList.contains("is-brief")) {
+      timeouts.set(node, setTimeout(() => setStatus(node), 3000));
+    }
+  }
+
+  function restoreFocus(node, signal) {
+    if (isCurrent(node, signal) && !node.getRootNode().activeElement) node.focus({ preventScroll: true });
+  }
+
+  function savePrompt(status, signal) {
+    setStatus(status, text("common.saved", "设置已保存。"), "success", signal);
+  }
+
+  const api = Object.freeze({ capture, dismiss, isCurrent, restoreFocus, savePrompt, setStatus });
   globalThis.STSettingsToast = api;
 
   if (typeof module === "object" && module.exports) {

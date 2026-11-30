@@ -167,7 +167,7 @@
       text-decoration: underline;
     }
 
-    .about-check:disabled {
+    .about-check[aria-disabled="true"] {
       color: var(--st-color-text-faint);
       cursor: default;
       filter: none;
@@ -308,7 +308,9 @@
       color: var(--st-color-warning-soft);
     }
 
-    .about-update-badge.warn + .about-update-link {
+    .about-update-link-slot { display: contents; }
+
+    .about-update-badge.warn + .about-update-link-slot .about-update-link {
       display: inline-flex;
     }
 
@@ -336,6 +338,9 @@
       height: 15px;
       flex: 0 0 auto;
     }
+
+    .about-check[aria-busy="true"] > svg,
+    .about-check[aria-busy="false"] > .about-spinner { display: none; }
 
     .about-check span {
       white-space: nowrap;
@@ -1749,26 +1754,48 @@
       return;
     }
     const state = updateStatus(next);
+    if (state.cls === "ok") return;
     await ctx.dialog(shadow, {
       title: text("about.update.checkTitle", "检查更新"), message: state.text,
       actions: [{ id: "ok", label: text("common.confirm", "确认"), primary: true }],
     });
   }
 
+  function paintUpdateCheck(shadow, ctx) {
+    const button = shadow.querySelector(".about-check");
+    if (!button) return;
+    button.setAttribute("aria-busy", String(busy));
+    button.setAttribute("aria-disabled", String(busy));
+    const actions = button.parentElement;
+    const badge = actions.querySelector(".about-update-badge");
+    const state = status();
+    badge.classList.toggle("warn", state.cls === "warn");
+    badge.classList.toggle("ok", state.cls === "ok");
+    if (badge.textContent !== state.text) badge.textContent = state.text;
+    if (busy) return button;
+    const link = actions.querySelector(".about-update-link-slot");
+    globalThis.STDomUtils.setTrustedHTML(link, globalThis.STDomUtils.trustedHTML(updateLink(ctx), "settings-about-update-link"));
+    return button;
+  }
+
   async function check(shadow, ctx) {
-    if (busy) {
-      await ctx.dialog(shadow, { title: text("about.update.checkTitle", "检查更新"), message: text("about.update.checkingMessage", "正在检查更新，请稍候。") });
-      return;
-    }
-    busy = true; ctx.refresh("about");
+    if (busy) return;
+    const signal = globalThis.STSettingsToast.capture(shadow);
+    const hadFocus = shadow.activeElement?.classList.contains("about-check");
+    const finish = () => {
+      busy = false;
+      const button = paintUpdateCheck(shadow, ctx);
+      if (hadFocus) globalThis.STSettingsToast.restoreFocus(button, signal);
+      return globalThis.STSettingsToast.isCurrent(button, signal);
+    };
+    busy = true;
+    paintUpdateCheck(shadow, ctx);
     try {
       info = await request();
-      busy = false; ctx.refresh("about");
-      await show(shadow, ctx, info);
+      if (finish()) await show(shadow, ctx, info);
     } catch (error) {
       log.error("update-check-failed", "手动检查更新失败", { error });
-      busy = false; ctx.refresh("about");
-      await ctx.dialog(shadow, { title: text("about.update.checkFailedTitle", "检查更新失败"), message: error.message });
+      if (finish()) await ctx.dialog(shadow, { title: text("about.update.checkFailedTitle", "检查更新失败"), message: error.message });
     }
   }
 
@@ -2006,10 +2033,10 @@
             </div>
           </div>
           <div class="about-hero-actions">
-            <span class="about-update-badge ${state.cls}">${ctx.esc(state.text)}</span>
-            ${updateLink(ctx)}
-            <button class="about-check update-check" type="button" ${busy ? "disabled" : ""}>
-              ${busy ? '<span class="about-spinner"></span>' : icon("refresh")}
+            <span class="about-update-badge ${state.cls}" role="status">${ctx.esc(state.text)}</span>
+            <span class="about-update-link-slot">${updateLink(ctx)}</span>
+            <button class="about-check update-check" type="button" aria-disabled="${busy}" aria-busy="${busy}">
+              ${icon("refresh")}<span class="about-spinner" aria-hidden="true"></span>
               <span>${ctx.esc(text("about.update.checkTitle", "检查更新"))}</span>
             </button>
           </div>
@@ -2049,7 +2076,7 @@
 
     const btn = event.target.closest(".update-check");
     if (btn) {
-      check(shadow, ctx);
+      void check(shadow, ctx);
       return true;
     }
 

@@ -236,7 +236,7 @@
       ];
       const selectedMainOption = mainOptions.find(item => item.cc === selectedMain) || mainOptions[0];
       return `
-        <div class="store-price-chart-panel" data-store-price-chart-panel>
+        <div class="store-price-chart-panel" data-store-price-chart-panel ${saving ? 'inert aria-busy="true"' : ""}>
           <section class="store-price-chart-section">
             <h4>${esc(uiText("settings.storePriceChart.section.steamRegions", "Steam 定价区"))}</h4>
             <div class="store-price-chart-field">
@@ -281,6 +281,7 @@
             <button class="btn btn-secondary" type="button" data-store-price-chart-reset-colors>${esc(uiText("settings.storePriceChart.action.resetColors", "恢复全部默认颜色"))}</button>
           </section>
           <div class="store-price-chart-actions">
+            <span class="settings-action-status is-brief" data-save-status role="status"></span>
             <button class="btn btn-blue" type="button" data-store-price-chart-save ${saving ? "disabled" : ""}>${esc(uiText("settings.storePriceChart.action.save", "保存设置"))}</button>
           </div>
         </div>`;
@@ -291,7 +292,8 @@
       if (!current) return;
       const wrap = document.createElement("div");
       root.STDomUtils.setTrustedHTML(wrap, root.STDomUtils.trustedHTML(html(), "store-price-chart-panel-render"));
-      current.replaceWith(wrap.firstElementChild);
+      const next = wrap.firstElementChild;
+      current.replaceWith(next);
       if (focusSelector) shadow.querySelector(focusSelector)?.focus?.();
     }
 
@@ -367,6 +369,9 @@
 
     async function save(shadow, button) {
       if (saving) return;
+      const signal = root.STSettingsToast.capture(shadow);
+      const hadFocus = shadow.activeElement === button;
+      root.STSettingsToast.setStatus(button.parentElement?.querySelector("[data-save-status]"));
       const selectedMain = mainCountry();
       if (selectedMain !== "auto" && !catalog.getSteamPriceRegion(selectedMain)) {
         await dialog(shadow, {
@@ -377,6 +382,11 @@
       }
       saving = true;
       button.disabled = true;
+      const owner = shadow.querySelector("[data-store-price-chart-panel]");
+      if (owner) {
+        owner.inert = true;
+        owner.setAttribute("aria-busy", "true");
+      }
       const operationId = root.STLoggerFactory?.createOperationId?.() || "";
       try {
         const result = await storage.setStorePriceChartSettings?.({ thirdPartyServices, storePriceChart: chart }, {
@@ -393,19 +403,26 @@
           shopCount: shops().length,
           additionalRegionCount: chart.additionalSteamRegions.length,
         });
-        await savePrompt(shadow);
-        saving = false;
-        render(shadow, "[data-store-price-chart-save]");
       } catch (error) {
         log?.error?.("store-price-chart-settings-save-failed", "商店详情价格图表设置保存失败", { operationId, error });
         dialog(shadow, {
           title: uiText("settings.storePriceChart.saveFailed.title", "保存失败"),
           message: uiText("settings.storePriceChart.saveFailed.message", "价格图表设置保存失败，请稍后重试。"),
         });
+        return;
       } finally {
         saving = false;
-        if (button.isConnected) button.disabled = false;
+        const current = shadow.querySelector("[data-store-price-chart-panel]");
+        if (current) {
+          current.inert = false;
+          current.removeAttribute("aria-busy");
+          current.querySelector("[data-store-price-chart-save]").disabled = false;
+        }
       }
+      const sameView = root.STSettingsToast.isCurrent(button, signal);
+      const restoreFocus = sameView && hadFocus && (!shadow.activeElement || shadow.activeElement === button);
+      render(shadow, restoreFocus ? "[data-store-price-chart-save]" : "");
+      if (sameView) savePrompt(shadow.querySelector("[data-store-price-chart-panel] [data-save-status]"), signal);
     }
 
     function handleComboEvent(event, shadow) {

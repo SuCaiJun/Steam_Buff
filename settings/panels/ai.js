@@ -449,7 +449,9 @@
           service.provider ? providerLabel(root.STConfig.aiProviders.find(row => row.id === service.provider) || root.STConfig.aiProviders.at(-1)) : "",
           service.enabled ? "" : uiText("settings.ai.disabled", "已停用")].filter(Boolean).join(" · ");
         return `<div class="ai-service-row" data-ai-id="${esc(service.id)}">
-          <div class="ai-service-copy"><strong>${esc(service.name)}</strong><small>${esc(details)}</small></div>
+          <div class="ai-service-copy"><strong>${esc(service.name)}</strong><small>${esc(details)}</small>
+            <div class="settings-action-status" data-ai-service-test-status role="status"></div>
+          </div>
           <div class="ai-service-actions">
             ${serviceIcon("test", uiText("common_testConnection", "测试连接"), service, "test")}
             ${fixed ? "" : serviceIcon("toggle", service.enabled ? uiText("common_disable", "停用") : uiText("common_enable", "启用"), service, service.enabled ? "enabled" : "disabled", service.enabled)}
@@ -467,7 +469,10 @@
           <h3 class="title">${esc(uiText("settings_ai_module_section", "模块设置"))}</h3>
         </header>
         <div class="settings-grid">${row(uiText("settings.ai.module", "AI 模块"), enabled)}${row(uiText("settings_field_ai_aiConcurrency_label", "AI 并发上限"), concurrency)}</div>
-        <footer class="form-footer">${button("save-global", uiText("common.saveSettings", "保存设置"))}</footer>
+        <footer class="form-footer">
+          <span class="settings-action-status is-brief" data-ai-global-save-status role="status"></span>
+          ${button("save-global", uiText("common.saveSettings", "保存设置"))}
+        </footer>
       </section>
       <section class="settings-card section-card">
         <header class="section-header ai-service-section">
@@ -717,7 +722,7 @@
           </div>
         </fieldset>
         <footer class="form-footer">
-          <span id="st-ai-chat-entry-status" data-ai-chat-status role="status"></span>
+          <span class="settings-action-status" id="st-ai-chat-entry-status" data-ai-chat-status role="status"></span>
           <button type="submit" class="btn btn-secondary" disabled>${esc(uiText("common.saveSettings", "保存设置"))}</button>
         </footer>
       </form>`;
@@ -741,6 +746,8 @@
         select.setAttribute("aria-invalid", String(invalid));
         if (invalid) select.setAttribute("aria-describedby", status.id);
         else select.removeAttribute("aria-describedby");
+        status.removeAttribute("data-tone");
+        status.removeAttribute("data-settings-inline-result");
         status.textContent = invalid ? unavailable() : message;
       }
       let saved;
@@ -782,7 +789,10 @@
       function changes() {
         return Object.fromEntries(Object.entries(draft()).filter(([key, value]) => saved[key] !== value));
       }
-      nickname.addEventListener("input", () => { save.disabled = !Object.keys(changes()).length; });
+      nickname.addEventListener("input", () => {
+        showStatus();
+        save.disabled = !Object.keys(changes()).length;
+      });
       form.addEventListener("change", () => {
         syncShortcut();
         showStatus();
@@ -793,6 +803,9 @@
         const values = changes();
         if (fields.disabled || !Object.keys(values).length) return;
         const operationId = root.STLoggerFactory.createOperationId();
+        const signal = root.STSettingsToast.capture(shadow);
+        const hadFocus = shadow.activeElement === save;
+        showStatus();
         fields.disabled = save.disabled = true;
         try {
           await storage.setChatPreferences(values, { operationId });
@@ -817,12 +830,11 @@
           fields.disabled = false;
           save.disabled = !Object.keys(changes()).length;
         }
-        if (!form.isConnected) return;
-        await root.STSettingsDialogs.notice(shadow, {
-          title: uiText("settings_savePrompt_title", "保存成功"),
-          message: uiText("settings.ai.settingsSaved", "AI 设置已保存。"),
-          focus: Object.hasOwn(values, chatNickname.id) ? nickname : select,
-        });
+        if (!root.STSettingsToast.isCurrent(status, signal)) return;
+        if (select.getAttribute("aria-invalid") !== "true") {
+          root.STSettingsToast.setStatus(status, uiText("settings.ai.settingsSaved", "AI 设置已保存。"), "success", signal);
+        }
+        if (hadFocus && !shadow.activeElement) (Object.hasOwn(values, chatNickname.id) ? nickname : select).focus({ preventScroll: true });
       });
     }
 
@@ -837,6 +849,7 @@
       toggle.closest(".form-switch").classList.toggle("checked", enabled);
       card.querySelector('[data-ai-global="aiConcurrency"]').value = concurrency;
       if (focus) card.querySelector(focus)?.focus();
+      return card;
     }
 
     function draftValues(card) {
@@ -976,13 +989,16 @@
       return { chat, models };
     }
 
-    function showTestResult(shadow, { chat, models }) {
+    function showTestResult(status, { chat, models }, signal) {
       const passed = chat.status === "fulfilled";
-      const title = passed ? uiText("settings.ai.testOk", "连接测试成功") : uiText("settings.ai.testFailed", "AI 连接测试失败");
-      const message = passed ? uiText("settings.ai.testOkBody", "AI 服务连接正常。") : chat.reason.message;
+      const describeFailure = (label, reason) => reason && reason !== label ? `${label} · ${reason}` : label;
+      const message = passed ? uiText("settings.ai.testOkBody", "AI 服务连接正常。")
+        : describeFailure(uiText("settings.ai.testFailed", "AI 连接测试失败"), chat.reason.message);
+      const modelsFailed = uiText("settings.ai.modelsFailed", "模型检测失败");
       const detail = models.status === "fulfilled" ? uiText("settings.ai.modelsDetected", "找到 $count$ 个模型", { count: models.value.length })
-        : catalogNotice(models.reason, uiText("settings.ai.modelsFailed", "模型检测失败"));
-      void root.STSettingsDialogs.notice(shadow, { title, message: message + "\n" + detail });
+        : describeFailure(modelsFailed, catalogNotice(models.reason, modelsFailed));
+      const tone = !passed ? "error" : models.status === "fulfilled" ? "success" : "warning";
+      root.STSettingsToast.setStatus(status, `${message}\n${detail}`, tone, signal);
     }
 
     async function chooseModels(ask, loadModels, existing, signal) {
@@ -1474,7 +1490,9 @@
     async function openEditor(savedConnection, shadow) {
       const life = new AbortController();
       const authorize = (item, operationId, signal) => requestAiGatewayPermission(item, shadow, operationId, signal);
-      let saveButton, testButton, verified, savedId;
+      const signal = root.STSettingsToast.capture(shadow);
+      const card = shadow.querySelector("[data-ai-card]");
+      let saveButton, testButton, testStatus, lastTestKey, testFocus, verified, savedId;
       const editor = createEditor(ai.serviceSettings(conf), savedConnection, {
         ask: opts => dialog(shadow, opts),
         notice: opts => root.STSettingsDialogs.notice(shadow, opts),
@@ -1484,6 +1502,10 @@
       function syncActions() {
         if (!saveButton) return;
         const key = editor.testKey();
+        if (lastTestKey !== undefined && lastTestKey !== key) {
+          root.STSettingsToast.setStatus(testStatus);
+          lastTestKey = undefined;
+        }
         const ready = Boolean(key) && (!editor.requiresTest || verified === key);
         saveButton.disabled = !ready;
         saveButton.classList.toggle("primary", ready);
@@ -1505,19 +1527,30 @@
         renderFooter(footer) {
           testButton = footer.querySelector('[data-dialog-action="test"]');
           saveButton = footer.querySelector('[data-dialog-action="save"]');
+          testStatus = footer.ownerDocument.createElement("span");
+          testStatus.className = "settings-action-status ai-editor-test-status";
+          testStatus.setAttribute("role", "status");
+          footer.prepend(testStatus);
           syncActions();
         },
-        onActionSettled: editor.syncRows,
+        onActionSettled() {
+          editor.syncRows();
+          if (root.STSettingsToast.isCurrent(testFocus, life.signal) && !testFocus.disabled) testFocus.focus({ preventScroll: true });
+          testFocus = null;
+        },
         async onAction(id) {
           if (id === "cancel") return true;
           const operationId = root.STLoggerFactory.createOperationId();
           try {
             if (id === "test") {
+              testFocus = testButton;
+              lastTestKey = editor.testKey();
+              root.STSettingsToast.setStatus(testStatus);
               const result = await editor.test(operationId, life.signal);
               if (!result) return false;
               verified = result.chat.status === "fulfilled" ? result.key : undefined;
               if (!verified) log.error("ai-test-failed", "AI 连接测试失败", { operationId, error: result.chat.reason });
-              showTestResult(shadow, result);
+              showTestResult(testStatus, result, life.signal);
               return false;
             }
             if (editor.requiresTest && verified !== editor.testKey()) return false;
@@ -1530,8 +1563,13 @@
           } catch (error) {
             if (error.code !== "AI_HOST_PERMISSION_CANCELLED" && error.name !== "AbortError") {
               editor.revealGateway();
-              void root.STSettingsDialogs.notice(shadow, { title: uiText("common_operationFailed", "操作失败"), message: error.message,
-                focus: error.focus });
+              if (id === "test") {
+                testFocus = error.focus || testButton;
+                root.STSettingsToast.setStatus(testStatus, error.message, "error", life.signal);
+              } else {
+                void root.STSettingsDialogs.notice(shadow, { title: uiText("common_operationFailed", "操作失败"), message: error.message,
+                  focus: error.focus });
+              }
               log.error("ai-service-action-failed", "AI 服务操作失败", { operationId, error });
             }
             return false;
@@ -1539,12 +1577,12 @@
         },
       }).finally(() => { life.abort(); editor.dispose(); });
       if (action === "save") {
-        render(shadow, `[data-ai-id="${CSS.escape(savedId)}"] [data-ai-action="edit"]`);
-        void root.STSettingsDialogs.notice(shadow, { title: uiText("settings_savePrompt_title", "保存成功"), message: uiText("settings.ai.savedService", "AI 服务已保存。") });
+        const focus = root.STSettingsToast.isCurrent(card, signal) ? `[data-ai-id="${CSS.escape(savedId)}"] [data-ai-action="edit"]` : "";
+        render(shadow, focus);
       }
     }
 
-    async function editService(action, service, registry, card, shadow, operationId) {
+    async function editService(action, service, registry, card, shadow, { operationId, testStatus, signal }) {
       if (action === "save-global") {
         await persist({ ...registry, ...readGlobal(card) }, operationId);
         return '[data-ai-action="save-global"]';
@@ -1556,7 +1594,7 @@
         const result = await testConnection(item, (connection, id) => requestAiGatewayPermission(connection, shadow, id),
           operationId, undefined, registry.aiConcurrency);
         if (result.chat.status === "rejected") log.error("ai-test-failed", "AI 连接测试失败", { operationId, error: result.chat.reason });
-        showTestResult(shadow, result);
+        showTestResult(testStatus, result, signal);
         return "";
       }
       if (action === "delete") {
@@ -1589,7 +1627,8 @@
       if (busy || control.disabled) return true;
       const action = control.dataset.aiAction;
       const registry = ai.serviceSettings(conf);
-      const service = registry.connections.find(item => item.id === control.closest("[data-ai-id]")?.dataset.aiId);
+      const row = control.closest("[data-ai-id]");
+      const service = registry.connections.find(item => item.id === row?.dataset.aiId);
       if (action === "new" || action === "edit") {
         void openEditor(service, shadow).catch((error) => {
           log.error("ai-service-editor-failed", "打开 AI 服务编辑器失败", { error });
@@ -1599,23 +1638,31 @@
       }
       busy = true;
       const operationId = root.STLoggerFactory.createOperationId();
+      const signal = root.STSettingsToast.capture(shadow);
+      const testStatus = action === "test" ? row?.querySelector("[data-ai-service-test-status]") : null;
+      const hadFocus = shadow.activeElement === control;
+      root.STSettingsToast.setStatus(testStatus);
+      if (action === "save-global") root.STSettingsToast.setStatus(card.querySelector("[data-ai-global-save-status]"));
       const inputs = [...card.querySelectorAll("input, select, button")].filter((input) => !input.disabled);
       inputs.forEach((input) => { input.disabled = true; });
       card.setAttribute("aria-busy", "true");
-      void editService(action, service, registry, card, shadow, operationId).then((focus) => {
-        if (focus) render(shadow, focus);
-        if (focus && (action === "save-global" || action === "delete")) void root.STSettingsDialogs.notice(shadow, {
-          title: action === "delete" ? uiText("settings.ai.deleted", "删除成功") : uiText("settings_savePrompt_title", "保存成功"),
-          message: action === "delete" ? uiText("settings.ai.serviceDeleted", "AI 服务已删除。") : uiText("settings.ai.settingsSaved", "AI 设置已保存。"),
-        });
+      void editService(action, service, registry, card, shadow, { operationId, testStatus, signal }).then((focus) => {
+        if (!focus) return;
+        const sameView = root.STSettingsToast.isCurrent(control, signal);
+        const rendered = render(shadow, sameView ? focus : "");
+        if (sameView && action === "save-global") {
+          root.STSettingsToast.setStatus(rendered?.querySelector("[data-ai-global-save-status]"), uiText("settings.ai.settingsSaved", "AI 设置已保存。"), "success", signal);
+        }
       }).catch((error) => {
         if (error.code === "AI_HOST_PERMISSION_CANCELLED") return;
-        void root.STSettingsDialogs.notice(shadow, { title: uiText("common_operationFailed", "操作失败"), message: error.message });
+        if (action === "test") root.STSettingsToast.setStatus(testStatus, error.message, "error", signal);
+        else void root.STSettingsDialogs.notice(shadow, { title: uiText("common_operationFailed", "操作失败"), message: error.message });
         log.error("ai-service-action-failed", "AI 服务操作失败", { operationId, error });
       }).finally(() => {
         busy = false;
         card.removeAttribute("aria-busy");
         inputs.forEach((input) => { if (input.isConnected) input.disabled = false; });
+        if (action === "test" && hadFocus) root.STSettingsToast.restoreFocus(control, signal);
       });
       return true;
     }

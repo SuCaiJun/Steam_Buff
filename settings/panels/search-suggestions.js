@@ -63,9 +63,9 @@
       });
     }
 
-    function showSavePrompt(shadow, operationId) {
+    function showSavePrompt(status, signal, operationId) {
       void Promise.resolve()
-        .then(() => savePrompt(shadow))
+        .then(() => savePrompt(status, signal))
         .catch((error) => {
           log.warn("search-suggestions-settings-save-prompt-failed", "搜索联想设置已保存，但成功提示显示失败", {
             operationId,
@@ -144,6 +144,7 @@
               `).join("")}
             </div>
             <div class="settings-actions form-footer">
+              <span class="settings-action-status is-brief" data-save-status role="status"></span>
               <button class="settings-save search-suggestion-save btn btn-blue" type="button">${esc(uiText("common.saveSettings", "保存设置"))}</button>
             </div>
           </section>
@@ -159,6 +160,10 @@
       if (save.disabled) {
         return true;
       }
+      const status = save.parentElement?.querySelector("[data-save-status]");
+      const signal = root.STSettingsToast.capture(shadow);
+      const hadFocus = shadow.activeElement === save;
+      root.STSettingsToast.setStatus(status);
       const previous = { ...conf };
       const next = read(shadow);
       conf = { ...conf, ...next };
@@ -197,7 +202,7 @@
             operationId,
             durationMs: Date.now() - startedAt,
           });
-          showSavePrompt(shadow, operationId);
+          showSavePrompt(status, signal, operationId);
         })
         .catch((error) => {
           conf = { ...previous };
@@ -218,6 +223,7 @@
           setInputsDisabled(shadow, false);
           save.disabled = false;
           save.textContent = oldText;
+        if (hadFocus) root.STSettingsToast.restoreFocus(save, signal);
         });
       return true;
     }

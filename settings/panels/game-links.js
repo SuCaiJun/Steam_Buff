@@ -163,7 +163,7 @@
       const builtin=!!entry?.builtin;
       const defaultEntry=builtin?model.definition({id:original.id}):null;
       const actions = [{id:'cancel',label:root.STI18n.text('common.cancel','取消')},{id:'save',label:original?tr('saveEdit','保存修改'):tr('add','添加链接'),primary:true}];
-      const result = await root.STSettingsDialogs.dialog(shadow,{
+      await root.STSettingsDialogs.dialog(shadow,{
         title:original?tr('editTitle','编辑链接'):tr('add','添加链接'),
         className:'game-links-dialog',
         actions,
@@ -209,7 +209,6 @@
           return save(panel(shadow),next,editor);
         }
       });
-      if(result==='save') void root.STSettingsDialogs.notice(shadow,{title:tr('saved','保存成功'),message:tr('savedMessage','相关链接已保存。')});
     }
     async function act(action,id,shadow){
       if(busy)return;
@@ -248,11 +247,18 @@
       }else{
         const index=next.items.findIndex(item=>item.id===id);
         if(index<0)return;
-        if(action==='delete')next=model.remove(next,id);
-        else if(action==='toggle')next.items[index].enabled=!next.items[index].enabled;else return;
+        if(action==='delete'){
+          const confirmed = await root.STSettingsDialogs.dialog(shadow, {
+            title: tr('deleteItem','删除 $name$',{name:label(next.items[index])}),
+            message: tr('deleteConfirm','将从相关链接列表中删除此链接及其自定义设置。'),
+            actions: [{id:'cancel',label:root.STI18n.text('common.cancel','取消')},{id:'delete',label:root.STI18n.text('common.delete','删除'),danger:true}]
+          });
+          if(confirmed!=='delete'||!host.isConnected||busy||!conf||!conf.items.some(item=>item.id===id))return;
+          next=model.remove(conf,id);
+        }else if(action==='toggle')next.items[index].enabled=!next.items[index].enabled;else return;
       }
-      if(await save(host,next)) {
-        if(action==='delete'||action==='reset') void root.STSettingsDialogs.notice(shadow,{message:action==='delete'?tr('deleted','链接已删除。'):tr('resetDone','相关链接已恢复默认。')});
+      if(await save(host,next) && action==='reset') {
+        void root.STSettingsDialogs.notice(shadow,{message:tr('resetDone','相关链接已恢复默认。')});
       }
     }
     function handleClick(event,shadow){

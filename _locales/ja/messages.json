@@ -7175,6 +7175,9 @@
       }
     }
   },
+  "gameLinks_deleteConfirm": {
+    "message": "このリンクとカスタム設定を関連リンク一覧から削除します。"
+  },
   "gameLinks_deleteItem": {
     "message": "$name$ を削除",
     "placeholders": {
