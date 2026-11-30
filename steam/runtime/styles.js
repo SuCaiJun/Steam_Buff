@@ -1805,6 +1805,11 @@
         align-items: center;
         gap: 16px;
       }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-form > :is(label, .st-lin-label, output),
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-official > span,
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} [data-lin-single-sort-status] {
+        user-select: text;
+      }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-form label,
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-label {
         color: var(--st-color-text-secondary-alt);
@@ -1835,6 +1840,7 @@
         white-space: nowrap;
         font: inherit;
         line-height: normal;
+        user-select: none;
       }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-btn:disabled {
         cursor: default;
