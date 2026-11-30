@@ -41,6 +41,7 @@
         background: var(--st-dialog-surface); box-shadow: none; transform: none; transition: none;
       }
       .settings-cloud-card { margin: 0; }
+      .cloud-card-inline .panel:has(> dialog.settings-native-layer[open]) .settings-cloud-card { min-height: 416px; }
       @media (min-width: 460px) {
         .settings-cloud-card .settings-row { flex-direction: row; align-items: center; }
         .settings-cloud-card .settings-value { width: auto; justify-content: flex-end; }
@@ -50,6 +51,7 @@
     `);
     const overlay = document.createElement("main");
     overlay.className = "overlay open cloud-card-overlay";
+    overlay.classList.toggle("cloud-card-inline", STClientEnvironment.isSteamClientRuntime());
     const panel = document.createElement("div");
     panel.className = "panel";
     STDomUtils.setTrustedHTML(panel, STDomUtils.trustedHTML(ui.htmlSync(), "settings-cloud-card-template"));

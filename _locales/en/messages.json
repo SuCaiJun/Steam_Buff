@@ -609,6 +609,54 @@
   "settings_cloud_reset": {
     "message": "Delete remote backup"
   },
+  "settings_cloud_resetTarget": {
+    "message": "Backup location: $provider$",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "settings_cloud_resetCode": {
+    "message": "Enter confirmation code $code$",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_cloud_cardContext": {
+    "message": "The cloud sync panel or sign-in session could not be verified. Reopen Extension Settings."
+  },
+  "settings_cloud_cardConfirmationExpired": {
+    "message": "This confirmation expired. Reopen the action and confirm it again."
+  },
+  "settings_cloud_cardConfirmationCode": {
+    "message": "The confirmation code does not match. Check it and try again."
+  },
+  "settings_cloud_cardConnection": {
+    "message": "Unable to reach the Steam Buff background service. Reopen Extension Settings."
+  },
+  "settings_cloud_cardResponse": {
+    "message": "Steam Buff did not return a valid result. Reopen Extension Settings."
+  },
+  "settings_cloud_cardAccountChanged": {
+    "message": "The signed-in account changed. Reopen the action."
+  },
+  "settings_cloud_cardLocationChanged": {
+    "message": "The backup location changed. Reopen the action."
+  },
+  "settings_cloud_cardRemoteChanged": {
+    "message": "The remote backup changed. Reopen the action."
+  },
+  "settings_cloud_cardLocalChanged": {
+    "message": "The local settings changed. Reopen the action."
+  },
+  "settings_cloud_cardBusy": {
+    "message": "Cloud sync is handling other operations. Wait for them to finish and try again."
+  },
+  "settings_cloud_davNetwork": {
+    "message": "Unable to connect to WebDAV. Check the network, server address, and connection settings."
+  },
+  "settings_cloud_recoveryOwner": {
+    "message": "This recovery file belongs to another account. Select a file for the current account."
+  },
   "settings_cloud_resetTitle": {
     "message": "Delete remote backup?"
   },

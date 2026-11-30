@@ -130,10 +130,14 @@
       await ctx.check();
       if (canSend && !canSend()) throw cloud.error("local-changed", "本机设置已变化");
       return root.STNetworkRequest.run(TIMEOUT_MS, async requestSignal => {
-        const response = await root.fetch(new URL(name, directory), {
+        const url = new URL(name, directory);
+        const response = await root.fetch(url, {
           method,
           headers: { Authorization: authorization, ...(body !== undefined && { "Content-Type": "application/json" }), ...headers },
           body, credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: requestSignal,
+        }).catch(cause => {
+          if (!(cause instanceof TypeError) || requestSignal?.aborted) throw cause;
+          throw Object.assign(new Error("WebDAV 连接失败", { cause }), { code: "webdav-network" });
         });
         try {
           return await read(response);

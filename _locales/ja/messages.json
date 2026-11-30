@@ -609,6 +609,54 @@
   "settings_cloud_reset": {
     "message": "リモートのバックアップを削除"
   },
+  "settings_cloud_resetTarget": {
+    "message": "バックアップ先：$provider$",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "settings_cloud_resetCode": {
+    "message": "確認コード $code$ を入力",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_cloud_cardContext": {
+    "message": "クラウド同期パネルまたはログイン状態を確認できません。拡張機能の設定を開き直してください。"
+  },
+  "settings_cloud_cardConfirmationExpired": {
+    "message": "確認の有効期限が切れました。操作を開き直して確認してください。"
+  },
+  "settings_cloud_cardConfirmationCode": {
+    "message": "確認コードが一致しません。確認して入力し直してください。"
+  },
+  "settings_cloud_cardConnection": {
+    "message": "Steam Buff のバックグラウンドに接続できません。拡張機能の設定を開き直してください。"
+  },
+  "settings_cloud_cardResponse": {
+    "message": "Steam Buff から有効な処理結果を受信できませんでした。拡張機能の設定を開き直してください。"
+  },
+  "settings_cloud_cardAccountChanged": {
+    "message": "ログイン中のアカウントが変更されました。操作を開き直してください。"
+  },
+  "settings_cloud_cardLocationChanged": {
+    "message": "バックアップ先が変更されました。操作を開き直してください。"
+  },
+  "settings_cloud_cardRemoteChanged": {
+    "message": "リモートバックアップが更新されました。操作を開き直してください。"
+  },
+  "settings_cloud_cardLocalChanged": {
+    "message": "ローカル設定が変更されました。操作を開き直してください。"
+  },
+  "settings_cloud_cardBusy": {
+    "message": "クラウド同期で別の操作を処理中です。処理の終了後に再試行してください。"
+  },
+  "settings_cloud_davNetwork": {
+    "message": "WebDAV に接続できません。ネットワーク、サーバーのアドレス、接続設定を確認してください。"
+  },
+  "settings_cloud_recoveryOwner": {
+    "message": "復元ファイルは別のアカウントのものです。現在のアカウントの復元ファイルを選択してください。"
+  },
   "settings_cloud_resetTitle": {
     "message": "リモートのバックアップを削除しますか？"
   },
