@@ -218,20 +218,28 @@
   }
 
   function failureText({ code, status }) {
+    if (code === "timeout") return tr("common.requestTimedOut", "请求超时，请稍后重试。");
+    if (code === "cloud-storage") return tr("settings.cloud.storageFailed", "本机未能保存云同步配置或状态。请稍后重试。");
     if (status === 429) return tr("settings.cloud.rateLimited", "备份请求过于频繁，请稍后重试。");
     if (code === "webdav-http") {
       if (status === 401) return tr("settings.cloud.invalidDavCredentials", "WebDAV 用户名或密码不正确。");
       if (status === 403 || status === 404 || status === 409) {
         return tr("settings.cloud.invalidDavFolder", "请检查 WebDAV 文件夹地址和读写权限。");
       }
+      if (status === 423) return tr("settings.cloud.davLocked", "WebDAV 文件已锁定，请稍后重试。");
+      if (status === 507) return tr("settings.cloud.davNoSpace", "WebDAV 存储空间不足。");
       return tr("settings.cloud.davHttpFailed", "WebDAV 请求失败（HTTP $status$）。", { status });
     }
     if (code === "official-http" && status === 503)
-      return tr("settings.cloud.officialUnavailable", "官方云备份或独立归档暂不可用。");
+      return tr("settings.cloud.officialUnavailable", "官方云备份服务暂不可用。");
     if (code === "official-http" && status === 422)
-      return tr("settings.cloud.objectsMissing", "官方云备份缺少加密分片，请从独立归档恢复。");
+      return tr("settings.cloud.objectsMissing", "官方云备份缺少加密成就译文分片。");
+    if (code === "official-storage-write") return tr("settings.cloud.officialStorageWrite", "官方云备份写入数据库失败。请稍后重试。");
+    if (code === "official-storage-read") return tr("settings.cloud.officialStorageRead", "官方云备份读取数据库失败。请稍后重试。");
     if (code === "no-entitlement" || status === 403) return tr("settings.cloud.needPermission", "当前权益不包含设置云同步。");
     if (code === "login-required" || status === 401) return tr("settings.cloud.needLogin", "请先登录 Steam Buff 账号。");
+    if (code === "official-http" && Number.isInteger(status))
+      return tr("settings.cloud.officialHttpFailed", "官方云备份请求失败（HTTP $status$）。", { status });
     if (code === "cloud-open") return tr("onboarding.openSettingsFailed", "设置中心打开失败，请稍后重试。");
     if (code === "cloud-sender") return tr("settings.cloud.privateSettingsRequired", "请在扩展设置中心操作云同步。");
     if (["owner-changed", "channel-changed", "stale-prompt", "remote-changed", "local-changed"].includes(code))
@@ -241,6 +249,7 @@
     if (code === "webdav-url") return tr("settings.cloud.invalidDavUrl", "请输入不含登录信息和查询参数的 HTTPS 文件夹地址。");
     if (code === "webdav-credentials") return tr("settings.cloud.invalidDavCredentials", "请输入有效的 WebDAV 用户名和密码。");
     if (code === "webdav-config") return tr("settings.cloud.webdavMissing", "请先测试并保存 WebDAV 连接。");
+    if (code === "webdav-test-required") return tr("settings.cloud.webdavTestRequired", "请重新测试当前 WebDAV 连接后再保存。");
     if (code === "webdav-etag" || code === "webdav-conditions")
       return tr("settings.cloud.davIncompatible", "WebDAV 不支持强 ETag 或条件写入，无法安全同步。");
     if (code === "webdav-cleanup")
@@ -248,10 +257,10 @@
     if (code === "too-large") return tr("settings.cloud.tooLarge", "设置备份体积过大，请精简设置后重试。");
     if (code === "bundle-invalid" || code === "reply-invalid")
       return tr("settings.cloud.invalidBundle", "远端备份或服务器响应格式无效。");
-    if (code === "vault-device") return tr("settings.cloud.deviceRequired", "此浏览器尚未获得授权。请在「设备管理」中配对。");
+    if (code === "vault-device") return tr("settings.cloud.deviceRequired", "此浏览器尚未获得授权。请配对设备或使用恢复文件。");
     if (code === "vault-authorized") return tr("settings.cloud.deviceAlreadyAuthorized", "此浏览器已获得授权。");
     if (code === "vault-pair") return tr("settings.cloud.pairInvalid", "配对请求无效、已过期或属于其他账号。请重新生成请求。");
-    if (code === "recovery-changed") return tr("settings.cloud.recoveryChanged", "待保存的恢复文件已变化，请重新打开「设备管理」。");
+    if (code === "recovery-changed") return tr("settings.cloud.recoveryChanged", "待保存的恢复文件已变化，请重新打开备份文件入口。");
     if (code === "vault-missing") return tr("settings.cloud.backupMissing", "所选位置没有可用的加密备份。");
     if (code === "vault-upgrade") return tr("settings.cloud.upgradePending", "云端设置来自更高版本扩展，请先升级 Steam Buff。");
     if (code === "vault-file") return tr("settings.cloud.fileInvalid", "请选择有效且未超出大小限制的备份或恢复文件。");

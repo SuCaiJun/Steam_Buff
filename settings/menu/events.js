@@ -65,7 +65,10 @@
       addDisposer(() => target.removeEventListener(type, onEvent, eventOptions));
     }
 
-    const onLocaleChange = () => shell.refreshLocale(shadow);
+    const onLocaleChange = () => {
+      shell.refreshLocale(shadow);
+      search?.refresh();
+    };
     root.addEventListener(root.STI18n.CHANGE_EVENT, onLocaleChange);
     addDisposer(() => root.removeEventListener(root.STI18n.CHANGE_EVENT, onLocaleChange));
     const syncToolPage = (changes, area) => {
@@ -76,6 +79,25 @@
     addDisposer(() => chrome.storage.onChanged.removeListener(syncToolPage));
     const translateView = root.STSettingsPageTranslate.mount(shadow.querySelector(".page-translate-slot"));
     addDisposer(translateView.dispose);
+    const search = root.STSettingsMenuSearch.bind({
+      shadow, shell,
+      navigate: navigateCategory,
+      openDrawer: setDrawerOpen,
+      async confirmNavigation(signal) {
+        if (!shell.hasDraft(shadow)) return true;
+        const tr = (key, fallback) => root.STI18n.text(key, fallback);
+        const result = await root.STSettingsDialogs.dialog(shadow, {
+          native: true,
+          title: tr("settings.search.unsavedTitle", "有未保存的更改"),
+          message: tr("settings.search.unsavedBody", "切换分类可能会丢失未保存的更改。"),
+          actions: [{ id: "cancel", label: tr("common.cancel", "取消") },
+            { id: "leave", label: tr("settings.search.leave", "切换分类"), primary: true }],
+          signal,
+        });
+        return result === "leave";
+      },
+    });
+    addDisposer(search.dispose);
     const controller = root.STSettingsMenuController.create({
       shadow,
       btn,
@@ -91,10 +113,17 @@
       config: cfg,
       allCategories: shell.allCategories,
       getActiveCat: shell.getActiveCat,
-      setActiveCat: shell.setActiveCat,
+      setActiveCat(id) {
+        search.cancelLocation();
+        shell.setActiveCat(id);
+      },
       render: shell.render,
       setupPending: options.setupPending,
       callPanelOpen: shell.callPanelOpen,
+      callPanelClose(targetShadow) {
+        search.reset();
+        shell.callPanelClose(targetShadow);
+      },
       callPageOpen: shell.callPageOpen,
       playStartupAnimation: options.playStartupAnimation,
       openFilteredReviews: (targetShadow) => panels.review().openFilteredReviews(targetShadow),
@@ -406,14 +435,20 @@
       return !interactive || !head.contains(interactive);
     }
 
+    function navigateCategory(id) {
+      shell.setActiveCat(id);
+      shell.render(shadow);
+      shadow.querySelector(".body")?.scrollTo({ top: 0 });
+      shell.callPageOpen(shadow);
+    }
+
     listen(shadow, "click", (event) => {
+      search.dismissOutside(event);
       const ctx = shell.pageCtx(shadow);
       const nav = event.target.closest(".nav-item");
       if (nav) {
-        shell.setActiveCat(nav.dataset.cat || shell.getActiveCat());
-        shell.render(shadow);
-        shadow.querySelector(".body")?.scrollTo({ top: 0 });
-        shell.callPageOpen(shadow);
+        search.cancelLocation();
+        navigateCategory(nav.dataset.cat || shell.getActiveCat());
         return;
       }
 

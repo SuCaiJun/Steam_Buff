@@ -232,6 +232,27 @@
   "settings_shell_navLabel": {
     "message": "设置分类"
   },
+  "settings_search_label": {
+    "message": "搜索设置"
+  },
+  "settings_search_empty": {
+    "message": "没有找到相关设置"
+  },
+  "settings_search_unavailable": {
+    "message": "暂时无法定位这项设置。"
+  },
+  "settings_search_unsavedTitle": {
+    "message": "有未保存的更改"
+  },
+  "settings_search_unsavedBody": {
+    "message": "切换分类可能会丢失未保存的更改。"
+  },
+  "settings_search_leave": {
+    "message": "切换分类"
+  },
+  "settings_search_seriesColor": {
+    "message": "线条颜色"
+  },
   "settings_uiLocale_title": {
     "message": "界面语言"
   },
@@ -300,8 +321,29 @@
       "status": { "content": "$1" }
     }
   },
+  "settings_cloud_storageFailed": {
+    "message": "本机未能保存云同步配置或状态。请稍后重试。"
+  },
+  "settings_cloud_davLocked": {
+    "message": "WebDAV 文件已锁定，请稍后重试。"
+  },
+  "settings_cloud_davNoSpace": {
+    "message": "WebDAV 存储空间不足。"
+  },
   "settings_cloud_officialUnavailable": {
-    "message": "官方云备份或独立归档暂不可用。"
+    "message": "官方云备份服务暂不可用。"
+  },
+  "settings_cloud_officialStorageWrite": {
+    "message": "官方云备份写入数据库失败。请稍后重试。"
+  },
+  "settings_cloud_officialStorageRead": {
+    "message": "官方云备份读取数据库失败。请稍后重试。"
+  },
+  "settings_cloud_officialHttpFailed": {
+    "message": "官方云备份请求失败（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   },
   "settings_cloud_davPermission": {
     "message": "未获得 WebDAV 站点访问权限。"
@@ -373,7 +415,7 @@
     "message": "完成配对"
   },
   "settings_cloud_recoveryChanged": {
-    "message": "待保存的恢复文件已变化，请重新打开「设备管理」。"
+    "message": "待保存的恢复文件已变化，请重新打开备份文件入口。"
   },
   "settings_cloud_pairRequest": {
     "message": "配对此浏览器"
@@ -451,7 +493,7 @@
     "message": "本机已获得授权。可以开启或立即执行云同步。"
   },
   "settings_cloud_deviceRequired": {
-    "message": "此浏览器尚未获得授权。请在「设备管理」中配对。"
+    "message": "此浏览器尚未获得授权。请配对设备或使用恢复文件。"
   },
   "settings_cloud_deviceAlreadyAuthorized": {
     "message": "此浏览器已获得授权。"
@@ -487,7 +529,7 @@
     "message": "备份请求过于频繁，请稍后重试。"
   },
   "settings_cloud_objectsMissing": {
-    "message": "官方云备份缺少加密分片，请从独立归档恢复。"
+    "message": "官方云备份缺少加密成就译文分片。"
   },
   "settings_cloud_consentOfficial": {
     "message": "API 密钥、设置和成就译文会在本机加密后上传至 Steam Buff。可用已授权的设备或恢复文件解密。"
@@ -513,8 +555,17 @@
   "settings_cloud_webdavPasswordSaved": {
     "message": "已保存"
   },
-  "settings_cloud_webdavTestSave": {
-    "message": "测试连接并保存"
+  "settings_cloud_webdavTest": {
+    "message": "测试连接"
+  },
+  "settings_cloud_webdavSave": {
+    "message": "保存配置"
+  },
+  "settings_cloud_webdavTestPassed": {
+    "message": "连接测试通过。"
+  },
+  "settings_cloud_webdavTestRequired": {
+    "message": "请重新测试当前 WebDAV 连接后再保存。"
   },
   "settings_cloud_webdavTesting": {
     "message": "正在测试 WebDAV 连接…"
@@ -523,7 +574,7 @@
     "message": "请先测试并保存 WebDAV 连接。"
   },
   "settings_cloud_webdavSaved": {
-    "message": "连接已保存，可以开启云同步。"
+    "message": "WebDAV 配置已保存。"
   },
   "settings_cloud_remoteDeleted": {
     "message": "远端备份已不存在。关闭后重新开启云同步，可以创建新的备份。"
@@ -543,6 +594,9 @@
   "settings_cloud_conflictMessage": {
     "message": "本机与远端的设置或成就译文有冲突。请选择冲突部分要保留的版本，其他译文会合并。"
   },
+  "settings_cloud_resolveConflict": {
+    "message": "处理冲突"
+  },
   "settings_cloud_conflictNotice": {
     "message": "本机与远端备份的设置不同。"
   },
@@ -559,7 +613,7 @@
     "message": "删除远端备份？"
   },
   "settings_cloud_resetMessage": {
-    "message": "这将删除当前云同步备份并关闭本机同步。本机数据和独立归档会保留。"
+    "message": "这将删除当前云同步备份并关闭本机同步。本机数据会保留。"
   },
   "settings_category_extension_settings_name": {
     "message": "扩展设置"
@@ -712,7 +766,7 @@
     "message": "控制 AI 请求是否可用。"
   },
   "settings_feature_third_party_services_name": {
-    "message": "第三方服务配置"
+    "message": "数据服务配置"
   },
   "settings_feature_third_party_services_desc": {
     "message": "控制第三方数据服务是否启用，以及 IsThereAnyDeal API Key。"
@@ -5238,13 +5292,19 @@
     "message": "ITAD 测试接口响应格式异常。"
   },
   "settings_thirdParty_saveFailed": {
-    "message": "第三方服务配置保存失败，请稍后重试。"
+    "message": "数据服务配置保存失败，请稍后重试。"
   },
   "settings_thirdParty_saveException": {
-    "message": "第三方服务配置保存异常，请稍后重试。"
+    "message": "数据服务配置保存异常，请稍后重试。"
   },
   "settings_thirdParty_testTitle": {
     "message": "ITAD 测试"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "请填写有效的 ITAD API Key。需要清除时，请删空输入框。"
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "ITAD 密钥已在另一处更改，请重新编辑后保存。"
   },
   "settings_thirdParty_keyRequired": {
     "message": "请先填写 ITAD API Key。"
@@ -5265,7 +5325,7 @@
     "message": "已收到 ITAD 测试接口响应。"
   },
   "settings_thirdParty_title": {
-    "message": "第三方服务"
+    "message": "第三方扩展"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "已填写 ITAD Key"
@@ -5273,23 +5333,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "未填写 ITAD Key"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "测试 ITAD"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "正在加载 Steam 密钥表单…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "配置 Steam 密钥"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "Steam 密钥表单加载失败，请重新打开设置。"
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "清除密钥"
+  "settings_ai_headerValueRequired": {
+    "message": "请求头已变更，请重新输入对应的凭据值。"
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "已保存，留空保留"
+  "onboarding_clearCredentialDraft": {
+    "message": "清空输入"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "保存后清除密钥"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam 相关"
+  },
+  "settings_thirdParty_test": {
+    "message": "测试"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API Key 验证通过。"
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "请先填写 Steam Web API Key。"
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Steam Web API Key 格式无效，请检查后重试。"
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam 拒绝了此密钥，请核对密钥和权限。"
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam 请求过于频繁，请稍后重试。"
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "Steam 测试超时，请稍后重试。"
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam 返回的数据格式异常。"
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam 测试失败（HTTP $status$）。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "Steam 测试失败，请稍后重试。"
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "密钥状态读取失败"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "Steam 密钥已在另一处更改，请重新编辑后保存。"
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "第三方价格数据加载失败，请稍后重试。"
@@ -9249,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "读取消息超时，请重试"
   },
+  "messageCenter_noReply": {
+    "message": "Steam Buff 后台未返回消息，请重试"
+  },
+  "messageCenter_invalidReply": {
+    "message": "Steam Buff 后台响应格式异常，请重试"
+  },
+  "messageCenter_connectionFailed": {
+    "message": "消息中心连接失败，请重试"
+  },
   "messageCenter_loadFailed": {
     "message": "消息加载失败"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "刷新失败"
   },
   "messageCenter_preparingWindow": {
     "message": "消息窗口正在准备…"
@@ -11708,6 +11818,12 @@
   "settings_ai_services_section": {
     "message": "服务列表"
   },
+  "settings_ai_chat_nickname": {
+    "message": "AI 对话昵称"
+  },
+  "settings_ai_chat_nickname_desc": {
+    "message": "清空并保存可恢复默认昵称。"
+  },
   "settings_ai_chat_prompt": {
     "message": "关联提示词"
   },
@@ -11751,6 +11867,12 @@
   },
   "ai_chat_assistant": {
     "message": "Steam Buff AI 助手"
+  },
+  "ai_chat_no_available_models": {
+    "message": "没有可用模型。请在「扩展设置 → AI 服务」配置或启用模型。"
+  },
+  "ai_chat_model_list_read_failed": {
+    "message": "读取模型列表失败。"
   },
   "ai_chat_setup_service": {
     "message": "请前往「扩展设置 → AI 服务」配置可用的服务。"
@@ -11894,6 +12016,99 @@
   },
   "ai_chat_automation_reset": {
     "message": "自动化正在恢复出厂设置，请稍后重试。"
+  },
+  "ai_chat_tool_continue": {
+    "message": "下一步"
+  },
+  "ai_chat_steam_open_store": {
+    "message": "打开 Steam 商店"
+  },
+  "ai_chat_steam_store_page_required": {
+    "message": "请打开一个已登录的 Steam 商店页面后重试。"
+  },
+  "ai_chat_steam_cart_page_required": {
+    "message": "请打开当前账号已登录的 Steam 购物车。"
+  },
+  "ai_chat_steam_store_login_required": {
+    "message": "请在当前 Steam 商店登录后重试。"
+  },
+  "ai_chat_steam_store_changed": {
+    "message": "Steam 页面、账号、地区或已确认的商品已变化，请重新核对。"
+  },
+  "ai_chat_steam_cart_busy": {
+    "message": "当前账号还有购物车操作在进行，请稍后重试。"
+  },
+  "ai_chat_steam_store_rate_limited": {
+    "message": "Steam 暂时限制了请求频率，请稍后重试。"
+  },
+  "ai_chat_steam_cart_read_failed": {
+    "message": "Steam 未返回可核对的购物车数据。"
+  },
+  "ai_chat_steam_cart_read_timeout": {
+    "message": "读取 Steam 购物车超时，请稍后重试。"
+  },
+  "ai_chat_steam_cart_read_network": {
+    "message": "无法连接 Steam 商店，请检查网络后重试。"
+  },
+  "ai_chat_steam_cart_read_http": {
+    "message": "Steam 购物车请求失败（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_store_precheck_expired": {
+    "message": "Steam 操作核对已过期，请重新确认。"
+  },
+  "ai_chat_steam_cart_price_changed": {
+    "message": "Steam 购物车的价格已变动，请重新核对。"
+  },
+  "ai_chat_steam_store_unconfirmed": {
+    "message": "Steam 写入结果暂未核实，请在商店核对后再操作。"
+  },
+  "ai_chat_steam_game_page_required": {
+    "message": "请打开一个已登录的 Steam 商店游戏页面后重试。"
+  },
+  "ai_chat_steam_wishlist_read_failed": {
+    "message": "Steam 未返回可核对的愿望单状态。"
+  },
+  "ai_chat_steam_wishlist_write_failed": {
+    "message": "Steam 拒绝了本次愿望单变更。"
+  },
+  "ai_chat_steam_license_read_failed": {
+    "message": "Steam 未返回可核对的免费领取资格。"
+  },
+  "ai_chat_steam_license_write_failed": {
+    "message": "Steam 拒绝了本次免费领取。"
+  },
+  "ai_chat_steam_wallet_read_failed": {
+    "message": "Steam 钱包未返回可核对的数据。"
+  },
+  "ai_chat_steam_cart_read_result": {
+    "message": "Steam 购物车请求失败（EResult $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_cart_read_page_unavailable": {
+    "message": "扩展无法访问选中的 Steam 商店页面。请刷新页面并检查扩展的站点访问权限。"
+  },
+  "ai_chat_steam_wallet_read_timeout": {
+    "message": "读取 Steam 钱包超时，请稍后重试。"
+  },
+  "ai_chat_steam_wallet_read_network": {
+    "message": "无法连接 Steam 钱包，请检查网络后重试。"
+  },
+  "ai_chat_steam_wallet_read_http": {
+    "message": "Steam 钱包请求失败（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
   },
   "ai_chat_steam_connection_unavailable": {
     "message": "Steam 数据入口未就绪。请打开 Steam 游戏库后重试。"
@@ -12455,7 +12670,7 @@
     "message": "客户端 AI 对话入口"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "在 Steam 客户端主窗口右下角显示 AI 对话入口"
+    "message": "在 Steam 库的主页、收藏和下载页面右下角显示 AI 对话入口"
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "发送快捷键"
@@ -15604,6 +15819,51 @@
   },
   "settings_ai_search_invalid_key": {
     "message": "请输入有效的 API 密钥。"
+  },
+  "settings_ai_search_test_hint": {
+    "message": "进行一次真实搜索，可能消耗供应商额度。"
+  },
+  "settings_ai_search_test_success": {
+    "message": "测试成功，返回 $count$ 条结果。",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_empty": {
+    "message": "搜索完成，未返回可用结果。"
+  },
+  "settings_ai_search_test_auth": {
+    "message": "密钥验证失败，请检查 API 密钥。"
+  },
+  "settings_ai_search_test_http": {
+    "message": "搜索请求失败（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_provider_error": {
+    "message": "搜索服务返回错误码 $code$。",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_read_failed": {
+    "message": "无法读取本机保存的搜索服务密钥，请重新打开设置后重试。"
+  },
+  "settings_ai_search_test_source": {
+    "message": "当前页面无法测试搜索服务。"
+  },
+  "settings_ai_search_test_permission": {
+    "message": "搜索服务域名未授权，请重新测试并允许访问。"
+  },
+  "settings_ai_search_test_failed": {
+    "message": "搜索测试失败，请查看诊断日志后重试。"
+  },
+  "settings_ai_search_test_no_reply": {
+    "message": "未收到有效的搜索测试结果，请重试。"
+  },
+  "settings_ai_search_test_cancelled": {
+    "message": "已取消搜索测试。"
   },
   "ai_chat_web_search": {
     "message": "联网搜索"

@@ -37,11 +37,14 @@
   }
 
   async function checkoutTool(tool, signal, approval, execScript) {
-    const session = await cart.openForCommerce(execScript, approval.expectedSteamId, signal);
+    const session = tool.kind === "checkout_preview"
+      ? await cart.openForRead(execScript, approval.expectedSteamId, signal, approval.sourceTab)
+      : await cart.openForCommerce(execScript, approval.expectedSteamId, signal);
     if (!session) throw fault("STEAM_CART_PAGE_REQUIRED", "请先打开当前 Steam 账号已登录的商店购物车页面");
     await approveRead(session, approval, signal, "checkout");
     const { cart: snapshot, held } = await checkoutSnapshot(session, signal);
     const details = await wallet.read(await wallet.bind(session, signal, execScript), signal, execScript);
+    if (session.storeRead) await session.assertCurrent(details.balance == null);
     const items = [...snapshot.lines.values()].map(displayLine);
     const url = store.origin + "/cart/";
     const preview = {
@@ -50,7 +53,14 @@
       estimatedSubtotal: snapshot.subtotal ?? null, finalTotal: null, walletBalance: details.balance,
       walletCurrency: details.currency,
     };
-    if (tool.kind === "checkout_preview") return preview;
+    if (tool.kind === "checkout_preview") {
+      if (details.balance == null) {
+        const { httpStatus } = details;
+        preview.walletIssue = httpStatus >= 400 ? { code: "STEAM_WALLET_READ_HTTP", httpStatus }
+          : { code: details.code ?? "STEAM_WALLET_READ_FAILED" };
+      }
+      return preview;
+    }
     if (!items.length) return { ...preview, status: "skipped", reason: "Steam 购物车为空" };
 
     // 当前证据限于购物车和匿名 Steam 入口。原生按钮继续负责所选商品处理和最终付费确认。

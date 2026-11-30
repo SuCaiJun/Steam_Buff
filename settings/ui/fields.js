@@ -82,6 +82,28 @@
     return `<input class="${escAttr(cls)}" type="${type}" ${attrs} ${data} value="${escAttr(value)}"${label}>`;
   }
 
+  function credentialMask(value) {
+    const length = typeof value === "string" ? Array.from(value).length : value;
+    return Number.isSafeInteger(length) && length > 0 ? "*".repeat(length) : "";
+  }
+
+  function showCredentialMask(control, value, placeholder = "") {
+    const mask = credentialMask(value);
+    control.placeholder = mask || placeholder;
+    control.toggleAttribute("data-masked-credential", Boolean(mask));
+  }
+
+  const savedCredentials = new WeakMap();
+  function setSavedCredential(control, value, placeholder = savedCredentials.get(control)?.placeholder ?? control.placeholder) {
+    savedCredentials.set(control, { value, placeholder });
+    control.value = "";
+    showCredentialMask(control, value, placeholder);
+  }
+
+  function credentialValue(control) {
+    return control.value || savedCredentials.get(control)?.value || "";
+  }
+
   // 只记录用户动过的控件，异步填充下拉选项或回显已存数值不会产生草稿。
   const editedControls = new WeakSet();
   const editable = 'input, textarea, select, [contenteditable="true"]';
@@ -98,7 +120,67 @@
     return Array.from(scope.querySelectorAll(editable)).some(control => editedControls.has(control));
   }
 
-  const api = Object.freeze({ fieldInput, label, localizedField, optionHtml, recordEdit, acceptEdit, hasEdits });
+  const credentialEditors = new WeakMap();
+
+  /** 绑定可编辑掩码及同一字段内的清空控件。清空只生成空字符串草稿 */
+  function editableCredential(control, onEdit) {
+    const existing = credentialEditors.get(control);
+    if (existing) return existing;
+    const clearButton = control.parentElement?.querySelector("[data-credential-clear]");
+
+    function syncClearButton() {
+      if (clearButton) clearButton.hidden = control.value === "";
+    }
+
+    function markEdited() {
+      recordEdit(control);
+      if (control.type !== "password") control.type = "password";
+      control.removeAttribute("data-masked-credential");
+      syncClearButton();
+      onEdit?.();
+    }
+
+    control.addEventListener("beforeinput", event => {
+      if (!control.hasAttribute("data-masked-credential")) return;
+      const type = event.inputType ?? "";
+      const changesText = type.startsWith("delete") ||
+        (type.startsWith("insert") && type !== "insertLineBreak" && type !== "insertParagraph");
+      if (!changesText) return;
+      // 首次修改时替换整段星号，保存和测试只读取真实输入
+      control.value = "";
+      markEdited();
+    });
+    control.addEventListener("input", markEdited);
+
+    const editor = Object.freeze({
+      get edited() { return editedControls.has(control); },
+      clear() {
+        if (control.disabled || control.value === "") return;
+        control.value = "";
+        markEdited();
+        control.focus();
+      },
+      showSaved(value) {
+        const mask = credentialMask(value);
+        if (control.value !== mask) control.value = mask;
+        const type = mask ? "text" : "password";
+        if (control.type !== type) control.type = type;
+        control.toggleAttribute("data-masked-credential", Boolean(mask));
+        acceptEdit(control);
+        syncClearButton();
+      },
+      readDraft() {
+        if (!editedControls.has(control)) return { value: undefined, invalid: false };
+        const value = control.value.trim();
+        return { value, invalid: (value === "" && control.value !== "") || /^\*+$/.test(value) };
+      },
+    });
+    credentialEditors.set(control, editor);
+    return editor;
+  }
+
+  const api = Object.freeze({ fieldInput, label, localizedField, optionHtml, credentialMask, showCredentialMask, setSavedCredential, credentialValue,
+    recordEdit, acceptEdit, hasEdits, editableCredential });
   globalThis.STSettingsFields = api;
 
   if (typeof module === "object" && module.exports) {

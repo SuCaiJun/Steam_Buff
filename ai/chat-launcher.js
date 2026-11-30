@@ -10,15 +10,15 @@
  */
 ((root) => {
   "use strict";
-  const title = root.STConfig.aiChatName;
+  const chatNickname = root.STConfig.aiChatNickname;
 
   /** 创建独立扩展页面，Steam 文档只持有 AppID 和 iframe 元素 */
-  function frame(doc, url, appId) {
+  function frame(doc, url, appId, nickname = root.STConfig.aiChatName) {
     const view = doc.createElement("iframe");
     const target = new URL(url);
     if (target.protocol !== "chrome-extension:") throw new TypeError("AI 对话页面地址无效");
     if (Number.isSafeInteger(appId) && appId > 0) target.searchParams.set("appId", String(appId));
-    view.title = title;
+    view.title = nickname;
     view.referrerPolicy = "no-referrer";
     view.src = target.href;
     return view;
@@ -197,8 +197,13 @@
       .friend-caption > span,.friend-caption small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .friend-caption > span{font-size:14px;line-height:16px}
       .friend-caption small{color:#4c91ac;font-size:12px;line-height:18px;margin-block-start:-1px}
-      button.avatar{position:relative;z-index:1;display:grid;place-items:center;width:var(--chat-avatar-size);height:var(--chat-avatar-size);padding:3px;border-radius:50%;box-shadow:var(--st-dialog-panel-shadow)}
-      button.avatar img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;border-radius:50%}
+      button.avatar{position:relative;z-index:1;display:grid;place-items:center;box-sizing:border-box;
+        width:var(--chat-avatar-size);height:var(--chat-avatar-size);padding:0;border:0;border-radius:50%;overflow:hidden;
+        box-shadow:var(--st-dialog-panel-shadow)}
+      button.avatar img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover}
+      button.avatar::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:1px solid var(--st-color-primary);
+        border-radius:inherit;background:var(--st-color-white-alpha-06);opacity:0;pointer-events:none}
+      button.avatar:hover::after{opacity:1}
       button.avatar{touch-action:none;user-select:none}
       button.avatar:not([aria-expanded="true"]){cursor:grab}
       :host([data-dragging]) button.avatar{cursor:grabbing}
@@ -207,6 +212,7 @@
       section{pointer-events:auto;position:fixed;inset:0 0 0 auto;width:min(480px,100vw);box-sizing:border-box;display:flex;border-inline-start:1px solid var(--st-dialog-border);background:var(--st-dialog-surface);box-shadow:var(--st-dialog-shadow);overflow:hidden}
       iframe{width:100%;min-width:0;border:0}
       @media (prefers-reduced-motion:no-preference){
+        button.avatar::after{transition:opacity var(--st-motion-fast)}
         .friend-group-icon{transition:opacity var(--st-motion-normal)}
         section{animation:st-ai-panel-enter 180ms ease-out}
         @keyframes st-ai-panel-enter{from{transform:translateX(100%)}}
@@ -215,34 +221,44 @@
     const button = doc.createElement("button");
     button.type = "button";
     button.setAttribute("aria-haspopup", "dialog");
+    let nicknameLabel;
     if (avatarSrc) {
       button.className = friend ? "friend-entry" : "avatar";
       const image = doc.createElement("img");
       image.alt = "";
-      image.width = image.height = friend ? 32 : 44;
+      image.width = image.height = friend ? 32 : 52;
       image.draggable = false;
       image.src = avatarSrc;
       button.append(image);
       if (friend) {
         const caption = doc.createElement("span");
         caption.className = "friend-caption";
-        const nickname = doc.createElement("span");
-        nickname.textContent = title;
+        nicknameLabel = doc.createElement("span");
         const description = doc.createElement("small");
         description.textContent = root.STI18n.text("ai_chat_assistant", "Steam Buff AI 助手");
-        caption.append(nickname, description);
+        caption.append(nicknameLabel, description);
         button.append(caption);
-      } else {
-        button.setAttribute("aria-label", title);
-        button.title = title;
       }
-    } else button.textContent = title;
-    let panel, unbind;
+    }
+    let panel, view, unbind, nickname;
+    function setNickname(value) {
+      nickname = chatNickname.normalize(value);
+      if (nicknameLabel) {
+        nicknameLabel.textContent = nickname;
+        nicknameLabel.title = nickname;
+      } else if (avatarSrc) {
+        button.setAttribute("aria-label", nickname);
+        button.title = nickname;
+      } else button.textContent = nickname;
+      panel?.setAttribute("aria-label", nickname);
+      if (view) view.title = nickname;
+    }
+    setNickname(options.nickname);
     function close() {
       if (!panel) return;
       unbind?.();
       panel.remove();
-      panel = unbind = null;
+      panel = view = unbind = null;
       host.removeAttribute("data-open");
       host.removeAttribute("data-ready");
       button.setAttribute("aria-expanded", "false");
@@ -278,9 +294,9 @@
       if (panel) { close(); return; }
       panel = doc.createElement("section");
       panel.setAttribute("role", "dialog");
-      panel.setAttribute("aria-label", title);
+      panel.setAttribute("aria-label", nickname);
       panel.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-      const view = frame(doc, url(), appId());
+      view = frame(doc, url(), appId(), nickname);
       const unbindClose = bindClose(view, close, () => host.setAttribute("data-ready", ""));
       const unbindAvatar = bindAvatar(view, () => {
         const avatar = doc.querySelector("#global_actions > a.user_avatar img:not(.profile_avatar_frame img)");
@@ -294,7 +310,7 @@
       view.focus();
     });
     parent.insertBefore(host, before);
-    return Object.freeze({ host, button, dispose() { position?.dispose(); unbind?.(); host.remove(); } });
+    return Object.freeze({ host, button, setNickname, dispose() { position?.dispose(); unbind?.(); host.remove(); } });
   }
 
   let webActive = false;
@@ -314,13 +330,19 @@
     async function update() {
       const request = ++generation;
       try {
-        const values = await root.STSettingsBus.rawGet([key, positionKey], { strict: true, owner, reason: "ai-chat-entry" });
+        const values = await root.STSettingsBus.rawGet([key, positionKey, chatNickname.storageKey], {
+          strict: true, owner, reason: "ai-chat-entry",
+        });
         if (request !== generation) return;
         if (values[key] !== false) {
-          if (entry) return;
+          if (entry) {
+            entry.setNickname(values[chatNickname.storageKey]);
+            return;
+          }
           entry = mount({
             doc: document, parent: document.body, variant: "web",
             avatarSrc: chrome.runtime.getURL("images/ai/avatar.png"),
+            nickname: values[chatNickname.storageKey],
             initialTop: values[positionKey],
             saveTop(top) {
               void root.STSettingsBus.rawSet({ [positionKey]: top }, { owner, reason: "ai-chat-entry-position" });
@@ -347,7 +369,7 @@
         log.error("chat-entry-failed", "网页 AI 对话入口更新失败", { error });
       }
     }
-    const subscription = root.STSettingsBus.subscribe(update, { owner, key: "setting", keys: [key] });
+    const subscription = root.STSettingsBus.subscribe(update, { owner, key: "setting", keys: [key, chatNickname.storageKey] });
     runtime.registerResource({ owner, key: "entry", type: "feature-lifecycle", dispose() {
       webActive = false;
       ++generation;

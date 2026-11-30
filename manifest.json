@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "3.0.1",
+  "version": "3.0.3",
   "description": "__MSG_extDescription__",
   "default_locale": "zh_CN",
   "author": "Ricky",
@@ -237,7 +237,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["settings/cloud-card.html"],
+      "resources": ["settings/cloud-card.html", "settings/steam-key-form.html"],
       "matches": ["https://*.steampowered.com/*", "https://*.steamcommunity.com/*"]
     },
     {

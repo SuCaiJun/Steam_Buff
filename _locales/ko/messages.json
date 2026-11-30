@@ -232,6 +232,27 @@
   "settings_shell_navLabel": {
     "message": "설정 카테고리"
   },
+  "settings_search_label": {
+    "message": "설정 검색"
+  },
+  "settings_search_empty": {
+    "message": "일치하는 설정이 없습니다"
+  },
+  "settings_search_unavailable": {
+    "message": "이 설정의 위치를 찾을 수 없습니다."
+  },
+  "settings_search_unsavedTitle": {
+    "message": "저장하지 않은 변경 사항"
+  },
+  "settings_search_unsavedBody": {
+    "message": "카테고리를 바꾸면 저장하지 않은 변경 사항이 사라질 수 있습니다."
+  },
+  "settings_search_leave": {
+    "message": "카테고리 전환"
+  },
+  "settings_search_seriesColor": {
+    "message": "선 색상"
+  },
   "settings_uiLocale_title": {
     "message": "인터페이스 언어"
   },
@@ -300,8 +321,29 @@
       "status": { "content": "$1" }
     }
   },
+  "settings_cloud_storageFailed": {
+    "message": "이 기기에 동기화 설정 또는 상태를 저장하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "settings_cloud_davLocked": {
+    "message": "WebDAV 파일이 잠겨 있습니다. 나중에 다시 시도하세요."
+  },
+  "settings_cloud_davNoSpace": {
+    "message": "WebDAV 저장 공간이 부족합니다."
+  },
   "settings_cloud_officialUnavailable": {
-    "message": "공식 클라우드 백업 또는 별도 보관소를 일시적으로 사용할 수 없습니다."
+    "message": "Steam Buff 클라우드 백업 서비스를 일시적으로 사용할 수 없습니다."
+  },
+  "settings_cloud_officialStorageWrite": {
+    "message": "백업을 데이터베이스에 쓰지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "settings_cloud_officialStorageRead": {
+    "message": "데이터베이스에서 백업을 읽지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "settings_cloud_officialHttpFailed": {
+    "message": "Steam Buff 클라우드 백업 요청이 실패했습니다(HTTP $status$).",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   },
   "settings_cloud_davPermission": {
     "message": "WebDAV 사이트 접근 권한이 부여되지 않았습니다."
@@ -373,7 +415,7 @@
     "message": "페어링 완료"
   },
   "settings_cloud_recoveryChanged": {
-    "message": "저장 대기 중인 복구 파일이 변경되었습니다. 기기 관리를 다시 여세요."
+    "message": "저장 대기 중인 복구 파일이 변경되었습니다. 백업 파일을 다시 여세요."
   },
   "settings_cloud_pairRequest": {
     "message": "이 브라우저 페어링"
@@ -451,7 +493,7 @@
     "message": "이 기기를 승인했습니다. 클라우드 동기화를 켜거나 지금 동기화할 수 있습니다."
   },
   "settings_cloud_deviceRequired": {
-    "message": "이 브라우저는 승인되지 않았습니다. ‘기기 관리’에서 페어링하세요."
+    "message": "이 브라우저는 아직 인증되지 않았습니다. 기기를 페어링하거나 복구 파일을 사용하세요."
   },
   "settings_cloud_deviceAlreadyAuthorized": {
     "message": "이 브라우저는 이미 승인되었습니다."
@@ -487,7 +529,7 @@
     "message": "백업 요청이 너무 많습니다. 잠시 후 다시 시도하세요."
   },
   "settings_cloud_objectsMissing": {
-    "message": "공식 클라우드 백업의 일부 암호화 데이터가 누락되었습니다. 별도 보관본에서 복원하세요."
+    "message": "Steam Buff 클라우드 백업에 암호화된 도전 과제 번역 데이터가 누락되었습니다."
   },
   "settings_cloud_consentOfficial": {
     "message": "API 키, 설정 및 도전 과제 번역을 이 기기에서 암호화한 후 Steam Buff에 업로드합니다. 승인된 기기 또는 복구 파일로 복호화할 수 있습니다."
@@ -513,8 +555,17 @@
   "settings_cloud_webdavPasswordSaved": {
     "message": "저장됨"
   },
-  "settings_cloud_webdavTestSave": {
-    "message": "연결 테스트 후 저장"
+  "settings_cloud_webdavTest": {
+    "message": "연결 테스트"
+  },
+  "settings_cloud_webdavSave": {
+    "message": "설정 저장"
+  },
+  "settings_cloud_webdavTestPassed": {
+    "message": "연결 테스트를 통과했습니다."
+  },
+  "settings_cloud_webdavTestRequired": {
+    "message": "현재 WebDAV 연결을 다시 테스트한 후 저장하세요."
   },
   "settings_cloud_webdavTesting": {
     "message": "WebDAV 연결 테스트 중…"
@@ -523,7 +574,7 @@
     "message": "먼저 WebDAV 연결을 테스트하고 저장해 주세요."
   },
   "settings_cloud_webdavSaved": {
-    "message": "연결을 저장했습니다. 클라우드 동기화를 켤 수 있습니다."
+    "message": "WebDAV 설정을 저장했습니다."
   },
   "settings_cloud_remoteDeleted": {
     "message": "원격 백업이 없습니다. 동기화를 껐다가 다시 켜면 새 백업을 만들 수 있습니다."
@@ -543,6 +594,9 @@
   "settings_cloud_conflictMessage": {
     "message": "로컬과 원격의 설정 또는 도전 과제 번역이 충돌합니다. 충돌한 부분에 유지할 버전을 선택하세요. 나머지 번역은 병합됩니다."
   },
+  "settings_cloud_resolveConflict": {
+    "message": "충돌 해결"
+  },
   "settings_cloud_conflictNotice": {
     "message": "기기 설정과 원격 백업이 다릅니다."
   },
@@ -559,7 +613,7 @@
     "message": "원격 백업을 삭제할까요?"
   },
   "settings_cloud_resetMessage": {
-    "message": "현재 클라우드 백업을 삭제하고 이 기기의 동기화를 끕니다. 로컬 데이터와 별도의 보관본은 유지됩니다."
+    "message": "현재 클라우드 백업을 삭제하고 이 기기의 동기화를 끕니다. 로컬 데이터는 보존됩니다."
   },
   "settings_category_extension_settings_name": {
     "message": "확장 프로그램 설정"
@@ -712,7 +766,7 @@
     "message": "AI 요청 사용 여부를 설정합니다."
   },
   "settings_feature_third_party_services_name": {
-    "message": "타사 서비스 구성"
+    "message": "데이터 서비스 설정"
   },
   "settings_feature_third_party_services_desc": {
     "message": "타사 데이터 서비스를 활성화할지 관리하고 IsThereAnyDeal API 키를 설정합니다."
@@ -5238,13 +5292,19 @@
     "message": "ITAD 테스트 엔드포인트에서 잘못된 응답을 반환했습니다."
   },
   "settings_thirdParty_saveFailed": {
-    "message": "타사 서비스 설정을 저장할 수 없습니다. 나중에 다시 시도하세요."
+    "message": "데이터 서비스 설정을 저장하지 못했습니다. 잠시 후 다시 시도하세요."
   },
   "settings_thirdParty_saveException": {
-    "message": "타사 서비스 설정을 저장하는 중 오류가 발생했습니다. 나중에 다시 시도하세요."
+    "message": "데이터 서비스 설정을 저장하는 중 오류가 발생했습니다. 잠시 후 다시 시도하세요."
   },
   "settings_thirdParty_testTitle": {
     "message": "ITAD 테스트"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "유효한 ITAD API 키를 입력하세요. 지우려면 입력란을 비우세요."
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "다른 설정 창에서 ITAD 키가 변경되었습니다. 다시 편집한 후 저장하세요."
   },
   "settings_thirdParty_keyRequired": {
     "message": "먼저 ITAD API 키를 입력하세요."
@@ -5265,7 +5325,7 @@
     "message": "ITAD 테스트 엔드포인트에서 응답을 받았습니다."
   },
   "settings_thirdParty_title": {
-    "message": "타사 서비스"
+    "message": "타사 확장 프로그램"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "ITAD 키가 설정되었습니다"
@@ -5273,23 +5333,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "ITAD 키가 설정되지 않았습니다"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "ITAD 테스트"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "Steam 키 양식을 불러오는 중…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "Steam 키 설정"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "Steam 키 양식을 불러오지 못했습니다. 설정을 다시 여세요."
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "키 지우기"
+  "settings_ai_headerValueRequired": {
+    "message": "요청 헤더가 변경되었습니다. 해당 인증 정보를 다시 입력하세요."
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "저장됨. 비워 두면 유지"
+  "onboarding_clearCredentialDraft": {
+    "message": "입력 지우기"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "저장 시 키 지우기"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam 관련"
+  },
+  "settings_thirdParty_test": {
+    "message": "테스트"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API 키가 확인되었습니다."
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "먼저 Steam Web API 키를 입력하세요."
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Steam Web API 키 형식을 확인한 뒤 다시 시도하세요."
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam이 이 키를 거부했습니다. 키와 권한을 확인하세요."
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam 요청이 너무 많습니다. 잠시 후 다시 시도하세요."
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "Steam 테스트 시간이 초과되었습니다. 잠시 후 다시 시도하세요."
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam 응답 형식이 올바르지 않습니다."
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam 테스트에 실패했습니다(HTTP $status$).",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "Steam 테스트에 실패했습니다. 잠시 후 다시 시도하세요."
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "키 상태를 읽지 못했습니다"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "다른 설정 창에서 Steam 키가 변경되었습니다. 다시 편집한 후 저장하세요."
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "타사 가격 데이터를 불러올 수 없습니다. 나중에 다시 시도하세요."
@@ -9249,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "메시지 로드 시간이 초과되었습니다. 다시 시도하세요"
   },
+  "messageCenter_noReply": {
+    "message": "Steam Buff 백그라운드 서비스가 응답하지 않았습니다. 다시 시도하세요"
+  },
+  "messageCenter_invalidReply": {
+    "message": "Steam Buff 백그라운드 서비스의 응답 형식이 올바르지 않습니다. 다시 시도하세요"
+  },
+  "messageCenter_connectionFailed": {
+    "message": "메시지 센터에 연결할 수 없습니다. 다시 시도하세요"
+  },
   "messageCenter_loadFailed": {
     "message": "메시지를 불러오지 못했습니다"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "새로고침 실패"
   },
   "messageCenter_preparingWindow": {
     "message": "메시지 창 준비 중…"
@@ -11708,6 +11818,12 @@
   "settings_ai_services_section": {
     "message": "서비스 목록"
   },
+  "settings_ai_chat_nickname": {
+    "message": "AI 대화 닉네임"
+  },
+  "settings_ai_chat_nickname_desc": {
+    "message": "입력란을 비우고 저장하면 기본 닉네임으로 돌아갑니다."
+  },
   "settings_ai_chat_prompt": {
     "message": "연결할 프롬프트"
   },
@@ -11751,6 +11867,12 @@
   },
   "ai_chat_assistant": {
     "message": "Steam Buff AI 도우미"
+  },
+  "ai_chat_no_available_models": {
+    "message": "사용 가능한 모델이 없습니다. 확장 설정 → AI 서비스에서 모델을 구성하거나 활성화하세요."
+  },
+  "ai_chat_model_list_read_failed": {
+    "message": "모델 목록을 불러오지 못했습니다."
   },
   "ai_chat_setup_service": {
     "message": "확장 프로그램 설정 → AI 서비스에서 사용할 서비스를 설정하세요."
@@ -11894,6 +12016,99 @@
   },
   "ai_chat_automation_reset": {
     "message": "자동화 초기 설정을 복원하는 중입니다. 완료 후 다시 시도하세요."
+  },
+  "ai_chat_tool_continue": {
+    "message": "다음 단계"
+  },
+  "ai_chat_steam_open_store": {
+    "message": "Steam 상점 열기"
+  },
+  "ai_chat_steam_store_page_required": {
+    "message": "Steam에 로그인한 상점 페이지를 열고 다시 시도하세요."
+  },
+  "ai_chat_steam_cart_page_required": {
+    "message": "현재 계정으로 로그인한 Steam 장바구니를 여세요."
+  },
+  "ai_chat_steam_store_login_required": {
+    "message": "Steam 상점에 로그인한 후 다시 시도하세요."
+  },
+  "ai_chat_steam_store_changed": {
+    "message": "Steam 페이지, 계정, 지역 또는 확인한 상품이 변경되었습니다. 다시 확인하세요."
+  },
+  "ai_chat_steam_cart_busy": {
+    "message": "현재 계정에서 다른 장바구니 작업이 진행 중입니다. 잠시 후 다시 시도하세요."
+  },
+  "ai_chat_steam_store_rate_limited": {
+    "message": "Steam 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요."
+  },
+  "ai_chat_steam_cart_read_failed": {
+    "message": "Steam에서 확인 가능한 장바구니 데이터를 반환하지 않았습니다."
+  },
+  "ai_chat_steam_cart_read_timeout": {
+    "message": "Steam 장바구니를 불러오는 시간이 초과되었습니다. 잠시 후 다시 시도하세요."
+  },
+  "ai_chat_steam_cart_read_network": {
+    "message": "Steam 상점에 연결할 수 없습니다. 네트워크를 확인한 후 다시 시도하세요."
+  },
+  "ai_chat_steam_cart_read_http": {
+    "message": "Steam 장바구니 요청에 실패했습니다(HTTP $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_store_precheck_expired": {
+    "message": "Steam 작업 확인이 만료되었습니다. 다시 확인하세요."
+  },
+  "ai_chat_steam_cart_price_changed": {
+    "message": "Steam 장바구니의 가격이 변경되었습니다. 다시 확인하세요."
+  },
+  "ai_chat_steam_store_unconfirmed": {
+    "message": "변경 결과를 확인할 수 없습니다. 다시 시도하기 전에 Steam 상점에서 확인하세요."
+  },
+  "ai_chat_steam_game_page_required": {
+    "message": "Steam에 로그인한 게임 상점 페이지를 열고 다시 시도하세요."
+  },
+  "ai_chat_steam_wishlist_read_failed": {
+    "message": "Steam에서 확인 가능한 찜 목록 상태를 반환하지 않았습니다."
+  },
+  "ai_chat_steam_wishlist_write_failed": {
+    "message": "Steam에서 찜 목록 변경을 거부했습니다."
+  },
+  "ai_chat_steam_license_read_failed": {
+    "message": "Steam에서 확인 가능한 무료 받기 자격을 반환하지 않았습니다."
+  },
+  "ai_chat_steam_license_write_failed": {
+    "message": "Steam에서 이번 무료 받기 요청을 거부했습니다."
+  },
+  "ai_chat_steam_wallet_read_failed": {
+    "message": "Steam에서 확인 가능한 지갑 데이터를 반환하지 않았습니다."
+  },
+  "ai_chat_steam_cart_read_result": {
+    "message": "Steam 장바구니 요청에 실패했습니다(EResult $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_cart_read_page_unavailable": {
+    "message": "확장 프로그램이 선택한 Steam 상점 페이지에 접근할 수 없습니다. 페이지를 새로고침하고 확장 프로그램의 사이트 접근 권한을 확인하세요."
+  },
+  "ai_chat_steam_wallet_read_timeout": {
+    "message": "Steam 지갑을 읽는 중 시간이 초과되었습니다. 잠시 후 다시 시도하세요."
+  },
+  "ai_chat_steam_wallet_read_network": {
+    "message": "Steam 지갑에 연결할 수 없습니다. 네트워크 연결을 확인한 뒤 다시 시도하세요."
+  },
+  "ai_chat_steam_wallet_read_http": {
+    "message": "Steam 지갑 요청에 실패했습니다(HTTP $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
   },
   "ai_chat_steam_connection_unavailable": {
     "message": "Steam 데이터에 연결할 수 없습니다. Steam 라이브러리를 열고 다시 시도하세요."
@@ -12455,7 +12670,7 @@
     "message": "Steam 클라이언트 AI 대화"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "Steam 기본 창의 오른쪽 아래에 AI 대화 버튼을 표시합니다."
+    "message": "Steam 라이브러리의 홈, 모음집, 다운로드 페이지 오른쪽 아래에 AI 대화 버튼을 표시합니다."
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "전송 단축키"
@@ -15604,6 +15819,51 @@
   },
   "settings_ai_search_invalid_key": {
     "message": "유효한 API 키를 입력하세요."
+  },
+  "settings_ai_search_test_hint": {
+    "message": "실제 검색을 한 번 실행하며 공급업체의 사용 한도가 차감될 수 있습니다."
+  },
+  "settings_ai_search_test_success": {
+    "message": "테스트 성공. 검색 결과 $count$건을 받았습니다.",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_empty": {
+    "message": "검색을 완료했지만 사용할 수 있는 결과가 없습니다."
+  },
+  "settings_ai_search_test_auth": {
+    "message": "인증에 실패했습니다. API 키를 확인하세요."
+  },
+  "settings_ai_search_test_http": {
+    "message": "검색 요청에 실패했습니다(HTTP $status$).",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_provider_error": {
+    "message": "검색 서비스가 오류 코드 $code$를 반환했습니다.",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_read_failed": {
+    "message": "저장된 검색 API 키를 읽을 수 없습니다. 설정을 다시 열고 시도하세요."
+  },
+  "settings_ai_search_test_source": {
+    "message": "이 페이지에서는 검색 서비스를 테스트할 수 없습니다."
+  },
+  "settings_ai_search_test_permission": {
+    "message": "검색 도메인 접근 권한이 필요합니다. 다시 테스트하고 접근을 허용하세요."
+  },
+  "settings_ai_search_test_failed": {
+    "message": "검색 테스트에 실패했습니다. 진단 로그를 확인한 뒤 다시 시도하세요."
+  },
+  "settings_ai_search_test_no_reply": {
+    "message": "유효한 검색 테스트 결과를 받지 못했습니다. 다시 시도하세요."
+  },
+  "settings_ai_search_test_cancelled": {
+    "message": "검색 테스트를 취소했습니다."
   },
   "ai_chat_web_search": {
     "message": "웹 검색"

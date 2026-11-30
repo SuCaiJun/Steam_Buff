@@ -77,8 +77,12 @@
 
       .panel.${ACTIVE} > .head .logo,
       .panel.${ACTIVE} > .head .title span,
-      .panel.${ACTIVE} > .head .close {
+      .panel.${ACTIVE} > .head > .settings-head-actions {
         opacity: 0;
+      }
+
+      .panel.${ACTIVE} > .head > .settings-head-actions {
+        visibility: hidden;
       }
 
       .panel.${ACTIVE} > .main {
@@ -94,7 +98,7 @@
       }
 
       .panel.${ACTIVE} > .head .title span,
-      .panel.${ACTIVE} > .head .close {
+      .panel.${ACTIVE} > .head > .settings-head-actions {
         animation: settingsSplashHeaderText .3s ease-out 1.45s forwards;
       }
 
@@ -149,11 +153,13 @@
       @keyframes settingsSplashHeaderText {
         from {
           opacity: 0;
+          visibility: visible;
           transform: translateX(-4px);
         }
 
         to {
           opacity: 1;
+          visibility: visible;
           transform: translateX(0);
         }
       }

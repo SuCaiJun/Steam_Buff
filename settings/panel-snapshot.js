@@ -150,6 +150,9 @@
 
   function normalize(settingsValue, stats) {
     let src = isPlainObject(settingsValue) ? settingsValue : {};
+    const nickname = root.STConfig.aiChatNickname;
+    if (isPlainObject(src.features) && Object.hasOwn(src.features, nickname.id) && !nickname.isValid(src.features[nickname.id]))
+      throw new TypeError("设置字段「settings.features." + nickname.id + "」必须为单行文本");
     if (isPlainObject(src.features) && !Object.hasOwn(src.features, "download-manager-enhancement") &&
       ["download-auto-shutdown", "download-batch-actions"].some(key => Object.hasOwn(src.features, key)))
       src = { ...src, features: { ...src.features, "download-manager-enhancement":

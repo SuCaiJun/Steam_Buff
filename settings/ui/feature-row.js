@@ -132,7 +132,7 @@
       const badgeClass = item.member === true ? "feature-badge member" : "feature-badge";
       const badge = item.badge ? itemBadge(item) : "";
       return `
-        <article class="feature toggle-row${enabled ? "" : " disabled"}"${visible(item) ? "" : " hidden"}${tip ? ` title="${escAttr(tip)}"` : ""}>
+        <article class="feature toggle-row${enabled ? "" : " disabled"}" data-settings-search-feature="${escAttr(item.id)}"${visible(item) ? "" : " hidden"}${tip ? ` title="${escAttr(tip)}"` : ""}>
           <div class="feature-main row-info">
             <div class="feature-title row-name">
               <span>${esc(itemName(item))}</span>
@@ -149,7 +149,7 @@
 
     function masterItemHtml(item) {
       return `
-        <article class="feature master-toggle">
+        <article class="feature master-toggle" data-settings-search-feature="${escAttr(item.id)}">
           <div class="icon-pad">${featureIconHtml(item.id)}</div>
           <div class="feature-main row-info">
             <div class="feature-title row-name"><span>${esc(itemName(item))}</span>${helpLinkHtml(item)}</div>
@@ -263,7 +263,7 @@
       const drawerId = `settings-drawer-${String(item.id || "").replace(/[^a-z0-9_-]/gi, "-")}`;
       return `
         <section class="settings-drawer${open ? " open" : ""}" data-settings-drawer="${escAttr(item.id)}">
-          <article class="feature master-toggle settings-drawer-head${enabled ? "" : " disabled"}" data-settings-drawer-head${tip ? ` title="${escAttr(tip)}"` : ""}>
+          <article class="feature master-toggle settings-drawer-head${enabled ? "" : " disabled"}" data-settings-drawer-head data-settings-search-feature="${escAttr(item.id)}"${tip ? ` title="${escAttr(tip)}"` : ""}>
             <div class="icon-pad">${featureIconHtml(item.id)}</div>
             <div class="feature-main row-info">
               <div class="feature-title row-name">

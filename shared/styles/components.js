@@ -166,6 +166,20 @@
   }
 
   const AI_SERVICE_EDITOR_CSS = `
+    .settings-credential-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: min(280px, 100%);
+    }
+    .settings-credential-controls input { flex: 1; min-width: 0; }
+    .settings-credential-controls button { flex: none; padding-inline: 12px; }
+    .settings-credential-controls [hidden] { display: none; }
+    input[data-masked-credential]::placeholder {
+      color: var(--st-color-text-secondary);
+      font-size: 12px;
+      opacity: 1;
+    }
     .ai-connection-models { display: grid; gap: 10px; padding-block: 14px; }
     .ai-model-heading, .ai-model-row-actions, .ai-model-picker-search {
       display: flex;

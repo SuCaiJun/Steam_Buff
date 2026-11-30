@@ -286,6 +286,8 @@
     "settings/panels/game-links.js",
     "settings/menu/dependencies.js",
     "settings/menu/panels.js",
+    "settings/menu/search-index.js",
+    "settings/menu/search.js",
     "settings/menu/shell.js",
     "settings/menu/controller.js",
     "settings/menu/events.js",
@@ -564,7 +566,8 @@
   const STEAM_ROOT_MENU_EXTENSIONS_URL = "chrome://extensions/";
   const STEAM_ROOT_MENU_SETTINGS_PAGE = "settings/center.html";
   const CLOUD_CARD_PAGE = "settings/cloud-card.html";
-  const CLOUD_CARD_ACTIONS = ["select-provider", "authorize-webdav", "configure-webdav", "enable", "disable", "sync"];
+  const STEAM_KEY_FORM_PAGE = "settings/steam-key-form.html";
+  const CLOUD_CARD_ACTIONS = ["select-provider", "authorize-webdav", "test-webdav", "configure-webdav", "enable", "disable", "sync"];
   const CLOUD_CONFIRMATIONS = ["devices", "restore", "reset", "conflict", "recovery"];
   const cloudConfirmations = new Map();
   const STEAM_ROOT_MENU_REFOCUS_DELAY_MS = 200;
@@ -1767,6 +1770,49 @@
     return isSettingsSender(sender) || (request.purpose === undefined && isTopOnboardingSender(sender));
   }
 
+  /** 使用指定供应商和临时密钥或本机凭据搜索一次，只返回可用结果数或明确失败 */
+  async function testAiSearch(request, sender, respond) {
+    if (sender.id !== chrome.runtime.id || !isSettingsSender(sender)) {
+      respond({ success: false, errorCode: "AI_SEARCH_TEST_NOT_ALLOWED" });
+      return;
+    }
+    const ai = globalThis.STAI;
+    const provider = ai.searchProvider(request.provider);
+    const { operationId } = request;
+    const signal = request.signal instanceof AbortSignal ? request.signal : new AbortController().signal;
+    const startedAt = Date.now();
+    const log = backgroundLogger("ai-search");
+    const meta = { operationId, provider: provider?.id };
+    try {
+      if (!provider) throw Object.assign(new Error("搜索服务提供商无效"), { code: "CHAT_SEARCH_CONFIG" });
+      let apiKey = request.apiKey;
+      if (apiKey === undefined) {
+        const saved = await globalThis.STSettings.storage.getAiSearch().catch(cause => {
+          if (cause?.code === "CHAT_SEARCH_CONFIG") throw cause;
+          throw Object.assign(new Error("读取本机搜索服务密钥失败", { cause }), { code: "AI_SEARCH_TEST_READ_FAILED" });
+        });
+        if (saved?.provider !== provider.id)
+          throw Object.assign(new Error("已保存的搜索服务已更改"), { code: "CHAT_SEARCH_CHANGED" });
+        apiKey = saved.apiKey;
+      }
+      if (!ai.isSearchKey(apiKey))
+        throw Object.assign(new Error("搜索服务 API 密钥无效"), { code: "AI_SEARCH_TEST_KEY_INVALID" });
+      signal.throwIfAborted();
+      if (!await hasAiGatewayPermission(provider.endpoint))
+        throw Object.assign(new Error("搜索服务域名未授权"), { code: "CHAT_SEARCH_PERMISSION" });
+      const results = await globalThis.STBackgroundAiSearch.search(provider, apiKey, "Steam Buff", signal);
+      log.info("ai-search-test-success", "搜索服务测试完成", { ...meta, resultCount: results.length, durationMs: Date.now() - startedAt });
+      respond({ success: true, count: results.length });
+    } catch (error) {
+      const status = Number.isInteger(error.status) ? error.status : undefined;
+      const providerCode = Number.isInteger(error.providerCode) ? error.providerCode : undefined;
+      if (error.name !== "AbortError")
+        log.error("ai-search-test-failed", "搜索服务测试失败", { ...meta, error, providerCode, durationMs: Date.now() - startedAt });
+      const errorCode = error.name === "TimeoutError" ? "CHAT_SEARCH_TIMEOUT" : error.code || "AI_SEARCH_TEST_FAILED";
+      respond({ success: false, errorCode, status, providerCode });
+    }
+  }
+
   function checkAiGatewayPermission(request, sender, sendResponse) {
     if (!isAiGatewayPermissionSender(request, sender)) {
       sendResponse({ success: false, code: "AI_HOST_PERMISSION_SENDER_REJECTED", error: "AI 网关权限检查来源无效" });
@@ -1834,12 +1880,26 @@
   }
 
   function isCloudCardSender(sender) {
+    return isWebSettingsTab(embeddedSettingsTab(sender, CLOUD_CARD_PAGE));
+  }
+
+  function embeddedSettingsTab(sender, page) {
     const origin = "chrome-extension://" + chrome.runtime.id;
     const source = senderUrlObject(sender);
-    if (!Number.isInteger(sender?.frameId) || sender.frameId <= 0 || sender.origin !== origin
-      || source?.protocol !== "chrome-extension:" || source.hostname !== chrome.runtime.id || source.pathname !== "/" + CLOUD_CARD_PAGE) return false;
-    const tab = senderUrlObject({ url: sender.tab?.url });
+    if (sender?.id !== chrome.runtime.id || !Number.isInteger(sender.frameId) || sender.frameId <= 0 || sender.origin !== origin
+      || source?.protocol !== "chrome-extension:" || source.hostname !== chrome.runtime.id || source.pathname !== "/" + page) return null;
+    return senderUrlObject({ url: sender.tab?.url });
+  }
+
+  function isWebSettingsTab(tab) {
     return tab?.protocol === "https:" && (MATCH.isSteamPoweredLikeHost(tab.hostname) || MATCH.isSteamCommunityLikeHost(tab.hostname));
+  }
+
+  function isSteamKeySettingsSender(sender) {
+    if (sender?.id !== chrome.runtime.id) return false;
+    if (sender.frameId === 0) return senderUrlObject(sender)?.protocol === "chrome-extension:" && isSettingsSender(sender);
+    const tab = embeddedSettingsTab(sender, STEAM_KEY_FORM_PAGE);
+    return isWebSettingsTab(tab) || (tab?.protocol === "chrome-extension:" && isSettingsSender({ url: tab.href }));
   }
 
   function openPrivateCloudSettings(request, embedded, sendResponse) {
@@ -3423,7 +3483,7 @@
       sender?.id !== chrome.runtime.id ||
       !(isSettingsSender(sender) || isSteamRuntimeSender(sender) || onboardingAiSave) ||
       (nativeActions.includes(request.action) && !isSteamRuntimeSender(sender)) ||
-      (["test-instruction", "test-tool", "test-library", "test-workflow", "tool-credential", "cancel-instruction-test", "site-permissions", "remove-site-permission", "save-chat-preferences", "filter-options"].includes(request.action) && !isSettingsSender(sender))
+      (["test-instruction", "test-tool", "test-library", "test-workflow", "tool-credential", "tool-credential-length", "cancel-instruction-test", "site-permissions", "remove-site-permission", "save-chat-preferences", "filter-options"].includes(request.action) && !isSettingsSender(sender))
     )
       throw new Error("自动化请求来源无效");
     try {
@@ -4108,7 +4168,7 @@
     globalThis.STBackgroundUserNamesSync.handleMessage(request, sendResponse);
   }
 
-  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS"]);
+  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS"]);
   const networkRequests = new Map();
 
   function networkRequestKey(request, sender, type = request.type) {
@@ -4286,6 +4346,27 @@
     [STEAM_ROOT_MENU_OPEN_CHROMIUM]: openSteamRootMenuChromiumRequest,
     [AI_GATEWAY_PERMISSION_COMPLETE]: completeAiGatewayPermission,
     AI_CHAT_COMPLETIONS: networkRoute(aiChat),
+    AI_SEARCH_TEST: networkRoute(testAiSearch),
+    async STEAM_WEB_API_KEY_TEST(request, sender, respond) {
+      if (!isSteamKeySettingsSender(sender)) {
+        respond({ success: false, errorCode: "STEAM_API_TEST_NOT_ALLOWED" });
+        return;
+      }
+      const log = globalThis.STLoggerFactory.createLogger("background", "steam-account-tools");
+      const startedAt = Date.now(), { operationId } = request;
+      try {
+        await globalThis.STBackgroundSteamRead.testKey(request.key);
+        log.info("steam-web-api-key-test-success", "Steam 密钥验证通过", { operationId, durationMs: Date.now() - startedAt });
+        respond({ success: true });
+      } catch (error) {
+        const errorCode = error.name === "TimeoutError" ? "STEAM_API_TEST_TIMEOUT" : error.code || "STEAM_API_TEST_FAILED";
+        const status = Number.isInteger(error.status) ? error.status : undefined;
+        log.warn("steam-web-api-key-test-failed", "Steam 密钥验证失败", {
+          operationId, durationMs: Date.now() - startedAt, errorCode, status,
+        });
+        respond({ success: false, errorCode, status });
+      }
+    },
     AI_TRANSLATE_CACHE_GET: cacheGet,
     AI_TRANSLATE_CACHE_SET: cacheSet,
     ACHIEVEMENT_TRANSLATIONS: networkRoute(achievementTranslations),

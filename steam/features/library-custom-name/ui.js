@@ -63,6 +63,7 @@
   const batch = {
     element: null,
     progressElement: null,
+    communityRun: null,
     host: null,
     opening: null,
     windowSeq: 0,
@@ -75,6 +76,8 @@
     viewRows: null,
     bulk: null,
     filters: [], filterDraft: null, filterSession: null, filterPicker: null, filterPickerAnchor: null, filterView: null,
+    filterAppids: null,
+    pendingFilters: null,
     localRows: [],
     meta: { options: {}, capabilities: {} },
     localMap: new Map(),
@@ -364,6 +367,7 @@
   }
 
   function onDocumentKeydown(event) {
+    if (event.target?.closest?.(".st-name-community-progress")) return;
     if(event.key==="Escape"&&batch.tableControl?.cancelGesture()){event.preventDefault();event.stopPropagation();return;}
     if(batch.transfer){if(event.key==="Escape"){event.preventDefault();event.stopPropagation();transferUI?.close();}return;}
     const one = visibleDialog(ONE);
@@ -593,6 +597,7 @@
   }
 
   function clearBatchAsyncState() {
+    closeCommunityRun();
     cancelVirtualFrame();
     rejectPendingRequests(pend, "feature stopped");
     rejectPendingRequests(qpend, "feature stopped");
@@ -623,6 +628,9 @@
     batch.searchIndex = null;
     batch.searchScanned = 0;
     batch.searching = false;
+    batch.filters = [];
+    batch.filterAppids = null;
+    batch.pendingFilters = null;
     batch.selectedCount = 0;
     batch.querySelection = false;
     batch.writeCount = 0;
@@ -837,10 +845,10 @@
     });
   }
 
-  function queryNames(appids) {
+  function queryNames(appids, signal) {
     ensureCloudFetch();
     const ids = Array.isArray(appids) ? appids : [appids];
-    return contentReq("community", { appids: ids });
+    return contentReq("community", { appids: ids }, { signal });
   }
 
   async function openAccountCenter() {
@@ -1113,13 +1121,15 @@
 
   function apiRows(data) { if (!Array.isArray(data?.data)) throw new TypeError(i18n('common.backgroundResponseInvalid','后台响应格式异常')); return data.data; }
 
-  function apiResult(parts) {
-    const names=new Map(),statuses=new Map();
-    for(const data of parts) for(const row of apiRows(data)) {
-      if (!Number.isSafeInteger(row.appid)||row.appid<=0||typeof row.name!=='string'||!['community','none'].includes(row.source)||(row.source==='none'&&row.name!=='')||(row.source==='community'&&!row.name.trim())) throw new TypeError(i18n('common.backgroundResponseInvalid','后台响应格式异常'));
-      if(row.source==='community')names.set(row.appid,row);else statuses.set(row.appid,'none');
+  function mergeQueryResult(data, { names, statuses }) {
+    for (const row of apiRows(data)) {
+      if (!Number.isSafeInteger(row.appid) || row.appid <= 0 || typeof row.name !== "string" || !["community", "none"].includes(row.source)
+        || (row.source === "none" && row.name !== "") || (row.source === "community" && !row.name.trim())) {
+        throw new TypeError(i18n("common.backgroundResponseInvalid", "后台响应格式异常"));
+      }
+      if (row.source === "community") names.set(row.appid, row);
+      else statuses.set(row.appid, "none");
     }
-    return {names,statuses};
   }
 
   function loadLib(path) {
@@ -1165,13 +1175,14 @@
   }
 
   // 社区名称按 100 个 AppID 分片，和后端 /names/resolve 的批量限制保持一致。
-  async function queryMap(appids) {
-    const parts = [];
+  async function queryMap(appids, signal, onProgress) {
+    const result = { names: new Map(), statuses: new Map() };
     for (let i = 0; i < appids.length; i += QUERY_MAX) {
       const ids = appids.slice(i, i + QUERY_MAX);
-      parts.push(await queryNames(ids));
+      mergeQueryResult(await queryNames(ids, signal), result);
+      onProgress(i + ids.length);
     }
-    return apiResult(parts);
+    return result;
   }
 
   function syncStatusText(status) {
@@ -1220,6 +1231,7 @@
   function prepareList() { return backend("prepare-list", {}); }
 
   const filterExpressions = new WeakMap();
+  function batchLocked() { return batch.busy || batch.saving || batch.selecting || !!batch.pendingFilters; }
   function batchOverlayOpen() {
     if(batch.transfer) return true;
     const doc = batch.element?.ownerDocument;
@@ -1229,10 +1241,14 @@
     if (!batch.filterView) batch.filterView = window.SteamBuff.nameBatch.create({
       state: batch, getRoot: () => batch.element, i18n, esc: attr, setHtml: setTrustedTemplate,
       iconHtml: (path, className) => `<img class="${className}" src="${attr(window.SteamBuff.path.url(path))}" alt="" aria-hidden="true" draggable="false">`,
-      expressions: filterExpressions, lifecycle: window.STDialogLifecycle, locked: () => batch.busy || batch.saving || batch.selecting || !!batch.bulk,
+       expressions: filterExpressions, lifecycle: window.STDialogLifecycle, locked: () => batchLocked() || !!batch.bulk,
       isActive: () => !batchOverlayOpen(),
       fields: filters(),
-      apply: applyFilters, change: applyFiltersToRows,
+       apply: applyFilters, change() {
+         batch.pendingFilters = null;
+         batch.filterAppids = null;
+         applyFiltersToRows();
+       },
     });
     return batch.filterView;
   }
@@ -1261,7 +1277,8 @@
           : i18n("steam.independentName.filterIncomplete", "请填写筛选值或选择游戏类型");
         return;
       }
-      batch.filters = draft;
+      if (draft.length) batch.pendingFilters = draft;
+      else { batch.pendingFilters = null; batch.filters = []; batch.filterAppids = null; }
       filterUI().closeFilterEditor();
       applyFiltersToRows();
     } catch (error) {
@@ -1274,10 +1291,9 @@
     batch.searchSeq += 1;
     resetVirtualScroll();
     scheduleSearch(false);
+    if (batch.pendingFilters) renderVisibleRows();
     filterUI().renderFilterChips();
   }
-
-  function matchesFilter(filter,row) { return filters().matches(filter,row); }
 
   function listPage(sid, offset) {
     return backend("list-page", {
@@ -1564,8 +1580,8 @@
     return batch.virtualRange;
   }
 
-  function rowMatchesSearch(row, needle = batch.searchNeedle) {
-    return (!needle || (row.searchText || refreshRowSearch(row)).includes(needle)) && batch.filters.every(filter => matchesFilter(filter, row));
+  function rowMatchesSearch(row, needle, filterAppids) {
+    return (!filterAppids || filterAppids.has(row.appid)) && (!needle || (row.searchText || refreshRowSearch(row)).includes(needle));
   }
 
   function selectedRows() {
@@ -1576,13 +1592,13 @@
     batch.querySelection = searchActive()
       ? activeRows().some(row => row.checked)
       : batch.selectedCount > 0;
-    return cloudFetchAllowed() && batch.querySelection;
+    return cloudFetchAllowed() && batch.querySelection && !batch.searching;
   }
 
   function refreshQueryState(selectable = batch.querySelection) {
     const btn = batch.element?.querySelector("[data-lcn-action='query']");
     if (btn) {
-      btn.disabled = batch.busy || batch.saving || batch.selecting || !cloudFetchAllowed() || !selectable;
+      btn.disabled = batch.busy || batch.saving || batch.selecting || batch.searching || !cloudFetchAllowed() || !selectable;
       btn.title = cloudFetchHint();
     }
   }
@@ -1807,10 +1823,14 @@
     batch.viewRows = null;
     resetVirtualScroll();
     refreshCounts();
-    if (searchActive()) {
-      batch.searchIndex = null;
+    if (batch.searching || batch.pendingFilters) {
       batch.searchSeq += 1;
       scheduleSearch(false);
+    } else if (searchActive()) {
+      // 复用本次筛选或搜索命中的 AppID，替换行对象后仍保留表格成员和勾选
+      const matched = batch.searchNeedle ? batch.searchRows.map(row => batch.rowMap.get(row.appid)).filter(Boolean)
+        : batch.rows.filter(row => batch.filterAppids.has(row.appid));
+      setSearchRows(matched, batch.rows.length, false);
     }
   }
 
@@ -1838,12 +1858,21 @@
   async function runSearch(seq) {
     const needle = batch.searchNeedle;
     const rows = batch.rows;
-    if (!searchActive()) {
+    const applying = batch.pendingFilters;
+    if (!applying && !searchActive()) {
       resetSearchState();
       renderVisibleRows();
       return;
     }
+    const filterAppids = applying ? new Set() : batch.filterAppids;
     const matched = [];
+    function collect(row) {
+      if (applying && applying.every(filter => filters().matches(filter, row))) filterAppids.add(row.appid);
+      if (rowMatchesSearch(row, needle, filterAppids)) {
+        row.viewIndex = matched.length;
+        matched.push(row);
+      }
+    }
     batch.searching = true;
     const signal = {
       get aborted() {
@@ -1856,13 +1885,9 @@
         chunkSize: SEARCH_SCAN_YIELD,
         signal,
         yieldFn: yieldUI,
-        onItem(row) {
-          if (rowMatchesSearch(row, needle)) {
-            row.viewIndex = matched.length;
-            matched.push(row);
-          }
-        },
+        onItem: collect,
         onChunk(_chunk, meta) {
+          if (applying) return;
           setSearchRows(matched, meta.processed, !meta.done);
           renderVisibleRows();
         },
@@ -1875,20 +1900,21 @@
         if (seq !== batch.searchSeq || needle !== batch.searchNeedle) {
           return;
         }
-        const row = rows[i];
-        if (rowMatchesSearch(row, needle)) {
-          row.viewIndex = matched.length;
-          matched.push(row);
-        }
+        collect(rows[i]);
         if (i > 0 && i % SEARCH_SCAN_YIELD === 0) {
-          setSearchRows(matched, i, true);
-          renderVisibleRows();
+          if (!applying) { setSearchRows(matched, i, true); renderVisibleRows(); }
           await yieldUI();
         }
       }
     }
     if (seq !== batch.searchSeq || needle !== batch.searchNeedle) {
       return;
+    }
+    if (applying) {
+      batch.filters = applying;
+      batch.filterAppids = filterAppids;
+      batch.pendingFilters = null;
+      filterUI().renderFilterChips();
     }
     setSearchRows(matched, rows.length, false);
     resetVirtualScroll();
@@ -1898,12 +1924,12 @@
   function scheduleSearch(debounce = true) {
     clearSearchTimer();
     const seq = batch.searchSeq;
-    if (!searchActive()) {
+    if (!batch.pendingFilters && !searchActive()) {
       resetSearchState();
       renderVisibleRows();
       return;
     }
-    batch.searchRows = [];
+    if (!batch.pendingFilters) batch.searchRows = [];
     batch.viewRows = null;
     batch.searchScanned = 0;
     batch.searching = true;
@@ -1911,6 +1937,7 @@
       globalThis.STLoggerFactory.reportError(error, { domain: "steam", feature: "library-custom-name", event: "schedule-search-failed", message: "客户端功能处理失败", level: "error", phase: "scheduleSearch" });
       if (seq === batch.searchSeq) {
         batch.searching = false;
+        batch.pendingFilters = null;
         setMessage(error?.message || String(error), "result");
         renderVisibleRows();
       }
@@ -1945,7 +1972,7 @@
     batch.searchNeedle = searchText(batch.searchQuery);
     batch.searchSeq += 1;
     resetVirtualScroll();
-    if (!searchActive()) {
+    if (!batch.pendingFilters && !searchActive()) {
       resetSearchState();
       renderVisibleRows();
       return;
@@ -2598,13 +2625,14 @@
   }
 
   function virtualRowHtml(row) {
+    const disabled = batchLocked() ? "disabled" : "";
     const cells = {
       appid: `<td data-lin-col="appid"><span>${row.appid}</span></td>`,
       official: `<td data-lin-col="official" class="st-lcn-name-cell" title="${attr(row.official)}"><span class="st-lcn-cell-text">${esc(row.official)}</span></td>`,
       current: `<td data-lin-col="current" class="st-lcn-name-cell" data-lcn-current-name title="${attr(currentName(row))}"><span class="st-lcn-cell-text">${esc(currentName(row))}</span></td>`,
-      sort: `<td data-lin-col="sort"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${batch.saving || batch.busy || batch.selecting ? "disabled" : ""}>${row.error ? `<small class="st-lcn-row-error">${esc(row.error)}</small>` : ""}</td>`,
+      sort: `<td data-lin-col="sort"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${disabled}>${row.error ? `<small class="st-lcn-row-error">${esc(row.error)}</small>` : ""}</td>`,
     };
-    return `<tr data-appid="${row.appid}" class="st-lcn-data-row ${row.state === "success" ? "ok" : row.state === "failed" ? "fail" : ""}"><td><input type="checkbox" data-lcn-check="${row.appid}" aria-label="${attr(i18n("common.select", "选择"))} ${row.appid}" ${row.checked ? "checked" : ""} ${batch.saving || batch.busy || batch.selecting ? "disabled" : ""}></td>${batch.tablePrefs.order.map(id => cells[id]).join("")}</tr>`;
+    return `<tr data-appid="${row.appid}" class="st-lcn-data-row ${row.state === "success" ? "ok" : row.state === "failed" ? "fail" : ""}"><td><input type="checkbox" data-lcn-check="${row.appid}" aria-label="${attr(i18n("common.select", "选择"))} ${row.appid}" ${row.checked ? "checked" : ""} ${disabled}></td>${batch.tablePrefs.order.map(id => cells[id]).join("")}</tr>`;
   }
 
   function virtualRowsHtml(rows, range) {
@@ -2619,7 +2647,7 @@
   }
 
   function batchActionsHtml() {
-    const locked=batch.busy||batch.saving||batch.selecting;activeRows();
+    const locked=batchLocked();activeRows();
     const selected=batch.viewSelected>0, mnemonicCount=batch.mnemonicEligibleCount;
     const action=(key,label,disabled=locked)=>'<button class="st-lcn-btn st-lin-btn" type="button" data-lcn-action="'+key+'" '+(disabled?'disabled':'')+'>'+esc(label)+'</button>';
     const bulk=(key,fallback)=>bulkText(key,fallback);
@@ -2633,7 +2661,7 @@
   }
 
   function modalHtml() {
-    const locked = batch.busy || batch.saving || batch.selecting;
+    const locked = batchLocked();
     const resetLabel = i18n("steam.independentName.table.reset", "恢复默认表格"), closeLabel = i18n("common.close", "关闭");
     const reset = '<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false">' + window.STNameTable.icons.reset.map(path => '<path d="' + path + '"></path>').join('') + '</svg>';
     const toolbar = window.SteamBuff.nameBatch.toolbarHtml({ esc:attr,i18n,saveAttr:'data-lcn-action="save"',saveDisabled:locked || !batch.writeCount,
@@ -2952,7 +2980,7 @@
       return;
     }
     const rows = activeRows();
-    const locked = batch.busy || batch.saving || batch.selecting;
+    const locked = batchLocked();
     const headerLocked = !batch.tableReady || locked;
     if (batch.headerLocked !== headerLocked) {
       batch.headerLocked = headerLocked;
@@ -2969,7 +2997,7 @@
       selectAll.indeterminate = batch.viewSelected > 0 && batch.viewSelected < rows.length;
     }
     const edit = modal.querySelector('[data-lcn-action="edit-sort"]');
-    if (edit) edit.disabled = batch.busy || batch.saving || batch.selecting || !batch.viewSelected;
+    if (edit) edit.disabled = locked || !batch.viewSelected;
     const menu = modal.querySelector('[data-lcn-action="menu"]');
     if (menu) menu.disabled = locked;
     refreshQueryState(canQueryCloud());
@@ -2979,11 +3007,11 @@
     }
     const saveBtn = modal.querySelector("[data-lcn-action='save']");
     if (saveBtn) {
-      saveBtn.disabled = batch.busy || batch.saving || batch.selecting || !batch.writeCount;
+      saveBtn.disabled = locked || !batch.writeCount;
     }
     const clearBtn = modal.querySelector("[data-lcn-action='clear-selected']");
     if (clearBtn) {
-      clearBtn.disabled = batch.busy || batch.saving || batch.selecting || !batch.selectedCount;
+      clearBtn.disabled = locked || !batch.selectedCount;
     }
     const clearName=modal.querySelector('[data-lcn-action="clear-name"]');
     if(clearName)clearName.disabled=locked||!batch.selectedCount;
@@ -3500,6 +3528,7 @@
           if (!s.started || s.scope !== ownerScope || windowSeq !== batch.windowSeq || !batch.host.ready()) return;
           renderModal();
           if (!batch.localRows.length && !batch.busy) await loadLocalRows();
+          else if (batch.searching || batch.pendingFilters) scheduleSearch(false);
         }
       } catch (error) {
         if (!s.started || s.stopping || s.scope !== ownerScope) return;
@@ -3519,6 +3548,11 @@
     batch.filterView?.closeFilterEditor();
     batch.windowSeq++; batch.opening = null;
     batch.previewSeq += 1; batch.busy = false; batch.loadingLocal = false;
+    closeCommunityRun();
+    if (batch.pendingFilters) {
+      batch.pendingFilters = null;
+      batch.searching = false;
+    }
     if (wasLoadingLocal) clearLocalRows();
     batch.searchSeq += 1; clearSearchTimer(); batch.searchComposing = false;
     cancelVirtualFrame(); closeProgress(); closeOne();
@@ -3536,8 +3570,17 @@
     batch.restoreFocus = null;
   }
 
+  function closeCommunityRun() {
+    const run = batch.communityRun;
+    if (!run) return;
+    batch.communityRun = null;
+    run.controller.abort();
+    run.progress?.close();
+  }
+
   async function fetchCommunityNames() {
-    ensureCloudFetch();
+    if (batch.busy || batch.searching) return;
+    const windowSeq = batch.windowSeq;
     const seq = batch.previewSeq + 1;
     const startedAt = now();
     if (!batch.localRows.length) {
@@ -3563,8 +3606,14 @@
         return;
       }
     }
+    if (!s.started || windowSeq !== batch.windowSeq || batch.busy) return;
+    closeCommunityRun();
+    const run = { controller: new AbortController(), progress: null };
+    batch.communityRun = run;
+    const { signal } = run.controller;
     batch.previewSeq = seq;
     batch.busy = true;
+    const restoreFocus = () => batch.element.querySelector('[data-lcn-action="menu"]').focus({ preventScroll: true });
     setMessage(i18n("steam.libraryCustomName.preparingCloudRequest", "正在整理社区名称请求"));
     renderModal();
     log.info("library-custom-name-preview-start", "开始获取库自定义名称社区名称", {
@@ -3573,20 +3622,21 @@
     });
     try {
       ensureOn();
+      ensureCloudFetch();
       const total = targets.length;
+      run.progress = window.SteamBuff.nameBatch.openCommunityProgress(dialogDocument().body, i18n, total, {
+        onCancel: () => run.controller.abort(),
+        restoreFocus,
+      });
+      let filled = 0, missing = 0, preserved = 0;
       for (let offset = 0; offset < total; offset += BACKEND_PAGE_SIZE) {
         const part = targets.slice(offset, offset + BACKEND_PAGE_SIZE);
         const ids = await collectAppids(part, seq);
-        if (!ids || seq !== batch.previewSeq) {
+        if (!ids || signal.aborted || seq !== batch.previewSeq) {
           return;
         }
-        setMessage(i18n("steam.libraryCustomName.fetchCloudProgress", "正在获取社区名称 $current$/$total$", {
-          current: Math.min(offset + part.length, total),
-          total,
-        }));
-        refreshMessage();
-        const result = await queryMap(ids);
-        if (seq !== batch.previewSeq) {
+        const result = await queryMap(ids, signal, completed => run.progress.update(offset + completed));
+        if (signal.aborted || seq !== batch.previewSeq) {
           return;
         }
         for (const appid of ids) {
@@ -3604,11 +3654,13 @@
               row.mnemonicTouched = false;
               row.state = ""; row.error = "";
               keepRowState(row);
-            }
+              filled += 1;
+            } else preserved += 1;
           }
           if (got) {
             setSyncStatus(id, "");
           } else {
+            missing += 1;
             const status = result.statuses.get(id) || "";
             setSyncStatus(id, status);
           }
@@ -3617,15 +3669,19 @@
         renderVisibleRows();
         await yieldUI();
       }
+      if (signal.aborted || seq !== batch.previewSeq) return;
       setMessage(previewMessage(), "preview");
+      run.progress.complete(i18n("steam.independentName.communityFilled", "已填入 $filled$ 款，无社区名称 $missing$ 款，保留新修改 $preserved$ 款；请点击保存修改。", { filled, missing, preserved }));
       log.info("library-custom-name-preview-success", "库自定义名称社区名称获取完成", {
         ...statsMeta(),
         durationMs: now() - startedAt,
       });
     } catch (error) {
-      if (seq !== batch.previewSeq) {
+      if (signal.aborted || seq !== batch.previewSeq) {
         return;
       }
+      run.progress?.close();
+      batch.communityRun = null;
       if (Number(error?.code) === 401) {
         setMessage(previewMessage(), "preview");
         oneFail(error);
@@ -3638,8 +3694,11 @@
       });
     } finally {
       if (seq === batch.previewSeq) {
+        if (signal.aborted && batch.communityRun === run) closeCommunityRun();
         batch.busy = false;
+        if (signal.aborted) setMessage(previewMessage(), "preview");
         renderModal();
+        if (signal.aborted) restoreFocus();
       }
     }
   }
@@ -4161,7 +4220,6 @@
     updateRowWrite(row, () => {
       row.want = input.value;
       row.clearDraft = !text(row.want) && !!row.custom;
-      row.checked = !!text(row.want);
       const base = text(row.custom);
       row.manual = text(row.want) !== base;
       row.mnemonicTouched = false;

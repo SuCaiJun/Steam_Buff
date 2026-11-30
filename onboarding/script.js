@@ -525,7 +525,7 @@
   function readThirdPartyForm() {
     return {
       enabled: state.thirdParty.enabled === true,
-      key: String($("#third-party-key").value).trim(),
+      key: globalThis.STSettingsFields.credentialValue($("#third-party-key")).trim(),
     };
   }
 
@@ -689,6 +689,7 @@
       return { ok: false, reason: "storage" };
     }
     state.thirdParty.saved = true;
+    if (enabled) globalThis.STSettingsFields.setSavedCredential($("#third-party-key"), form.key);
     state.savedSummary["third-party"] = enabled ? t("onboarding_configuredAndTested", "已配置并测试") : t("onboarding_off", "已关闭");
     log.info("onboarding-third-party-save-success", "安装引导第三方服务配置保存成功", {
       operationId,
@@ -2442,15 +2443,22 @@
     const enabledToggle = $("#third-party-enabled");
     const fields = $("#third-party-fields");
     const keyInput = $("#third-party-key");
+    const clearKey = $("#third-party-key-clear");
     const testButton = $("#third-party-test");
     const status = $("#third-party-status");
     if (!enabledToggle || !fields || !keyInput || !testButton || !status) return;
     enabledToggle.setAttribute("aria-checked", state.thirdParty.enabled ? "true" : "false");
     setControlDisabled(enabledToggle, controlsBusy(), controlsBusy());
     fields.hidden = state.thirdParty.enabled !== true;
-    if (document.activeElement !== keyInput) keyInput.value = state.thirdParty.key || "";
+    const credentialFields = globalThis.STSettingsFields;
+    const placeholder = t("onboarding_enterYourItadApiKey", "填写 ITAD API Key");
+    if (document.activeElement !== keyInput && credentialFields.credentialValue(keyInput) !== state.thirdParty.key)
+      credentialFields.setSavedCredential(keyInput, state.thirdParty.key, placeholder);
+    if (!keyInput.hasAttribute("data-masked-credential")) keyInput.placeholder = placeholder;
     const thirdPartyBusy = controlsBusy();
     setControlDisabled(keyInput, thirdPartyBusy || state.thirdParty.enabled !== true, thirdPartyBusy);
+    clearKey.hidden = !credentialFields.credentialValue(keyInput);
+    setControlDisabled(clearKey, keyInput.disabled, thirdPartyBusy);
     setControlDisabled(testButton, thirdPartyBusy || state.thirdParty.enabled !== true, thirdPartyBusy);
     testButton.textContent = state.serviceBusy && activeStep().id === "third-party" ? t("settings_thirdParty_testing", "测试中") : t("settings_thirdParty_testConnection", "测试连接");
     status.textContent = state.thirdParty.message || "";
@@ -2779,6 +2787,14 @@
       state.thirdParty.messageError = false;
       clampCommittedPage();
       setNote(state.thirdParty.message, false);
+    }
+    if (action === "third-party-key-clear") {
+      const input = $("#third-party-key");
+      globalThis.STSettingsFields.setSavedCredential(input, "");
+      syncThirdPartyStateFromForm();
+      state.thirdParty.message = "";
+      state.thirdParty.messageError = false;
+      input.focus();
     }
     if (action === "third-party-test") await testThirdPartyConnection();
     if (action === "ai-enabled") {

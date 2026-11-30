@@ -144,25 +144,69 @@
     return list;
   }
 
-  function readSettings(name) {
+  function readSettings(name, { fallback = {}, project } = {}) {
     const store = storage();
     const job = store[name];
     try {
-      return typeof job === "function" ? Promise.resolve(job.call(store)).catch((error) => {
+      return typeof job === "function" ? Promise.resolve(job.call(store)).then(project).catch((error) => {
         globalThis.STLoggerFactory.reportError(error, { domain: "settings", feature: "diagnostics-export", event: "read-settings-failed", message: "读取诊断包设置快照失败", level: "warn", phase: "readSettings" });
-        return {};
-      }) : Promise.resolve({});
+        return fallback;
+      }) : Promise.resolve(fallback);
     } catch (error) {
       globalThis.STLoggerFactory.reportError(error, { domain: "settings", feature: "diagnostics-export", event: "read-settings-failed", message: "读取设置快照失败", level: "error", phase: "readSettings" });
-      return Promise.resolve({});
+      return Promise.resolve(fallback);
     }
+  }
+
+  function aiSnapshot(settings) {
+    const ai = root.STAI;
+    const registry = ai.serviceSettings(settings);
+    const defaultConnection = registry.connections.find(connection => connection.models.some(model => model.id === registry.defaultModelId));
+    const defaultModel = defaultConnection.models.find(model => model.id === registry.defaultModelId);
+    const defaultIssues = ai.chatModelIssues(registry, defaultConnection, defaultModel);
+    const providers = new Set(root.STConfig.aiProviders.map(provider => provider.id));
+    let availableModelCount = 0;
+    const connections = registry.connections.map(connection => ({
+      id: connection.id,
+      ...(providers.has(connection.provider) && { provider: connection.provider }),
+      enabled: connection.enabled,
+      hasHost: Boolean(connection.host),
+      hasKey: Boolean(connection.key),
+      models: connection.models.map(model => {
+        const issues = ai.chatModelIssues(registry, connection, model);
+        const available = issues.length === 0;
+        if (available) availableModelCount += 1;
+        return {
+          id: model.id,
+          model: cleanText(model.model),
+          enabled: model.enabled,
+          available,
+          issues,
+        };
+      }),
+    }));
+    return {
+      status: availableModelCount ? "available" : "no-available-model",
+      enabled: registry.enabled,
+      host: defaultConnection.host ? schema.safeUrl(defaultConnection.host, { originOnly: true }).url : "",
+      model: cleanText(defaultModel.model),
+      keyMode: defaultConnection.keyMode ? cleanText(defaultConnection.keyMode, 40) : "",
+      aiConcurrency: registry.aiConcurrency,
+      hasKey: Boolean(defaultConnection.key),
+      hasKeyName: Boolean(defaultConnection.keyName),
+      defaultModelId: registry.defaultModelId,
+      defaultModelStatus: !defaultConnection.host || !defaultModel.model ? "unconfigured"
+        : defaultIssues.length ? "unavailable" : "available",
+      availableModelCount,
+      connections,
+    };
   }
 
   async function settingsSnapshot() {
     const [features, translate, ai, reviewFilter, searchSuggestions, membership] = await Promise.all([
       readSettings("getAll"),
       readSettings("getTranslate"),
-      readSettings("getAi"),
+      readSettings("getAi", { fallback: { status: "read-failed" }, project: aiSnapshot }),
       readSettings("getReviewFilter"),
       readSettings("getSearchSuggestions"),
       readSettings("getMembership"),
@@ -180,15 +224,7 @@
         "service",
         "force",
       ]),
-      ai: {
-        enabled: ai?.enabled === true,
-        host: ai?.host ? safeUrl(ai.host) : "",
-        model: ai?.model ? cleanText(ai.model) : "",
-        keyMode: ai?.keyMode ? cleanText(ai.keyMode, 40) : "",
-        aiConcurrency: num(ai?.aiConcurrency) || 0,
-        hasKey: !!ai?.key,
-        hasKeyName: !!ai?.keyName,
-      },
+      ai,
       reviewFilter: {
         ruleCount: Array.isArray(reviewFilter?.rules) ? reviewFilter.rules.length : 0,
       },

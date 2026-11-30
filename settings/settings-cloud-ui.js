@@ -23,8 +23,24 @@
   const privatePage = root.location?.protocol === "chrome-extension:";
   const embeddedPage = privatePage && root.location.pathname === "/settings/cloud-card.html";
   const frameMessage = "steam-buff-cloud-card";
+  const searchFields = Object.freeze([
+    ["provider", "settings.cloud.provider", "备份位置", ["WebDAV", "Steam Buff 云端"], "[data-cloud-provider]"],
+    ["enabled", "settings.cloud.enable", "启用云同步", [], "[data-cloud-enabled]"],
+    ["directory", "settings.cloud.webdavDirectory", "HTTPS 文件夹地址", ["WebDAV URL"], "#st-cloud-dav-directory"],
+    ["username", "settings.cloud.webdavUser", "用户名", ["WebDAV 用户名"], "#st-cloud-dav-user"],
+    ["password", "settings.cloud.webdavPassword", "密码或应用密码", ["WebDAV 密码"], "#st-cloud-dav-password"],
+    ["test", "settings.cloud.webdavTest", "测试连接", [], "[data-cloud-dav-test]"],
+    ["save", "settings.cloud.webdavSave", "保存配置", [], "[data-cloud-dav-save]"],
+    ["restore", "settings.cloud.restoreBackup", "恢复备份", [], "[data-cloud-offline]"],
+    ["devices", "settings.cloud.devices", "设备管理", [], "[data-cloud-devices]"],
+    ["sync", "settings.cloud.syncNow", "立即同步", [], "[data-cloud-sync]"],
+    ["reset", "settings.cloud.reset", "删除远端备份", [], "[data-cloud-reset]"],
+    ["resolve", "settings.cloud.resolveConflict", "处理冲突", [], "[data-cloud-resolve]"],
+  ]);
+  const searchTargets = new Map([["card", "#st-cloud-title"], ...searchFields.map(([id, , , , selector]) => [id, selector])]);
   let panelShadow = null;
   let cardFrame;
+  let locateTicket = 0;
   let reportFrameDraft;
   let confirmationRead = false;
   let lifecycleOpen = false;
@@ -32,6 +48,7 @@
   let busy = false;
   let prompting = false;
   let openRev = 0;
+  let testedDavForm = null;
 
   function tr(key, fallback, params) {
     return root.STI18n.text(key, fallback, params);
@@ -73,7 +90,7 @@
     }
     if (state.meta.conflict === "remote-deleted") return prompt.resultText({ action: "remote-deleted" });
     if (state.meta.conflict) {
-      return privatePage
+      return privatePage && state.channel.provider === "official"
         ? tr("settings.cloud.conflictPending", "本机与远端设置不同，点击「立即同步」选择要保留的版本。")
         : tr("settings.cloud.conflictNotice", "本机与远端备份的设置不同。");
     }
@@ -106,7 +123,15 @@
               </select>
             </span>
           </div>
-          <form class="cloud-dav-form" data-cloud-dav-form method="post" novalidate hidden aria-label="${t("settings.cloud.webdavTitle", "WebDAV 连接")}">
+          <div class="settings-row form-row">
+            <span class="settings-label label"><span id="st-cloud-enable">${t("settings.cloud.enable", "启用云同步")}</span>
+              <span class="feature-badge member">${t("settings.account.sponsor", "赞助者")}</span>
+            </span>
+            <span class="settings-value control">
+              <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="st-cloud-enable" data-cloud-enabled disabled><span class="knob"></span></button>
+            </span>
+          </div>
+          <form id="st-cloud-dav-form" class="cloud-dav-form" data-cloud-dav-form method="post" novalidate hidden aria-label="${t("settings.cloud.webdavTitle", "WebDAV 连接")}">
             <div class="settings-row form-row">
               <label for="st-cloud-dav-directory" class="settings-label label">${t("settings.cloud.webdavDirectory", "HTTPS 文件夹地址")}</label>
               <span class="settings-value control"><input class="settings-control" id="st-cloud-dav-directory" name="directory" type="url"
@@ -122,33 +147,26 @@
               <span class="settings-value control"><input class="settings-control" id="st-cloud-dav-password" name="password" type="password"
                 autocomplete="current-password" required></span>
             </div>
-            <div class="settings-row form-row cloud-dav-actions">
-              <p class="cloud-dav-feedback" data-cloud-dav-feedback role="status"></p>
-              <button class="dialog-btn" type="submit">${t("settings.cloud.webdavTestSave", "测试连接并保存")}</button>
-            </div>
           </form>
-          <div class="settings-row form-row">
-            <span class="settings-label label"><span id="st-cloud-enable">${t("settings.cloud.enable", "启用云同步")}</span>
-              <span class="feature-badge member">${t("settings.account.sponsor", "赞助者")}</span>
-            </span>
-            <span class="settings-value control">
-              <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="st-cloud-enable" data-cloud-enabled disabled><span class="knob"></span></button>
-            </span>
-          </div>
         </div>
         <div class="settings-actions">
           <button class="dialog-btn primary" type="button" data-cloud-login hidden>${t("settings.cloud.login", "去登录")}</button>
           <button class="dialog-btn" type="button" data-cloud-offline>${t("settings.cloud.restoreBackup", "恢复备份")}</button>
           <button class="dialog-btn" type="button" data-cloud-devices hidden disabled>${t("settings.cloud.devices", "设备管理")}</button>
           <button class="dialog-btn danger" type="button" data-cloud-reset hidden disabled>${t("settings.cloud.reset", "删除远端备份")}</button>
+          <button class="dialog-btn" type="button" data-cloud-resolve hidden disabled>${t("settings.cloud.resolveConflict", "处理冲突")}</button>
+          <button class="dialog-btn" type="submit" form="st-cloud-dav-form" data-cloud-dav-test hidden disabled>${t("settings.cloud.webdavTest", "测试连接")}</button>
           <button class="dialog-btn primary" type="button" data-cloud-sync disabled>${t("settings.cloud.syncNow", "立即同步")}</button>
+          <button class="dialog-btn primary" type="submit" form="st-cloud-dav-form" data-cloud-dav-save hidden disabled>${t("settings.cloud.webdavSave", "保存配置")}</button>
         </div>
         <div class="settings-card-note" data-cloud-status role="status" hidden></div>
+        <div class="settings-card-note cloud-dav-feedback" id="st-cloud-dav-feedback" data-cloud-dav-feedback role="status"></div>
       </section>`;
   }
 
   function unmountCardFrame() {
     if (!cardFrame) return;
+    cardFrame.location?.finish(null);
     root.clearTimeout(cardFrame.timeout);
     root.removeEventListener("message", cardFrame.receive);
     cardFrame.frame.remove();
@@ -175,6 +193,7 @@
     message.textContent = tr("settings.cloud.frameLoading", "正在加载云同步设置…");
     frame.height = "0";
     const fail = () => {
+      cardFrame.location?.finish({ target: note });
       unmountCardFrame();
       note.hidden = false;
       message.textContent = tr("settings.cloud.frameFailed", "无法在此加载云同步设置。");
@@ -187,6 +206,19 @@
         root.clearTimeout(cardFrame.timeout);
         frame.height = String(Math.min(1400, event.data.height));
         note.hidden = true;
+        if (!cardFrame.ready) {
+          cardFrame.ready = true;
+          cardFrame.location?.send();
+        }
+      } else if (event.data.action === "located") {
+        const { ticket, top, height } = event.data;
+        const location = cardFrame.location;
+        if (!location || location.ticket !== ticket) return;
+        if (!Number.isFinite(top) || !Number.isFinite(height) || top < 0 || height <= 0 || top > Number(frame.height)) {
+          location.finish(null, new Error("云同步卡片未返回有效的设置位置"));
+        } else {
+          location.finish({ frame, top, height: Math.min(height, Number(frame.height)) });
+        }
       } else if (event.data.action === "draft" && typeof event.data.pending === "boolean") {
         cardFrame.pending = event.data.pending;
       } else if (event.data.action === "account") {
@@ -197,7 +229,7 @@
         fail();
       }
     };
-    cardFrame = { host, frame, receive, timeout: root.setTimeout(() => {
+    cardFrame = { host, frame, receive, origin, timeout: root.setTimeout(() => {
       log.warn("settings-cloud-frame-timeout", "等待内嵌云同步设置超时");
       fail();
     }, 10000) };
@@ -206,16 +238,59 @@
     host.append(frame);
   }
 
+  /** 隐藏的模式专属表单定位到备份位置，切换备份方式仍由用户操作 */
+  function searchTarget(shadow, id) {
+    const selector = searchTargets.get(id);
+    if (!selector) return null;
+    const card = shadow.querySelector(".settings-cloud-card");
+    const item = card?.querySelector(selector);
+    const node = item?.closest("[hidden]") ? card.querySelector("[data-cloud-provider]") : item;
+    return node?.closest(".settings-row") || node;
+  }
+
+  /** 同源设置直接返回目标，网页内嵌卡片仅交换允许的定位标识和布局坐标 */
+  async function locateSearch(shadow, id, signal) {
+    if (!searchTargets.has(id)) throw new TypeError("未知的云同步设置");
+    if (privatePage) {
+      const target = searchTarget(shadow, id);
+      if (!target) throw new Error("找不到云同步设置项");
+      return { target };
+    }
+    if (!cardFrame) {
+      const target = shadow.querySelector("[data-cloud-frame-note]");
+      if (target && !target.hidden) return { target };
+      throw new Error("云同步卡片未挂载");
+    }
+    if (signal.aborted) return null;
+    const state = cardFrame;
+    const ticket = ++locateTicket;
+    state.location?.finish(null);
+    return new Promise((resolve, reject) => {
+      const finish = (result, error) => {
+        if (state.location?.ticket !== ticket) return;
+        state.location = null;
+        root.clearTimeout(timeout);
+        signal.removeEventListener("abort", cancel);
+        if (error) reject(error);
+        else resolve(result);
+      };
+      const cancel = () => finish(null);
+      const send = () => state.frame.contentWindow.postMessage({ type: frameMessage, action: "locate", id, ticket }, state.origin);
+      const timeout = root.setTimeout(() => finish(null, new Error("等待云同步设置定位超时")), 10000);
+      state.location = { ticket, send, finish };
+      signal.addEventListener("abort", cancel, { once: true });
+      if (state.ready) send();
+    });
+  }
+
   function paint(shadow) {
     const card = shadow?.querySelector(".settings-cloud-card");
     if (!card) return;
     const state = view.getSnapshot() || {};
     const provider = state.channel?.provider || "official";
+    const webdav = provider === "webdav";
     const available = state.logged && state.allowed && !state.failed;
-    const note = card.querySelector("[data-cloud-status]");
     card.setAttribute("aria-busy", String(busy));
-    note.textContent = status(state);
-    note.hidden = !note.textContent;
     card.querySelector("[data-cloud-login]").hidden = state.logged !== false;
     const enabled = state.channel?.enabled === true;
     const configured = provider === "official" || !!state.channel?.dav;
@@ -224,10 +299,13 @@
     const sync = card.querySelector("[data-cloud-sync]");
     const reset = card.querySelector("[data-cloud-reset]");
     const devices = card.querySelector("[data-cloud-devices]");
+    const resolve = card.querySelector("[data-cloud-resolve]");
     const form = card.querySelector("[data-cloud-dav-form]");
+    const test = card.querySelector("[data-cloud-dav-test]");
+    const save = card.querySelector("[data-cloud-dav-save]");
     if (!busy) select.value = provider;
     select.disabled = !available || busy;
-    form.hidden = provider !== "webdav";
+    form.hidden = !webdav;
     const formChannel = available && !form.hidden ? state.channel : null;
     const formChannelId = formChannel?.id ?? "";
     if (form.dataset.channelId !== formChannelId) {
@@ -235,16 +313,22 @@
       fillWebdav(form, formChannel?.dav);
     }
     for (const control of form.elements) control.disabled = busy || !formChannel;
+    test.hidden = save.hidden = !webdav;
+    test.disabled = busy || !formChannel;
+    save.disabled = test.disabled || testedDavForm !== form;
+    paintStatus(card, state);
     toggle.setAttribute("aria-checked", String(enabled));
     toggle.disabled = busy || (!enabled && (!available || !configured));
     toggle.title = !available || !configured ? status(state) : "";
-    sync.hidden = state.logged === false;
+    sync.hidden = webdav || state.logged === false;
     sync.disabled = !available || !enabled || busy;
-    devices.hidden = !available;
+    devices.hidden = webdav || !available;
     devices.disabled = !configured || busy;
     card.querySelector("[data-cloud-offline]").disabled = busy;
     reset.hidden = !state.channel || !configured || state.logged === false;
     reset.disabled = !available || busy;
+    resolve.hidden = !webdav || !configured || !enabled || state.meta?.conflict !== "data";
+    resolve.disabled = !available || busy;
     reportFrameDraft?.(busy || root.STSettingsFields.hasEdits(form));
   }
 
@@ -253,7 +337,7 @@
     const ticket = view.beginUpdate();
     try {
       const [local, identity] = await Promise.all([
-        cloud.readChannel(), settings.storage.getAuthIdentity({ strict: true, withSettingsCloud: true }),
+        cloud.readChannel({ includePasswordLength: true }), settings.storage.getAuthIdentity({ strict: true, withSettingsCloud: true }),
       ]);
       const actual = root.STAuthSession.authKey(identity.auth);
       const logged = !!root.STAuthSession.authKey(override ? auth : identity.auth);
@@ -335,7 +419,7 @@
     if (input.action === "reset") {
       const warning = channel?.provider === "webdav"
         ? tr("settings.cloud.resetMessageDav", "这将删除 WebDAV 上的当前备份并关闭本机同步。已下载的备份和本机数据会保留。")
-        : tr("settings.cloud.resetMessage", "这将删除当前云同步备份并关闭本机同步。本机数据和独立归档会保留。");
+        : tr("settings.cloud.resetMessage", "这将删除当前云同步备份并关闭本机同步。本机数据会保留。");
       if (await confirm(shadow, tr("settings.cloud.resetTitle", "删除远端备份？"),
         warning,
         tr("settings.cloud.reset", "删除远端备份"), true) !== "ok" || !active(shadow, stamp)) return;
@@ -524,14 +608,22 @@
   }
 
   async function chooseRestore(shadow, stamp, state = view.getSnapshot() ?? {}) {
+    const davTools = state.session && state.allowed && !state.failed && state.channel?.provider === "webdav" && state.channel.dav;
     const action = await dialogs().dialog(shadow, {
       native: true, className: "cloud-restore-choice", title: tr("settings.cloud.restoreBackup", "恢复备份"),
       actions: [
         { id: "restore-remote", label: tr("settings.cloud.restoreRemote", "从云端恢复") },
         { id: "restore-archive", label: tr("settings.cloud.restoreArchive", "从电脑恢复") },
+        ...(davTools ? [{ id: "backup-files", label: tr("settings.cloud.backupFiles", "备份文件") }] : []),
       ],
     });
-    if (!active(shadow, stamp) || (action !== "restore-remote" && action !== "restore-archive")) return;
+    if (!active(shadow, stamp)) return;
+    if (action === "backup-files") {
+      return manageDevices(shadow, stamp, shadow.querySelector("[data-cloud-offline]"), {
+        state, title: tr("settings.cloud.backupFiles", "备份文件"),
+      });
+    }
+    if (action !== "restore-remote" && action !== "restore-archive") return;
     if (action === "restore-remote" && (!state.session || !state.allowed || state.failed
       || (state.channel?.provider === "webdav" && !state.channel.dav))) {
       const message = status(state) || tr("settings.cloud.readFailed", "无法读取云同步设置，请重新打开设置重试。");
@@ -623,16 +715,15 @@
     parent.append(button);
   }
 
-  async function manageDevices(shadow, stamp, trigger) {
-    const state = view.getSnapshot();
+  async function manageDevices(shadow, stamp, trigger, { state = view.getSnapshot(), title = tr("settings.cloud.devices", "设备管理") } = {}) {
     const target = deviceTarget(state);
-    const title = tr("settings.cloud.devices", "设备管理");
+    const label = trigger.textContent;
     trigger.textContent = tr("settings.cloud.deviceChecking", "正在检查设备…");
     let reply;
     try {
       reply = await deviceRequest("device-status", target);
     } finally {
-      trigger.textContent = title;
+      trigger.textContent = label;
     }
     if (!active(shadow, stamp) || !trigger.isConnected) return;
     const { deviceState, pendingRecoveryId } = reply;
@@ -710,69 +801,101 @@
     }
   }
 
-  async function openDeviceManager(shadow, trigger) {
-    await perform(shadow, stamp => manageDevices(shadow, stamp, trigger));
+  async function performFrom(shadow, trigger, action) {
+    await perform(shadow, action);
     if (active(shadow) && trigger.isConnected && !trigger.disabled) trigger.focus();
   }
 
+  function paintStatus(card, state) {
+    const note = card.querySelector("[data-cloud-status]");
+    const feedback = card.querySelector("[data-cloud-dav-feedback]");
+    note.textContent = status(state);
+    note.hidden = !note.textContent || (Boolean(feedback.textContent) && !state.meta?.lastError && !state.meta?.conflict);
+  }
+
   function webdavFeedback(form, message, tone = "") {
-    const feedback = form.querySelector("[data-cloud-dav-feedback]");
+    const card = form.closest(".settings-cloud-card");
+    const feedback = card.querySelector("[data-cloud-dav-feedback]");
     feedback.dataset.tone = tone;
     feedback.textContent = message;
+    paintStatus(card, view.getSnapshot() ?? {});
   }
 
   function fillWebdav(form, dav) {
+    testedDavForm = null;
     const { directory, username, password } = form.elements;
     directory.value = dav?.directory ?? "";
     username.value = dav?.username ?? "";
     password.value = "";
-    password.placeholder = dav ? tr("settings.cloud.webdavPasswordSaved", "已保存") : "";
-    for (const input of [directory, username, password]) root.STSettingsFields.acceptEdit(input);
+    root.STSettingsFields.showCredentialMask(password, dav?.passwordLength);
+    for (const input of [directory, username, password]) {
+      root.STSettingsFields.acceptEdit(input);
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+    }
     webdavFeedback(form, "");
   }
 
-  async function saveWebdav(shadow, form) {
+  async function submitWebdav(shadow, form, saving) {
     const current = cloudTarget();
     const expectedSession = view.getSnapshot()?.session;
-    if (form.hidden || !current || form.dataset.channelId !== current.id) return;
+    if (form.hidden || !current || form.dataset.channelId !== current.id || (saving && testedDavForm !== form)) return;
     const stamp = openRev;
     const { directory, username, password } = form.elements;
-    const visible = () => active(shadow, stamp) && shadow.contains(form) && !form.hidden;
+    const visible = () => active(shadow, stamp) && shadow.contains(form) && !form.hidden && view.getSnapshot()?.session === expectedSession;
     const pending = () => visible() && form.dataset.channelId === current.id;
     let invalid;
     await perform(shadow, async () => {
+      if (!saving) testedDavForm = null;
       let dav;
       try {
-        dav = cloud.webdavConfig({ directory: directory.value, username: username.value, password: password.value });
+        const address = cloud.webdavDirectory(directory.value).href;
+        const values = { directory: address, username: username.value, password: password.value };
+        const useSavedPassword = !values.password && password.hasAttribute("data-masked-credential")
+          && address === current.dav?.directory && values.username === current.dav.username;
+        dav = useSavedPassword ? { ...values, useSavedPassword: true } : cloud.webdavConfig(values);
       } catch (error) {
         if (!["webdav-url", "webdav-credentials"].includes(error.code)) throw error;
+        testedDavForm = null;
         invalid = error.code === "webdav-url" ? directory : username;
         if (invalid === username && username.value.trim() && !password.value) invalid = password;
+        invalid.setAttribute("aria-invalid", "true");
+        invalid.setAttribute("aria-describedby", "st-cloud-dav-feedback");
         webdavFeedback(form, prompt.resultText({ success: false, code: error.code }), "error");
         return;
       }
       const id = root.STLoggerFactory.createOperationId();
       webdavFeedback(form, "");
-      // 原生提交的用户手势在这里传给后台，授予站点权限后才提交凭据进行测试。
-      const permission = await request("authorize-webdav", { directory: dav.directory }, id);
-      if (!pending()) return;
-      if (!permission.success) {
-        webdavFeedback(form, prompt.resultText(permission), "error");
+      if (!saving) {
+        // 原生提交的用户手势在这里传给后台，授予站点权限后才提交凭据进行测试
+        const permission = await request("authorize-webdav", { directory: dav.directory }, id);
+        if (!pending()) return;
+        if (!permission.success) {
+          webdavFeedback(form, prompt.resultText(permission), "error");
+          return;
+        }
+        webdavFeedback(form, tr("settings.cloud.webdavTesting", "正在测试 WebDAV 连接…"));
+      }
+      const action = saving ? "configure-webdav" : "test-webdav";
+      const result = await request(action, { dav, channelId: current.id, expectedSession }, id);
+      if (!result.success) {
+        if (result.code === "webdav-test-required") testedDavForm = null;
+        if (pending()) webdavFeedback(form, prompt.resultText(result), "error");
         return;
       }
-      webdavFeedback(form, tr("settings.cloud.webdavTesting", "正在测试 WebDAV 连接…"));
-      const saved = await request("configure-webdav", { dav, channelId: current.id, expectedSession }, id);
-      if (!saved.success) {
-        if (pending()) webdavFeedback(form, prompt.resultText(saved), "error");
+      if (!saving) {
+        if (pending()) {
+          testedDavForm = form;
+          webdavFeedback(form, tr("settings.cloud.webdavTestPassed", "连接测试通过。"), "success");
+        }
         return;
       }
-      password.value = "";
-      for (const input of [directory, username, password]) root.STSettingsFields.acceptEdit(input);
+      testedDavForm = null;
       await refresh(shadow, { reason: "configure-webdav", operationId: id });
       const state = view.getSnapshot();
-      if (visible() && state.session === expectedSession && state.channel?.dav?.directory === dav.directory
-        && state.channel.dav.username === dav.username && !state.failed) {
-        webdavFeedback(form, tr("settings.cloud.webdavSaved", "连接已保存，可以开启云同步。"), "success");
+      if (visible() && state.channel?.id === result.channelId && !state.failed) {
+        fillWebdav(form, state.channel.dav);
+        webdavFeedback(form, tr("settings.cloud.webdavSaved", "WebDAV 配置已保存。"), "success");
       }
     }, message => {
       if (pending()) webdavFeedback(form, message, "error");
@@ -806,6 +929,7 @@
     for (const release of releases.splice(0)) release();
     panelShadow = null;
     reportFrameDraft = undefined;
+    testedDavForm = null;
     openRev += 1;
   }
 
@@ -813,19 +937,28 @@
     if (shadow === panelShadow) return;
     dispose();
     panelShadow = shadow;
-    if (onDraft) {
+    if (privatePage) {
       reportFrameDraft = onDraft;
-      const form = shadow.querySelector("[data-cloud-dav-form]");
       const recordEdit = event => {
-        if (!event.isTrusted || !event.target.matches("input")) return;
-        root.STSettingsFields.recordEdit(event.target);
-        reportFrameDraft(true);
+        const input = event.target;
+        if (!event.isTrusted || !input.matches("[data-cloud-dav-form] input")) return;
+        const form = input.form;
+        root.STSettingsFields.recordEdit(input);
+        if (input.name === "password") root.STSettingsFields.showCredentialMask(input, 0);
+        testedDavForm = null;
+        form.closest(".settings-cloud-card").querySelector("[data-cloud-dav-save]").disabled = true;
+        for (const input of form.querySelectorAll("[aria-invalid]")) {
+          input.removeAttribute("aria-invalid");
+          input.removeAttribute("aria-describedby");
+        }
+        webdavFeedback(form, "");
+        reportFrameDraft?.(true);
       };
-      form.addEventListener("input", recordEdit);
-      form.addEventListener("change", recordEdit);
+      shadow.addEventListener("input", recordEdit);
+      shadow.addEventListener("change", recordEdit);
       releases.push(() => {
-        form.removeEventListener("input", recordEdit);
-        form.removeEventListener("change", recordEdit);
+        shadow.removeEventListener("input", recordEdit);
+        shadow.removeEventListener("change", recordEdit);
       });
     }
     if (!embeddedPage) releases.push(root.STMessageBus.listen("SETTINGS_CLOUD_PROMPT", payload => showPrompt(shadow, payload),
@@ -848,7 +981,7 @@
         if (!event.target.matches("[data-cloud-dav-form]")) return;
         event.preventDefault();
         if (embeddedPage && !event.isTrusted) return;
-        void saveWebdav(shadow, event.target);
+        void submitWebdav(shadow, event.target, event.submitter?.hasAttribute("data-cloud-dav-save") === true);
       };
       shadow.addEventListener("change", onChange);
       shadow.addEventListener("submit", onSubmit);
@@ -864,7 +997,7 @@
   }
 
   function handleClick(event, shadow, ctx) {
-    const target = event.target.closest("[data-cloud-login],[data-cloud-open],[data-cloud-enabled],[data-cloud-sync],[data-cloud-reset],[data-cloud-devices],[data-cloud-offline]");
+    const target = event.target.closest("[data-cloud-login],[data-cloud-open],[data-cloud-enabled],[data-cloud-sync],[data-cloud-reset],[data-cloud-devices],[data-cloud-offline],[data-cloud-resolve]");
     if (!target || target.disabled) return false;
     if (embeddedPage && !event.isTrusted) return true;
     if (target.hasAttribute("data-cloud-login")) {
@@ -878,9 +1011,9 @@
       const intent = target.hasAttribute("data-cloud-devices") ? "devices" : target.hasAttribute("data-cloud-offline") ? "restore" : "reset";
       void perform(shadow, stamp => openCloudConfirmation(shadow, stamp, intent, deviceTarget(view.getSnapshot())));
     } else if (target.hasAttribute("data-cloud-devices")) {
-      void openDeviceManager(shadow, target);
+      void performFrom(shadow, target, stamp => manageDevices(shadow, stamp, target));
     } else if (target.hasAttribute("data-cloud-offline")) {
-      void perform(shadow, stamp => chooseRestore(shadow, stamp));
+      void performFrom(shadow, target, stamp => chooseRestore(shadow, stamp));
     } else {
       const action = target.hasAttribute("data-cloud-enabled")
         ? (target.getAttribute("aria-checked") === "true" ? "disable" : "enable")
@@ -904,7 +1037,7 @@
     if (intent === "devices") {
       const trigger = shadow.querySelector("[data-cloud-devices]");
       if (!trigger || trigger.disabled || trigger.hidden) return dialogs().notice(shadow, { message: status(state) });
-      return openDeviceManager(shadow, trigger);
+      return performFrom(shadow, trigger, current => manageDevices(shadow, current, trigger));
     }
     if (intent === "restore") return perform(shadow, current => chooseRestore(shadow, current, state));
     if (intent === "reset") return perform(shadow, current => applyAction(shadow, { action: "reset" }, current, state));
@@ -961,7 +1094,7 @@
   }
 
   const api = Object.freeze({ ready: true, html, htmlSync, preload, refresh, bind, dispose, handleClick, showPrompt, notifyOpen, notifyClose,
-    hasFrameDraft: () => cardFrame?.pending === true });
+    hasFrameDraft: () => cardFrame?.pending === true, searchFields, searchTarget, locateSearch });
   settings.cloudUi = api;
   root.STSettingsCloudUi = api;
 })(globalThis);

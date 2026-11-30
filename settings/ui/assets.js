@@ -69,6 +69,9 @@
     drawerIcon() {
       return runtimeUrl("images/ui/chevron-right.svg");
     },
+    searchIcon() {
+      return runtimeUrl("images/tabler/search.svg");
+    },
     retryIcon() {
       return runtimeUrl("images/ui/message-retry.svg");
     },

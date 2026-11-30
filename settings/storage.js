@@ -26,6 +26,7 @@
   const SEARCH_SUGGESTION_PREFIX = `${PREFIX}searchSuggestions.`;
   const AI_PREFIX = `${PREFIX}ai.`;
   const THIRD_PARTY_SERVICES_PREFIX = `${PREFIX}thirdPartyServices.`;
+  const ITAD_KEY_PATH = "isthereanydeal.key";
   const STEAM_WEB_API_KEY = "st.credentials.steamWebApi.apiKey";
   const STORE_PRICE_CHART_KEY = `${PREFIX}storePriceChart`;
   const GAME_LINKS_KEY = "st.settings.gameLinks";
@@ -68,6 +69,11 @@
   function normalizeStored(id, value, fallback) {
     const control = api.catalog?.valueControl?.(id);
     if (control === "prompt") return value === undefined ? fallback : globalThis.STAI.isPromptId(value) ? value : "";
+    if (control === "text") {
+      if (value === undefined) return fallback;
+      if (typeof value !== "string" || /[\r\n]/u.test(value)) throw new TypeError("设置字段必须为单行文本：" + id);
+      return value.trim() ? value : fallback;
+    }
     if (control === "choice") {
       const allowed = new Set((api.catalog?.featureById?.(id)?.options || []).map((option) => String(option.value)));
       const next = typeof value === "string" ? value : "";
@@ -235,7 +241,7 @@
     return [
       "enabled",
       "defaultProvider",
-      "isthereanydeal.key",
+      ITAD_KEY_PATH,
       "isthereanydeal.country",
       "isthereanydeal.shops",
       "routes.prices",
@@ -355,9 +361,10 @@
     };
   }
 
-  function thirdPartyServicesData(next) {
+  function thirdPartyServicesData(next, preserveItadKey = false) {
     const data = {};
     for (const path of thirdPartyServicesPaths()) {
+      if (preserveItadKey && path === ITAD_KEY_PATH) continue;
       data[thirdPartyServicesKey(path)] = clone(getPath(next, path, getPath(thirdPartyServicesDefaults(), path, "")));
     }
     return { next, data };
@@ -493,7 +500,7 @@
       }
       if (api.catalog?.valueControl?.(id) === "order") {
         data[key(id)] = JSON.stringify(normalizeStored(id, values[id], defs[id]));
-      } else if (["choice", "prompt"].includes(api.catalog?.valueControl?.(id))) {
+      } else if (["choice", "prompt", "text"].includes(api.catalog?.valueControl?.(id))) {
         data[key(id)] = normalizeStored(id, values[id], defs[id]);
       } else {
         data[key(id)] = Boolean(values[id]);
@@ -898,8 +905,10 @@
     return globalThis.STAI.normalizeSearchSettings(await readAiSearch());
   }
 
-  async function getAiSearchState() {
-    return globalThis.STAI.searchSettingsState(await readAiSearch());
+  async function getAiSearchState({ includeKeyLength = false } = {}) {
+    const value = await readAiSearch();
+    const state = globalThis.STAI.searchSettingsState(value);
+    return includeKeyLength ? { ...state, keyLength: state.provider ? value.apiKey.length : 0 } : state;
   }
 
   async function setAiSearch(settings, diagnostics) {
@@ -973,6 +982,19 @@
     return (await getSteamWebApiKey()) !== "";
   }
 
+  async function getSteamWebApiKeyLength() {
+    return Array.from(await getSteamWebApiKey()).length;
+  }
+
+  /** 仅通知打开的 Steam 密钥表单刷新状态，不传递密钥 */
+  function watchSteamWebApiKey(onChange, signal) {
+    const changed = (changes, area) => {
+      if (area === "local" && Object.hasOwn(changes, STEAM_WEB_API_KEY)) onChange();
+    };
+    chrome.storage.onChanged.addListener(changed);
+    signal.addEventListener("abort", () => chrome.storage.onChanged.removeListener(changed), { once: true });
+  }
+
   function steamWebApiKeyData(value) {
     if (typeof value !== "string") {
       throw new TypeError("Steam Web API Key 必须是文本");
@@ -985,7 +1007,7 @@
     return put(steamWebApiKeyData(value), diagnostics);
   }
 
-  /** 同时修改两类配置时，显式提供的 steamWebApiKey 随面板配置一并写入 */
+  /** 未编辑的 ITAD 密钥可省略写入，已编辑的密钥可在写入前校验原值 */
   async function setThirdPartyServices(values, diagnostics = {}) {
     const steamKey = values?.steamWebApiKey;
     const keyData = steamKey === undefined ? {} : steamWebApiKeyData(steamKey);
@@ -994,10 +1016,20 @@
       thirdPartyServices: values,
       storePriceChart: currentChart,
     });
-    const { next, data } = thirdPartyServicesData(normalized.thirdPartyServices);
+    const preserveItadKey = diagnostics.preserveItadKey === true;
+    const { next, data } = thirdPartyServicesData(normalized.thirdPartyServices, preserveItadKey);
     data[STORE_PRICE_CHART_KEY] = normalized.storePriceChart;
     Object.assign(data, keyData);
 
+    if (preserveItadKey || diagnostics.expectedItadKey !== undefined) {
+      const current = await getThirdPartyServices({ strict: true });
+      const currentKey = current.isthereanydeal.key;
+      if (preserveItadKey) {
+        next.isthereanydeal.key = currentKey;
+      } else if (currentKey !== diagnostics.expectedItadKey) {
+        throw Object.assign(new Error("ITAD 密钥已被其他设置更新"), { code: "ITAD_KEY_CHANGED" });
+      }
+    }
     const ok = await put(data, diagnostics);
     logSave("third-party-services", ok, {
       ...failureOperationMeta(ok, diagnostics),
@@ -1023,7 +1055,7 @@
       thirdPartyServices: services,
       storePriceChart: values,
     });
-    const { data } = thirdPartyServicesData(normalized.thirdPartyServices);
+    const { data } = thirdPartyServicesData(normalized.thirdPartyServices, true);
     const next = normalized.storePriceChart;
     data[STORE_PRICE_CHART_KEY] = next;
     const ok = await put(data, diagnostics);
@@ -1039,7 +1071,9 @@
   }
 
   async function setStorePriceChartSettings(values = {}, diagnostics = {}) {
-    const rawServices = values.thirdPartyServices || await getThirdPartyServices({ strict: true });
+    const preserveItadKey = diagnostics.preserveItadKey === true;
+    const current = preserveItadKey || !values.thirdPartyServices ? await getThirdPartyServices({ strict: true }) : null;
+    const rawServices = values.thirdPartyServices || current;
     const mainCountry = rawServices?.isthereanydeal?.country === "auto"
       ? "CN"
       : rawServices?.isthereanydeal?.country;
@@ -1047,12 +1081,13 @@
     servicesInput.isthereanydeal = {
       ...(servicesInput.isthereanydeal || {}),
       country: mainCountry,
+      ...(preserveItadKey && { key: current.isthereanydeal.key }),
     };
     const normalized = normalizeStorePriceChartSettings({
       thirdPartyServices: servicesInput,
       storePriceChart: values.storePriceChart,
     });
-    const { next: thirdPartyServices, data } = thirdPartyServicesData(normalized.thirdPartyServices);
+    const { next: thirdPartyServices, data } = thirdPartyServicesData(normalized.thirdPartyServices, preserveItadKey);
     const storePriceChart = normalized.storePriceChart;
     data[STORE_PRICE_CHART_KEY] = storePriceChart;
 
@@ -1356,6 +1391,8 @@
     getThirdPartyServices,
     getSteamWebApiKey,
     hasSteamWebApiKey,
+    getSteamWebApiKeyLength,
+    watchSteamWebApiKey,
     setSteamWebApiKey,
     setThirdPartyServices,
     normalizeThirdPartyServices,

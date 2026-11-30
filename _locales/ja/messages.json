@@ -232,6 +232,27 @@
   "settings_shell_navLabel": {
     "message": "設定カテゴリ"
   },
+  "settings_search_label": {
+    "message": "設定を検索"
+  },
+  "settings_search_empty": {
+    "message": "一致する設定がありません"
+  },
+  "settings_search_unavailable": {
+    "message": "この設定の場所を表示できませんでした。"
+  },
+  "settings_search_unsavedTitle": {
+    "message": "未保存の変更"
+  },
+  "settings_search_unsavedBody": {
+    "message": "カテゴリを切り替えると、未保存の変更が失われる場合があります。"
+  },
+  "settings_search_leave": {
+    "message": "カテゴリを切り替える"
+  },
+  "settings_search_seriesColor": {
+    "message": "線の色"
+  },
   "settings_uiLocale_title": {
     "message": "インターフェース言語"
   },
@@ -300,8 +321,29 @@
       "status": { "content": "$1" }
     }
   },
+  "settings_cloud_storageFailed": {
+    "message": "この端末に同期設定または状態を保存できませんでした。しばらくしてから再試行してください。"
+  },
+  "settings_cloud_davLocked": {
+    "message": "WebDAV ファイルがロックされています。しばらくしてから再試行してください。"
+  },
+  "settings_cloud_davNoSpace": {
+    "message": "WebDAV のストレージ容量が不足しています。"
+  },
   "settings_cloud_officialUnavailable": {
-    "message": "公式クラウドバックアップまたは独立したアーカイブは現在利用できません。"
+    "message": "Steam Buff のクラウドバックアップサービスは一時的に利用できません。"
+  },
+  "settings_cloud_officialStorageWrite": {
+    "message": "バックアップをデータベースに書き込めませんでした。しばらくしてから再試行してください。"
+  },
+  "settings_cloud_officialStorageRead": {
+    "message": "データベースからバックアップを読み込めませんでした。しばらくしてから再試行してください。"
+  },
+  "settings_cloud_officialHttpFailed": {
+    "message": "クラウドバックアップのリクエストに失敗しました（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   },
   "settings_cloud_davPermission": {
     "message": "WebDAV サイトへのアクセスが許可されていません。"
@@ -373,7 +415,7 @@
     "message": "ペアリングを完了"
   },
   "settings_cloud_recoveryChanged": {
-    "message": "保存待ちの復旧ファイルが変更されました。「端末管理」を開き直してください。"
+    "message": "保存待ちの復旧ファイルが変更されました。バックアップファイルを開き直してください。"
   },
   "settings_cloud_pairRequest": {
     "message": "このブラウザーをペアリング"
@@ -451,7 +493,7 @@
     "message": "この端末を承認しました。クラウド同期を有効にするか、今すぐ同期できます。"
   },
   "settings_cloud_deviceRequired": {
-    "message": "このブラウザーは未承認です。「端末管理」からペアリングしてください。"
+    "message": "このブラウザーはまだ承認されていません。端末をペアリングするか、復旧ファイルを使用してください。"
   },
   "settings_cloud_deviceAlreadyAuthorized": {
     "message": "このブラウザーは承認済みです。"
@@ -487,7 +529,7 @@
     "message": "バックアップの要求が多すぎます。しばらくしてから再試行してください。"
   },
   "settings_cloud_objectsMissing": {
-    "message": "公式クラウドバックアップに暗号化データの一部がありません。独立したアーカイブから復元してください。"
+    "message": "クラウドバックアップに暗号化された実績翻訳データが含まれていません。"
   },
   "settings_cloud_consentOfficial": {
     "message": "API キー、設定、実績の翻訳は、この端末で暗号化してから Steam Buff にアップロードします。承認済みの端末または復旧ファイルで復号できます。"
@@ -513,8 +555,17 @@
   "settings_cloud_webdavPasswordSaved": {
     "message": "保存済み"
   },
-  "settings_cloud_webdavTestSave": {
-    "message": "接続をテストして保存"
+  "settings_cloud_webdavTest": {
+    "message": "接続をテスト"
+  },
+  "settings_cloud_webdavSave": {
+    "message": "設定を保存"
+  },
+  "settings_cloud_webdavTestPassed": {
+    "message": "接続テストに成功しました。"
+  },
+  "settings_cloud_webdavTestRequired": {
+    "message": "現在の WebDAV 接続を再テストしてから保存してください。"
   },
   "settings_cloud_webdavTesting": {
     "message": "WebDAV 接続をテスト中…"
@@ -523,7 +574,7 @@
     "message": "先に WebDAV 接続をテストして保存してください。"
   },
   "settings_cloud_webdavSaved": {
-    "message": "接続を保存しました。クラウド同期を有効にできます。"
+    "message": "WebDAV の設定を保存しました。"
   },
   "settings_cloud_remoteDeleted": {
     "message": "リモートのバックアップがありません。同期をオフにしてから再度オンにすると新規バックアップを作成できます。"
@@ -543,6 +594,9 @@
   "settings_cloud_conflictMessage": {
     "message": "この端末とリモートの設定、または実績翻訳が競合しています。競合部分で保持する版を選んでください。他の翻訳は統合されます。"
   },
+  "settings_cloud_resolveConflict": {
+    "message": "競合を解決"
+  },
   "settings_cloud_conflictNotice": {
     "message": "端末とリモートの設定が異なります。"
   },
@@ -559,7 +613,7 @@
     "message": "リモートのバックアップを削除しますか？"
   },
   "settings_cloud_resetMessage": {
-    "message": "現在のクラウドバックアップを削除し、この端末の同期を停止します。端末内のデータと独立したアーカイブは保持されます。"
+    "message": "現在のクラウドバックアップを削除し、この端末の同期をオフにします。ローカルデータは保持されます。"
   },
   "settings_category_extension_settings_name": {
     "message": "拡張機能設定"
@@ -712,7 +766,7 @@
     "message": "AI リクエストの有効・無効を切り替えます。"
   },
   "settings_feature_third_party_services_name": {
-    "message": "サードパーティサービス設定"
+    "message": "データサービス設定"
   },
   "settings_feature_third_party_services_desc": {
     "message": "サードパーティのデータサービスを有効にするかどうかを管理し、IsThereAnyDeal APIキーを設定します。"
@@ -5238,13 +5292,19 @@
     "message": "ITADテストエンドポイントが無効なレスポンスを返しました。"
   },
   "settings_thirdParty_saveFailed": {
-    "message": "サードパーティサービスの設定を保存できませんでした。後でもう一度お試しください。"
+    "message": "データサービス設定を保存できませんでした。しばらくしてから再試行してください。"
   },
   "settings_thirdParty_saveException": {
-    "message": "サードパーティサービスの設定の保存中にエラーが発生しました。後でもう一度お試しください。"
+    "message": "データサービス設定の保存中にエラーが発生しました。しばらくしてから再試行してください。"
   },
   "settings_thirdParty_testTitle": {
     "message": "ITADテスト"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "有効な ITAD API キーを入力してください。消去するには入力欄を空にしてください。"
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "別の設定ウィンドウで ITAD キーが変更されました。編集し直してから保存してください。"
   },
   "settings_thirdParty_keyRequired": {
     "message": "先にITAD APIキーを入力してください。"
@@ -5265,7 +5325,7 @@
     "message": "ITADテストエンドポイントから応答を受信しました。"
   },
   "settings_thirdParty_title": {
-    "message": "第三者サービス"
+    "message": "サードパーティ拡張機能"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "ITADキーは設定済みです"
@@ -5273,23 +5333,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "ITADキーは設定されていません"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "ITADをテスト"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "Steam キーの入力欄を読み込んでいます…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "Steamキーを設定"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "Steam キーの入力欄を読み込めませんでした。設定を開き直してください。"
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "キーを消去"
+  "settings_ai_headerValueRequired": {
+    "message": "ヘッダーが変更されました。対応する認証情報を入力し直してください。"
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "保存済み。空欄のまま保持"
+  "onboarding_clearCredentialDraft": {
+    "message": "入力をクリア"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "保存時にキーを消去"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam 関連"
+  },
+  "settings_thirdParty_test": {
+    "message": "テスト"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API キーを確認できました。"
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "Steam Web API キーを入力してください。"
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Steam Web API キーの形式を確認してから再試行してください。"
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam がこのキーを拒否しました。キーと権限を確認してください。"
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam へのリクエストが多すぎます。しばらくしてから再試行してください。"
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "Steam のテストがタイムアウトしました。しばらくしてから再試行してください。"
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam から予期しない形式の応答が返されました。"
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam のテストに失敗しました（HTTP $status$）。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "Steam のテストに失敗しました。しばらくしてから再試行してください。"
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "キーの状態を読み取れませんでした"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "別の設定ウィンドウで Steam キーが変更されました。編集し直してから保存してください。"
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "第三者価格データを読み込めませんでした。後でもう一度お試しください。"
@@ -9249,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "メッセージの読み込みがタイムアウトしました。再試行してください"
   },
+  "messageCenter_noReply": {
+    "message": "Steam Buff のバックグラウンドサービスから応答がありません。再試行してください"
+  },
+  "messageCenter_invalidReply": {
+    "message": "Steam Buff のバックグラウンドサービスからの応答形式が無効です。再試行してください"
+  },
+  "messageCenter_connectionFailed": {
+    "message": "メッセージセンターに接続できません。再試行してください"
+  },
   "messageCenter_loadFailed": {
     "message": "メッセージを読み込めません"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "更新できませんでした"
   },
   "messageCenter_preparingWindow": {
     "message": "メッセージウィンドウを準備中…"
@@ -11708,6 +11818,12 @@
   "settings_ai_services_section": {
     "message": "サービス一覧"
   },
+  "settings_ai_chat_nickname": {
+    "message": "AI チャットのニックネーム"
+  },
+  "settings_ai_chat_nickname_desc": {
+    "message": "入力欄を空にして保存すると、既定のニックネームに戻ります。"
+  },
   "settings_ai_chat_prompt": {
     "message": "関連付けるプロンプト"
   },
@@ -11751,6 +11867,12 @@
   },
   "ai_chat_assistant": {
     "message": "Steam Buff AI アシスタント"
+  },
+  "ai_chat_no_available_models": {
+    "message": "利用できるモデルがありません。「拡張機能の設定 → AI サービス」でモデルを設定するか、有効にしてください。"
+  },
+  "ai_chat_model_list_read_failed": {
+    "message": "モデル一覧を読み込めませんでした。"
   },
   "ai_chat_setup_service": {
     "message": "「拡張機能の設定 → AI サービス」で利用できるサービスを設定してください。"
@@ -11894,6 +12016,99 @@
   },
   "ai_chat_automation_reset": {
     "message": "自動化の初期設定を復元しています。完了後に再試行してください。"
+  },
+  "ai_chat_tool_continue": {
+    "message": "次の操作"
+  },
+  "ai_chat_steam_open_store": {
+    "message": "Steam ストアを開く"
+  },
+  "ai_chat_steam_store_page_required": {
+    "message": "ログイン済みの Steam ストアページを開いて、もう一度お試しください。"
+  },
+  "ai_chat_steam_cart_page_required": {
+    "message": "現在のアカウントでログイン済みの Steam カートを開いてください。"
+  },
+  "ai_chat_steam_store_login_required": {
+    "message": "Steam ストアにログインして、もう一度お試しください。"
+  },
+  "ai_chat_steam_store_changed": {
+    "message": "Steam のページ、アカウント、地域、または確認済みの商品が変更されました。もう一度確認してください。"
+  },
+  "ai_chat_steam_cart_busy": {
+    "message": "現在のアカウントで別のカート操作が進行中です。しばらくしてからお試しください。"
+  },
+  "ai_chat_steam_store_rate_limited": {
+    "message": "Steam のリクエスト制限に達しました。しばらくしてからお試しください。"
+  },
+  "ai_chat_steam_cart_read_failed": {
+    "message": "Steam から確認できるカートデータが返されませんでした。"
+  },
+  "ai_chat_steam_cart_read_timeout": {
+    "message": "Steam カートの読み取りがタイムアウトしました。しばらくしてからお試しください。"
+  },
+  "ai_chat_steam_cart_read_network": {
+    "message": "Steam ストアに接続できませんでした。接続を確認して、もう一度お試しください。"
+  },
+  "ai_chat_steam_cart_read_http": {
+    "message": "Steam カートのリクエストに失敗しました（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_store_precheck_expired": {
+    "message": "Steam 操作の確認期限が切れました。もう一度確認してください。"
+  },
+  "ai_chat_steam_cart_price_changed": {
+    "message": "Steam カートの価格が変更されました。もう一度確認してください。"
+  },
+  "ai_chat_steam_store_unconfirmed": {
+    "message": "Steam で変更結果を確認できませんでした。再試行する前にストアで確認してください。"
+  },
+  "ai_chat_steam_game_page_required": {
+    "message": "ログイン済みの Steam ストアのゲームページを開いて、もう一度お試しください。"
+  },
+  "ai_chat_steam_wishlist_read_failed": {
+    "message": "Steam から確認できるウィッシュリストの状態が返されませんでした。"
+  },
+  "ai_chat_steam_wishlist_write_failed": {
+    "message": "Steam がウィッシュリストの変更を拒否しました。"
+  },
+  "ai_chat_steam_license_read_failed": {
+    "message": "Steam から確認できる無料入手資格が返されませんでした。"
+  },
+  "ai_chat_steam_license_write_failed": {
+    "message": "Steam が今回の無料入手を拒否しました。"
+  },
+  "ai_chat_steam_wallet_read_failed": {
+    "message": "Steam から確認できるウォレットデータが返されませんでした。"
+  },
+  "ai_chat_steam_cart_read_result": {
+    "message": "Steam カートのリクエストに失敗しました（EResult $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_cart_read_page_unavailable": {
+    "message": "拡張機能が選択した Steam ストアページにアクセスできません。ページを再読み込みして、拡張機能のサイトアクセス権限を確認してください。"
+  },
+  "ai_chat_steam_wallet_read_timeout": {
+    "message": "Steam ウォレットの読み取りがタイムアウトしました。しばらくしてから再試行してください。"
+  },
+  "ai_chat_steam_wallet_read_network": {
+    "message": "Steam ウォレットに接続できません。ネットワーク接続を確認してから再試行してください。"
+  },
+  "ai_chat_steam_wallet_read_http": {
+    "message": "Steam ウォレットのリクエストに失敗しました（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
   },
   "ai_chat_steam_connection_unavailable": {
     "message": "Steam データに接続できません。Steam のライブラリを開いてから再試行してください。"
@@ -12455,7 +12670,7 @@
     "message": "Steam クライアントの AI チャット"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "Steam メインウィンドウの右下に AI チャットを表示します。"
+    "message": "Steam ライブラリのホーム、コレクション、ダウンロードの各ページの右下に AI チャットを表示します。"
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "送信ショートカット"
@@ -15604,6 +15819,51 @@
   },
   "settings_ai_search_invalid_key": {
     "message": "有効な API キーを入力してください。"
+  },
+  "settings_ai_search_test_hint": {
+    "message": "検索を 1 回実行します。提供元の利用枠を消費する場合があります。"
+  },
+  "settings_ai_search_test_success": {
+    "message": "テスト成功。$count$ 件の結果が見つかりました。",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_empty": {
+    "message": "検索は完了しましたが、利用可能な結果はありませんでした。"
+  },
+  "settings_ai_search_test_auth": {
+    "message": "認証に失敗しました。API キーを確認してください。"
+  },
+  "settings_ai_search_test_http": {
+    "message": "検索リクエストに失敗しました（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_provider_error": {
+    "message": "検索サービスからエラーコード $code$ が返されました。",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_read_failed": {
+    "message": "保存済みの検索 API キーを読み込めません。設定を開き直して再試行してください。"
+  },
+  "settings_ai_search_test_source": {
+    "message": "このページでは検索サービスをテストできません。"
+  },
+  "settings_ai_search_test_permission": {
+    "message": "検索サービスのドメインへのアクセスが許可されていません。再テストして許可してください。"
+  },
+  "settings_ai_search_test_failed": {
+    "message": "検索テストに失敗しました。診断ログを確認してから再試行してください。"
+  },
+  "settings_ai_search_test_no_reply": {
+    "message": "有効な検索テスト結果を受信できませんでした。再試行してください。"
+  },
+  "settings_ai_search_test_cancelled": {
+    "message": "検索テストをキャンセルしました。"
   },
   "ai_chat_web_search": {
     "message": "ウェブ検索"

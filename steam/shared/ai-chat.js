@@ -19,13 +19,21 @@
   }
   if (api.aiChat?.enable) { register(); return; }
   const log = window.STLoggerFactory.createLogger("steam", "ai-chat");
-  const name = window.STConfig.aiChatName;
+  const chatNickname = window.STConfig.aiChatNickname;
   const layout = window.STConfig.aiChatWindowLayout;
+  const MAIN_ENTRY_ROUTES = new Set(["/library/home", "/library/collections", "/library/downloads"]);
   const users = new Set();
+  const nicknameUpdates = new Set();
   const MIN_WIDTH = 400;
   const MIN_HEIGHT = 400;
   const SIZE_KEY = "st.ai.chat.window-size";
   let popup = null;
+
+  const readNickname = () => chatNickname.normalize(document.documentElement.getAttribute(chatNickname.steamAttribute));
+  function refreshNickname() {
+    const name = readNickname();
+    for (const update of nicknameUpdates) update(name);
+  }
 
   function geometry() {
     const saved = /^(\d+)x(\d+)$/.exec(window.localStorage.getItem(SIZE_KEY) ?? "");
@@ -45,7 +53,6 @@
     avatar.draggable = false;
     avatar.src = api.path.url("images/ai/avatar.png");
     const heading = doc.createElement("h1");
-    heading.textContent = name;
     brand.append(avatar, heading);
     const drag = doc.createElement("div");
     drag.className = "st-ai-chat-window-drag";
@@ -68,7 +75,7 @@
       controls.append(button);
     }
     bar.append(brand, drag, controls);
-    return bar;
+    return { bar, heading };
   }
 
   function windowCss() {
@@ -82,9 +89,10 @@
         grid-template-columns: ${brandWidth}px min(${sessionWidth}px, calc(100% - ${brandWidth + minDragWidth + toolSlotWidth + controlsWidth}px)) 1fr ${toolSlotWidth}px ${controlsWidth}px; }
       .st-ai-chat-window-brand, .st-ai-chat-window-drag {
         align-self: stretch; pointer-events: auto; touch-action: none; -webkit-app-region: no-drag; }
-      .st-ai-chat-window-brand { display: flex; align-items: center; gap: 7px; padding-inline: 12px 6px; }
-      .st-ai-chat-window-brand img { width: 20px; height: 20px; border-radius: 4px; }
-      .st-ai-chat-window-brand h1 { margin: 0; color: var(--st-dialog-title-color); font-size: 14px; font-weight: 650; white-space: nowrap; }
+      .st-ai-chat-window-brand { display: flex; align-items: center; gap: 7px; padding-inline: 12px 6px; min-width: 0; }
+      .st-ai-chat-window-brand img { flex: none; width: 20px; height: 20px; border-radius: 4px; }
+      .st-ai-chat-window-brand h1 { margin: 0; color: var(--st-dialog-title-color); font-size: 14px; font-weight: 650;
+        min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .st-ai-chat-window-drag { grid-column: 3; }
       .st-ai-chat-window-controls { grid-column: 5; display: flex; pointer-events: auto; -webkit-app-region: no-drag; }
       .st-ai-chat-window-controls button { display: grid; place-items: center; width: 36px; height: 32px;
@@ -113,9 +121,14 @@
     const url = new URL(api.path.url("ai/chat.html"));
     url.searchParams.set("layout", "desktop");
     url.searchParams.set("titlebar", "hosted");
-    const view = window.STAIChatLauncher.frame(document, url, appId);
+    const view = window.STAIChatLauncher.frame(document, url, appId, readNickname());
     const close = () => popup.close();
-    target.append(titleBar(document, close), view);
+    const { bar, heading } = titleBar(document, close);
+    const updateNickname = name => {
+      heading.textContent = heading.title = name;
+      view.title = name;
+    };
+    target.append(bar, view);
     let unbind, unbindAvatar;
     popup = api.nativeWindow.create({
       id: "SteamBuffAIChat", trigger, log, follow: false, standalone: true,
@@ -124,6 +137,7 @@
       canStartGesture: async win => !await win.SteamClient.Window.IsWindowMaximized(),
       onBoundsChanged({ width, height }) { window.localStorage.setItem(SIZE_KEY, `${width}x${height}`); },
       onClosed() {
+        nicknameUpdates.delete(updateNickname);
         unbind?.();
         unbindAvatar?.();
       },
@@ -138,11 +152,13 @@
       geometry,
       params() {
         const { x, y, width, height } = geometry();
-        return { title: name, modal: false, minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT,
+        return { title: readNickname(), modal: false, minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT,
           dimensions: { width, height, left: screenX + x, top: screenY + y } };
       },
     });
     return popup.open("chat", target, () => {
+      nicknameUpdates.add(updateNickname);
+      updateNickname(readNickname());
       unbind = window.STAIChatLauncher.bindClose(view, escapeAt => { if (!popup.cancelGesture(escapeAt)) close(); });
       unbindAvatar = window.STAIChatLauncher.bindAvatar(view,
         () => window.opener?.g_FriendsUIApp?.FriendStore?.self?.persona?.avatar_url_medium);
@@ -164,6 +180,7 @@
     const entry = window.STAIChatLauncher.mount({
       doc, parent, before, variant,
       avatarSrc: api.path.url("images/ai/avatar.png"),
+      nickname: readNickname(),
       ...preferences,
       open: button => {
         void Promise.resolve().then(() => show(button)).catch(error => failOpen(error, button)).catch(error => {
@@ -172,7 +189,11 @@
       },
     });
     window.STTheme.applyCssVariables(entry.host);
-    return entry;
+    nicknameUpdates.add(entry.setNickname);
+    return { host: entry.host, dispose() {
+      nicknameUpdates.delete(entry.setNickname);
+      entry.dispose();
+    } };
   }
 
   function mainAvatar(doc) {
@@ -200,19 +221,36 @@
     };
   }
 
+  function mountMainEntry() {
+    if (!document.getElementById("popup_target")) throw new Error("Steam 主窗口挂载点不可用");
+    const router = api.contextRouter;
+    if (typeof router?.subscribe !== "function") throw new Error("Steam 主窗口路由订阅入口未加载");
+    const entry = launch(document, document.body, "main");
+    // 切换页面只更新头像显隐，已打开的独立对话窗由用户控制
+    const routeSubscription = router.subscribe(route => {
+      const display = MAIN_ENTRY_ROUTES.has(route) ? "" : "none";
+      if (entry.host.style.display !== display) entry.host.style.display = display;
+    });
+    return () => {
+      routeSubscription.dispose();
+      entry.dispose();
+    };
+  }
+
   /** 由 Steam registry 按开关启动，最后一个入口关闭时释放共享窗口 */
   function start(variant) {
-    if (variant === "main" && !document.getElementById("popup_target")) throw new Error("Steam 主窗口挂载点不可用");
     const dispose = variant === "friends"
       ? api.friendsList.register("ai-chat-friends", ({ doc, list, content }) => ({
         stop: launch(doc, list, "friends", content).dispose,
       }))
-      : launch(document, document.body, "main").dispose;
+      : mountMainEntry();
+    if (!users.size) document.addEventListener(chatNickname.steamChangedEvent, refreshNickname);
     users.add(variant);
     return { started: true, stop() {
       dispose();
       users.delete(variant);
       if (!users.size) {
+        document.removeEventListener(chatNickname.steamChangedEvent, refreshNickname);
         popup?.stop();
         popup = null;
       }

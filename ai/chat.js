@@ -18,7 +18,7 @@
   const checks = byId("tool-options"), toolsMenu = byId("tools");
   const toolsTrigger = toolsMenu.querySelector("summary"), toolNotice = byId("tool-save-status");
   const send = byId("send"), settings = byId("settings"), create = byId("new");
-  const name = STConfig.aiChatName;
+  const chatNickname = STConfig.aiChatNickname;
   const sendShortcutKey = STConfig.aiChatSendShortcutKey;
   const STREAM_PREVIEW_MS = 100;
   const markdown = window.markdownit({ html: false, linkify: false });
@@ -32,7 +32,10 @@
   const web = params.get("layout") === "web";
   const pane = desktop || web;
   const welcome = byId("welcome");
+  const heading = document.querySelector("header > h1"), welcomeTitle = welcome.querySelector("h2");
   const drafts = new Map();
+  let name = STConfig.aiChatName;
+  let nicknameChanged = false;
   let userAvatar, avatarPort;
   document.documentElement.classList.toggle("desktop-chat", desktop);
   document.documentElement.classList.toggle("web-chat", web);
@@ -45,6 +48,8 @@
   let needsSettings = false;
   let records = [], services = [];
   let servicesChanged = false;
+  let servicesReadFailed = false;
+  let modelSelection;
   let searchSettings = { provider: "", invalid: false }, searchSettingsChanged = false;
   let failedTurn;
   let composerView, composerBusy = true;
@@ -453,6 +458,7 @@
     const who = document.createElement("strong");
     who.className = "message-author";
     who.textContent = assistant ? name : text("ai_chat_you", "你");
+    if (assistant) who.title = name;
     const content = document.createElement(assistant ? "div" : "p");
     content.className = assistant ? "message-text reply-card" : "message-text";
     body.append(who, content);
@@ -581,7 +587,17 @@
     const change = step.facts?.wishlist ?? step.facts?.commerce;
     if (change) field(text("ai_chat_tool_changed", "已修改"), change.saved.toLocaleString(STI18n.intlLocale()));
     if (step.state !== "done") {
-      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason || failureText(step.errorCode));
+      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason || failureText(step.errorCode, step.errorParameter));
+      const openCart = step.errorCode === "STEAM_CART_PAGE_REQUIRED";
+      if (openCart || ["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(step.errorCode)) {
+        const url = STConfig.vendors.steamStore.origin + (openCart ? "/cart/" : "/");
+        const label = openCart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
+          : text("ai_chat_steam_open_store", "打开 Steam 商店");
+        const link = desktop || STClientEnvironment.isSteamClientPage()
+          ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
+          : sourceLink({ url }, label);
+        field(text("ai_chat_tool_continue", "下一步"), link);
+      }
       return facts;
     }
     const { source, facts: data } = step;
@@ -616,6 +632,8 @@
       if (data.low) field(text("ai_chat_tool_low_at", "史低记录时间"), localeTime(data.lowAt));
     }
     if (STAI.storeTool(step.id)) field(text("ai_chat_search_result_count", "结果数"), change?.count ?? data?.count);
+    if (data?.walletIssue)
+      field(text("ai_chat_wallet_balance", "钱包余额"), failureText(data.walletIssue.code, data.walletIssue.httpStatus));
     if (Object.values(STAI.ACCOUNT_TOOLS).some(tool => tool.id === step.id)) {
       field(text("ai_chat_tool_result", "结果"), data.count);
       field(text("ai_chat_tool_changed", "已修改"), data.changed);
@@ -655,6 +673,12 @@
     return definition ? text(definition.label, definition.name) : text("ai_chat_tool_call", "工具调用");
   }
 
+  function showSteamToolIssue(step) {
+    return (STAI.storeTool(step.id) || step.id === STAI.PROVIDER_TOOL_IDS.wishlist_change) &&
+      (step.state === "failed" && step.errorCode || step.facts?.walletIssue ||
+        (step.facts?.wishlist ?? step.facts?.commerce)?.partial);
+  }
+
   function replyTool(step, sources, tool = document.createElement("details")) {
     if (!tool.firstChild) {
       tool.className = "reply-tool";
@@ -666,6 +690,7 @@
       summary.append(name, state);
       tool.append(summary);
     }
+    if (tool.dataset.state !== step.state && showSteamToolIssue(step)) tool.open = true;
     tool.dataset.state = step.state;
     const outcome = step.facts?.walletOutcome;
     const label = step.state === "done" && Object.hasOwn(walletStates, outcome) ? walletStates[outcome] : toolStates[step.state];
@@ -758,7 +783,7 @@
       const reasoningSteps = message.reasoningSteps ?? [];
       const hasProcess = steps.length || reasoningSteps.length;
       if (hasProcess) {
-        const process = replyProcess(content);
+        const process = replyProcess(content, null, steps.some(showSteamToolIssue));
         let calls = 0, reasoningIndex = 0;
         for (const [index, step] of steps.entries()) {
           while (reasoningSteps[reasoningIndex]?.beforeStep === index)
@@ -818,31 +843,39 @@
     else renderHistory();
   }
 
-  function renderServices(selectedService) {
+  function firstAvailableModel(models) {
+    return models.find(model => model.isDefault) ?? models[0];
+  }
+
+  function renderServices() {
+    // 同一会话的刷新沿用当前可用选择，打开其他会话时重新读取其偏好
+    const currentId = modelSelection?.threadId === thread.id ? service.value || modelSelection.serviceId : undefined;
+    const preferred = currentId ?? thread.composer?.serviceId ?? thread.serviceId;
+    const selected = services.find(item => item.id === preferred) ?? firstAvailableModel(services);
     service.replaceChildren(...services.map(item => option(item.id, item.name + " · " + (item.modelName || item.model))));
-    if (selectedService === STAI.DEFAULT_SERVICE_ID && !services.some(item => item.id === selectedService))
-      selectedService = services.find(item => item.isDefault)?.id ?? selectedService;
-    if (services.some(item => item.id === selectedService)) service.value = selectedService;
-    else if (!selectedService && services.length) service.value = services.find(item => item.isDefault)?.id ?? services[0].id;
-    else if (selectedService) {
-      service.prepend(option("", text("ai_chat_select_service", "选择 AI 服务")));
-      service.value = "";
-    }
+    service.value = selected?.id ?? "";
+    modelSelection = { threadId: thread.id, serviceId: selected?.id ?? currentId };
     composerView?.setServices(services, thread.composer);
     syncSearch();
     syncUsage();
     updateSettingsLink();
-    if (desktop) {
-      const setup = text("ai_chat_setup_service", "请前往「扩展设置 → AI 服务」配置可用的服务。");
-      if (!services.length && !status.textContent) status.textContent = setup;
-      else if (services.length && status.textContent === setup) status.textContent = "";
-    }
+    const empty = text("ai_chat_no_available_models", "没有可用模型。请在「扩展设置 → AI 服务」配置或启用模型。");
+    const failure = failureText("CHAT_MODEL_LIST_READ_FAILED");
+    if (servicesReadFailed) status.textContent = failure;
+    else if (!services.length) status.textContent = empty;
+    else if (status.textContent === empty || status.textContent === failure) status.textContent = "";
+  }
+
+  function applyThreadUpdate(next) {
+    const savedModel = next.composer?.serviceId;
+    if (savedModel && savedModel !== thread.composer?.serviceId && savedModel !== service.value) modelSelection = undefined;
+    thread = next;
   }
 
   function renderControls() {
     const draft = desktop ? drafts.get(thread.id) : undefined;
     renderHistory();
-    renderServices(thread.composer?.serviceId ?? thread.serviceId);
+    renderServices();
     composerView?.setDraft(thread.id, draft?.files);
     busy(false);
     syncUsage();
@@ -903,7 +936,7 @@
 
   function canSend() {
     const selected = selectedService(), typed = Boolean(input.value.trim()), images = composerView?.imageCount() ?? 0;
-    return !composerBusy && !pending && !savingTool && Boolean(selected) && Boolean(typed || images) &&
+    return !composerBusy && !pending && !savingTool && !servicesChanged && !servicesReadFailed && Boolean(selected) && Boolean(typed || images) &&
       (!typed || selected.inputs?.text !== false) && (composerView?.imagesSendable() ?? true);
   }
 
@@ -960,12 +993,12 @@
     if (composerBusy || pending || !thread?.canCompact || !selected || selected.inputs?.text === false) return;
     busy(true, true);
     beginCompaction();
-    const { composer, searchEnabled } = thread;
     try {
-      thread = await call("compact", { id: thread.id, revision: thread.revision, serviceId: selected.id, serviceRevision: selected.revision });
-      thread.composer = composer;
-      thread.searchEnabled = searchEnabled;
+      applyThreadUpdate(await call("compact", {
+        id: thread.id, revision: thread.revision, serviceId: selected.id, serviceRevision: selected.revision,
+      }));
       finishCompaction();
+      renderServices();
     } catch (error) {
       compressing = false;
       if (error.code !== "CHAT_STOPPED") log.error("chat-compaction-request-failed", "压缩操作未完成", { error });
@@ -978,7 +1011,7 @@
   }
 
   function newThread() {
-    return { id: crypto.randomUUID(), revision: 0, serviceId: services.find(item => item.isDefault)?.id ?? services[0]?.id, messages: [] };
+    return { id: crypto.randomUUID(), revision: 0, serviceId: firstAvailableModel(services)?.id, messages: [] };
   }
 
   function stashDraft() {
@@ -1029,24 +1062,38 @@
   async function refreshServices() {
     if (!servicesChanged || !thread || composerBusy || pending || savingTool) return;
     servicesChanged = false;
+    const result = call("services");
+    syncComposer();
     try {
-      const results = call("services");
-      syncComposer();
-      const updated = await results;
+      const updated = await result.catch(error => {
+        log.error("chat-services-refresh-failed", "刷新聊天服务信息失败", { error });
+        return null;
+      });
       if (servicesChanged) return;
-      services = updated;
-      renderServices(thread.composer?.serviceId ?? (service.value || thread.serviceId));
-    } catch (error) {
-      log.error("chat-services-refresh-failed", "刷新聊天服务信息失败", { error });
-      failed(error);
+      servicesReadFailed = updated === null;
+      services = updated ?? [];
+      renderServices();
     } finally {
       syncComposer();
       if (servicesChanged) void refreshServices();
     }
   }
 
+  function applyNickname(value) {
+    name = chatNickname.normalize(value);
+    document.title = name;
+    heading.textContent = heading.title = name;
+    welcomeTitle.textContent = welcomeTitle.title = name;
+    for (const author of transcript.querySelectorAll(".message-assistant .message-author"))
+      author.textContent = author.title = name;
+  }
+
   function onPreferenceChanged(changes, area) {
     if (area !== "local") return;
+    if (Object.hasOwn(changes, chatNickname.storageKey)) {
+      nicknameChanged = true;
+      applyNickname(changes[chatNickname.storageKey].newValue);
+    }
     if (Object.hasOwn(changes, sendShortcutKey)) {
       sendShortcutChanged = true;
       applySendShortcut(changes[sendShortcutKey].newValue);
@@ -1180,7 +1227,6 @@
     const close = byId("web-close");
     actions.prepend(toolsMenu, settings);
     actions.hidden = settings.hidden = false;
-    welcome.querySelector("h2").textContent = name;
     for (const control of [settings, close]) iconControl(control, control.textContent);
     close.addEventListener("click", requestClose);
     byId("suggestions").addEventListener("click", event => {
@@ -1209,6 +1255,7 @@
       CHAT_BUSY: ["ai_chat_busy", "此对话正在另一个窗口生成。"],
       CHAT_CHANGED: ["ai_chat_changed", "此对话已更新，请查看最新记录后重新发送。"],
       CHAT_SERVICE_CHANGED: ["ai_chat_service_changed", "AI 模型设置已更新，请重新选择后再试。"],
+      CHAT_MODEL_LIST_READ_FAILED: ["ai_chat_model_list_read_failed", "读取模型列表失败。"],
       CHAT_COMPACTION_UNAVAILABLE: ["ai_chat_compaction_unavailable", "当前没有可压缩的完整旧对话。"],
       CHAT_COMPACTION_TOO_LARGE: ["ai_chat_compaction_too_large", "旧对话超出单次摘要请求的长度限制。原记录已保留。"],
       CHAT_IMAGE_INVALID: ["ai_chat_image_invalid", "无法发送图片，请检查文件类型和大小。"],
@@ -1243,6 +1290,37 @@
       STEAM_CLIENT_REQUIRED: ["ai_chat_steam_connection_unavailable", "Steam 数据入口未就绪。请打开 Steam 游戏库后重试。"],
       STEAM_NATIVE_DISCONNECTED: ["ai_chat_steam_connection_unavailable", "Steam 数据入口未就绪。请打开 Steam 游戏库后重试。"],
       STEAM_NATIVE_TIMEOUT: ["ai_chat_steam_connection_timeout", "Steam 数据入口响应超时，请重试。"],
+      STEAM_CART_STORE_PAGE_REQUIRED: ["ai_chat_steam_store_page_required", "请打开一个已登录的 Steam 商店页面后重试。"],
+      STEAM_CART_PAGE_REQUIRED: ["ai_chat_steam_cart_page_required", "请打开当前账号已登录的 Steam 购物车。"],
+      STEAM_LOGIN_REQUIRED: ["ai_chat_steam_store_login_required", "请在当前 Steam 商店登录后重试。"],
+      ACCOUNT_CHANGED: ["ai_chat_steam_store_changed", "Steam 页面、账号、地区或已确认的商品已变化，请重新核对。"],
+      STEAM_COMMERCE_CHANGED: ["ai_chat_steam_store_changed", "Steam 页面、账号、地区或已确认的商品已变化，请重新核对。"],
+      STEAM_COMMERCE_BUSY: ["ai_chat_steam_cart_busy", "当前账号还有购物车操作在进行，请稍后重试。"],
+      STEAM_RATE_LIMITED: ["ai_chat_steam_store_rate_limited", "Steam 暂时限制了请求频率，请稍后重试。"],
+      STEAM_CART_READ_FAILED: ["ai_chat_steam_cart_read_failed", "Steam 未返回可核对的购物车数据。"],
+      STEAM_CART_READ_TIMEOUT: ["ai_chat_steam_cart_read_timeout", "读取 Steam 购物车超时，请稍后重试。"],
+      STEAM_CART_READ_NETWORK: ["ai_chat_steam_cart_read_network", "无法连接 Steam 商店，请检查网络后重试。"],
+      STEAM_CART_READ_HTTP: ["ai_chat_steam_cart_read_http", "Steam 购物车请求失败（HTTP $parameter$）。"],
+      STEAM_CART_READ_RESULT: ["ai_chat_steam_cart_read_result", "Steam 购物车请求失败（EResult $parameter$）。"],
+      STEAM_CART_READ_PAGE_UNAVAILABLE: ["ai_chat_steam_cart_read_page_unavailable", "扩展无法访问选中的 Steam 商店页面。请刷新页面并检查扩展的站点访问权限。"],
+      STEAM_CART_PRECHECK_EXPIRED: ["ai_chat_steam_store_precheck_expired", "Steam 操作核对已过期，请重新确认。"],
+      STEAM_CART_PRICE_CHANGED: ["ai_chat_steam_cart_price_changed", "Steam 购物车的价格已变动，请重新核对。"],
+      STEAM_CART_UNCONFIRMED: ["ai_chat_steam_store_unconfirmed", "Steam 写入结果暂未核实，请在商店核对后再操作。"],
+      STEAM_WISHLIST_STORE_REQUIRED: ["ai_chat_steam_game_page_required", "请打开一个已登录的 Steam 商店游戏页面后重试。"],
+      STEAM_WISHLIST_SESSION_REQUIRED: ["ai_chat_steam_store_login_required", "请在当前 Steam 商店登录后重试。"],
+      STEAM_WISHLIST_READ_FAILED: ["ai_chat_steam_wishlist_read_failed", "Steam 未返回可核对的愿望单状态。"],
+      STEAM_WISHLIST_WRITE_FAILED: ["ai_chat_steam_wishlist_write_failed", "Steam 拒绝了本次愿望单变更。"],
+      STEAM_WISHLIST_UNCONFIRMED: ["ai_chat_steam_store_unconfirmed", "Steam 写入结果暂未核实，请在商店核对后再操作。"],
+      STEAM_WISHLIST_PRECHECK_EXPIRED: ["ai_chat_steam_store_precheck_expired", "Steam 操作核对已过期，请重新确认。"],
+      STEAM_WISHLIST_CONFIRMATION_REQUIRED: ["ai_chat_approval_scope", "操作超出本次工具的授权范围。请先确认目标，再发起新的工具调用。"],
+      STEAM_LICENSE_PAGE_REQUIRED: ["ai_chat_steam_game_page_required", "请打开一个已登录的 Steam 商店游戏页面后重试。"],
+      STEAM_LICENSE_READ_FAILED: ["ai_chat_steam_license_read_failed", "Steam 未返回可核对的免费领取资格。"],
+      STEAM_LICENSE_WRITE_FAILED: ["ai_chat_steam_license_write_failed", "Steam 拒绝了本次免费领取。"],
+      STEAM_LICENSE_UNCONFIRMED: ["ai_chat_steam_store_unconfirmed", "Steam 写入结果暂未核实，请在商店核对后再操作。"],
+      STEAM_WALLET_READ_FAILED: ["ai_chat_steam_wallet_read_failed", "Steam 钱包未返回可核对的数据。"],
+      STEAM_WALLET_READ_TIMEOUT: ["ai_chat_steam_wallet_read_timeout", "读取 Steam 钱包超时，请稍后重试。"],
+      STEAM_WALLET_READ_NETWORK: ["ai_chat_steam_wallet_read_network", "无法连接 Steam 钱包，请检查网络后重试。"],
+      STEAM_WALLET_READ_HTTP: ["ai_chat_steam_wallet_read_http", "Steam 钱包请求失败（HTTP $parameter$）。"],
       WORKFLOW_QUERY_RECONFIGURE: ["workflow_query_reconfigure", "这条查询的输入已更新，请重新配置。"],
       WORKFLOW_TOOL_UNAVAILABLE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
       WORKFLOW_LIBRARY_UNAVAILABLE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
@@ -1400,7 +1478,8 @@
         if (error) failed(error, notice);
         else {
           notice.remove();
-          if (process && answer?.content?.trim() && !answer.interrupted && !process.details.contains(document.activeElement))
+          if (process && answer?.content?.trim() && !answer.interrupted && !process.details.contains(document.activeElement) &&
+              !Array.from(tools.values()).some(({ step }) => showSteamToolIssue(step)))
             process.close();
         }
         const references = answer ? [...(answer.sources ?? []), ...sources.filter(source => source.transient)]
@@ -1421,11 +1500,15 @@
     const approvalMode = composerView?.getApprovalMode() ?? "ask";
     const reasoning = composerView?.getReasoning();
     const preference = thread.composer && { ...thread.composer, serviceId, reasoning };
+    const previousComposer = thread.composer?.serviceId;
+    const model = selectedService();
+    // 旧默认编号解析到真实默认时仍表示同一个选择
+    const replacedComposer = thread.revision && previousComposer && previousComposer !== serviceId &&
+      !(previousComposer === STAI.DEFAULT_SERVICE_ID && model.isDefault) ? previousComposer : undefined;
     const searchEnabled = thread.searchEnabled === true;
     const provider = enabledSearchProvider();
-    const serviceRevision = services.find(item => item.id === serviceId)?.revision;
+    const serviceRevision = model.revision;
     if (desktop) stashDraft();
-    else thread.serviceId = serviceId;
     let images = [];
     if (composerView?.imageCount()) {
       busy(true);
@@ -1454,15 +1537,14 @@
       approvalVersion: STAI.CHAT_APPROVAL_VERSION, supportsWishlistApproval: true, supportsCommerceApproval: true, supportsCheckoutApproval: true,
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
+      ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),
       ...(images.length && { images }) };
     try {
-      thread = await call("send", request, (update, decide) => {
+      applyThreadUpdate(await call("send", request, (update, decide) => {
         if (update.type === "usage") { liveUsage = update.usage; syncUsage(); }
         else if (update.type === "compaction") beginCompaction();
         else reply.progress(update, decide);
-      });
-      thread.composer = preference;
-      thread.searchEnabled = searchEnabled;
+      }));
       liveUsage = undefined;
       composerView?.clearImages();
       finishCompaction();
@@ -1478,6 +1560,7 @@
           const latest = await call("read", { id: thread.id });
           if (!latest) throw new Error("AI chat history record unavailable");
           thread = latest;
+          modelSelection = undefined;
           render();
           transcript.append(question, reply.row);
         }
@@ -1494,8 +1577,6 @@
   async function init() {
     await STI18n.ready();
     document.documentElement.lang = STI18n.intlLocale();
-    document.title = name;
-    document.querySelector("h1").textContent = name;
     for (const node of document.querySelectorAll("[data-text]")) node.textContent = text(node.dataset.text, node.textContent);
     iconControl(toolsTrigger, toolsTrigger.textContent);
     if (pane) mountPane();
@@ -1504,13 +1585,17 @@
     chrome.storage.onChanged.addListener(onPreferenceChanged);
     const version = toolSyncVersion;
     const [prefs, state] = await Promise.all([
-      STSettingsBus.rawGet([sendShortcutKey], { owner: "settings:ai-chat", reason: "chat-send-shortcut", strict: true }),
+      STSettingsBus.rawGet([sendShortcutKey, chatNickname.storageKey], {
+        owner: "settings:ai-chat", reason: "chat-preferences", strict: true,
+      }),
       call("state"),
     ]);
     if (version === toolSyncVersion) renderTools(state.tools);
+    if (!nicknameChanged) applyNickname(prefs[chatNickname.storageKey]);
     if (!sendShortcutChanged) applySendShortcut(prefs[sendShortcutKey]);
     if (!searchSettingsChanged && state.search) searchSettings = state.search;
     ({ threads: records, services } = state);
+    servicesReadFailed = state.servicesError === "CHAT_MODEL_LIST_READ_FAILED";
     thread = records.length ? await call("read", { id: records[0].id }) : newThread();
     render();
     if (web && document.hasFocus() && document.activeElement === document.body) history.focus();

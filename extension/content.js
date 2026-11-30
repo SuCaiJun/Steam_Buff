@@ -136,6 +136,7 @@
   const USER_NAMES_ACCESS_ATTR = "data-steam-buff-user-names-access-revision";
   const USER_NAMES_REQ_ATTR = "data-steam-buff-user-names-request";
   const USER_NAMES_RES_ATTR = "data-steam-buff-user-names-response";
+  const USER_NAMES_PROGRESS_ATTR = "data-steam-buff-user-names-reference-progress";
   const API_NAME_REFERENCE = `${CFG.steamBuff("/store/names")}?sources=community`;
   const API_FREE_NAME_REFERENCE = `${CFG.steamBuff("/names/resolve")}?sources=community`;
   const AI_SERVICE = "steam-buff.ai";
@@ -2232,7 +2233,10 @@
 
   function postUserNames(data) {
     try {
-      root()?.setAttribute(data.type === "table-settings-get-result" || data.type === "table-settings-save-result" ? globalThis.STNameTable.RESPONSE : USER_NAMES_RES_ATTR, JSON.stringify({
+      const table = data.type === "table-settings-get-result" || data.type === "table-settings-save-result";
+      const attribute = table ? globalThis.STNameTable.RESPONSE
+        : data.type === "reference-many-progress" ? USER_NAMES_PROGRESS_ATTR : USER_NAMES_RES_ATTR;
+      root()?.setAttribute(attribute, JSON.stringify({
         script: "library-independent-name",
         side: "content",
         ...data,
@@ -2515,7 +2519,7 @@
   }
 
   // 单条与批量共用社区查询校验；一次批量始终绑定同一账号，取消后不再发下一批
-  async function queryNameReferences(appids, diagnostics = {}, cancelled = () => false, readOwner = independentNameOwner, endpoint = API_NAME_REFERENCE) {
+  async function queryNameReferences(appids, diagnostics = {}, cancelled = () => false, readOwner = independentNameOwner, endpoint = API_NAME_REFERENCE, onProgress) {
     if (!Array.isArray(appids) || !appids.length || appids.some(appid => !Number.isSafeInteger(appid) || appid <= 0) || new Set(appids).size !== appids.length) {
       const error = new Error("无效的 AppID");
       error.code = 400;
@@ -2547,6 +2551,7 @@
           || (row.source === "community" && !row.name.trim())) throw new TypeError("社区参考名称响应格式错误");
         out.push({ appid: row.appid, name: row.name.trim() });
       }
+      onProgress?.(out.length);
     }
     return out;
   }
@@ -2603,7 +2608,9 @@
         const run = { cancelled: false };
         referenceRuns.set(rid, run);
         try {
-          const rows = await queryNameReferences(data.appids, diagnostics, () => run.cancelled);
+          const rows = await queryNameReferences(data.appids, diagnostics, () => run.cancelled, independentNameOwner, API_NAME_REFERENCE, completed => {
+            if (completed < data.appids.length) postUserNames({ type: "reference-many-progress", rid, completed });
+          });
           postUserNames({ type: "reference-many-result", rid, ok: true, rows });
         } finally {
           referenceRuns.delete(rid);
@@ -2814,6 +2821,29 @@
     });
   }
 
+  let steamChatNicknameRead = 0;
+  async function writeSteamChatNickname(change) {
+    const context = globalThis.STPageContext.snapshot();
+    const el = root();
+    if (!el || context.domain !== "steam" || !(context.title === "Steam" || context.steam.aboutMain)) return;
+    const { storageKey, steamAttribute, steamChangedEvent, normalize } = CFG.aiChatNickname;
+    const read = ++steamChatNicknameRead;
+    try {
+      // 备用存储监听已携带新值，避免较早发起的读取覆盖它
+      const value = change ? change.newValue : (await globalThis.STSettingsBus.rawGet([storageKey], {
+        owner: "extension:content", reason: "steam-chat-nickname", strict: true,
+      }))[storageKey];
+      if (read !== steamChatNicknameRead) return;
+      const name = normalize(value);
+      if (el.getAttribute(steamAttribute) === name) return;
+      el.setAttribute(steamAttribute, name);
+      document.dispatchEvent(new Event(steamChangedEvent));
+    } catch (error) {
+      globalThis.STLoggerFactory.reportError(error, { domain: "steam", feature: "ai-chat", event: "chat-nickname-read-failed",
+        message: "读取 Steam AI 对话昵称失败", level: "warn", phase: "settings" });
+    }
+  }
+
   async function writeSteamSettings(options = {}) {
     const el = root();
     if (!el) {
@@ -2880,6 +2910,7 @@
       if (globalThis.STSettingsBus?.subscribe) {
         globalThis.STSettingsBus.subscribe((event) => {
           const keys = event.changedKeys || [];
+          if (keys.includes(CFG.aiChatNickname.storageKey)) void writeSteamChatNickname();
           const achievementUpdate = achievementTranslateSettingsChanged(keys);
           const localeHit = keys.includes(UI_LOCALE_KEY);
           const membershipHit = keys.includes(MEMBERSHIP_KEY);
@@ -2908,6 +2939,8 @@
         if (area !== "local") {
           return;
         }
+        if (Object.hasOwn(changes, CFG.aiChatNickname.storageKey))
+          void writeSteamChatNickname(changes[CFG.aiChatNickname.storageKey]);
         achievementTranslateSettingsChanged(Object.keys(changes))?.catch(error => {
           globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "steam-achievement-translate", event: "achievement-target-read-failed", message: "读取成就翻译目标语言失败", level: "error", phase: "settings" });
         });
@@ -3023,6 +3056,7 @@
       });
     }
 
+    void writeSteamChatNickname();
     writeSteamSettings({
       notifyDisabled: false,
       onPhase: (phase) => {

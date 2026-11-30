@@ -42,7 +42,7 @@
       }
       .settings-cloud-card { margin: 0; }
       @media (min-width: 460px) {
-        .settings-cloud-card .settings-row:not(.cloud-dav-actions) { flex-direction: row; align-items: center; }
+        .settings-cloud-card .settings-row { flex-direction: row; align-items: center; }
         .settings-cloud-card .settings-value { width: auto; justify-content: flex-end; }
         .settings-cloud-card .settings-control { width: min(280px, 100%); }
         .settings-cloud-card .switch { margin: 0; }
@@ -70,6 +70,22 @@
     });
     await ui.refresh(shadow);
     const card = panel.querySelector(".settings-cloud-card");
+    let highlighted;
+    const locate = event => {
+      const data = event.data;
+      if (event.source !== window.parent || event.origin !== parentOrigin.origin || data?.type !== "steam-buff-cloud-card"
+        || data.action !== "locate" || !Number.isSafeInteger(data.ticket) || typeof data.id !== "string") return;
+      const target = ui.searchTarget(shadow, data.id);
+      if (!target) return;
+      highlighted?.removeAttribute("data-settings-search-hit");
+      const rect = target.getBoundingClientRect();
+      target.setAttribute("data-settings-search-hit", "");
+      if (target.tabIndex < 0) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      highlighted = target;
+      post("located", { ticket: data.ticket, top: Math.max(0, rect.top), height: rect.height });
+    };
+    window.addEventListener("message", locate);
     let height = 0;
     const report = () => {
       const next = Math.ceil(card.getBoundingClientRect().height);
@@ -79,7 +95,11 @@
     };
     const observer = new ResizeObserver(report);
     observer.observe(card);
-    window.addEventListener("pagehide", () => { observer.disconnect(); ui.dispose(shadow); }, { once: true });
+    window.addEventListener("pagehide", () => {
+      observer.disconnect();
+      window.removeEventListener("message", locate);
+      ui.dispose(shadow);
+    }, { once: true });
     report();
   }
 

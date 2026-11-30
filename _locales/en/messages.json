@@ -232,6 +232,27 @@
   "settings_shell_navLabel": {
     "message": "Setting Categories"
   },
+  "settings_search_label": {
+    "message": "Search settings"
+  },
+  "settings_search_empty": {
+    "message": "No matching settings"
+  },
+  "settings_search_unavailable": {
+    "message": "This setting couldn’t be located."
+  },
+  "settings_search_unsavedTitle": {
+    "message": "Unsaved changes"
+  },
+  "settings_search_unsavedBody": {
+    "message": "You may lose unsaved changes when switching categories."
+  },
+  "settings_search_leave": {
+    "message": "Switch category"
+  },
+  "settings_search_seriesColor": {
+    "message": "Line color"
+  },
   "settings_uiLocale_title": {
     "message": "Interface Language"
   },
@@ -300,8 +321,29 @@
       "status": { "content": "$1" }
     }
   },
+  "settings_cloud_storageFailed": {
+    "message": "This device could not save the sync configuration or status. Try again later."
+  },
+  "settings_cloud_davLocked": {
+    "message": "The WebDAV file is locked. Try again later."
+  },
+  "settings_cloud_davNoSpace": {
+    "message": "The WebDAV server is out of storage space."
+  },
   "settings_cloud_officialUnavailable": {
-    "message": "Steam Buff cloud backup or its independent archive is temporarily unavailable."
+    "message": "The Steam Buff cloud backup service is temporarily unavailable."
+  },
+  "settings_cloud_officialStorageWrite": {
+    "message": "Steam Buff could not write the backup to its database. Try again later."
+  },
+  "settings_cloud_officialStorageRead": {
+    "message": "Steam Buff could not read the backup from its database. Try again later."
+  },
+  "settings_cloud_officialHttpFailed": {
+    "message": "Steam Buff cloud backup request failed (HTTP $status$).",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   },
   "settings_cloud_davPermission": {
     "message": "WebDAV site access was not granted."
@@ -373,7 +415,7 @@
     "message": "Finish pairing"
   },
   "settings_cloud_recoveryChanged": {
-    "message": "The recovery file waiting to be saved has changed. Reopen Device management."
+    "message": "The pending recovery file has changed. Reopen Backup files."
   },
   "settings_cloud_pairRequest": {
     "message": "Pair this browser"
@@ -451,7 +493,7 @@
     "message": "This device is authorized. You can turn on cloud sync or sync now."
   },
   "settings_cloud_deviceRequired": {
-    "message": "This browser is waiting for authorization. Pair it in Device management."
+    "message": "This browser is not authorized yet. Pair a device or use a recovery file."
   },
   "settings_cloud_deviceAlreadyAuthorized": {
     "message": "This browser is already authorized."
@@ -487,7 +529,7 @@
     "message": "Too many backup requests. Try again shortly."
   },
   "settings_cloud_objectsMissing": {
-    "message": "The Steam Buff cloud backup is missing encrypted parts. Restore it from the independent archive."
+    "message": "The Steam Buff cloud backup is missing encrypted achievement translation data."
   },
   "settings_cloud_consentOfficial": {
     "message": "API keys, settings and achievement translations are encrypted on this device before upload to Steam Buff. An authorized device or your recovery file can decrypt them."
@@ -513,8 +555,17 @@
   "settings_cloud_webdavPasswordSaved": {
     "message": "Saved"
   },
-  "settings_cloud_webdavTestSave": {
-    "message": "Test connection and save"
+  "settings_cloud_webdavTest": {
+    "message": "Test connection"
+  },
+  "settings_cloud_webdavSave": {
+    "message": "Save configuration"
+  },
+  "settings_cloud_webdavTestPassed": {
+    "message": "Connection test passed."
+  },
+  "settings_cloud_webdavTestRequired": {
+    "message": "Test the current WebDAV connection again before saving."
   },
   "settings_cloud_webdavTesting": {
     "message": "Testing WebDAV connection…"
@@ -523,7 +574,7 @@
     "message": "Test and save your WebDAV connection first."
   },
   "settings_cloud_webdavSaved": {
-    "message": "Connection saved. You can now enable cloud sync."
+    "message": "WebDAV configuration saved."
   },
   "settings_cloud_remoteDeleted": {
     "message": "The remote backup is gone. Turn sync off and back on to create a new backup."
@@ -543,6 +594,9 @@
   "settings_cloud_conflictMessage": {
     "message": "Local and remote settings or achievement translations conflict. Choose which version to keep for the conflicts. Other translations will be merged."
   },
+  "settings_cloud_resolveConflict": {
+    "message": "Resolve conflict"
+  },
   "settings_cloud_conflictNotice": {
     "message": "Local settings and the remote backup differ."
   },
@@ -559,7 +613,7 @@
     "message": "Delete remote backup?"
   },
   "settings_cloud_resetMessage": {
-    "message": "This removes the active cloud backup and turns off sync on this device. Local data and separate archives are kept."
+    "message": "This will delete the current cloud backup and turn off sync on this device. Your local data will be kept."
   },
   "settings_category_extension_settings_name": {
     "message": "Extension Settings"
@@ -712,7 +766,7 @@
     "message": "Enable or disable AI requests."
   },
   "settings_feature_third_party_services_name": {
-    "message": "Third-Party Service Configuration"
+    "message": "Data Service Settings"
   },
   "settings_feature_third_party_services_desc": {
     "message": "Control whether third-party data services are enabled and configure the IsThereAnyDeal API key."
@@ -5238,13 +5292,19 @@
     "message": "The ITAD test endpoint returned an invalid response."
   },
   "settings_thirdParty_saveFailed": {
-    "message": "Could not save third-party service settings. Try again later."
+    "message": "Could not save data service settings. Try again shortly."
   },
   "settings_thirdParty_saveException": {
-    "message": "An error occurred while saving third-party service settings. Try again later."
+    "message": "An error occurred while saving data service settings. Try again shortly."
   },
   "settings_thirdParty_testTitle": {
     "message": "ITAD test"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "Enter a valid ITAD API key. Empty the field to clear it."
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "The ITAD key changed in another settings window. Edit it again before saving."
   },
   "settings_thirdParty_keyRequired": {
     "message": "Enter an ITAD API Key first."
@@ -5265,7 +5325,7 @@
     "message": "Received a response from the ITAD test endpoint."
   },
   "settings_thirdParty_title": {
-    "message": "Third-party services"
+    "message": "Third-Party Extensions"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "ITAD Key configured"
@@ -5273,23 +5333,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "ITAD Key not configured"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "Test ITAD"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "Loading the Steam key form…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "Configure Steam key"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "Couldn't load the Steam key form. Reopen settings to try again."
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "Clear key"
+  "settings_ai_headerValueRequired": {
+    "message": "The header has changed. Enter the credential for it again."
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "Saved. Leave blank to keep"
+  "onboarding_clearCredentialDraft": {
+    "message": "Clear input"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "Key will be cleared on save"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam"
+  },
+  "settings_thirdParty_test": {
+    "message": "Test"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API key verified."
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "Enter a Steam Web API key first."
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Check the format of the Steam Web API key and try again."
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam rejected this key. Check the key and its permissions."
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam is rate-limiting requests. Try again shortly."
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "The Steam test timed out. Try again shortly."
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam returned an unexpected response."
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam test failed (HTTP $status$).",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "The Steam test failed. Try again shortly."
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "Could not read key status"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "The Steam key changed in another settings window. Edit it again before saving."
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "Could not load third-party price data. Try again later."
@@ -9249,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "Loading messages timed out. Try again."
   },
+  "messageCenter_noReply": {
+    "message": "The Steam Buff background service did not respond. Try again."
+  },
+  "messageCenter_invalidReply": {
+    "message": "The Steam Buff background service returned an invalid response. Try again."
+  },
+  "messageCenter_connectionFailed": {
+    "message": "Could not connect to the message center. Try again."
+  },
   "messageCenter_loadFailed": {
     "message": "Could not load messages"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "Refresh failed"
   },
   "messageCenter_preparingWindow": {
     "message": "Preparing message window…"
@@ -11708,6 +11818,12 @@
   "settings_ai_services_section": {
     "message": "Service list"
   },
+  "settings_ai_chat_nickname": {
+    "message": "AI chat nickname"
+  },
+  "settings_ai_chat_nickname_desc": {
+    "message": "Clear the field and save to restore the default nickname."
+  },
   "settings_ai_chat_prompt": {
     "message": "Linked prompt"
   },
@@ -11751,6 +11867,12 @@
   },
   "ai_chat_assistant": {
     "message": "Steam Buff AI assistant"
+  },
+  "ai_chat_no_available_models": {
+    "message": "No models are available. Configure or enable a model in Extension Settings → AI Services."
+  },
+  "ai_chat_model_list_read_failed": {
+    "message": "Could not load the model list."
   },
   "ai_chat_setup_service": {
     "message": "Set up an available service in Extension Settings → AI Services."
@@ -11894,6 +12016,99 @@
   },
   "ai_chat_automation_reset": {
     "message": "Automation is being reset. Try again when it finishes."
+  },
+  "ai_chat_tool_continue": {
+    "message": "Next step"
+  },
+  "ai_chat_steam_open_store": {
+    "message": "Open Steam Store"
+  },
+  "ai_chat_steam_store_page_required": {
+    "message": "Open a signed-in Steam Store page and try again."
+  },
+  "ai_chat_steam_cart_page_required": {
+    "message": "Open the Steam cart for the current account."
+  },
+  "ai_chat_steam_store_login_required": {
+    "message": "Sign in to the Steam Store and try again."
+  },
+  "ai_chat_steam_store_changed": {
+    "message": "The Steam page, account, region, or confirmed items changed. Review the operation again."
+  },
+  "ai_chat_steam_cart_busy": {
+    "message": "Another cart operation is in progress for this account. Try again shortly."
+  },
+  "ai_chat_steam_store_rate_limited": {
+    "message": "Steam is rate limiting requests. Try again later."
+  },
+  "ai_chat_steam_cart_read_failed": {
+    "message": "Steam did not return verifiable cart data."
+  },
+  "ai_chat_steam_cart_read_timeout": {
+    "message": "The Steam cart request timed out. Try again shortly."
+  },
+  "ai_chat_steam_cart_read_network": {
+    "message": "Could not reach the Steam Store. Check your connection and try again."
+  },
+  "ai_chat_steam_cart_read_http": {
+    "message": "The Steam cart request failed (HTTP $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_store_precheck_expired": {
+    "message": "The Steam operation check expired. Confirm again."
+  },
+  "ai_chat_steam_cart_price_changed": {
+    "message": "The Steam cart price changed. Review it again."
+  },
+  "ai_chat_steam_store_unconfirmed": {
+    "message": "The result could not be verified. Check the Steam Store before trying again."
+  },
+  "ai_chat_steam_game_page_required": {
+    "message": "Open a signed-in Steam Store game page and try again."
+  },
+  "ai_chat_steam_wishlist_read_failed": {
+    "message": "Steam did not return a verifiable wishlist state."
+  },
+  "ai_chat_steam_wishlist_write_failed": {
+    "message": "Steam rejected the wishlist change."
+  },
+  "ai_chat_steam_license_read_failed": {
+    "message": "Steam did not return verifiable free claim eligibility."
+  },
+  "ai_chat_steam_license_write_failed": {
+    "message": "Steam rejected this free claim."
+  },
+  "ai_chat_steam_wallet_read_failed": {
+    "message": "Steam did not return verifiable wallet data."
+  },
+  "ai_chat_steam_cart_read_result": {
+    "message": "Steam cart request failed (EResult $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_cart_read_page_unavailable": {
+    "message": "The extension couldn't access the selected Steam Store page. Refresh it and check the extension's site access."
+  },
+  "ai_chat_steam_wallet_read_timeout": {
+    "message": "The Steam Wallet request timed out. Try again shortly."
+  },
+  "ai_chat_steam_wallet_read_network": {
+    "message": "Unable to reach Steam Wallet. Check your connection and try again."
+  },
+  "ai_chat_steam_wallet_read_http": {
+    "message": "Steam Wallet request failed (HTTP $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
   },
   "ai_chat_steam_connection_unavailable": {
     "message": "The Steam data connection is unavailable. Open your Steam Library and try again."
@@ -12455,7 +12670,7 @@
     "message": "AI chat in the Steam client"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "Show the AI chat button in the bottom-right corner of the main Steam window."
+    "message": "Show the AI chat button in the bottom-right corner of the Steam Library's Home, Collections, and Downloads pages."
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "Send shortcut"
@@ -15604,6 +15819,51 @@
   },
   "settings_ai_search_invalid_key": {
     "message": "Enter a valid API key."
+  },
+  "settings_ai_search_test_hint": {
+    "message": "Runs one search and may use your provider's quota."
+  },
+  "settings_ai_search_test_success": {
+    "message": "Search succeeded. Found $count$.",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_empty": {
+    "message": "Search completed with no usable results."
+  },
+  "settings_ai_search_test_auth": {
+    "message": "Authentication failed. Check the API key."
+  },
+  "settings_ai_search_test_http": {
+    "message": "Search request failed (HTTP $status$).",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_provider_error": {
+    "message": "The search service returned error code $code$.",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_read_failed": {
+    "message": "Couldn't read the saved search API key. Reopen Settings and try again."
+  },
+  "settings_ai_search_test_source": {
+    "message": "The search service cannot be tested from this page."
+  },
+  "settings_ai_search_test_permission": {
+    "message": "Search domain access is required. Test again and allow access."
+  },
+  "settings_ai_search_test_failed": {
+    "message": "Search test failed. Check the diagnostic logs and try again."
+  },
+  "settings_ai_search_test_no_reply": {
+    "message": "The extension returned no valid test result. Try again."
+  },
+  "settings_ai_search_test_cancelled": {
+    "message": "Search test canceled."
   },
   "ai_chat_web_search": {
     "message": "Web search"

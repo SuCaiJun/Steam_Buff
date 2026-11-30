@@ -232,6 +232,27 @@
   "settings_shell_navLabel": {
     "message": "設定分類"
   },
+  "settings_search_label": {
+    "message": "搜尋設定"
+  },
+  "settings_search_empty": {
+    "message": "找不到相關設定"
+  },
+  "settings_search_unavailable": {
+    "message": "暫時無法定位這項設定。"
+  },
+  "settings_search_unsavedTitle": {
+    "message": "有未儲存的變更"
+  },
+  "settings_search_unsavedBody": {
+    "message": "切換分類可能會遺失未儲存的變更。"
+  },
+  "settings_search_leave": {
+    "message": "切換分類"
+  },
+  "settings_search_seriesColor": {
+    "message": "線條顏色"
+  },
   "settings_uiLocale_title": {
     "message": "介面語言"
   },
@@ -300,8 +321,29 @@
       "status": { "content": "$1" }
     }
   },
+  "settings_cloud_storageFailed": {
+    "message": "本機未能儲存雲端同步設定或狀態。請稍後重試。"
+  },
+  "settings_cloud_davLocked": {
+    "message": "WebDAV 檔案已鎖定，請稍後重試。"
+  },
+  "settings_cloud_davNoSpace": {
+    "message": "WebDAV 儲存空間不足。"
+  },
   "settings_cloud_officialUnavailable": {
-    "message": "官方雲端備份或獨立封存暫時無法使用。"
+    "message": "官方雲端備份服務暫時無法使用。"
+  },
+  "settings_cloud_officialStorageWrite": {
+    "message": "官方雲端備份寫入資料庫失敗。請稍後重試。"
+  },
+  "settings_cloud_officialStorageRead": {
+    "message": "官方雲端備份讀取資料庫失敗。請稍後重試。"
+  },
+  "settings_cloud_officialHttpFailed": {
+    "message": "官方雲端備份請求失敗（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   },
   "settings_cloud_davPermission": {
     "message": "未取得 WebDAV 站點的存取權限。"
@@ -373,7 +415,7 @@
     "message": "完成配對"
   },
   "settings_cloud_recoveryChanged": {
-    "message": "待儲存的復原檔已變更，請重新開啟「裝置管理」。"
+    "message": "待儲存的復原檔已變更，請重新開啟備份檔案入口。"
   },
   "settings_cloud_pairRequest": {
     "message": "配對此瀏覽器"
@@ -451,7 +493,7 @@
     "message": "本機已獲授權。你可以開啟雲端同步或立即同步。"
   },
   "settings_cloud_deviceRequired": {
-    "message": "此瀏覽器尚未獲授權。請在「裝置管理」中配對。"
+    "message": "此瀏覽器尚未獲得授權。請配對裝置或使用復原檔。"
   },
   "settings_cloud_deviceAlreadyAuthorized": {
     "message": "此瀏覽器已獲授權。"
@@ -487,7 +529,7 @@
     "message": "備份要求過於頻繁，請稍後重試。"
   },
   "settings_cloud_objectsMissing": {
-    "message": "官方雲端備份缺少加密分片，請從獨立封存還原。"
+    "message": "官方雲端備份缺少加密的成就翻譯分片。"
   },
   "settings_cloud_consentOfficial": {
     "message": "API 金鑰、設定和成就譯文會在本機加密後上傳至 Steam Buff。可用已授權的裝置或復原檔解密。"
@@ -513,8 +555,17 @@
   "settings_cloud_webdavPasswordSaved": {
     "message": "已儲存"
   },
-  "settings_cloud_webdavTestSave": {
-    "message": "測試連線並儲存"
+  "settings_cloud_webdavTest": {
+    "message": "測試連線"
+  },
+  "settings_cloud_webdavSave": {
+    "message": "儲存設定"
+  },
+  "settings_cloud_webdavTestPassed": {
+    "message": "連線測試通過。"
+  },
+  "settings_cloud_webdavTestRequired": {
+    "message": "請重新測試目前的 WebDAV 連線後再儲存。"
   },
   "settings_cloud_webdavTesting": {
     "message": "正在測試 WebDAV 連線…"
@@ -523,7 +574,7 @@
     "message": "請先測試並儲存 WebDAV 連線。"
   },
   "settings_cloud_webdavSaved": {
-    "message": "連線已儲存，可以開啟雲端同步。"
+    "message": "WebDAV 設定已儲存。"
   },
   "settings_cloud_remoteDeleted": {
     "message": "遠端備份已不存在。關閉後再開啟雲端同步，就能建立新備份。"
@@ -543,6 +594,9 @@
   "settings_cloud_conflictMessage": {
     "message": "本機與遠端的設定或成就譯文有衝突。請選擇衝突部分要保留的版本，其餘譯文會合併。"
   },
+  "settings_cloud_resolveConflict": {
+    "message": "處理衝突"
+  },
   "settings_cloud_conflictNotice": {
     "message": "本機與遠端備份的設定不同。"
   },
@@ -559,7 +613,7 @@
     "message": "刪除遠端備份？"
   },
   "settings_cloud_resetMessage": {
-    "message": "這會刪除目前的雲端同步備份並關閉本機同步。本機資料和獨立封存會保留。"
+    "message": "這會刪除目前的雲端同步備份並關閉本機同步。本機資料會保留。"
   },
   "settings_category_extension_settings_name": {
     "message": "擴充功能設定"
@@ -712,7 +766,7 @@
     "message": "控制 AI 請求是否可用。"
   },
   "settings_feature_third_party_services_name": {
-    "message": "第三方服務設定"
+    "message": "資料服務設定"
   },
   "settings_feature_third_party_services_desc": {
     "message": "控制第三方資料服務是否啟用，以及 IsThereAnyDeal API Key。"
@@ -5238,13 +5292,19 @@
     "message": "ITAD 測試介面回應格式異常。"
   },
   "settings_thirdParty_saveFailed": {
-    "message": "第三方服務設定儲存失敗，請稍後重試。"
+    "message": "資料服務設定儲存失敗，請稍後再試。"
   },
   "settings_thirdParty_saveException": {
-    "message": "第三方服務設定儲存時發生錯誤，請稍後重試。"
+    "message": "資料服務設定儲存時發生錯誤，請稍後再試。"
   },
   "settings_thirdParty_testTitle": {
     "message": "ITAD 測試"
+  },
+  "settings_thirdParty_itadKeyInvalid": {
+    "message": "請填寫有效的 ITAD API Key。需要清除時，請刪空輸入欄。"
+  },
+  "settings_thirdParty_itadKeyChanged": {
+    "message": "ITAD 金鑰已在另一處變更，請重新編輯後儲存。"
   },
   "settings_thirdParty_keyRequired": {
     "message": "請先填寫 ITAD API Key。"
@@ -5265,7 +5325,7 @@
     "message": "已收到 ITAD 測試介面回應。"
   },
   "settings_thirdParty_title": {
-    "message": "第三方服務"
+    "message": "第三方擴充功能"
   },
   "settings_thirdParty_keyConfigured": {
     "message": "已填寫 ITAD Key"
@@ -5273,23 +5333,61 @@
   "settings_thirdParty_keyMissing": {
     "message": "未填寫 ITAD Key"
   },
-  "settings_thirdParty_testConnection": {
-    "message": "測試 ITAD"
+  "settings_thirdParty_steamFormLoading": {
+    "message": "正在載入 Steam 金鑰表單…"
   },
-  "settings_thirdParty_steamKeyOpen": {
-    "message": "設定 Steam 金鑰"
+  "settings_thirdParty_steamFormFailed": {
+    "message": "無法載入 Steam 金鑰表單，請重新開啟設定。"
   },
-  "settings_thirdParty_steamKeyClear": {
-    "message": "清除金鑰"
+  "settings_ai_headerValueRequired": {
+    "message": "請求標頭已變更，請重新輸入對應的憑據值。"
   },
-  "settings_thirdParty_steamKeySaved": {
-    "message": "已儲存，留空保留"
+  "onboarding_clearCredentialDraft": {
+    "message": "清空輸入"
   },
-  "settings_thirdParty_steamKeyPendingClear": {
-    "message": "儲存後清除金鑰"
+  "settings_thirdParty_steamSection": {
+    "message": "Steam 相關"
+  },
+  "settings_thirdParty_test": {
+    "message": "測試"
+  },
+  "settings_thirdParty_steamTestSucceeded": {
+    "message": "Steam Web API Key 驗證成功。"
+  },
+  "settings_thirdParty_steamKeyRequired": {
+    "message": "請先填寫 Steam Web API Key。"
+  },
+  "settings_thirdParty_steamKeyInvalid": {
+    "message": "Steam Web API Key 格式無效，請檢查後再試。"
+  },
+  "settings_thirdParty_steamKeyDenied": {
+    "message": "Steam 拒絕了此金鑰，請核對金鑰與權限。"
+  },
+  "settings_thirdParty_steamTestRateLimited": {
+    "message": "Steam 請求過於頻繁，請稍後再試。"
+  },
+  "settings_thirdParty_steamTestTimeout": {
+    "message": "Steam 測試逾時，請稍後再試。"
+  },
+  "settings_thirdParty_steamTestInvalidResponse": {
+    "message": "Steam 傳回的資料格式異常。"
+  },
+  "settings_thirdParty_steamTestHttpError": {
+    "message": "Steam 測試失敗（HTTP $status$）。",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_thirdParty_steamTestFailed": {
+    "message": "Steam 測試失敗，請稍後再試。"
   },
   "settings_thirdParty_steamKeyStatusFailed": {
     "message": "無法讀取金鑰狀態"
+  },
+  "settings_thirdParty_steamKeyChanged": {
+    "message": "Steam 金鑰已在另一處變更，請重新編輯後儲存。"
   },
   "store_dataDisplay_thirdPartyLoadFailed": {
     "message": "第三方價格資料載入失敗，請稍後重試。"
@@ -9249,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "讀取訊息超時，請重試"
   },
+  "messageCenter_noReply": {
+    "message": "Steam Buff 背景服務未回傳訊息，請重試"
+  },
+  "messageCenter_invalidReply": {
+    "message": "Steam Buff 背景服務回應格式異常，請重試"
+  },
+  "messageCenter_connectionFailed": {
+    "message": "訊息中心連線失敗，請重試"
+  },
   "messageCenter_loadFailed": {
     "message": "訊息載入失敗"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "重新整理失敗"
   },
   "messageCenter_preparingWindow": {
     "message": "訊息視窗正在準備…"
@@ -11708,6 +11818,12 @@
   "settings_ai_services_section": {
     "message": "服務清單"
   },
+  "settings_ai_chat_nickname": {
+    "message": "AI 對話暱稱"
+  },
+  "settings_ai_chat_nickname_desc": {
+    "message": "清空並儲存可恢復預設暱稱。"
+  },
   "settings_ai_chat_prompt": {
     "message": "關聯提示詞"
   },
@@ -11751,6 +11867,12 @@
   },
   "ai_chat_assistant": {
     "message": "Steam Buff AI 助手"
+  },
+  "ai_chat_no_available_models": {
+    "message": "沒有可用模型。請在「擴充設定 → AI 服務」設定或啟用模型。"
+  },
+  "ai_chat_model_list_read_failed": {
+    "message": "讀取模型清單失敗。"
   },
   "ai_chat_setup_service": {
     "message": "請前往「擴充功能設定 → AI 服務」設定可用的服務。"
@@ -11894,6 +12016,99 @@
   },
   "ai_chat_automation_reset": {
     "message": "自動化正在恢復出廠設定，請稍後再試。"
+  },
+  "ai_chat_tool_continue": {
+    "message": "下一步"
+  },
+  "ai_chat_steam_open_store": {
+    "message": "開啟 Steam 商店"
+  },
+  "ai_chat_steam_store_page_required": {
+    "message": "請開啟一個已登入的 Steam 商店頁面後再試一次。"
+  },
+  "ai_chat_steam_cart_page_required": {
+    "message": "請開啟目前帳號已登入的 Steam 購物車。"
+  },
+  "ai_chat_steam_store_login_required": {
+    "message": "請在目前的 Steam 商店登入後再試一次。"
+  },
+  "ai_chat_steam_store_changed": {
+    "message": "Steam 頁面、帳號、地區或已確認的商品已變更，請重新核對。"
+  },
+  "ai_chat_steam_cart_busy": {
+    "message": "目前帳號仍有購物車操作正在進行，請稍後再試。"
+  },
+  "ai_chat_steam_store_rate_limited": {
+    "message": "Steam 暫時限制了請求頻率，請稍後再試。"
+  },
+  "ai_chat_steam_cart_read_failed": {
+    "message": "Steam 未傳回可核對的購物車資料。"
+  },
+  "ai_chat_steam_cart_read_timeout": {
+    "message": "讀取 Steam 購物車逾時，請稍後再試。"
+  },
+  "ai_chat_steam_cart_read_network": {
+    "message": "無法連線到 Steam 商店，請檢查網路後再試。"
+  },
+  "ai_chat_steam_cart_read_http": {
+    "message": "Steam 購物車請求失敗（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_store_precheck_expired": {
+    "message": "Steam 操作核對已逾期，請重新確認。"
+  },
+  "ai_chat_steam_cart_price_changed": {
+    "message": "Steam 購物車中的價格已變動，請重新核對。"
+  },
+  "ai_chat_steam_store_unconfirmed": {
+    "message": "Steam 寫入結果尚未核實，請在商店確認後再操作。"
+  },
+  "ai_chat_steam_game_page_required": {
+    "message": "請開啟一個已登入的 Steam 商店遊戲頁面後再試一次。"
+  },
+  "ai_chat_steam_wishlist_read_failed": {
+    "message": "Steam 未傳回可核對的願望清單狀態。"
+  },
+  "ai_chat_steam_wishlist_write_failed": {
+    "message": "Steam 拒絕了本次願望清單變更。"
+  },
+  "ai_chat_steam_license_read_failed": {
+    "message": "Steam 未傳回可核對的免費領取資格。"
+  },
+  "ai_chat_steam_license_write_failed": {
+    "message": "Steam 拒絕了本次免費領取。"
+  },
+  "ai_chat_steam_wallet_read_failed": {
+    "message": "Steam 錢包未傳回可核對的資料。"
+  },
+  "ai_chat_steam_cart_read_result": {
+    "message": "Steam 購物車請求失敗（EResult $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_steam_cart_read_page_unavailable": {
+    "message": "擴充功能無法存取所選的 Steam 商店頁面。請重新整理頁面並檢查擴充功能的網站存取權限。"
+  },
+  "ai_chat_steam_wallet_read_timeout": {
+    "message": "讀取 Steam 錢包逾時，請稍後再試。"
+  },
+  "ai_chat_steam_wallet_read_network": {
+    "message": "無法連線到 Steam 錢包，請檢查網路後再試。"
+  },
+  "ai_chat_steam_wallet_read_http": {
+    "message": "Steam 錢包請求失敗（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
   },
   "ai_chat_steam_connection_unavailable": {
     "message": "Steam 資料入口尚未就緒。請開啟 Steam 收藏庫後再試。"
@@ -12455,7 +12670,7 @@
     "message": "用戶端 AI 對話入口"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "在 Steam 用戶端主視窗右下角顯示 AI 對話入口"
+    "message": "在 Steam 收藏庫的首頁、收藏和下載頁面右下角顯示 AI 對話入口"
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "傳送快捷鍵"
@@ -15604,6 +15819,51 @@
   },
   "settings_ai_search_invalid_key": {
     "message": "請輸入有效的 API 金鑰。"
+  },
+  "settings_ai_search_test_hint": {
+    "message": "執行一次實際搜尋，可能會消耗供應商額度。"
+  },
+  "settings_ai_search_test_success": {
+    "message": "測試成功，找到 $count$ 筆結果。",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_empty": {
+    "message": "搜尋完成，未傳回可用結果。"
+  },
+  "settings_ai_search_test_auth": {
+    "message": "金鑰驗證失敗，請檢查 API 金鑰。"
+  },
+  "settings_ai_search_test_http": {
+    "message": "搜尋請求失敗（HTTP $status$）。",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_provider_error": {
+    "message": "搜尋服務傳回錯誤碼 $code$。",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_ai_search_test_read_failed": {
+    "message": "無法讀取本機儲存的搜尋服務金鑰，請重新開啟設定後再試。"
+  },
+  "settings_ai_search_test_source": {
+    "message": "目前頁面無法測試搜尋服務。"
+  },
+  "settings_ai_search_test_permission": {
+    "message": "尚未授權搜尋服務網域，請重新測試並允許存取。"
+  },
+  "settings_ai_search_test_failed": {
+    "message": "搜尋測試失敗，請查看診斷記錄後再試。"
+  },
+  "settings_ai_search_test_no_reply": {
+    "message": "未收到有效的搜尋測試結果，請重試。"
+  },
+  "settings_ai_search_test_cancelled": {
+    "message": "已取消搜尋測試。"
   },
   "ai_chat_web_search": {
     "message": "網路搜尋"

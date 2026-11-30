@@ -18,10 +18,24 @@
   function post(value) {
     root.postMessage({ source: model.BRIDGE, side: "content", ...value }, root.location.origin);
   }
+  function invalidReply(message) {
+    return Object.assign(new TypeError(message), { code: "MESSAGE_CENTER_INVALID_REPLY" });
+  }
+  function validateReply(response) {
+    if (response == null) throw Object.assign(new Error("消息中心后台未返回响应"), { code: "MESSAGE_CENTER_NO_REPLY" });
+    const succeeded = response.success === true && response.value && typeof response.value === "object" && !Array.isArray(response.value);
+    const failed = response.success === false && typeof response.error === "string" && response.error.trim();
+    if (!succeeded && !failed) throw invalidReply("消息中心后台响应格式无效");
+  }
+  function failureCode(error) {
+    if (error?.name === "TimeoutError") return "MESSAGE_CENTER_TIMEOUT";
+    if (error?.code === "MESSAGE_CENTER_NO_REPLY" || error?.code === "MESSAGE_CENTER_INVALID_REPLY") return error.code;
+    return "MESSAGE_CENTER_CONNECTION_FAILED";
+  }
   function covered(response, identityAtStart) {
     if (!response.success) return;
     const value = response.value;
-    if (!Number.isSafeInteger(value?.state?.revision) || value.state.revision < 0 || !Array.isArray(value.unreadRows)) throw new TypeError("消息快照格式无效");
+    if (!Number.isSafeInteger(value.state?.revision) || value.state.revision < 0 || !Array.isArray(value.unreadRows)) throw invalidReply("消息快照格式无效");
     if (pendingRevision !== null && value.state.revision >= pendingRevision) pendingRevision = null;
     if (identityAtStart === identityRevision) identityDirty = false;
     dirty = pendingRevision !== null || identityDirty;
@@ -39,13 +53,14 @@
         type: model.ROUTE, protocol: model.PROTOCOL, action: data.action, id: data.id, actionId: data.actionId, filter: data.filter, before: data.before, kind: data.kind, level: data.level, origin: data.origin, query: data.query, displayLocale: data.displayLocale, requestId: data.rid, withUnread: data.withUnread, expectedSteamAccountId: data.expectedSteamAccountId,
       }, { timeoutMs: data.action === "act" ? 120000 : 12000, logFailures: false });
       if (!active || lifecycle !== generation) return;
+      validateReply(response);
       if (snapshot) covered(response, identityAtStart);
       if (active) post({ ...response, rid: data.rid, reported: response.success === false });
     } catch (error) {
       if (!active || lifecycle !== generation) return;
       if (snapshot) dirty = signals !== signalAtStart;
       root.STLoggerFactory.reportError(error, { domain: "extension", feature: model.FEATURE, event: "message-bridge-failed", message: "消息中心后台通信失败", requestId: data.rid, phase: data.action });
-      if (active) post({ rid: data.rid, success: false, error: "消息中心连接失败，请重试", reported: true });
+      if (active) post({ rid: data.rid, success: false, error: "消息中心连接失败，请重试", errorCode: failureCode(error), reported: true });
     } finally {
       if (lifecycle === generation) { if (snapshot) snapshots--; refresh(); }
     }
@@ -81,6 +96,7 @@
         const change = lastChange, identityAtStart = identityRevision;
         const response = await root.STMessageBus.send({ type: model.ROUTE, protocol: model.PROTOCOL, action: "summary", withUnread: true }, { timeoutMs: 12000, logFailures: false });
         if (!active || lifecycle !== generation) return;
+        validateReply(response);
         covered(response, identityAtStart);
         if (active && response.success && identityAtStart === identityRevision) post({ action: "changed", state: { ...response.value.state, ...(change ? { change } : {}) }, unreadRows: response.value.unreadRows });
         else if (active && !response.success) post({ action: "identity-error", error: response.error });
