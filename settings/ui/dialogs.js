@@ -268,6 +268,7 @@
         }
       }
       layer.addEventListener("click", (event) => {
+        if (options.trustedActions && !event.isTrusted) return;
         const action = event.target.closest("[data-dialog-action]");
         if (action && action.disabled !== true) {
           if (native || typeof options.onAction === "function") void act(action.dataset.dialogAction || "");

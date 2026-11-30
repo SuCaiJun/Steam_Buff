@@ -167,8 +167,8 @@
     });
   }
 
-  /** 网页只提示冲突，用户在独立设置页确认保留哪一份备份 */
-  async function present(payload, dialog, active = () => true) {
+  /** 网页提示冲突，扩展设置页负责确认并提交选择 */
+  async function present(payload, dialog, active = () => true, submit = request) {
     if (!active()) return null;
     if (payload.kind === "upgrade") {
       await dialog({
@@ -214,11 +214,14 @@
       ],
     });
     if (!active() || answer !== "ok") return null;
-    return request({ action: choice === "cloud" ? "use-cloud" : "use-local", channelId: payload.channelId, ticket: payload.ticket });
+    return submit({ action: choice === "cloud" ? "use-cloud" : "use-local", channelId: payload.channelId, ticket: payload.ticket });
   }
 
-  function failureText({ code, status }) {
+  function failureText({ code, status }, fromCard) {
     if (code === "timeout") return tr("common.requestTimedOut", "请求超时，请稍后重试。");
+    if (code === "cloud-network") return tr("common.networkFailed", "网络请求失败，请检查网络连接。");
+    if (code === "cloud-busy") return tr("settings.cloud.cardBusy", "云同步正在处理其他操作，请等当前操作结束后再试。");
+    if (code === "webdav-network") return tr("settings.cloud.davNetwork", "未能连接 WebDAV，请检查网络、服务器地址和连接设置。");
     if (code === "cloud-storage") return tr("settings.cloud.storageFailed", "本机未能保存云同步配置或状态。请稍后重试。");
     if (status === 429) return tr("settings.cloud.rateLimited", "备份请求过于频繁，请稍后重试。");
     if (code === "webdav-http") {
@@ -242,6 +245,17 @@
       return tr("settings.cloud.officialHttpFailed", "官方云备份请求失败（HTTP $status$）。", { status });
     if (code === "cloud-open") return tr("onboarding.openSettingsFailed", "设置中心打开失败，请稍后重试。");
     if (code === "cloud-sender") return tr("settings.cloud.privateSettingsRequired", "请在扩展设置中心操作云同步。");
+    if (code === "cloud-card-context") return tr("settings.cloud.cardContext", "无法验证当前云同步卡片或登录状态。请重新打开扩展设置。");
+    if (code === "cloud-card-confirmation-expired") return tr("settings.cloud.cardConfirmationExpired", "本次确认已失效。请重新打开该操作并确认。");
+    if (code === "cloud-card-confirmation-code") return tr("settings.cloud.cardConfirmationCode", "确认码不正确，请核对后输入。");
+    if (code === "cloud-card-connection") return tr("settings.cloud.cardConnection", "无法连接 Steam Buff 后台。请重新打开扩展设置。");
+    if (code === "cloud-card-response") return tr("settings.cloud.cardResponse", "Steam Buff 后台未返回有效的操作结果。请重新打开扩展设置。");
+    if (fromCard) {
+      if (code === "owner-changed") return tr("settings.cloud.cardAccountChanged", "登录账号已变化，请重新打开当前操作。");
+      if (code === "channel-changed") return tr("settings.cloud.cardLocationChanged", "备份位置已变化，请重新打开当前操作。");
+      if (code === "remote-changed") return tr("settings.cloud.cardRemoteChanged", "远端备份已更新，请重新打开当前操作。");
+      if (code === "local-changed") return tr("settings.cloud.cardLocalChanged", "本机设置已变化，请重新打开当前操作。");
+    }
     if (["owner-changed", "channel-changed", "stale-prompt", "remote-changed", "local-changed"].includes(code))
       return tr("settings.cloud.conflictChanged", "同步期间设置发生变化，请重新打开设置处理。");
     if (["webdav-permission", "webdav-permission-denied"].includes(code))
@@ -265,6 +279,7 @@
     if (code === "vault-upgrade") return tr("settings.cloud.upgradePending", "云端设置来自更高版本扩展，请先升级 Steam Buff。");
     if (code === "vault-file") return tr("settings.cloud.fileInvalid", "请选择有效且未超出大小限制的备份或恢复文件。");
     if (code === "vault-file-mismatch") return tr("settings.cloud.fileMismatch", "这个恢复文件无法打开所选备份，请使用对应版本的恢复文件。");
+    if (code === "vault-recovery-owner") return tr("settings.cloud.recoveryOwner", "恢复文件属于其他账号，请选择当前账号的恢复文件。");
     if (code === "vault-invalid") return tr("settings.cloud.vaultInvalid", "加密备份、签名或恢复文件验证失败。");
     if (code === "vault-rollback") return tr("settings.cloud.vaultRollback", "远端备份早于本机已验证的版本，已暂停同步。");
     if (code === "restore-settings-partial")
@@ -279,8 +294,8 @@
     return tr("settings.cloud.syncFailed", "同步失败，请稍后重试。");
   }
 
-  function resultText(result) {
-    if (result?.success === false) return failureText(result);
+  function resultText(result, fromCard = false) {
+    if (result?.success === false) return failureText(result, fromCard);
     if (result?.prompt) return tr("settings.cloud.conflictChanged", "同步期间设置发生变化，请重新打开设置处理。");
     if (result?.action === "remote-deleted") {
       return tr("settings.cloud.remoteDeleted", "远端备份已不存在。关闭后重新开启云同步，可以创建新的备份。");

@@ -609,6 +609,54 @@
   "settings_cloud_reset": {
     "message": "刪除遠端備份"
   },
+  "settings_cloud_resetTarget": {
+    "message": "備份位置：$provider$",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "settings_cloud_resetCode": {
+    "message": "輸入確認碼 $code$",
+    "placeholders": {
+      "code": { "content": "$1" }
+    }
+  },
+  "settings_cloud_cardContext": {
+    "message": "無法驗證目前的雲端同步卡片或登入狀態。請重新開啟擴充功能設定。"
+  },
+  "settings_cloud_cardConfirmationExpired": {
+    "message": "本次確認已失效。請重新開啟該操作並確認。"
+  },
+  "settings_cloud_cardConfirmationCode": {
+    "message": "確認碼不正確，請核對後輸入。"
+  },
+  "settings_cloud_cardConnection": {
+    "message": "無法連線至 Steam Buff 背景程序。請重新開啟擴充功能設定。"
+  },
+  "settings_cloud_cardResponse": {
+    "message": "Steam Buff 背景程序未傳回有效的操作結果。請重新開啟擴充功能設定。"
+  },
+  "settings_cloud_cardAccountChanged": {
+    "message": "登入帳號已變更，請重新開啟目前的操作。"
+  },
+  "settings_cloud_cardLocationChanged": {
+    "message": "備份位置已變更，請重新開啟目前的操作。"
+  },
+  "settings_cloud_cardRemoteChanged": {
+    "message": "遠端備份已更新，請重新開啟目前的操作。"
+  },
+  "settings_cloud_cardLocalChanged": {
+    "message": "本機設定已變更，請重新開啟目前的操作。"
+  },
+  "settings_cloud_cardBusy": {
+    "message": "雲端同步正在處理其他操作，請等目前的操作結束後再試。"
+  },
+  "settings_cloud_davNetwork": {
+    "message": "無法連線至 WebDAV，請檢查網路、伺服器位址和連線設定。"
+  },
+  "settings_cloud_recoveryOwner": {
+    "message": "復原檔案屬於其他帳號，請選擇目前帳號的復原檔案。"
+  },
   "settings_cloud_resetTitle": {
     "message": "刪除遠端備份？"
   },

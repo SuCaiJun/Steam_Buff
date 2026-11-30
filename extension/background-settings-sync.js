@@ -431,11 +431,10 @@
       const pair = await vault.pairRequest(ctx);
       return { success: true, action, pair };
     }
+    if (action === "recover-device") ensureRecoveryOwner(input, ctx.userId);
     const device = await (action === "recover-device" ? vault.newDevice(ctx) : vault.readDevice(ctx));
     if (action !== "recover-device" && !device?.vaultId)
       throw cloud.error("vault-device", "请先用已授权设备确认配对");
-    if (action === "recover-device" && input.recovery?.owner !== ctx.userId)
-      throw cloud.error("owner-changed", "所选恢复文件属于其他账号");
     const recoveryDevice = action === "recover-device" ? await vault.recoveryDevice(input.recovery) : null;
     const incoming = await readVault(ctx, adapter, remote, recoveryDevice ? { ...recoveryDevice, seen: device.seen } : device, !!recoveryDevice);
     if (device.vaultId && device.vaultId !== incoming.header.vaultId) throw vault.invalid();
@@ -471,6 +470,12 @@
     };
   }
 
+  function ensureRecoveryOwner(input, userId) {
+    if (input.recovery?.owner === userId) return;
+    if (input.embedded && typeof input.recovery?.owner !== "string") throw vault.invalid();
+    throw cloud.error(input.embedded ? "vault-recovery-owner" : "owner-changed", "所选恢复文件属于其他账号");
+  }
+
   async function applyRestore(input, reader, opened, guard, source) {
     await guard();
     const settings = await data.unpackSettings(opened.data.settings);
@@ -479,6 +484,10 @@
     await guard();
     if (source) await vault.rememberRestore(source, opened);
     const channel = source ? source.channel : (await cloud.readChannel()).channel;
+    if (input.embedded && !source) {
+      const currentId = channel && channel.session === input.expectedSession ? channel.id : null;
+      if (currentId !== input.channelId) throw cloud.error("channel-changed", "备份位置已变化，请重新操作");
+    }
     if (channel?.enabled) {
       const ctx = source ?? await context({ ...input, channelId: channel.id }, { allowDisabled: true, requirePermission: false });
       await commitChannel(ctx, { ...ctx.channel, enabled: false });
@@ -508,6 +517,7 @@
     const reader = data.archiveReader(input.archive);
     const { document } = input.archive;
     const fromFile = input.recovery !== undefined;
+    if (input.embedded && fromFile && started.userId) ensureRecoveryOwner(input, started.userId);
     const { owner, device } = fromFile
       ? { owner: input.recovery?.owner, device: await vault.recoveryDevice(input.recovery) }
       : await vault.findArchiveDevice(document, started.userId);
@@ -521,7 +531,7 @@
 
   async function restoreRemote(ctx, input) {
     const guard = restoreGuard(ctx.userId, ctx.sessionKey, input.atEdit);
-    if (input.recovery?.owner !== ctx.userId) throw cloud.error("owner-changed", "恢复文件属于其他账号");
+    ensureRecoveryOwner(input, ctx.userId);
     const recovery = await vault.recoveryDevice(input.recovery);
     const target = selectedBackup(ctx);
     const adapter = requestRemote(target);
@@ -671,7 +681,8 @@
       return await synchronize(ctx, adapter, input);
     } catch (error) {
       const changed = ["owner-changed", "channel-changed", "no-entitlement"].includes(error?.code);
-      const code = error?.code ?? (error?.name === "TimeoutError" ? "timeout" : "sync-failed");
+      const code = error?.code ?? (error?.name === "TimeoutError" ? "timeout"
+        : error?.phase === "network" && error.name === "TypeError" ? "cloud-network" : "sync-failed");
       const status = Number.isInteger(error?.status) ? error.status : undefined;
       const message = code === "sync-failed" ? "设置云同步失败，请稍后重试" : error.message;
       if (ctx?.channel && adapter && !changed && !error?.cloudCleared) {
@@ -697,7 +708,7 @@
     if (waiting && request.action === "sync" && auto(request) && !request.settingsClosed) {
       return Promise.resolve({ success: true, skipped: true, reason: "busy" });
     }
-    if (waiting >= 4) return Promise.resolve({ success: false, error: "云同步正在处理其它操作，请稍后再试" });
+    if (waiting >= 4) return Promise.resolve({ success: false, code: "cloud-busy", error: "云同步正在处理其它操作，请稍后再试" });
     waiting += 1;
     const after = async () => {
       try {

@@ -22,6 +22,7 @@
   const prompt = root.STSettingsCloudPrompt;
   const privatePage = root.location?.protocol === "chrome-extension:";
   const embeddedPage = privatePage && root.location.pathname === "/settings/cloud-card.html";
+  const steamCard = embeddedPage && root.STClientEnvironment.isSteamClientRuntime();
   const frameMessage = "steam-buff-cloud-card";
   const searchFields = Object.freeze([
     ["provider", "settings.cloud.provider", "备份位置", ["WebDAV", "Steam Buff 云端"], "[data-cloud-provider]"],
@@ -58,15 +59,27 @@
     return new Promise((resolve, reject) => {
       root.chrome.runtime.sendMessage({ type: "SETTINGS_CLOUD_SYNC", action, reason: "manual", operationId, ...payload }, result => {
         const error = root.chrome.runtime.lastError;
-        if (error) reject(new Error(error.message));
-        else if (!result || typeof result.success !== "boolean") reject(new Error("云同步没有返回有效结果"));
-        else resolve(result);
+        if (error) {
+          const message = prompt.resultText({ success: false, code: "cloud-card-connection" });
+          reject(Object.assign(new Error(message, { cause: new Error(error.message) }), { code: "cloud-card-connection" }));
+        } else if (!result || typeof result.success !== "boolean") {
+          const message = prompt.resultText({ success: false, code: "cloud-card-response" });
+          reject(cloud.error("cloud-card-response", message));
+        } else resolve(result);
       });
     });
   }
 
   function dialogs() {
     return root.STSettingsDialogs;
+  }
+
+  function dialog(shadow, options) {
+    return dialogs().dialog(shadow, { ...options, trustedActions: steamCard });
+  }
+
+  function resultText(result) {
+    return prompt.resultText(result, steamCard);
   }
 
   function active(shadow, stamp = openRev) {
@@ -84,7 +97,7 @@
       return tr("settings.cloud.webdavMissing", "请先测试并保存 WebDAV 连接。");
     }
     if (!state.channel?.enabled) return "";
-    if (state.meta.lastError) return prompt.resultText({ success: false, ...state.meta.lastError });
+    if (state.meta.lastError) return resultText({ success: false, ...state.meta.lastError });
     if (state.meta.conflict === "upgrade") {
       return tr("settings.cloud.upgradePending", "远端备份来自更高版本，请先升级 Steam Buff。");
     }
@@ -324,7 +337,7 @@
     sync.disabled = !available || !enabled || busy;
     devices.hidden = webdav || !available;
     devices.disabled = !configured || busy;
-    card.querySelector("[data-cloud-offline]").disabled = busy;
+    card.querySelector("[data-cloud-offline]").disabled = busy || (steamCard && state.logged === undefined && !state.failed);
     reset.hidden = !state.channel || !configured || state.logged === false;
     reset.disabled = !available || busy;
     resolve.hidden = !webdav || !configured || !enabled || state.meta?.conflict !== "data";
@@ -371,16 +384,16 @@
     return htmlSync();
   }
 
-  async function showPrompt(shadow, payload, stamp = openRev) {
+  async function showPrompt(shadow, payload, stamp = openRev, submit) {
     if (!active(shadow, stamp) || prompting) return;
     prompting = true;
     try {
-      const result = await prompt.present(payload, options => dialogs().dialog(shadow, { ...options, native: true }),
-        () => active(shadow, stamp));
+      const result = await prompt.present(payload, options => dialog(shadow, { ...options, native: true }),
+        () => active(shadow, stamp), submit);
       if (!result) return;
       await refresh(shadow);
       if (!active(shadow, stamp)) return;
-      const message = prompt.resultText(result);
+      const message = resultText(result);
       if (message) void dialogs().notice(shadow, { message });
       else if (!result.skipped) void noticeSuccess(shadow, result);
     } finally {
@@ -396,7 +409,7 @@
   }
 
   function confirm(shadow, title, message, label, danger = false) {
-    return dialogs().dialog(shadow, { native: true, title, message, actions: [
+    return dialog(shadow, { native: true, title, message, actions: [
       { id: "cancel", label: tr("common.cancel", "取消") },
       { id: "ok", label, primary: true, danger },
     ] });
@@ -406,9 +419,13 @@
     return view.getSnapshot()?.channel ?? null;
   }
 
-  async function applyAction(shadow, input, stamp, state = view.getSnapshot()) {
+  async function applyAction(shadow, input, stamp, state = view.getSnapshot(), fromDevices = false) {
     const channel = state?.channel;
-    const { channelId, expectedSession } = deviceTarget(state);
+    const target = deviceTarget(state);
+    const { action, ...values } = input;
+    const { expectedSession } = target;
+    let confirmation;
+    let operationId;
     if (input.action === "enable") {
       const consent = channel?.provider === "webdav"
         ? tr("settings.cloud.consentDav", "API 密钥、设置和成就译文会在本机加密后上传至 WebDAV。可用已授权的设备或恢复文件解密。")
@@ -416,30 +433,46 @@
       if (await confirm(shadow, tr("settings.cloud.enable", "启用云同步"), consent,
         tr("settings.cloud.enableConfirm", "确认开启")) !== "ok" || !active(shadow, stamp)) return;
     }
-    if (input.action === "reset") {
+    if (action === "reset") {
+      if (!channel) return dialogs().notice(shadow, { message: resultText({ success: false, code: "channel-changed" }) });
       const warning = channel?.provider === "webdav"
         ? tr("settings.cloud.resetMessageDav", "这将删除 WebDAV 上的当前备份并关闭本机同步。已下载的备份和本机数据会保留。")
         : tr("settings.cloud.resetMessage", "这将删除当前云同步备份并关闭本机同步。本机数据会保留。");
-      if (await confirm(shadow, tr("settings.cloud.resetTitle", "删除远端备份？"),
+      if (steamCard) {
+        operationId = root.STLoggerFactory.createOperationId();
+        const prepared = await prepareCardOperation(action, target, operationId);
+        if (!active(shadow, stamp)) return;
+        if (!prepared.success) return dialogs().notice(shadow, { message: prompt.resultText(prepared) });
+        const confirmationCode = await confirmCardReset(shadow, warning, channel.provider, prepared.confirmationCode);
+        if (!confirmationCode || !active(shadow, stamp)) return;
+        confirmation = { confirmationId: prepared.confirmationId, confirmationCode };
+      } else if (await confirm(shadow, tr("settings.cloud.resetTitle", "删除远端备份？"),
         warning,
         tr("settings.cloud.reset", "删除远端备份"), true) !== "ok" || !active(shadow, stamp)) return;
     }
-    const { action, ...values } = input;
-    const result = await request(action, { ...values, channelId, expectedSession, ...(action === "enable" && { consent: true }) });
+    const result = await request(action, { ...values, ...target, ...confirmation, ...(action === "enable" && { consent: true }) }, operationId);
     if (result.recovery && active(shadow, stamp)) saveRecovery(result.recovery);
     await refresh(shadow);
     if (!active(shadow, stamp)) return;
     if (embeddedPage && result.pendingRecoveryId) {
-      return openCloudConfirmation(shadow, stamp, "recovery", { channelId: result.channelId, expectedSession }, result.pendingRecoveryId);
+      const recoveryTarget = { channelId: result.channelId, expectedSession };
+      return steamCard && fromDevices
+        ? savePendingRecovery(shadow, stamp, recoveryTarget, result.pendingRecoveryId)
+        : openCloudConfirmation(shadow, stamp, "recovery", recoveryTarget, result.pendingRecoveryId);
     }
     if (result.prompt) {
       if (embeddedPage && result.prompt.kind === "conflict") {
-        return openCloudConfirmation(shadow, stamp, "conflict", { channelId: result.prompt.channelId, expectedSession });
+        const conflictTarget = { channelId: result.prompt.channelId, expectedSession };
+        if (steamCard && fromDevices) {
+          return showPrompt(shadow, result.prompt, stamp,
+            ({ action, ticket }) => deviceRequest(shadow, stamp, action, conflictTarget, { ticket }));
+        }
+        return openCloudConfirmation(shadow, stamp, "conflict", conflictTarget);
       }
       await showPrompt(shadow, result.prompt, stamp);
       return;
     }
-    const message = prompt.resultText(result);
+    const message = resultText(result);
     if (message) void dialogs().notice(shadow, { message });
     else if (result.recovery) await recoveryFollowup(shadow, stamp, result.recovery, { channelId: result.channelId, expectedSession });
     else if (action === "reset") void dialogs().notice(shadow, { message: tr("settings.cloud.resetDoneBody", "远端备份已删除。") });
@@ -467,8 +500,54 @@
     return { channelId: state?.channel?.id ?? null, expectedSession: state?.session };
   }
 
-  function deviceRequest(action, target, values = {}) {
-    return request(action, { ...values, ...target });
+  async function prepareCardOperation(operation, target, operationId) {
+    const result = await request("prepare-card-operation", { operation, ...target }, operationId);
+    if (result.success && (typeof result.confirmationId !== "string" || !result.confirmationId
+      || (operation === "reset" && !/^\d{6}$/.test(result.confirmationCode)))) {
+      throw cloud.error("cloud-card-response", prompt.resultText({ success: false, code: "cloud-card-response" }));
+    }
+    return result;
+  }
+
+  async function deviceRequest(shadow, stamp, action, target, values = {}) {
+    if (!steamCard) return request(action, { ...values, ...target });
+    const operationId = root.STLoggerFactory.createOperationId();
+    const prepared = await prepareCardOperation(action, target, operationId);
+    if (!active(shadow, stamp)) return { success: false, code: "stale-prompt" };
+    if (!prepared.success) return prepared;
+    return request(action, { ...values, ...target, confirmationId: prepared.confirmationId }, operationId);
+  }
+
+  async function confirmCardReset(shadow, warning, provider, code) {
+    let input, status;
+    const title = tr("settings.cloud.resetTitle", "删除远端备份？");
+    const providerName = provider === "webdav" ? "WebDAV" : tr("settings.cloud.official", "Steam Buff 云端");
+    const choice = await dialog(shadow, {
+      form: true, className: "cloud-vault-dialog", title, message: warning,
+      render(box) {
+        const location = document.createElement("div");
+        location.textContent = tr("settings.cloud.resetTarget", "备份位置：$provider$", { provider: providerName });
+        box.prepend(location);
+        input = vaultField(box, tr("settings.cloud.resetCode", "输入确认码 $code$", { code }), document.createElement("input"));
+        input.inputMode = "numeric";
+        input.maxLength = 6;
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        status = vaultStatus(box);
+      },
+      initial: box => box.parentElement.querySelector('.settings-dialog-actions [data-dialog-action="cancel"]'),
+      actions: [
+        { id: "cancel", label: tr("common.cancel", "取消") },
+        { id: "reset", label: tr("settings.cloud.reset", "删除远端备份"), primary: true, danger: true },
+      ],
+      onAction(action) {
+        if (action !== "reset" || input.value === code) return true;
+        status.textContent = prompt.resultText({ success: false, code: "cloud-card-confirmation-code" });
+        input.focus();
+        return false;
+      },
+    });
+    return choice === "reset" ? input.value : null;
   }
 
   async function openCloudConfirmation(shadow, stamp, intent, target, recoveryId) {
@@ -480,7 +559,7 @@
     if (target.channelId !== null && (typeof target.channelId !== "string" || !target.channelId)) {
       throw new TypeError("恢复文件缺少对应的备份位置");
     }
-    const choice = await dialogs().dialog(shadow, {
+    const choice = await dialog(shadow, {
       native: true, title: tr("settings.cloud.recoveryFile", "恢复文件"), message: recoveryNotice(),
       actions: [
         { id: "saved", label: tr("settings.cloud.recoverySaved", "已保存恢复文件") },
@@ -490,16 +569,27 @@
     if (!active(shadow, stamp)) return;
     if (choice === "archive") return downloadArchive(shadow, stamp, target);
     if (choice === "saved") {
-      const reply = await deviceRequest("recovery-saved", target, { recoveryId: file.kid });
-      const message = prompt.resultText(reply);
+      const reply = await deviceRequest(shadow, stamp, "recovery-saved", target, { recoveryId: file.kid });
+      const message = resultText(reply);
       if (message && active(shadow, stamp)) void dialogs().notice(shadow, { message });
     }
   }
 
-  async function downloadArchive(shadow, stamp, target) {
-    const result = await deviceRequest("export-archive", target);
+  async function savePendingRecovery(shadow, stamp, target, recoveryId) {
+    const label = tr("settings.cloud.downloadRecovery", "保存恢复文件");
+    if (await confirm(shadow, label, recoveryNotice(), label) !== "ok" || !active(shadow, stamp)) return;
+    const result = await deviceRequest(shadow, stamp, "new-recovery", target, { recoveryId });
     if (!active(shadow, stamp)) return;
-    const message = prompt.resultText(result);
+    const failure = resultText(result);
+    if (failure) return dialogs().notice(shadow, { message: failure });
+    saveRecovery(result.recovery);
+    return recoveryFollowup(shadow, stamp, result.recovery, { ...target, channelId: result.channelId });
+  }
+
+  async function downloadArchive(shadow, stamp, target) {
+    const result = await deviceRequest(shadow, stamp, "export-archive", target);
+    if (!active(shadow, stamp)) return;
+    const message = resultText(result);
     if (message) return dialogs().notice(shadow, { message });
     downloadJson(result.archive, "steam-buff-backup-" + new Date().toISOString().slice(0, 10));
   }
@@ -537,7 +627,7 @@
 
   function showPairRequest(shadow, pair) {
     let field, status;
-    return dialogs().dialog(shadow, {
+    return dialog(shadow, {
       form: true, className: "cloud-vault-dialog", title: tr("settings.cloud.pairRequest", "配对此浏览器"),
       message: tr("settings.cloud.pairInstructions", "把这段配对请求复制到一台已授权的设备，在「授权新设备」中粘贴。请求 15 分钟内有效，请勿公开分享。"),
       render(box) {
@@ -572,7 +662,7 @@
 
   async function approvePair(shadow, stamp, target) {
     let field, status;
-    const result = await dialogs().dialog(shadow, {
+    const result = await dialog(shadow, {
       form: true, className: "cloud-vault-dialog", title: tr("settings.cloud.approveDevice", "授权新设备"),
       message: tr("settings.cloud.approveInstructions", "仅粘贴从你自己的新浏览器取得的请求。授权后，它可以解密此备份。"),
       render(box) {
@@ -597,8 +687,8 @@
           status.textContent = prompt.resultText({ success: false, code: "vault-pair" });
           return false;
         }
-        const reply = await deviceRequest("approve-device", target, { pair });
-        status.textContent = prompt.resultText(reply);
+        const reply = await deviceRequest(shadow, stamp, "approve-device", target, { pair });
+        status.textContent = resultText(reply);
         return reply.action === "approve-device";
       },
     });
@@ -609,7 +699,7 @@
 
   async function chooseRestore(shadow, stamp, state = view.getSnapshot() ?? {}) {
     const davTools = state.session && state.allowed && !state.failed && state.channel?.provider === "webdav" && state.channel.dav;
-    const action = await dialogs().dialog(shadow, {
+    const action = await dialog(shadow, {
       native: true, className: "cloud-restore-choice", title: tr("settings.cloud.restoreBackup", "恢复备份"),
       actions: [
         { id: "restore-remote", label: tr("settings.cloud.restoreRemote", "从云端恢复") },
@@ -641,7 +731,7 @@
     const label = offline ? tr("settings.cloud.restoreArchive", "从电脑恢复")
       : online ? tr("settings.cloud.restoreRemote", "从云端恢复")
         : tr("settings.cloud.recoverDevice", "用恢复文件授权");
-    const result = await dialogs().dialog(shadow, {
+    const result = await dialog(shadow, {
       form: true, className: "cloud-vault-dialog", title: label,
       message: restoring ? tr("settings.cloud.restoreArchiveMessage", "将用备份覆盖本机设置和同一条目的成就译文，并暂停本机云同步。") : "",
       render(box) {
@@ -676,9 +766,9 @@
           return false;
         }
         status.textContent = tr("settings.cloud.restoreWorking", "正在验证并处理备份…");
-        const reply = offline ? await request(action, { archive, expectedSession: state.session, ...(needsRecovery && { recovery }) })
-          : online ? await request(action, { recovery, channelId: state.channel?.id ?? null, expectedSession: state.session })
-            : await deviceRequest(action, deviceTarget(state), { recovery });
+        const target = offline && !steamCard ? { expectedSession: state.session } : deviceTarget(state);
+        const files = offline ? { archive, ...(needsRecovery && { recovery }) } : { recovery };
+        const reply = await deviceRequest(shadow, stamp, action, target, files);
         if (offline && reply.code === "vault-recovery-required") {
           keyInput.parentElement.hidden = false;
           status.textContent = tr("settings.cloud.restoreNeedsKey", "请再选择与这份备份对应的恢复文件。");
@@ -689,7 +779,7 @@
           status.textContent = tr("settings.cloud.restoreRollback", "所选云备份早于本机已验证的版本，无法恢复。");
           return false;
         }
-        status.textContent = prompt.resultText(reply);
+        status.textContent = resultText(reply);
         return reply.action === action;
       },
       onActionSettled() {
@@ -721,7 +811,7 @@
     trigger.textContent = tr("settings.cloud.deviceChecking", "正在检查设备…");
     let reply;
     try {
-      reply = await deviceRequest("device-status", target);
+      reply = await deviceRequest(shadow, stamp, "device-status", target);
     } finally {
       trigger.textContent = label;
     }
@@ -736,11 +826,11 @@
     const finish = tr("settings.cloud.finishPairing", "完成配对");
     const approved = tr("settings.cloud.pairApproved", "旧设备已确认配对。");
     const missing = reply.success && deviceState === "empty";
-    const message = !reply.success ? prompt.resultText(reply) : missing && enabled
+    const message = !reply.success ? resultText(reply) : missing && enabled
       ? tr("settings.cloud.deviceBackupMissing", "所选位置没有备份。关闭后重新开启云同步可创建备份。")
       : missing ? tr("settings.cloud.backupMissing", "所选位置没有可用的加密备份。")
         : deviceState === "approved" ? approved : "";
-    const action = await dialogs().dialog(shadow, {
+    const action = await dialog(shadow, {
       native: true, className: "cloud-device-dialog", title,
       initial: box => box.querySelector("button"),
       render(box) {
@@ -775,19 +865,19 @@
       actions: [],
     });
     if (!active(shadow, stamp)) return;
-    if (action === "enable" || action === "sync") return applyAction(shadow, { action }, stamp, state);
+    if (action === "enable" || action === "sync") return applyAction(shadow, { action }, stamp, state, true);
     if (action === "approve-device") return approvePair(shadow, stamp, target);
     if (action === "recover-device") return useRecovery(shadow, stamp, action, state);
     if (action === "export-archive") return downloadArchive(shadow, stamp, target);
     if (action !== "pair-request" && action !== "new-recovery") return;
     const values = action === "new-recovery" && hasPending ? { recoveryId: pendingRecoveryId } : {};
-    const result = await deviceRequest(action, target, values);
+    const result = await deviceRequest(shadow, stamp, action, target, values);
     if (!active(shadow, stamp)) return;
-    const failure = prompt.resultText(result);
+    const failure = resultText(result);
     if (failure) return dialogs().notice(shadow, { message: failure });
     if (result.pairingApproved === true) {
       if (await confirm(shadow, title, approved, finish) === "ok" && active(shadow, stamp)) {
-        return applyAction(shadow, { action: finishAction }, stamp, state);
+        return applyAction(shadow, { action: finishAction }, stamp, state, true);
       }
       return;
     }
@@ -913,7 +1003,7 @@
     } catch (error) {
       log.error("settings-cloud-ui-operation-failed", "设置云同步操作失败", { error });
       if (active(shadow, stamp)) {
-        const message = tr("settings.cloud.syncFailed", "同步失败，请稍后重试。");
+        const message = resultText({ success: false, code: error?.code });
         if (onFailure) onFailure(message);
         else void dialogs().notice(shadow, { message });
       }
@@ -1007,7 +1097,7 @@
         const result = await prompt.openSettings();
         if (!result.success && active(shadow, stamp)) void dialogs().notice(shadow, { message: prompt.resultText(result) });
       });
-    } else if (embeddedPage && target.matches("[data-cloud-devices],[data-cloud-offline],[data-cloud-reset]")) {
+    } else if (embeddedPage && !steamCard && target.matches("[data-cloud-devices],[data-cloud-offline],[data-cloud-reset]")) {
       const intent = target.hasAttribute("data-cloud-devices") ? "devices" : target.hasAttribute("data-cloud-offline") ? "restore" : "reset";
       void perform(shadow, stamp => openCloudConfirmation(shadow, stamp, intent, deviceTarget(view.getSnapshot())));
     } else if (target.hasAttribute("data-cloud-devices")) {
@@ -1043,16 +1133,7 @@
     if (intent === "reset") return perform(shadow, current => applyAction(shadow, { action: "reset" }, current, state));
     if (intent === "conflict") return perform(shadow, current => applyAction(shadow, { action: "sync" }, current, state));
     if (intent !== "recovery") throw new Error("云同步确认操作无效");
-    return perform(shadow, async current => {
-      const label = tr("settings.cloud.downloadRecovery", "保存恢复文件");
-      if (await confirm(shadow, label, recoveryNotice(), label) !== "ok" || !active(shadow, current)) return;
-      const result = await deviceRequest("new-recovery", target, { recoveryId });
-      if (!active(shadow, current)) return;
-      const failure = prompt.resultText(result);
-      if (failure) return dialogs().notice(shadow, { message: failure });
-      saveRecovery(result.recovery);
-      return recoveryFollowup(shadow, current, result.recovery, { ...target, channelId: result.channelId });
-    });
+    return perform(shadow, current => savePendingRecovery(shadow, current, target, recoveryId));
   }
 
   async function notifyOpen() {

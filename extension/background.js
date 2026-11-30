@@ -568,8 +568,11 @@
   const CLOUD_CARD_PAGE = "settings/cloud-card.html";
   const STEAM_KEY_FORM_PAGE = "settings/steam-key-form.html";
   const CLOUD_CARD_ACTIONS = ["select-provider", "authorize-webdav", "test-webdav", "configure-webdav", "enable", "disable", "sync"];
+  const CLOUD_CARD_CONFIRMED_ACTIONS = ["device-status", "pair-request", "approve-device", "new-recovery", "recovery-saved",
+    "recover-device", "export-archive", "restore-archive", "restore-remote", "reset", "use-cloud", "use-local"];
   const CLOUD_CONFIRMATIONS = ["devices", "restore", "reset", "conflict", "recovery"];
   const cloudConfirmations = new Map();
+  const cardConfirmations = new Map();
   const STEAM_ROOT_MENU_REFOCUS_DELAY_MS = 200;
   const AI_PERMISSION_PAGE = "permissions/ai/index.html";
   const AI_PERMISSION_SESSION_PREFIX = "st.aiGatewayPermission.session.v1.";
@@ -1934,6 +1937,44 @@
     });
   }
 
+  function cloudCardDocument(sender) {
+    return Number.isInteger(sender.tab?.id) && sender.tab.id >= 0 && typeof sender.documentId === "string" && sender.documentId
+      ? `${sender.tab.id}:${sender.frameId}:${sender.documentId}` : null;
+  }
+
+  function prepareCloudCardOperation(request, sender) {
+    const key = cloudCardDocument(sender);
+    const { operation, channelId, expectedSession } = request;
+    const hash = globalThis.STSettingsCloud.HASH;
+    if (!key || !CLOUD_CARD_CONFIRMED_ACTIONS.includes(operation)
+      || (channelId !== null && (typeof channelId !== "string" || !channelId))
+      || typeof expectedSession !== "string"
+      || !(hash.test(expectedSession) || (operation === "restore-archive" && expectedSession === ""))) {
+      return { success: false, code: "cloud-card-context" };
+    }
+    const now = Date.now();
+    for (const [document, entry] of cardConfirmations) {
+      if (entry.expires <= now) cardConfirmations.delete(document);
+    }
+    const id = crypto.randomUUID();
+    const code = operation === "reset" ? String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0") : undefined;
+    // 确认只属于发起操作的扩展文档，后台重启或超时后需重新确认
+    cardConfirmations.set(key, { id, code, operation, channelId, expectedSession, expires: now + 60000 });
+    return { success: true, confirmationId: id, ...(code && { confirmationCode: code }) };
+  }
+
+  function takeCloudCardOperation(request, sender) {
+    const key = cloudCardDocument(sender);
+    const confirmation = cardConfirmations.get(key);
+    if (!confirmation || confirmation.expires <= Date.now() || confirmation.id !== request.confirmationId
+      || confirmation.operation !== request.action || confirmation.channelId !== request.channelId
+      || confirmation.expectedSession !== request.expectedSession) return "cloud-card-confirmation-expired";
+    // 在调用可能写入数据的业务前消费确认，重复提交无法到达业务层
+    cardConfirmations.delete(key);
+    if (confirmation.code !== undefined && confirmation.code !== request.confirmationCode) return "cloud-card-confirmation-code";
+    return null;
+  }
+
   function settingsCloudMessage(request, sender, sendResponse) {
     const loginSync = request.action === "sync" && request.reason === "login";
     const embedded = isCloudCardSender(sender);
@@ -1962,7 +2003,21 @@
     if (request.action === "open-private-settings") {
       return openPrivateCloudSettings(request, embedded, sendResponse);
     }
-    if (embedded && (!CLOUD_CARD_ACTIONS.includes(request.action) || request.reason !== "manual"
+    if (request.action === "prepare-card-operation" || Object.hasOwn(request, "confirmationId")) {
+      if (!embedded || request.reason !== "manual" || Object.hasOwn(request, "settingsClosed")) {
+        sendResponse({ success: false, code: "cloud-sender" });
+        return;
+      }
+      if (request.action === "prepare-card-operation") {
+        sendResponse(prepareCloudCardOperation(request, sender));
+        return;
+      }
+      const code = takeCloudCardOperation(request, sender);
+      if (code) {
+        sendResponse({ success: false, code });
+        return;
+      }
+    } else if (embedded && (!CLOUD_CARD_ACTIONS.includes(request.action) || request.reason !== "manual"
       || Object.hasOwn(request, "settingsClosed"))) {
       sendResponse({ success: false, code: "cloud-sender", error: "请在扩展独立页确认此操作" });
       return;
