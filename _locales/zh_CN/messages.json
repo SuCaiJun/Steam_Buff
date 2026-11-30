@@ -2055,17 +2055,25 @@
   "about_logs_emptySummary": {
     "message": "暂无日志 · 已开启脱敏导出"
   },
+  "about_logs_empty": {
+    "message": "暂无日志"
+  },
   "about_logs_summary": {
-    "message": "$count$ 条 · $size$ · 最近 $time$",
+    "message": "$count$ 条 · $size$",
     "placeholders": {
       "count": {
         "content": "$1"
       },
       "size": {
         "content": "$2"
-      },
+      }
+    }
+  },
+  "about_logs_latest": {
+    "message": "最近记录 $time$",
+    "placeholders": {
       "time": {
-        "content": "$3"
+        "content": "$1"
       }
     }
   },
@@ -6627,10 +6635,10 @@
     "message": "调整日志开关失败"
   },
   "about_debug_active": {
-    "message": "日志记录已开启，排障完成后请手动关闭。请勿随意分享日志"
+    "message": "排障后请关闭，谨慎分享日志"
   },
   "about_debug_inactive": {
-    "message": "日志记录已关闭，不生成新日志。开启后请重新复现问题，再导出日志"
+    "message": "已关闭，不生成新日志"
   },
   "about_debug_unavailable": {
     "message": "日志开关状态暂不可用，请重新打开设置重试"

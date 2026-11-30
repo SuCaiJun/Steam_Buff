@@ -2055,17 +2055,25 @@
   "about_logs_emptySummary": {
     "message": "No logs · Redacted export enabled"
   },
+  "about_logs_empty": {
+    "message": "No logs"
+  },
   "about_logs_summary": {
-    "message": "$count$ entries · $size$ · Latest $time$",
+    "message": "$count$ entries · $size$",
     "placeholders": {
       "count": {
         "content": "$1"
       },
       "size": {
         "content": "$2"
-      },
+      }
+    }
+  },
+  "about_logs_latest": {
+    "message": "Last recorded $time$",
+    "placeholders": {
       "time": {
-        "content": "$3"
+        "content": "$1"
       }
     }
   },
@@ -6627,10 +6635,10 @@
     "message": "Could not change logging"
   },
   "about_debug_active": {
-    "message": "Logging is enabled. Turn it off manually after troubleshooting. Share logs only with trusted people."
+    "message": "Turn off after use. Share with care."
   },
   "about_debug_inactive": {
-    "message": "Logging is off; no new logs are generated. Enable it, reproduce the issue, then export the logs."
+    "message": "Logging is off. No new logs."
   },
   "about_debug_unavailable": {
     "message": "Logging status is unavailable. Reopen settings to retry."

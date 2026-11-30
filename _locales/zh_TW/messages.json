@@ -2055,17 +2055,25 @@
   "about_logs_emptySummary": {
     "message": "暫無日誌 · 已啟用脫敏匯出"
   },
+  "about_logs_empty": {
+    "message": "暫無日誌"
+  },
   "about_logs_summary": {
-    "message": "$count$ 筆 · $size$ · 最近 $time$",
+    "message": "$count$ 筆 · $size$",
     "placeholders": {
       "count": {
         "content": "$1"
       },
       "size": {
         "content": "$2"
-      },
+      }
+    }
+  },
+  "about_logs_latest": {
+    "message": "最近記錄 $time$",
+    "placeholders": {
       "time": {
-        "content": "$3"
+        "content": "$1"
       }
     }
   },
@@ -6627,10 +6635,10 @@
     "message": "調整日誌開關失敗"
   },
   "about_debug_active": {
-    "message": "日誌記錄已開啟，排查完成後請手動關閉。請勿隨意分享日誌"
+    "message": "排查後請關閉，謹慎分享日誌"
   },
   "about_debug_inactive": {
-    "message": "日誌記錄已關閉，不產生新日誌。開啟後請重新重現問題，再匯出日誌"
+    "message": "已關閉，不產生新日誌"
   },
   "about_debug_unavailable": {
     "message": "日誌開關狀態暫時無法取得，請重新開啟設定重試"
