@@ -9347,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "读取消息超时，请重试"
   },
+  "messageCenter_noReply": {
+    "message": "Steam Buff 后台未返回消息，请重试"
+  },
+  "messageCenter_invalidReply": {
+    "message": "Steam Buff 后台响应格式异常，请重试"
+  },
+  "messageCenter_connectionFailed": {
+    "message": "消息中心连接失败，请重试"
+  },
   "messageCenter_loadFailed": {
     "message": "消息加载失败"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "刷新失败"
   },
   "messageCenter_preparingWindow": {
     "message": "消息窗口正在准备…"

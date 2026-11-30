@@ -9347,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "メッセージの読み込みがタイムアウトしました。再試行してください"
   },
+  "messageCenter_noReply": {
+    "message": "Steam Buff のバックグラウンドサービスから応答がありません。再試行してください"
+  },
+  "messageCenter_invalidReply": {
+    "message": "Steam Buff のバックグラウンドサービスからの応答形式が無効です。再試行してください"
+  },
+  "messageCenter_connectionFailed": {
+    "message": "メッセージセンターに接続できません。再試行してください"
+  },
   "messageCenter_loadFailed": {
     "message": "メッセージを読み込めません"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "更新できませんでした"
   },
   "messageCenter_preparingWindow": {
     "message": "メッセージウィンドウを準備中…"

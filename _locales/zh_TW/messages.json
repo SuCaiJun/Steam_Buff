@@ -9347,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "讀取訊息超時，請重試"
   },
+  "messageCenter_noReply": {
+    "message": "Steam Buff 背景服務未回傳訊息，請重試"
+  },
+  "messageCenter_invalidReply": {
+    "message": "Steam Buff 背景服務回應格式異常，請重試"
+  },
+  "messageCenter_connectionFailed": {
+    "message": "訊息中心連線失敗，請重試"
+  },
   "messageCenter_loadFailed": {
     "message": "訊息載入失敗"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "重新整理失敗"
   },
   "messageCenter_preparingWindow": {
     "message": "訊息視窗正在準備…"

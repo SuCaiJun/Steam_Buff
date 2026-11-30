@@ -9347,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "메시지 로드 시간이 초과되었습니다. 다시 시도하세요"
   },
+  "messageCenter_noReply": {
+    "message": "Steam Buff 백그라운드 서비스가 응답하지 않았습니다. 다시 시도하세요"
+  },
+  "messageCenter_invalidReply": {
+    "message": "Steam Buff 백그라운드 서비스의 응답 형식이 올바르지 않습니다. 다시 시도하세요"
+  },
+  "messageCenter_connectionFailed": {
+    "message": "메시지 센터에 연결할 수 없습니다. 다시 시도하세요"
+  },
   "messageCenter_loadFailed": {
     "message": "메시지를 불러오지 못했습니다"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "새로고침 실패"
   },
   "messageCenter_preparingWindow": {
     "message": "메시지 창 준비 중…"

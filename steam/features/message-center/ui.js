@@ -19,6 +19,7 @@
   const ROW_HEIGHT = 96, OVERSCAN = 3;
   const MENU_VISIBLE_ROWS = 5;
   const READ_EXIT_MS = 160;
+  const BRIDGE_REPLY_GRACE_MS = 1000;
   const text = model.text;
   const { bindLabel, refreshLabels } = window.STComponents;
   const HELP = "该消息中心由 Steam Buff 创建，非 Steam 客户端自带的功能！\n消息中心内的消息均为 Steam Buff 发送，该消息中心内的消息与提醒与 Steam 、Valve、Steam客户端等均无任何关联性，这里也不会出现 Steam 或 Valve 官方的任何消息。";
@@ -48,9 +49,10 @@
         let listHeight = Math.max(80, Math.min(480, innerHeight - 176));
         if (state.kind === "menu") {
           const list = state.content.querySelector(".st-mc-list");
-          if (list.children.length > MENU_VISIBLE_ROWS) {
+          const first = list.firstElementChild?.classList.contains("st-mc-refresh-error") ? 1 : 0;
+          if (list.children.length > first + MENU_VISIBLE_ROWS) {
             // 用布局位置计算五条真实行高；offsetTop 不受已读过渡的 transform 影响。
-            const rowLimit = list.children[MENU_VISIBLE_ROWS].offsetTop - list.firstElementChild.offsetTop;
+            const rowLimit = list.children[first + MENU_VISIBLE_ROWS].offsetTop - list.children[first].offsetTop;
             if (rowLimit <= 0) throw new Error("消息列表行高无效");
             listHeight = Math.min(listHeight, rowLimit);
           }
@@ -293,7 +295,6 @@
       .st-mc-button.st-mc-is-retrying:not(:disabled) { pointer-events: auto; cursor: pointer; }
       @keyframes st-mc-retry-spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { .st-mc-is-retrying .st-mc-action-icon { animation: none; } }
-      .st-mc-error .st-mc-button { margin-left: 8px; }
       .st-mc-inline-actions { display: flex; flex: 0 0 auto; gap: 0; align-items: center; padding-right: 8px; }
       .st-mc-inline-actions:empty { display: none; }
       .st-mc-business { display: block; color: var(--st-color-steam-blue); font-size: 11px; }
@@ -310,8 +311,9 @@
       .st-mc-virtual-rows .st-mc-card { height: ${ROW_HEIGHT - 8}px; margin: 0 0 8px; }
       .st-mc-virtual-rows .st-mc-open { height: 100%; min-height: 0; }
       .st-mc-load-state { display: flex; justify-content: center; align-items: center; min-height: 32px; color: var(--st-color-text-muted); }
-      .st-mc-card { --st-mc-card-bg: color-mix(in srgb, var(--st-color-white) 5%, var(--st-color-steam-message-surface)); position: relative; isolation: isolate; display: flex; align-items: stretch; height: 88px; min-width: 0; margin: 0 0 8px; border: 1px solid var(--st-color-border-normal); border-radius: 8px; background: var(--st-mc-card-bg); overflow: hidden; }
-      .st-mc-card[data-level="error"] { border-color: color-mix(in srgb, var(--st-color-danger-soft) 38%, var(--st-mc-card-bg)); }
+      .st-mc-card, .st-mc-refresh-error { --st-mc-card-bg: color-mix(in srgb, var(--st-color-white) 5%, var(--st-color-steam-message-surface)); min-width: 0; border: 1px solid var(--st-color-border-normal); border-radius: 8px; background: var(--st-mc-card-bg); }
+      .st-mc-card { position: relative; isolation: isolate; display: flex; align-items: stretch; height: 88px; margin: 0 0 8px; overflow: hidden; }
+      .st-mc-card[data-level="error"], .st-mc-refresh-error { border-color: color-mix(in srgb, var(--st-color-danger-soft) 38%, var(--st-mc-card-bg)); }
       .st-mc-card[data-level="warning"] { border-color: color-mix(in srgb, var(--st-color-steam-blue) 32%, var(--st-mc-card-bg)); }
       .st-mc-card[data-level="success"] { border-color: color-mix(in srgb, var(--st-color-success-text) 32%, var(--st-mc-card-bg)); }
       #${PANEL} .st-mc-card { translate: 0px; transform: translateY(0); }
@@ -381,6 +383,9 @@
       .st-mc-error strong { display: block; color: var(--st-color-danger-text); margin-bottom: 4px; }
       .st-mc-error span { display: block; color: var(--st-color-text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
       .st-mc-delete-confirm .st-mc-error { margin: 0 0 16px; }
+      .st-mc-error.st-mc-refresh-error { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; margin: 0 0 8px; padding: 8px 12px; }
+      .st-mc-refresh-error strong, .st-mc-refresh-error span { grid-column: 1; margin: 0; }
+      .st-mc-refresh-error .st-mc-button { grid-column: 2; grid-row: 1 / 3; }
       .st-mc-close { padding: 4px 8px; border: 0; color: var(--st-color-text-muted); background: none; font: inherit; font-size: 20px; cursor: pointer; }
       .st-mc-operation[open] { display: flex; flex-direction: column; width: min(400px, calc(100% - 24px)); max-height: calc(100% - 16px); margin: auto; padding: 0; overscroll-behavior: contain; }
       .st-mc-operation::backdrop { background: var(--st-color-overlay); }
@@ -593,20 +598,42 @@
     function onOperationClosed() { if (!operationModal.open && operationView) dismissOperation(false); }
     function onOperationDismiss(event) { event.stopPropagation(); dismissOperation(); }
     // 连接或当前操作失败只作重试提示；业务异常统一进入持久消息列表。
-    function setError(target, message = "", title = text("messageCenter.actionFailed", "消息操作失败")) {
+    function setError(target, message = "", title = text("messageCenter.actionFailed", "消息操作失败"), { phase, retry = false } = {}) {
       const previous = errorStates.get(target);
-      if ((!message && !previous) || (previous?.message === message && previous.title === title)) return;
-      target.replaceChildren(); errorStates.delete(target);
-      if (!message) return;
-      errorStates.set(target, { message, title });
-      target.append(element("strong", "", title), element("span", "", message));
+      const hadRetry = Boolean(previous?.retry);
+      if (!message && !retry && !previous) return;
+      if (previous?.message === message && previous.title === title && previous.phase === phase && hadRetry === retry) return;
+      const control = retry ? previous?.retry ?? button(() => text("messageCenter.retry", "重试"), "retry") : undefined;
+      const restoreFocus = control && target.ownerDocument.activeElement === control;
+      if (target === popError && retry !== hadRetry) {
+        target.classList.toggle("st-mc-refresh-error", retry);
+        if (retry) {
+          if (popList.firstElementChild?.classList.contains("st-mc-empty")) popList.replaceChildren(target);
+          else popList.prepend(target);
+        } else panel.appendChild(target);
+      }
+      target.replaceChildren();
+      if (message) {
+        const reason = element("span", "", message);
+        if (control) {
+          reason.id = `${PANEL}RefreshReason`;
+          control.setAttribute("aria-describedby", reason.id);
+        }
+        target.append(element("strong", "", retry ? () => text("messageCenter.refreshFailed", "刷新失败") : title), reason);
+      }
+      if (control) target.appendChild(control);
+      if (message || control) errorStates.set(target, { message, title, phase, retry: control });
+      else errorStates.delete(target);
+      if (restoreFocus) control.focus({ preventScroll: true });
     }
     function status(container, title, description, retry = false) {
       const empty = element("div", "st-mc-empty");
       empty.append(icon(), element("strong", "", title), element("span", "", description));
-      if (retry) empty.appendChild(button(() => text("messageCenter.retry", "重试"), "retry"));
+      const control = retry ? button(() => text("messageCenter.retry", "重试"), "retry") : undefined;
+      if (control) empty.appendChild(control);
       container.replaceChildren(empty);
       layout();
+      return control;
     }
     status(popList, () => text("messageCenter.loading", "正在加载"), () => text("messageCenter.reading", "正在读取消息…"));
 
@@ -629,8 +656,8 @@
       else fullCount.textContent = text("messageCenter.total", "共 $value$ 条", filter === "unread" ? current.unread : filter === "read" ? current.total - current.unread : current.total);
     }
     function applyState(value, rows) {
-      if (!value || !Number.isSafeInteger(value.revision) || !Number.isSafeInteger(value.total) || !Number.isSafeInteger(value.unread)) throw new TypeError("消息状态格式无效");
-      if (value.revision < 0 || value.unread < 0 || value.total < value.unread) throw new TypeError("消息数量无效");
+      if (!value || !Number.isSafeInteger(value.revision) || !Number.isSafeInteger(value.total) || !Number.isSafeInteger(value.unread)) throw invalidReply("消息状态格式无效");
+      if (value.revision < 0 || value.unread < 0 || value.total < value.unread) throw invalidReply("消息数量无效");
       if (current && current.revision > value.revision) return false;
       const changedAccount = current && current.steamAccountId !== value.steamAccountId;
       const closeAccountDetail = changedAccount && isDetailOpen();
@@ -641,7 +668,8 @@
         generation++; listRequest++; fullLoading = false; detailRequest++; selection = null; fullRows = []; fullIds.clear(); fullRevision = null; detailAnchor = null; restorePoint = null;
         previewGeneration++; cancelMotions(); pendingReads.clear(); pendingReadAll = false; unreadSnapshot = null;
         popCards.clear(); fullCards.clear();
-        popList.replaceChildren(); fullRowsHost.replaceChildren();
+        fullRowsHost.replaceChildren();
+        setError(popError);
         status(popList, () => text("messageCenter.loading", "正在加载"), () => text("messageCenter.reading", "正在读取消息…"));
         popDirty = true; fullDirty = true;
       }
@@ -654,29 +682,51 @@
       return true;
     }
 
-    function finish(rid, data, timedOut = false) {
+    function invalidReply(message) {
+      return Object.assign(new TypeError(message), { code: "MESSAGE_CENTER_INVALID_REPLY" });
+    }
+    function failureMessage(code, fallback) {
+      switch (code) {
+        case "MESSAGE_CENTER_TIMEOUT": return text("messageCenter.readTimeout", "读取消息超时，请重试");
+        case "MESSAGE_CENTER_NO_REPLY": return text("messageCenter.noReply", "Steam Buff 后台未返回消息，请重试");
+        case "MESSAGE_CENTER_INVALID_REPLY": return text("messageCenter.invalidReply", "Steam Buff 后台响应格式异常，请重试");
+        case "MESSAGE_CENTER_CONNECTION_FAILED": return text("messageCenter.connectionFailed", "消息中心连接失败，请重试");
+        default: return fallback || text("messageCenter.operationRetry", "消息操作失败，请重试");
+      }
+    }
+    function finish(rid, data) {
       const task = pending.get(rid); if (!task) return;
       pending.delete(rid); window.clearTimeout(task.timer);
-      if (data.success === true) task.resolve(data.value);
-      else { const error = new Error(data.error || text("messageCenter.operationRetry", "消息操作失败，请重试")); error.reported = data.reported === true; if (timedOut) error.name = "TimeoutError"; task.reject(error); }
+      if (data.success === true) { task.resolve(data.value); return; }
+      const error = new Error(failureMessage(data.errorCode, data.error));
+      error.reported = data.reported === true;
+      error.requestId = rid;
+      if (data.errorCode === "MESSAGE_CENTER_TIMEOUT") error.name = "TimeoutError";
+      task.reject(error);
     }
     function request(action, payload = {}) {
       if (stopped) return Promise.reject(new DOMException(text("messageCenter.closed", "消息中心已关闭"), "AbortError"));
       return new Promise((resolve, reject) => {
         const rid = crypto.randomUUID();
-        const timer = window.setTimeout(() => finish(rid, { success: false, error: text("messageCenter.readTimeout", "读取消息超时，请重试") }, true), action === "act" ? 120000 : 12000);
+        // 优先使用消息桥的请求结果。页面计时器只处理桥未送达回复的情况。
+        const timeout = (action === "act" ? 120000 : 12000) + BRIDGE_REPLY_GRACE_MS;
+        const timer = window.setTimeout(() => finish(rid, { success: false, errorCode: "MESSAGE_CENTER_TIMEOUT" }), timeout);
         pending.set(rid, { resolve, reject, timer });
         const expected = current && Object.hasOwn(current, "steamAccountId") && ["read", "read-all", "delete", "delete-all", "act"].includes(action) ? { expectedSteamAccountId: current.steamAccountId } : {};
         window.postMessage({ source: model.BRIDGE, side: "page", protocol: model.PROTOCOL, action, rid, ...payload, ...expected }, window.location.origin);
       });
     }
-    function reportFailure(error, phase, target, manual = true) {
+    function reportFailure(error, phase, target, manual = true, { retry = false, focus } = {}) {
       if (stopped || error.name === "AbortError") return;
-      if (!error.reported) log.error("message-operation-failed", "消息中心操作失败", { error, phase });
+      if (!error.reported) log.error("message-operation-failed", "消息中心操作失败", { error, phase, requestId: error.requestId });
       const title = phase === "list" || phase === "get" ? text("messageCenter.loadFailed", "消息加载失败") : text("messageCenter.actionFailed", "消息操作失败");
-      setError(target);
-      if (!manual || phase === "state") setError(target, error.message, title);
-      else void window.STFeedback.show(target.ownerDocument.body, { title, message: error.message });
+      const inline = retry || !manual || phase === "state";
+      const message = failureMessage(error.code, error.message);
+      if (inline) setError(target, message, title, { phase, retry });
+      else {
+        if (target !== popError) setError(target);
+        void window.STFeedback.show(target.ownerDocument.body, { title, message, focus });
+      }
       layout();
     }
     async function openWindow(kind, content) {
@@ -712,9 +762,15 @@
     function renderRows(container, cache, rows, emptyText, relayout = true) {
       const ids = new Set(rows.map(message => message.id));
       for (const [id, card] of cache) if (!ids.has(id)) { if (cache === popCards) exits.delete(id); stopMotion(card.node); card.node.remove(); cache.delete(id); }
-      if (!rows.length) { cache.clear(); status(container, emptyText, () => text("messageCenter.noNew", "没有来自 Steam Buff 的新消息")); return; }
-      if (!cache.size) container.replaceChildren();
-      let previousNode = null;
+      let previousNode = container === popList && popError.parentElement === popList ? popError : null;
+      if (!rows.length) {
+        cache.clear();
+        // 批量已读的退场动画可能让列表暂时清空。等新快照确认后再清除刷新失败卡片。
+        if (previousNode) layout();
+        else status(container, emptyText, () => text("messageCenter.noNew", "没有来自 Steam Buff 的新消息"));
+        return;
+      }
+      if (!cache.size && !previousNode) container.replaceChildren();
       for (const message of rows) {
         let card = cache.get(message.id);
         const view = cardView(message);
@@ -804,9 +860,14 @@
       }
     }
     function acceptPreview(value) {
-      if (!Array.isArray(value.unreadRows) || value.unreadRows.length > model.PAGE_SIZE || value.unreadRows.some(row => row.readAt !== null || typeof row.id !== "string") || value.unreadRows.length > value.state?.unread) throw new TypeError("未读消息快照格式无效");
+      if (!Array.isArray(value?.unreadRows) || value.unreadRows.length > model.PAGE_SIZE || value.unreadRows.some(row => row?.readAt !== null || typeof row.id !== "string") || value.unreadRows.length > value.state?.unread) throw invalidReply("未读消息快照格式无效");
+      const focused = isPopOpen() ? panel.ownerDocument.activeElement : null;
+      const retryFocused = focused?.matches('button[data-action="retry"]') && panel.contains(focused);
       if (!applyState(value.state, value.unreadRows)) return false;
+      const phase = errorStates.get(popError)?.phase;
+      if (phase === "list" || phase === "state") setError(popError);
       renderPreview();
+      if (retryFocused && !focused.isConnected) panel.focus({ preventScroll: true });
       return true;
     }
     function renderPreview() {
@@ -827,20 +888,28 @@
     }
     async function loadPopover(prefetch = false, manual = false) {
       if (stopped || (!prefetch && !isPopOpen()) || popLoading) return;
-      popLoading = true; popDirty = false; setError(popError);
+      popLoading = true; popDirty = false;
       const token = previewGeneration;
+      const snapshot = unreadSnapshot;
       const ownerWindow = windowRequest;
+      let receivedReply = false;
       try {
         const page = await request("summary", { withUnread: true });
+        receivedReply = true;
         if (stopped) return;
         if (token !== previewGeneration && page.state.steamAccountId !== current.steamAccountId) return;
         if (!acceptPreview(page)) popDirty = !unreadSnapshot || unreadSnapshot.state.revision !== current.revision;
       } catch (error) {
-        if (token !== previewGeneration) return;
+        // 已被新快照取代的读取失败无需再显示。当前回复的处理异常仍要报告。
+        if (stopped || error.name === "AbortError" || token !== previewGeneration || (!receivedReply && snapshot !== unreadSnapshot)) return;
         // 关闭或重开后的结果仍可保留为状态，不能迁到其他窗口弹出
-        reportFailure(error, "list", popError, manual && ownerWindow === windowRequest && isPopOpen());
-        if (!stopped && !popCards.size) status(popList, () => text("messageCenter.loadFailed", "消息加载失败"), () => text("messageCenter.pleaseRetry", "请重试"), true);
-        else if (!stopped) popError.appendChild(button(() => text("messageCenter.retry", "重试"), "retry"));
+        const retry = unreadSnapshot?.rows.length > 0;
+        let focus;
+        if (!retry) {
+          setError(popError);
+          focus = status(popList, () => text("messageCenter.loadFailed", "消息加载失败"), () => text("messageCenter.pleaseRetry", "请重试"), true);
+        }
+        reportFailure(error, "list", popError, manual && ownerWindow === windowRequest && isPopOpen(), { retry, focus });
       } finally {
         popLoading = false;
         if (popDirty && !stopped && isPopOpen()) void loadPopover();
@@ -1129,7 +1198,13 @@
       const data = event.data;
       if (data === "window_moved" || data === "window_resized") { layout(); return; }
       if (stopped || event.source !== window || event.origin !== window.location.origin || data?.source !== model.BRIDGE || data.side !== "content") return;
-      if (data.action === "identity-error") { setError(popError, data.error, text("messageCenter.loadFailed", "消息加载失败")); setError(fullError, data.error, text("messageCenter.loadFailed", "消息加载失败")); return; }
+      if (data.action === "identity-error") {
+        const title = text("messageCenter.loadFailed", "消息加载失败");
+        setError(popError, data.error, title, { phase: "state", retry: unreadSnapshot?.rows.length > 0 });
+        setError(fullError, data.error, title);
+        if (isPopOpen()) layout();
+        return;
+      }
       if (data.action !== "changed") { finish(data.rid, data); return; }
       const changed = !current || data.state?.revision > current.revision || data.state?.steamAccountId !== current.steamAccountId;
       if (!changed && !Object.hasOwn(data, "unreadRows")) return;
@@ -1141,7 +1216,10 @@
           else if (fullOpen && !isDetailOpen()) refreshFull();
           else fullDirty = true;
         }
-      } catch (error) { reportFailure(error, "state", isDetailOpen() ? detailError : fullOpen ? fullError : popError); }
+      } catch (error) {
+        const target = isDetailOpen() ? detailError : fullOpen ? fullError : popError;
+        reportFailure(error, "state", target, false, { retry: target === popError && unreadSnapshot?.rows.length > 0 });
+      }
     }
 
     async function onClick(event) {
@@ -1181,7 +1259,8 @@
       if (action.startsWith("filter-")) { filter = action.slice(7); closeSources(); filterChanged(); return; }
       busy = true; target.disabled = true;
       if (current) displayCounts(current);
-      const errorTarget = deleteConfirm.open ? confirmError : isDetailOpen() ? detailError : fullOpen ? fullError : popError; setError(errorTarget);
+      const errorTarget = deleteConfirm.open ? confirmError : isDetailOpen() ? detailError : fullOpen ? fullError : popError;
+      if (errorTarget !== popError) setError(errorTarget);
       const viewAtStart = previewGeneration;
       const feedback = action === "read-all" ? beginReadFeedback(null, true) : null;
       try {
@@ -1223,7 +1302,8 @@
         if (!stopped) controls().forEach(updateActionButton);
       };
       controls().forEach(updateActionButton);
-      const errorTarget = isDetailOpen() ? detailError : fullOpen ? fullError : popError; setError(errorTarget);
+      const errorTarget = isDetailOpen() ? detailError : fullOpen ? fullError : popError;
+      if (errorTarget !== popError) setError(errorTarget);
       try {
         const value = await request("act", { id, actionId });
         if (stopped || epoch !== operationEpoch) return;
@@ -1242,9 +1322,9 @@
         if (stopped || epoch !== operationEpoch) return;
         renderPreview();
         if (error.name === "AbortError") return;
-        if (!error.reported) log.error("message-operation-failed", "消息中心操作失败", { error, phase: "act" });
+        if (!error.reported) log.error("message-operation-failed", "消息中心操作失败", { error, phase: "act", requestId: error.requestId });
         const timedOut = error.name === "TimeoutError";
-        showOperation(target, { owner, status: timedOut ? "timeout" : "error", description: error.message });
+        showOperation(target, { owner, status: timedOut ? "timeout" : "error", description: failureMessage(error.code, error.message) });
       }
       finally {
         finishBusy();

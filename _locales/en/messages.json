@@ -9347,8 +9347,20 @@
   "messageCenter_readTimeout": {
     "message": "Loading messages timed out. Try again."
   },
+  "messageCenter_noReply": {
+    "message": "The Steam Buff background service did not respond. Try again."
+  },
+  "messageCenter_invalidReply": {
+    "message": "The Steam Buff background service returned an invalid response. Try again."
+  },
+  "messageCenter_connectionFailed": {
+    "message": "Could not connect to the message center. Try again."
+  },
   "messageCenter_loadFailed": {
     "message": "Could not load messages"
+  },
+  "messageCenter_refreshFailed": {
+    "message": "Refresh failed"
   },
   "messageCenter_preparingWindow": {
     "message": "Preparing message window…"
