@@ -2055,17 +2055,25 @@
   "about_logs_emptySummary": {
     "message": "ログはありません · 匿名化エクスポートが有効"
   },
+  "about_logs_empty": {
+    "message": "ログなし"
+  },
   "about_logs_summary": {
-    "message": "$count$件 · $size$ · 最新 $time$",
+    "message": "$count$件 · $size$",
     "placeholders": {
       "count": {
         "content": "$1"
       },
       "size": {
         "content": "$2"
-      },
+      }
+    }
+  },
+  "about_logs_latest": {
+    "message": "最終記録 $time$",
+    "placeholders": {
       "time": {
-        "content": "$3"
+        "content": "$1"
       }
     }
   },
@@ -6627,10 +6635,10 @@
     "message": "ログ設定の変更に失敗しました"
   },
   "about_debug_active": {
-    "message": "ログを記録中です。調査が終わったら手動で無効にしてください。ログを安易に共有しないでください。"
+    "message": "調査後はオフにし、共有は慎重に"
   },
   "about_debug_inactive": {
-    "message": "ログ記録は無効です。新しいログは生成されません。有効にして問題を再現してから、ログをエクスポートしてください。"
+    "message": "オフの間は記録されません"
   },
   "about_debug_unavailable": {
     "message": "ログ設定の状態を取得できません。設定を開き直してください。"
@@ -7166,6 +7174,9 @@
         "content": "$1"
       }
     }
+  },
+  "gameLinks_deleteConfirm": {
+    "message": "このリンクとカスタム設定を関連リンク一覧から削除します。"
   },
   "gameLinks_deleteItem": {
     "message": "$name$ を削除",

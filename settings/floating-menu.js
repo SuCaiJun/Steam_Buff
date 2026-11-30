@@ -182,8 +182,8 @@
     return globalThis.STSettingsDialogs?.dialog?.(shadow, options) || Promise.resolve("");
   }
 
-  function savePrompt(shadow) {
-    return globalThis.STSettingsToast?.savePrompt?.(shadow) || Promise.resolve();
+  function savePrompt(status, signal) {
+    return globalThis.STSettingsToast.savePrompt(status, signal);
   }
 
   function esc(text) {

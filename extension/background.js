@@ -99,6 +99,12 @@
     CFG.vendors.steampy.host,
     ...CFG.hosts.storeProxy,
   ]));
+  const ONBOARDING_ACCOUNT_METHODS = new Map([
+    [CFG.loginAuth("/auth/device/start"), "POST"],
+    [CFG.loginAuth("/auth/device/token"), "POST"],
+    [CFG.loginAuth("/auth/refresh"), "POST"],
+    [CFG.steamBuff("/user/center"), "GET"],
+  ]);
   const SAFE_HEADERS = Object.freeze(new Set([
     "accept",
     "content-type",
@@ -1283,7 +1289,7 @@
 
   /* 商店页跨域代理 */
   async function storeFetch(request, sender, sendResponse) {
-    if (!isStoreSender(sender) && !isSettingsSender(sender) && !isSteamRuntimeSender(sender)) {
+    if (!isStoreFetchSender(request, sender)) {
       sendResponse(null);
       return;
     }
@@ -3422,6 +3428,15 @@
 
   function isTopOnboardingSender(sender) {
     return sender?.id === chrome.runtime.id && sender.frameId === 0 && isOnboardingSender(sender);
+  }
+
+  function isStoreFetchSender(request, sender) {
+    if (isStoreSender(sender) || isSettingsSender(sender)) return true;
+    if (!isOnboardingSender(sender)) return isSteamRuntimeSender(sender);
+
+    // 引导页的账号请求只允许已登记的方法和完整地址
+    const method = ONBOARDING_ACCOUNT_METHODS.get(request.url);
+    return method !== undefined && request.method === method && isTopOnboardingSender(sender);
   }
 
   function isStoreSender(sender) {

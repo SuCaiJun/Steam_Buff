@@ -97,7 +97,8 @@
     function refresh() {
       const io=active;if(!io)return;
       const locked=!io.ready||io.working||io.blocked;
-      root.querySelector("[data-lin-io-status]").textContent=io.error||(io.working?t("working"):io.phase==="preview"?t("summary",{total:io.rows.length,changed:io.changed,same:io.rows.length-io.changed-io.invalid,invalid:io.invalid}):io.message);
+      const summary=io.phase==="preview"?t("summary",{total:io.rows.length,changed:io.changed,same:io.rows.length-io.changed-io.invalid,invalid:io.invalid}):"";
+      root.querySelector("[data-lin-io-status]").textContent=io.error||(io.working?t("working"):[summary,io.message].filter(Boolean).join(" · "));
       root.querySelector("#st-lin-transfer-title").textContent="Steam Buff · "+t(io.phase==="preview"?"preview":io.kind);
       root.querySelector("[data-lin-io-hint]").textContent=io.phase==="preview"?"":io.kind==="import"?t(io.format==="json"?"jsonHint":free?"freeHint":"donorHint"):options.hasDrafts()?t("saved"):"";
       root.querySelector("[data-lin-io-name-hint]").textContent=t(free?"freeNameHint":"donorNameHint");
@@ -216,7 +217,7 @@
         }if((index+1)%16===0)await yieldUI(io);
       }
       if(!valid(io))return;io.manual=edits;await rebuild(io);
-      if(valid(io)){io.message="";refresh();void window.STFeedback.show(doc.body,{message:t("generated",{n:count})});log.info("name-transfer-generated","导入预览读音已重新生成",{operationId:io.id,mode,count});}
+      if(valid(io)){io.message=t("generated",{n:count});refresh();log.info("name-transfer-generated","导入预览读音已重新生成",{operationId:io.id,mode,count});}
     }
     function input(event) {
       const io=active,field=event.target;if(!io||io.working||!field.matches("[data-lin-io-field]"))return;

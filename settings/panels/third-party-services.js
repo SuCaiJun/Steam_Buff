@@ -207,6 +207,8 @@
     }
 
     function showItadKey(shadow, value) {
+      const testStatus = shadow.querySelector("[data-itad-test-status]");
+      root.STSettingsToast.setStatus(testStatus);
       let input = shadow.querySelector(itadKeySelector);
       if (input) {
         const type = value ? "text" : "password";
@@ -218,17 +220,17 @@
           input.replaceWith(replacement);
           input = replacement;
         }
-        root.STSettingsFields.editableCredential(input).showSaved(value);
+        root.STSettingsFields.editableCredential(input, () => root.STSettingsToast.setStatus(testStatus)).showSaved(value);
       }
       const status = shadow.querySelector("[data-itad-key-status]");
       if (status) status.textContent = itadKeyStatus(value);
     }
 
-    function validateItadDraft(shadow, title) {
+    function validateItadDraft(shadow, showError) {
       const input = shadow.querySelector(itadKeySelector);
       const draft = input ? root.STSettingsFields.editableCredential(input).readDraft() : { value: undefined, invalid: false };
       if (!draft.invalid) return draft;
-      dialog(shadow, { title, message: text("settings.thirdParty.itadKeyInvalid", "请填写有效的 ITAD API Key。需要清除时，请删空输入框。") });
+      showError(text("settings.thirdParty.itadKeyInvalid", "请填写有效的 ITAD API Key。需要清除时，请删空输入框。"));
       return null;
     }
 
@@ -327,9 +329,9 @@
       mountSteamForm(shadow);
     }
 
-    function showSavePrompt(shadow, operationId) {
+    function showSavePrompt(status, signal, operationId) {
       void Promise.resolve()
-        .then(() => savePrompt(shadow))
+        .then(() => savePrompt(status, signal))
         .catch((error) => {
           log.warn("third-party-services-save-prompt-failed", "第三方服务配置已保存，但成功提示显示失败", {
             operationId,
@@ -338,8 +340,12 @@
         });
     }
 
-    async function save(shadow) {
-      const draft = validateItadDraft(shadow, text("common.saveFailed", "保存失败"));
+    async function save(shadow, button) {
+      const status = shadow.querySelector("[data-save-status]");
+      const signal = root.STSettingsToast.capture(shadow);
+      const hadFocus = shadow.activeElement === button;
+      root.STSettingsToast.setStatus(status);
+      const draft = validateItadDraft(shadow, message => dialog(shadow, { title: text("common.saveFailed", "保存失败"), message }));
       if (!draft) return false;
       const previous = clone(persistedConf);
       const next = read(shadow);
@@ -413,7 +419,7 @@
           hasItadKey: hasItadKey(conf),
           durationMs: Date.now() - startedAt,
         });
-        showSavePrompt(shadow, operationId);
+        showSavePrompt(status, signal, operationId);
         return true;
       } catch (error) {
         restoreServiceInputs();
@@ -434,11 +440,16 @@
       } finally {
         activeAction = "";
         syncControls(shadow);
+        if (hadFocus) root.STSettingsToast.restoreFocus(button, signal);
       }
     }
 
-    async function testConnection(shadow) {
-      const draft = validateItadDraft(shadow, text("settings.thirdParty.testTitle", "ITAD 测试"));
+    async function testConnection(shadow, button) {
+      const statusNode = shadow.querySelector("[data-itad-test-status]");
+      const signal = root.STSettingsToast.capture(shadow);
+      const updateStatus = (message, tone = "") => root.STSettingsToast.setStatus(statusNode, message, tone, signal);
+      updateStatus("");
+      const draft = validateItadDraft(shadow, message => updateStatus(message, "error"));
       if (!draft) return;
       const key = draft.value ?? getPath(persistedConf, itadKeyPath);
       const id = requestId();
@@ -453,13 +464,11 @@
           retryable: false,
           errorCode: "PROVIDER_CONFIG_MISSING",
         });
-        dialog(shadow, {
-          title: text("settings.thirdParty.testTitle", "ITAD 测试"),
-          message: text("settings.thirdParty.keyRequired", "请先填写 ITAD API Key。"),
-        });
+        updateStatus(text("settings.thirdParty.keyRequired", "请先填写 ITAD API Key。"), "error");
         return;
       }
 
+      const hadFocus = shadow.activeElement === button;
       activeAction = "test";
       syncControls(shadow);
       const startedAt = Date.now();
@@ -493,7 +502,7 @@
             retryable: failure.retryable,
             errorCode: failure.code,
           });
-          dialog(shadow, { title: text("settings.thirdParty.testFailedTitle", "ITAD 测试失败"), message: failure.message });
+          updateStatus(failure.message, "error");
           return;
         }
         parseTestPayload(response);
@@ -503,10 +512,7 @@
           status,
           durationMs: Date.now() - startedAt,
         });
-        dialog(shadow, {
-          title: text("settings.thirdParty.testSucceededTitle", "ITAD 测试成功"),
-          message: text("settings.thirdParty.testSucceededMessage", "已收到 ITAD 测试接口响应。"),
-        });
+        updateStatus(text("settings.thirdParty.testSucceededTitle", "ITAD 测试成功"), "success");
       } catch (error) {
         const status = Number(error?.status) || 0;
         const failure = error?.name === "ValidationError"
@@ -523,10 +529,11 @@
           errorCode: failure.code,
           error,
         });
-        dialog(shadow, { title: text("settings.thirdParty.testFailedTitle", "ITAD 测试失败"), message: failure.message });
+        updateStatus(failure.message, "error");
       } finally {
         activeAction = "";
         syncControls(shadow);
+        if (hadFocus) root.STSettingsToast.restoreFocus(button, signal);
       }
     }
 
@@ -550,9 +557,11 @@
                 </div>
               `).join("")}
             </div>
-            <div class="settings-actions form-footer">
+            <div class="settings-actions form-footer third-party-services-actions">
+              <span class="settings-action-status is-brief" data-save-status role="status"></span>
               <button class="third-party-services-test btn btn-secondary" type="button">${esc(text("settings.thirdParty.test", "测试"))}</button>
               <button class="third-party-services-save btn btn-blue" type="button">${esc(text("common_save", "保存"))}</button>
+              <span class="settings-action-status" data-itad-test-status role="status"></span>
             </div>
           </details>
           ${steamKey ? steamSection() : ""}
@@ -586,7 +595,7 @@
       }
       const test = event.target.closest(".third-party-services-test");
       if (test) {
-        if (!activeAction && !test.disabled) void testConnection(shadow);
+        if (!activeAction && !test.disabled) void testConnection(shadow, test);
         return true;
       }
       const submit = event.target.closest(".third-party-services-save");
@@ -596,7 +605,7 @@
       if (activeAction || submit.disabled) {
         return true;
       }
-      void save(shadow);
+      void save(shadow, submit);
       return true;
     }
 
@@ -605,6 +614,7 @@
       if (!node) {
         return false;
       }
+      root.STSettingsToast.setStatus(shadow.querySelector("[data-save-status]"));
       conf = read(shadow);
       publishConfig();
       return true;

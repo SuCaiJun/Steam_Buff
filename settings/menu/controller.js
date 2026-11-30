@@ -224,6 +224,7 @@
       }
 
       globalThis.STFeedback.dismiss(panel);
+      globalThis.STSettingsToast.dismiss(panel);
       globalThis.STSettingsDialogs?.cancel();
       globalThis.STSettingsPages?.get("about")?.dispose();
       panel.classList.remove("open");

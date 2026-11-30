@@ -1621,6 +1621,24 @@
           line-height: 1.5;
         }
 
+        .settings-action-status {
+          min-width: 0;
+          color: var(--st-color-text-secondary-alt);
+          font-size: 12px;
+          line-height: 1.5;
+          white-space: pre-line;
+          overflow-wrap: anywhere;
+        }
+
+        .settings-action-status:empty { position: absolute; }
+        .settings-action-status[data-tone="success"] { color: var(--st-color-success-text); }
+        .settings-action-status[data-tone="warning"] { color: var(--st-color-warning); }
+        .settings-action-status[data-tone="error"] { color: var(--st-color-danger-text); }
+        .third-party-services-actions { flex-wrap: wrap; }
+        .third-party-services-actions [data-itad-test-status] { flex-basis: 100%; text-align: end; }
+        .ai-service-dialog .settings-dialog-actions { flex-wrap: wrap; }
+        .ai-editor-test-status { flex-basis: 100%; }
+
         .section-header {
           display: flex;
           align-items: center;
@@ -1718,6 +1736,7 @@
         .settings-cloud-frame > .settings-card { margin: 0; }
         .settings-cloud-card .settings-label { overflow-wrap: anywhere; }
         .settings-cloud-card > .settings-actions { flex-wrap: wrap; }
+        .settings-cloud-card > .cloud-sync-feedback:not(:empty) { padding: 0 22px 12px; }
         .cloud-dav-form .settings-control { box-sizing: border-box; min-width: 0; }
         .cloud-dav-feedback { overflow-wrap: anywhere; }
         .cloud-dav-feedback:empty { padding-block: 0; border: 0; }

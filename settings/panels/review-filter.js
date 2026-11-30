@@ -216,9 +216,9 @@
       });
     }
 
-    function showSavePrompt(shadow, operationId) {
+    function showSavePrompt(status, signal, operationId) {
       void Promise.resolve()
-        .then(() => savePrompt(shadow))
+        .then(() => savePrompt(status, signal))
         .catch((error) => {
           log.warn("review-filter-settings-save-prompt-failed", "评测过滤设置已保存，但成功提示显示失败", {
             operationId,
@@ -822,6 +822,7 @@
             `).join("")}
           </div>
           <div class="settings-actions form-footer">
+            <span class="settings-action-status is-brief" data-save-status role="status"></span>
             <button class="settings-save review-filter-save btn btn-blue" type="button">${esc(uiText("common.saveSettings", "保存设置"))}</button>
           </div>
         </section>
@@ -886,6 +887,10 @@
         if (save.disabled || savePending) {
           return true;
         }
+        const status = save.parentElement?.querySelector("[data-save-status]");
+        const signal = globalThis.STSettingsToast.capture(shadow);
+        const hadFocus = shadow.activeElement === save;
+        globalThis.STSettingsToast.setStatus(status);
         const previous = conf;
         const next = readFilter(shadow);
         const savedConfig = normalizeReviewFilter({ ...conf, ...next });
@@ -916,7 +921,7 @@
               operationId,
               durationMs: Date.now() - startedAt,
             });
-            showSavePrompt(shadow, operationId);
+            showSavePrompt(status, signal, operationId);
           })
           .catch((error) => {
             log.error("review-filter-settings-save-failed", "评测过滤设置保存异常", {
@@ -931,6 +936,7 @@
             shadow.querySelectorAll("[data-review-filter]").forEach(globalThis.STSettingsFields.acceptEdit);
             setSavePending(shadow, false);
             save.textContent = oldText;
+          if (hadFocus) globalThis.STSettingsToast.restoreFocus(save, signal);
           });
         return true;
       }

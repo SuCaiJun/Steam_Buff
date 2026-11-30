@@ -167,7 +167,7 @@
       text-decoration: underline;
     }
 
-    .about-check:disabled {
+    .about-check[aria-disabled="true"] {
       color: var(--st-color-text-faint);
       cursor: default;
       filter: none;
@@ -308,7 +308,9 @@
       color: var(--st-color-warning-soft);
     }
 
-    .about-update-badge.warn + .about-update-link {
+    .about-update-link-slot { display: contents; }
+
+    .about-update-badge.warn + .about-update-link-slot .about-update-link {
       display: inline-flex;
     }
 
@@ -337,6 +339,9 @@
       flex: 0 0 auto;
     }
 
+    .about-check[aria-busy="true"] > svg,
+    .about-check[aria-busy="false"] > .about-spinner { display: none; }
+
     .about-check span {
       white-space: nowrap;
     }
@@ -363,6 +368,7 @@
     .about-quick-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: 1fr;
       gap: 12px;
     }
 
@@ -392,6 +398,23 @@
       margin-bottom: 8px;
     }
 
+    .about-card-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    [data-about-action="diag-log"] .about-card-head {
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      margin-bottom: 4px;
+    }
+
+    [data-about-action="diag-log"] .about-card-title {
+      white-space: nowrap;
+    }
+
     .about-debug-toggle {
       margin-left: auto;
       display: inline-flex;
@@ -399,6 +422,7 @@
       gap: 5px;
       padding: 5px 0 5px 5px;
       flex: 0 0 auto;
+      max-width: 100%;
       border: 0;
       background: transparent;
       color: var(--st-color-text-secondary-alt);
@@ -408,11 +432,11 @@
     }
     .about-debug-toggle:focus-visible { outline: 2px solid var(--st-color-steam-blue); outline-offset: 3px; }
     .about-debug-toggle:disabled { opacity: .6; cursor: wait; }
-    .about-debug-track { width: 26px; height: 14px; border-radius: 9px; background: var(--st-color-text-subtle); padding: 2px; box-sizing: border-box; }
+    .about-debug-track { flex: 0 0 26px; height: 14px; border-radius: 9px; background: var(--st-color-text-subtle); padding: 2px; box-sizing: border-box; }
     .about-debug-track::after { content: ""; display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--st-color-white); }
     .about-debug-toggle[aria-checked="true"] .about-debug-track { background: var(--st-color-warning-soft); }
     .about-debug-toggle[aria-checked="true"] .about-debug-track::after { transform: translateX(12px); }
-    .about-debug-note { color: var(--st-color-warning-soft); font-size: 11px; line-height: 1.5; margin: 0 0 8px; }
+    .about-debug-note { color: var(--st-color-warning-soft); font-size: 11px; line-height: 1.35; margin-top: 2px; }
     .about-debug-note-active { color: var(--st-color-danger); font-weight: 700; }
 
     .about-card-icon {
@@ -436,9 +460,6 @@
 
     .about-card-title {
       min-width: 0;
-      display: flex;
-      align-items: center;
-      gap: 7px;
       color: var(--st-color-text-secondary-alt);
       font-size: 14px;
       font-weight: 650;
@@ -453,10 +474,13 @@
       overflow-wrap: anywhere;
     }
 
-    .about-card-desc.mono {
+    .about-log-summary {
+      display: flex;
+      align-items: center;
+      gap: 4px;
       color: var(--st-color-text-secondary-alt);
-      font-family: "SF Mono", Consolas, monospace;
       font-size: 11px;
+      line-height: 1.35;
     }
 
     .about-card-actions {
@@ -483,6 +507,31 @@
     .about-action-link.divider {
       border-left: 1px solid var(--st-color-white-alpha-08);
       padding-left: 14px;
+    }
+
+    .about-log-status.source-tip {
+      margin: 0;
+      border-radius: 4px;
+      cursor: help;
+    }
+
+    .about-log-status.source-tip:focus-visible {
+      outline: 2px solid var(--st-color-steam-blue);
+      outline-offset: 2px;
+    }
+
+    .about-log-status .source-tip-popover {
+      width: max-content;
+      max-width: min(220px, calc(100vw - 48px));
+      visibility: hidden;
+    }
+
+    .about-log-status:is(:hover, :focus) .source-tip-popover {
+      visibility: visible;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .about-log-status .source-tip-popover { transition: none; }
     }
 
     .about-log-health {
@@ -1098,19 +1147,27 @@
     };
   }
 
-  function logSummary() {
+  function logSummary(ctx) {
     if (!logStats) {
-      return text("about.logs.statusLoading", "正在读取日志状态");
+      return ctx.esc(text("about.logs.statusLoading", "正在读取日志状态"));
     }
     const count = Number(logStats.count) || 0;
-    if (!count) {
-      return text("about.logs.emptySummary", "暂无日志 · 已开启脱敏导出");
-    }
-    return text("about.logs.summary", "$count$ 条 · $size$ · 最近 $time$", {
-      count,
-      size: fmtSize(logStats.sizeBytes),
-      time: shortTime(logStats.lastTime),
-    });
+    const health = logHealth();
+    const summary = count
+      ? text("about.logs.summary", "$count$ 条 · $size$", { count, size: fmtSize(logStats.sizeBytes) })
+      : text("about.logs.empty", "暂无日志");
+    const detail = count
+      ? text("about.logs.latest", "最近记录 $time$", { time: shortTime(logStats.lastTime) })
+      : text("about.logs.emptySummary", "暂无日志 · 已开启脱敏导出");
+    return `
+      <div class="about-log-summary">
+        <span class="source-tip about-log-status" tabindex="0" role="img" aria-labelledby="st-about-log-details">
+          <span class="about-log-health ${health.cls}" aria-hidden="true"></span>
+          <span class="source-tip-popover" id="st-about-log-details" role="tooltip">${ctx.esc(health.title)}<br>${ctx.esc(detail)}</span>
+        </span>
+        <span class="about-mono">${ctx.esc(summary)}</span>
+      </div>
+    `;
   }
 
   function icon(name) {
@@ -1697,26 +1754,48 @@
       return;
     }
     const state = updateStatus(next);
+    if (state.cls === "ok") return;
     await ctx.dialog(shadow, {
       title: text("about.update.checkTitle", "检查更新"), message: state.text,
       actions: [{ id: "ok", label: text("common.confirm", "确认"), primary: true }],
     });
   }
 
+  function paintUpdateCheck(shadow, ctx) {
+    const button = shadow.querySelector(".about-check");
+    if (!button) return;
+    button.setAttribute("aria-busy", String(busy));
+    button.setAttribute("aria-disabled", String(busy));
+    const actions = button.parentElement;
+    const badge = actions.querySelector(".about-update-badge");
+    const state = status();
+    badge.classList.toggle("warn", state.cls === "warn");
+    badge.classList.toggle("ok", state.cls === "ok");
+    if (badge.textContent !== state.text) badge.textContent = state.text;
+    if (busy) return button;
+    const link = actions.querySelector(".about-update-link-slot");
+    globalThis.STDomUtils.setTrustedHTML(link, globalThis.STDomUtils.trustedHTML(updateLink(ctx), "settings-about-update-link"));
+    return button;
+  }
+
   async function check(shadow, ctx) {
-    if (busy) {
-      await ctx.dialog(shadow, { title: text("about.update.checkTitle", "检查更新"), message: text("about.update.checkingMessage", "正在检查更新，请稍候。") });
-      return;
-    }
-    busy = true; ctx.refresh("about");
+    if (busy) return;
+    const signal = globalThis.STSettingsToast.capture(shadow);
+    const hadFocus = shadow.activeElement?.classList.contains("about-check");
+    const finish = () => {
+      busy = false;
+      const button = paintUpdateCheck(shadow, ctx);
+      if (hadFocus) globalThis.STSettingsToast.restoreFocus(button, signal);
+      return globalThis.STSettingsToast.isCurrent(button, signal);
+    };
+    busy = true;
+    paintUpdateCheck(shadow, ctx);
     try {
       info = await request();
-      busy = false; ctx.refresh("about");
-      await show(shadow, ctx, info);
+      if (finish()) await show(shadow, ctx, info);
     } catch (error) {
       log.error("update-check-failed", "手动检查更新失败", { error });
-      busy = false; ctx.refresh("about");
-      await ctx.dialog(shadow, { title: text("about.update.checkFailedTitle", "检查更新失败"), message: error.message });
+      if (finish()) await ctx.dialog(shadow, { title: text("about.update.checkFailedTitle", "检查更新失败"), message: error.message });
     }
   }
 
@@ -1800,12 +1879,13 @@
       <div class="about-action-card" data-about-action="${ctx.esc(item.action)}">
         ${item.extra || ""}
         <div class="about-card-head">
-          <div class="about-card-icon${iconClass}">${icon(item.icon)}</div>
-          <div class="about-card-title">${item.title}</div>
+          <div class="about-card-label">
+            <div class="about-card-icon${iconClass}">${icon(item.icon)}</div>
+            <div class="about-card-title">${item.title}</div>
+          </div>
           ${item.headAction || ""}
         </div>
-        ${item.note || ""}
-        <div class="about-card-desc${item.mono ? " mono" : ""}">${item.desc}</div>
+        <div class="about-card-desc">${item.desc}</div>
         <div class="about-card-actions">${item.actions}</div>
       </div>
     `;
@@ -1882,7 +1962,12 @@
     const appIcon = appIconUrl();
     const current = ctx.version() || text("about.common.unknownVersion", "未知版本");
     const state = status(ctx);
-    const health = logHealth();
+    const debugEnabled = globalThis.STLoggerFactory.getDebugState().enabled;
+    const debugNote = debugReadFailed
+      ? text("about.debug.unavailable", "日志开关状态暂不可用，请重新打开设置重试")
+      : debugEnabled
+        ? text("about.debug.active", "排障后请关闭，谨慎分享日志")
+        : text("about.debug.inactive", "已关闭，不生成新日志");
     const quick = [
       actionCard(ctx, {
         action: "project-home",
@@ -1908,11 +1993,9 @@
       actionCard(ctx, {
         action: "diag-log",
         icon: "pulse",
-        title: `${ctx.esc(text("about.card.logs.title", "日志"))} <span class="about-log-health ${health.cls}" title="${ctx.esc(health.title)}"></span>`,
-        headAction: `<button type="button" class="about-debug-toggle" role="switch" aria-checked="${globalThis.STLoggerFactory.getDebugState().enabled}" ${!debugReady || debugBusy ? "disabled" : ""}><span>${ctx.esc(text("about.debug.title", "开启日志"))}</span><span class="about-debug-track" aria-hidden="true"></span></button>`,
-        note: debugReadFailed ? `<div class="about-debug-note">${ctx.esc(text("about.debug.unavailable", "日志开关状态暂不可用，请重新打开设置重试"))}</div>` : globalThis.STLoggerFactory.getDebugState().enabled ? `<div class="about-debug-note about-debug-note-active">${ctx.esc(text("about.debug.active", "日志记录已开启，排障完成后请手动关闭。请勿随意分享日志"))}</div>` : `<div class="about-debug-note">${ctx.esc(text("about.debug.inactive", "日志记录已关闭，不生成新日志。开启后请重新复现问题，再导出日志"))}</div>`,
-        desc: ctx.esc(logSummary()),
-        mono: true,
+        title: ctx.esc(text("about.card.logs.title", "日志")),
+        headAction: `<button type="button" class="about-debug-toggle" role="switch" aria-checked="${debugEnabled}" ${!debugReady || debugBusy ? "disabled" : ""}><span>${ctx.esc(text("about.debug.title", "开启日志"))}</span><span class="about-debug-track" aria-hidden="true"></span></button>`,
+        desc: `${logSummary(ctx)}<div class="about-debug-note${debugEnabled && !debugReadFailed ? " about-debug-note-active" : ""}">${ctx.esc(debugNote)}</div>`,
         actions: `<button class="about-action-link about-log-export" type="button">${ctx.esc(text("about.card.logs.export", "导出日志"))}</button><button class="about-action-link danger divider about-log-clear" type="button">${ctx.esc(text("about.card.logs.clear", "清空日志"))}</button>`,
       }),
       actionCard(ctx, {
@@ -1950,10 +2033,10 @@
             </div>
           </div>
           <div class="about-hero-actions">
-            <span class="about-update-badge ${state.cls}">${ctx.esc(state.text)}</span>
-            ${updateLink(ctx)}
-            <button class="about-check update-check" type="button" ${busy ? "disabled" : ""}>
-              ${busy ? '<span class="about-spinner"></span>' : icon("refresh")}
+            <span class="about-update-badge ${state.cls}" role="status">${ctx.esc(state.text)}</span>
+            <span class="about-update-link-slot">${updateLink(ctx)}</span>
+            <button class="about-check update-check" type="button" aria-disabled="${busy}" aria-busy="${busy}">
+              ${icon("refresh")}<span class="about-spinner" aria-hidden="true"></span>
               <span>${ctx.esc(text("about.update.checkTitle", "检查更新"))}</span>
             </button>
           </div>
@@ -1993,7 +2076,7 @@
 
     const btn = event.target.closest(".update-check");
     if (btn) {
-      check(shadow, ctx);
+      void check(shadow, ctx);
       return true;
     }
 
