@@ -1859,12 +1859,13 @@
       if (globalThis.STPageContext?.snapshot?.().domain !== "steam") return;
       return (async () => {
         try {
-          const name = await generateGameName(data.appid, data.name, { requestId: data.rid, operationId: data.operationId }, nativeNameOwner);
+          const name = await generateGameName(data.appid, data.name, { requestId: data.rid, operationId: data.operationId }, nativeNameOwner, data.accessRevision);
           postName({ type: "ai-generate-result", rid: data.rid, ok: true, data: { name } });
         } catch (error) {
-          globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: NAME_ID, event: "native-name-ai-failed", message: "Steam 排序名称 AI 请求失败", requestId: data.rid, operationId: data.operationId });
+          if (data.accessRevision === undefined) globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: NAME_ID, event: "native-name-ai-failed", message: "Steam 排序名称 AI 请求失败", requestId: data.rid, operationId: data.operationId });
           const detail = error.message;
-          postName({ type: "ai-generate-result", rid: data.rid, ok: false, code: Number(error.code) || 0, error: detail });
+          postName({ type: "ai-generate-result", rid: data.rid, ok: false, code: Number(error.code) || 0, error: detail,
+            ...(data.accessRevision !== undefined && error.code === "AI_GAME_NAME_INVALID" ? { invalidName: true } : {}) });
         }
       })();
     }
@@ -2496,12 +2497,17 @@
 
 
   // 两版只发送当前原名称，readOwner 由各自入口提供；密钥留在扩展侧，返回前再次核对账号。
-  async function generateGameName(appid, name, diagnostics = {}, readOwner = independentNameOwner) {
+  async function generateGameName(appid, name, diagnostics = {}, readOwner = independentNameOwner, accessRevision) {
     if (!Number.isSafeInteger(appid) || appid <= 0 || typeof name !== "string" || !name.trim()) {
       throw new TypeError("AI 名称生成需要有效的 AppID 和 Steam 原名称");
     }
     const ownerId = await readOwner();
-    if (!(await namesOwnerStill(ownerId))) throw ownerChangedError();
+    const checkOwner = async () => {
+      if (!(await namesOwnerStill(ownerId)) || (accessRevision !== undefined && root().getAttribute(USER_NAMES_ACCESS_ATTR) !== accessRevision)) {
+        throw ownerChangedError();
+      }
+    };
+    await checkOwner();
     const response = await globalThis.STMessageBus.request({
       type: "AI_CHAT_COMPLETIONS",
       promptTask: "game-name",
@@ -2510,12 +2516,12 @@
       operationId: diagnostics.operationId,
       requestId: diagnostics.requestId,
     }, { timeoutMs: 25000, logFailures: false });
-    if (!(await namesOwnerStill(ownerId))) throw ownerChangedError();
+    await checkOwner();
     if (response?.success !== true) {
       throw new Error(response?.error || "AI 请求失败，请检查 AI 配置和网络后重试");
     }
     if (typeof response.text !== "string" || !response.text.trim() || response.text.trim().length > 200 || /[\r\n]/.test(response.text.trim())) {
-      throw new TypeError("AI 未返回有效的单个游戏名称，请重试");
+      throw Object.assign(new TypeError("AI 未返回有效的单个游戏名称，请重试"), { code: "AI_GAME_NAME_INVALID" });
     }
     return response.text.trim();
   }
@@ -2596,7 +2602,7 @@
         return;
       }
       if (data.type === "ai-generate") {
-        const name = await generateGameName(data.appid, data.name, diagnostics);
+        const name = await generateGameName(data.appid, data.name, diagnostics, independentNameOwner, data.accessRevision);
         postUserNames({ type: "ai-generate-result", rid, ok: true, name });
         return;
       }
@@ -2743,6 +2749,7 @@
         ok: false,
         error: detail,
         code: Number(error?.code) || 0,
+        ...(data.type === "ai-generate" && data.accessRevision !== undefined && error?.code === "AI_GAME_NAME_INVALID" ? { invalidName: true } : {}),
       });
     }
   }

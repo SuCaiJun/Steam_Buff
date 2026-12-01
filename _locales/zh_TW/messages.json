@@ -4069,6 +4069,67 @@
   "steam_libraryCustomName_fetchCloud": {
     "message": "取得社群名稱"
   },
+  "steam_nameBatch_aiProgress": {
+    "message": "已處理 $current$ / $total$ 款",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_aiResult": {
+    "message": "成功 $success$ 款、失敗 $failed$ 款、未處理 $remaining$ 款。",
+    "placeholders": {
+      "success": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_aiMissingOriginal": {
+    "message": "部分遊戲缺少 Steam 原始名稱。"
+  },
+  "steam_nameBatch_savingLocal": {
+    "message": "正在儲存 $n$ 款自訂名稱…",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_savedLocal": {
+    "message": "已儲存 $n$ 款自訂名稱。",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_sortSaveResult": {
+    "message": "排序名稱已儲存 $saved$ 款、失敗 $failed$ 款、未確認 $remaining$ 款。",
+    "placeholders": {
+      "saved": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_stoppingSave": {
+    "message": "正在停止儲存…"
+  },
   "steam_libraryCustomName_fetchCloudProgress": {
     "message": "正在取得社群名稱 $current$/$total$",
     "placeholders": {

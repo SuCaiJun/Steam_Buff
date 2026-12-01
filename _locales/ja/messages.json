@@ -4069,6 +4069,67 @@
   "steam_libraryCustomName_fetchCloud": {
     "message": "コミュニティ名を取得"
   },
+  "steam_nameBatch_aiProgress": {
+    "message": "$total$ 件中 $current$ 件を処理済み",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_aiResult": {
+    "message": "成功 $success$ 件、失敗 $failed$ 件、未処理 $remaining$ 件。",
+    "placeholders": {
+      "success": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_aiMissingOriginal": {
+    "message": "Steam の元の名前がないゲームがあります。"
+  },
+  "steam_nameBatch_savingLocal": {
+    "message": "$n$ 件のカスタム名を保存しています…",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_savedLocal": {
+    "message": "$n$ 件のカスタム名を保存しました。",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_sortSaveResult": {
+    "message": "Steam の並べ替え名：保存済み $saved$ 件、失敗 $failed$ 件、未確認 $remaining$ 件。",
+    "placeholders": {
+      "saved": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_stoppingSave": {
+    "message": "保存を停止しています…"
+  },
   "steam_libraryCustomName_fetchCloudProgress": {
     "message": "コミュニティ名を取得中 $current$/$total$",
     "placeholders": {

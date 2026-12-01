@@ -4069,6 +4069,67 @@
   "steam_libraryCustomName_fetchCloud": {
     "message": "커뮤니티 이름 가져오기"
   },
+  "steam_nameBatch_aiProgress": {
+    "message": "$total$개 중 $current$개 처리됨",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_aiResult": {
+    "message": "성공 $success$개, 실패 $failed$개, 미처리 $remaining$개.",
+    "placeholders": {
+      "success": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_aiMissingOriginal": {
+    "message": "일부 게임에 Steam 원래 이름이 없습니다."
+  },
+  "steam_nameBatch_savingLocal": {
+    "message": "게임 $n$개의 사용자 지정 이름을 저장하는 중…",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_savedLocal": {
+    "message": "게임 $n$개의 사용자 지정 이름을 저장했습니다.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_sortSaveResult": {
+    "message": "Steam 정렬 이름: 저장 $saved$개, 실패 $failed$개, 미확인 $remaining$개.",
+    "placeholders": {
+      "saved": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_stoppingSave": {
+    "message": "저장을 중지하는 중…"
+  },
   "steam_libraryCustomName_fetchCloudProgress": {
     "message": "커뮤니티 이름 가져오는 중 $current$/$total$",
     "placeholders": {

@@ -4069,6 +4069,67 @@
   "steam_libraryCustomName_fetchCloud": {
     "message": "Get community names"
   },
+  "steam_nameBatch_aiProgress": {
+    "message": "Processed $current$ of $total$ games",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_aiResult": {
+    "message": "Succeeded: $success$. Failed: $failed$. Unprocessed: $remaining$.",
+    "placeholders": {
+      "success": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_aiMissingOriginal": {
+    "message": "Some games are missing their original Steam name."
+  },
+  "steam_nameBatch_savingLocal": {
+    "message": "Saving custom names for $n$ games…",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_savedLocal": {
+    "message": "Saved custom names for $n$ games.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_sortSaveResult": {
+    "message": "Steam sort names: $saved$ saved, $failed$ failed, $remaining$ unconfirmed.",
+    "placeholders": {
+      "saved": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_stoppingSave": {
+    "message": "Stopping save…"
+  },
   "steam_libraryCustomName_fetchCloudProgress": {
     "message": "Getting community names $current$/$total$",
     "placeholders": {

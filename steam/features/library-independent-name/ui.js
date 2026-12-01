@@ -151,7 +151,9 @@
         observer?.disconnect();
         signal?.removeEventListener("abort", onAbort);
         if (ok) resolve(payload);
-        else reject(Object.assign(new Error(payload?.error || i18n("steam.independentName.requestFailed", "名称请求失败")), { code: payload?.code }));
+        else reject(Object.assign(new Error(payload?.error || i18n("steam.independentName.requestFailed", "名称请求失败")), {
+          code: type === "ai-generate" && payload?.invalidName === true ? "AI_GAME_NAME_INVALID" : payload?.code,
+        }));
       }
       function read(attribute) {
         try {
@@ -218,8 +220,8 @@
       filterSession: null,
       filterPicker: null,
       filterPickerAnchor: null,
-      referenceRun: null,
-      communityProgress: null,
+      nameRun: null,
+      nameProgress: null,
       referencePending: null,
       referenceSession: null,
       virtual: VIRTUAL?.createVirtualWindow?.({
@@ -456,7 +458,7 @@
         if (generation === state.batchGeneration && state.started) renderTable();
       }
     }
-    function saveNativeBatch(items, operationId) {
+    function saveNativeBatch(items, operationId, onProgress) {
       const rid = `sort-batch-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const controller = new AbortController();
       const targets = new Map(items.map(item => [item.appid, item]));
@@ -512,9 +514,7 @@
             syncNativeDirty(result.appid);
           }
           updatePaused(data.paused === true);
-          const phase = data.paused ? tableText("batchPaused", "已暂停") : data.batch?.waiting ? tableText("batchWaiting", "等待下一批") : "";
-          tableNotice(tableText("batchProgress", "Steam 排序名称：已处理 $done$ / $total$", { done: data.stats?.processed, total: items.length }) + (phase ? ` · ${phase}` : ""), true);
-          renderTable();
+          onProgress(data);
           if (data.type === "sort-batch-save-done") finish(null, data);
         }
         state.ch.addEventListener("message", receive); controller.signal.addEventListener("abort", abort, { once: true });
@@ -659,13 +659,13 @@
       closeBulkEditor();
       closeFilterEditor();
       closeReferenceConfirm();
-      if (state.referenceRun) {
-        postReq({ type: "cancel-reference", rid: state.referenceRun.rid });
-        state.referenceRun.controller.abort();
-        state.referenceRun = null;
+      if (state.nameRun) {
+        if (state.nameRun.rid) postReq({ type: "cancel-reference", rid: state.nameRun.rid });
+        state.nameRun.controller.abort();
+        state.nameRun = null;
       }
-      state.communityProgress?.close();
-      state.communityProgress = null;
+      state.nameProgress?.close();
+      state.nameProgress = null;
       window.clearTimeout(state.batchReadingTimer);
       state.batchReadings.clear();
       closeAliasEditor();
@@ -1084,7 +1084,7 @@
     function filterUI() {
       if (!filterView) filterView = window.SteamBuff.nameBatch.create({
         state, getRoot: () => state.batchElement, i18n, esc, iconHtml, setHtml,
-        expressions: filterExpressions, lifecycle: window.STDialogLifecycle, locked: () => !!state.referenceRun || state.busy,
+        expressions: filterExpressions, lifecycle: window.STDialogLifecycle, locked: () => !!state.nameRun || state.busy,
         fields: filters(),
         apply: applyFilters, change() { state.filterAppids = null; applySearch(); renderTable(); },
       });
@@ -1181,7 +1181,7 @@
     }
 
     function changeSelection(mode) {
-      if (state.referenceRun || state.busy) return;
+      if (state.nameRun || state.busy) return;
       if (mode === "clear") { state.selected.clear(); state.importSelection.clear(); }
       else for (const row of state.filtered) {
         if (mode === "clear-filtered" || (mode === "invert" && state.selected.has(row.appid))) { state.selected.delete(row.appid); state.importSelection.delete(row.appid); }
@@ -1401,7 +1401,7 @@
       const action = key => `<button class="st-lin-btn" type="button" data-lin-bulk-action="${key}" disabled>${esc(bulkText(key))}</button>`;
       const group = (key,contents) => window.SteamBuff.nameBatch.actionGroupsHtml([[key,contents]],esc,i18n);
       return group("add", ["name", "sort", "aliases", "mnemonic", "pinyin"].map(action).join(""))
-        + group("generate", `<button class="st-lin-btn" type="button" data-lin-reference-many disabled>${esc(i18n("steam.independentName.fetchCommunity", "获取社区名称"))}</button>` + ["generate-mnemonic", "generate-pinyin"].map(action).join(""))
+        + group("generate", `<button class="st-lin-btn" type="button" data-lin-reference-many disabled>${esc(i18n("steam.independentName.fetchCommunity", "获取社区名称"))}</button><button class="st-lin-btn" type="button" data-lin-ai-many disabled>${esc(i18n("steam.libraryCustomName.aiGenerate", "AI生成"))}</button>` + ["generate-mnemonic", "generate-pinyin"].map(action).join(""))
         + group("clear", ["clear-name", "clear-aliases", "clear-mnemonic", "clear-pinyin"].map(action).join(""))
         + group("selection", `<button class="st-lin-btn" type="button" data-lin-selection="all">${esc(i18n("steam.independentName.selectAll", "全选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="invert">${esc(i18n("steam.independentName.invertSelection", "反选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="clear">${esc(bulkText("cancelSelection"))}</button>`)
         + group("other", `<button class="st-lin-btn" type="button" data-lin-import>${esc(i18n("steam.independentName.import", "导入"))}</button><button class="st-lin-btn" type="button" data-lin-export disabled>${esc(i18n("steam.independentName.export", "导出"))}</button>`);
@@ -1430,7 +1430,7 @@
 
     function toggleActionsMenu(button) {
       if (state.actionsMenu) { closeActionsMenu(false); return; }
-      if (state.busy || state.batchSaving || state.referenceRun || state.bulk) return;
+      if (state.busy || state.batchSaving || state.nameRun || state.bulk) return;
       const menu = state.batchElement.querySelector("[data-lin-actions-menu]");
       menu.hidden = false;
       menu.showPopover();
@@ -1477,7 +1477,7 @@
     }
 
     async function openBulkEditor(kind) {
-      if (!state.selected.size || state.busy || state.referenceRun || state.batchSaving || state.bulk) return;
+      if (!state.selected.size || state.busy || state.nameRun || state.batchSaving || state.bulk) return;
       window.clearTimeout(state.searchTimer);
       applySearch();
       const rows = state.filtered.filter(row => state.selected.has(row.appid));
@@ -1802,7 +1802,7 @@
       const modal = state.batchElement;
       const button = modal?.querySelector("[data-lin-save-all]");
       if (!button) return;
-      const locked = !batchOwner || state.busy || !!state.referenceRun || !!state.bulk || !!state.transfer;
+      const locked = !batchOwner || state.busy || !!state.nameRun || !!state.bulk || !!state.transfer;
       // 输入和滚动复用已维护的筛选内计数，三态同步不遍历整库或重建列表
       const selectAll = modal.querySelector("[data-lin-select-all]");
       selectAll.checked = state.filtered.length > 0 && state.filteredSelected === state.filtered.length;
@@ -1813,11 +1813,6 @@
       button.textContent = state.batchSaving
         ? i18n("steam.independentName.saving", "正在保存...")
         : i18n("steam.independentName.saveChanges", "保存修改");
-      const nativeControls = modal.querySelector("[data-lin-native-controls]");
-      if (nativeControls) nativeControls.hidden = !state.nativeJob;
-      for (const control of modal.querySelectorAll("[data-lin-native-command]")) {
-        control.disabled = !state.nativeJob || (control.dataset.linNativeCommand === "pause" && state.nativeJob.paused === true) || (control.dataset.linNativeCommand === "resume" && state.nativeJob.paused !== true);
-      }
       const reset = modal.querySelector("[data-lin-table-reset]");
       if (reset) reset.disabled = !state.tableReady || state.busy || state.batchSaving;
       const quota = Number(state.snapshot.quota);
@@ -1827,7 +1822,8 @@
       modal.querySelector("[data-lin-export]").disabled = locked || state.batchSaving;
       const reference = modal.querySelector("[data-lin-reference-many]");
       reference.disabled = locked || state.batchSaving || !state.selected.size;
-      reference.textContent = state.referenceRun ? i18n("steam.independentName.fetchingCommunity", "正在获取社区名称...") : i18n("steam.independentName.fetchCommunity", "获取社区名称");
+      reference.textContent = state.nameRun?.rid ? i18n("steam.independentName.fetchingCommunity", "正在获取社区名称...") : i18n("steam.independentName.fetchCommunity", "获取社区名称");
+      modal.querySelector("[data-lin-ai-many]").disabled = reference.disabled;
       for (const control of modal.querySelectorAll("[data-lin-selection], [data-lin-select], [data-lin-search], [data-lin-filter-open], [data-lin-filter-add], [data-lin-import]")) control.disabled = locked;
       modal.querySelector("[data-lin-actions-toggle]").disabled = locked || state.batchSaving;
       for (const control of modal.querySelectorAll("[data-lin-bulk-action]")) {
@@ -2087,7 +2083,7 @@
           pinyin: slot(`<input class="st-lin-pinyin" type="text" maxlength="200" value="${esc(draft.pinyin)}"><div class="st-lin-batch-readings" data-lin-batch-readings>${readingsHtml(batchReading(row.appid))}</div>`),
           sort: slot(nativeCell(row.appid)),
         };
-        return `<tr data-appid="${row.appid}"><td class="st-lin-check">${slot(`<input type="checkbox" data-lin-select="${row.appid}" aria-label="${esc(i18n("steam.independentName.selectGame", "勾选 $name$", { name: row.official_name }))}" ${state.selected.has(row.appid) ? "checked" : ""} ${state.referenceRun ? "disabled" : ""}>`)}</td>${state.tablePrefs.order.map(id => `<td class="st-lin-${id}" data-lin-col="${id}">${cells[id]}</td>`).join("")}</tr>`;
+        return `<tr data-appid="${row.appid}"><td class="st-lin-check">${slot(`<input type="checkbox" data-lin-select="${row.appid}" aria-label="${esc(i18n("steam.independentName.selectGame", "勾选 $name$", { name: row.official_name }))}" ${state.selected.has(row.appid) ? "checked" : ""} ${state.nameRun ? "disabled" : ""}>`)}</td>${state.tablePrefs.order.map(id => `<td class="st-lin-${id}" data-lin-col="${id}">${cells[id]}</td>`).join("")}</tr>`;
       }).join("");
     }
 
@@ -2228,7 +2224,6 @@
               <button class="st-lin-btn" type="button" data-lin-sync-retry>${esc(i18n("steam.independentName.retrySync", "重试同步"))}</button>
             </div>
             <p class="st-lin-msg" data-lin-table-status role="status" hidden></p>
-            <div data-lin-native-controls hidden><button class="st-lin-btn" type="button" data-lin-native-command="pause">${esc(tableText("pause", "暂停"))}</button><button class="st-lin-btn" type="button" data-lin-native-command="resume">${esc(tableText("resume", "继续"))}</button><button class="st-lin-btn" type="button" data-lin-native-command="cancel">${esc(tableText("cancel", "停止保存"))}</button></div>
           </div>
           <div class="st-lin-cols">
             <table class="st-lin-table">${colgroupHtml()}
@@ -2554,7 +2549,7 @@
     }
 
     async function saveAllDrafts() {
-      if (state.batchSaving || state.referenceRun || state.busy || !state.selectedDrafts.size) return;
+      if (state.batchSaving || state.nameRun || state.busy || !state.selectedDrafts.size) return;
       const valid = captureBatchAccess(), ownerId = state.snapshot.userId;
       if (!valid()) { endBatchAccess(); return; }
       const generation = state.batchGeneration;
@@ -2571,10 +2566,55 @@
       if (!items.length && !native.length) return;
       const total = new Set([...items, ...native].map(item => item.appid)).size;
       const operationId = `batch-names-${Date.now()}`;
-      let namesSaved = false;
+      let namesSaved = false, sortDone = 0, sortSaved = 0, sortFailed = 0, stopping = false;
+      let progress;
+      const localStatus = i18n("steam.nameBatch.savingLocal", "正在保存 $n$ 款自定义名称…", { n: items.length });
+      const localSaved = i18n("steam.nameBatch.savedLocal", "已保存 $n$ 款自定义名称。", { n: items.length });
+      const sortStatus = (phase = "") => {
+        const status = tableText("batchProgress", "Steam 排序名称：已处理 $done$ / $total$", { done: sortDone, total: native.length });
+        return `${namesSaved ? `${localSaved}\n` : ""}${status}${phase ? ` · ${phase}` : ""}`;
+      };
+      const command = action => {
+        const job = state.nativeJob;
+        if (job) state.ch.postMessage({ script: ID, side: "ui", type: "sort-batch-" + action, rid: job.rid });
+      };
+      const pause = batchDocument().createElement("button");
+      pause.type = "button";
+      pause.hidden = true;
+      pause.textContent = tableText("pause", "暂停");
+      pause.addEventListener("click", () => command(state.nativeJob?.paused ? "resume" : "pause"));
+      function finishPartial(message) {
+        const detail = [message];
+        if (namesSaved) detail.push(localSaved);
+        if (native.length) detail.push(i18n("steam.nameBatch.sortSaveResult", "排序名称已保存 $saved$ 款，失败 $failed$ 款，未确认 $remaining$ 款。", {
+          saved: sortSaved, failed: sortFailed, remaining: native.length - sortSaved - sortFailed,
+        }));
+        if (progress) progress.complete(detail.join("\n"));
+        else resultNotice(detail.join("\n"));
+      }
       state.batchSaving = true;
       refreshBatchSave();
       try {
+        state.nameProgress?.close();
+        progress = state.nameProgress = window.SteamBuff.nameBatch.openProgress(batchDocument().body, i18n, {
+          heading: i18n("steam.libraryCustomName.saveProgress", "保存进度"),
+          total: items.length || native.length,
+          message: items.length ? localStatus : sortStatus(),
+          actions: native.length ? [pause] : [],
+          cancellable: !items.length,
+          cancelText: tableText("cancel", "停止保存"),
+          restoreFocus: () => {
+            const button = state.batchElement?.querySelector("[data-lin-save-all]");
+            (button?.disabled ? state.batchElement.querySelector("[data-lin-actions-toggle]") : button)?.focus({ preventScroll: true });
+          },
+          onCancel() {
+            stopping = true;
+            command("cancel");
+            pause.disabled = true;
+            progress.setCancellable(false);
+            progress.update(sortDone, i18n("steam.nameBatch.stoppingSave", "正在停止保存…"));
+          },
+        });
         if (items.length) {
           const result = await request("save-all", { items, operationId, ownerId, accessRevision: batchAccess });
           if (!valid()) return;
@@ -2590,23 +2630,93 @@
         }
         if (!valid()) return;
         if (native.length) {
-          const result = await saveNativeBatch(native, operationId);
+          pause.hidden = false;
+          progress.setCancellable(true);
+          progress.update(0, sortStatus(), native.length);
+          const result = await saveNativeBatch(native, operationId, data => {
+            sortDone = data.stats?.processed ?? sortDone;
+            sortSaved = data.stats?.success ?? sortSaved;
+            sortFailed = data.stats?.failed ?? sortFailed;
+            pause.textContent = data.paused ? tableText("resume", "继续") : tableText("pause", "暂停");
+            const phase = data.paused ? tableText("batchPaused", "已暂停") : data.batch?.waiting ? tableText("batchWaiting", "等待下一批") : "";
+            progress.update(sortDone, stopping ? i18n("steam.nameBatch.stoppingSave", "正在停止保存…") : sortStatus(phase));
+          });
           if (!valid()) return;
-          if (result.cancelled) { resultNotice(tableText("batchCancelled", "已停止保存，已成功的内容已保留。"), false); return; }
           const success = new Set((result.items || []).filter(item => item.status === "success").map(item => item.appid));
-          const remaining = native.filter(item => !success.has(item.appid)).length;
-          if (remaining) throw new Error(result.error || tableText("batchIncomplete", "$n$ 款 Steam 排序名称未保存，已成功的内容已保留。", { n: remaining }));
+          sortSaved = result.stats?.success ?? native.filter(item => success.has(item.appid)).length;
+          // 快速写入失败的逐项回执可能只出现在进度事件，最终计数以队列统计为准
+          sortFailed = result.stats?.failed ?? (result.items || []).filter(item => item.status === "failed").length;
+          if (result.cancelled) {
+            finishPartial(tableText("batchCancelled", "已停止保存，已成功的内容已保留。"));
+            return;
+          }
+          const remaining = native.length - sortSaved;
+          if (result.error || remaining) throw new Error(result.error || tableText("batchIncomplete", "$n$ 款 Steam 排序名称未保存，已成功的内容已保留。", { n: remaining }));
         }
         applySearch();
-        resultNotice(i18n("steam.independentName.savedAll", "已保存 $n$ 款游戏", { n: total }), false);
+        progress.complete(i18n("steam.independentName.savedAll", "已保存 $n$ 款游戏", { n: total }), native.length || items.length);
         log.info("independent-name-save-all-success", "独立版自定义名称批量已保存", { count: total, nativeCount: native.length, operationId });
       } catch (error) {
         if (error.name === "AbortError" && generation !== state.batchGeneration) return;
         const detail = error.message;
-        if (generation === state.batchGeneration) resultNotice(namesSaved && native.length ? i18n("steam.nativeSortName.partial", "自定义名称已保存，Steam 排序名称保存失败：$error$", { error: detail }) : detail, false);
+        if (generation === state.batchGeneration) finishPartial(detail);
         log.error("independent-name-save-all-failed", "独立版自定义名称批量保存未全部完成", { error, count: total, namesSaved, nativeCount: native.length, operationId });
       } finally {
         if (state.started && generation === state.batchGeneration) { state.batchSaving = false; renderTable(); }
+      }
+    }
+
+    async function generateBatchNames() {
+      if (!state.selected.size || state.nameRun || state.batchSaving || state.busy) return;
+      const valid = captureBatchAccess();
+      if (!valid()) { endBatchAccess(); return; }
+      if (state.searchTimer) {
+        window.clearTimeout(state.searchTimer);
+        state.searchTimer = 0;
+        applySearch();
+        if (!state.selected.size) { renderTable(); return; }
+      }
+      const targets = Array.from(state.selected, appid => {
+        const draft = draftOf(appid);
+        return { appid, official: text(state.rowsByAppid.get(appid)?.official_name), before: { ...draft, aliases: draft.aliases.slice() } };
+      });
+      const run = { controller: new AbortController(), operationId: `batch-name-ai-${Date.now()}` };
+      state.nameRun = run;
+      state.nameProgress?.close();
+      refreshBatchSave();
+      const isCurrent = () => state.started && state.nameRun === run;
+      try {
+        const task = window.SteamBuff.nameBatch.runAiNames(batchDocument().body, i18n, run, targets, {
+          isCurrent, log,
+          restoreFocus: () => state.batchElement?.querySelector("[data-lin-actions-toggle]")?.focus({ preventScroll: true }),
+          async generate({ appid, official }, accessRevision) {
+            if (!valid()) throw new Error(accessMessage());
+            const result = await request("ai-generate", { appid, name: official, accessRevision, operationId: run.operationId }, 30000, run.controller.signal);
+            return result.name;
+          },
+          apply({ appid, official, before }, name) {
+            if (!valid()) throw new Error(accessMessage());
+            const current = draftOf(appid);
+            if (!state.selected.has(appid) || text(state.rowsByAppid.get(appid)?.official_name) !== official || !sameNameDraft(current, before)) return false;
+            if (name === current.custom_name) return true;
+            const next = { ...current, custom_name: name };
+            fillGenerated(next, current.custom_name, name);
+            Object.assign(ensureEdited(appid), next);
+            return true;
+          },
+        });
+        state.nameProgress = run.progress;
+        await task;
+      } catch (error) {
+        if (!isCurrent()) return;
+        run.progress?.close();
+        resultNotice(error.message);
+        log.error("name-batch-ai-failed", "批量名称生成未完成", { error, operationId: run.operationId });
+      } finally {
+        if (isCurrent()) {
+          state.nameRun = null;
+          renderTable();
+        }
       }
     }
 
@@ -2619,8 +2729,9 @@
     }
 
     function fetchSelectedCommunity(opener) {
-      if (!state.selected.size || state.referenceRun || state.batchSaving || state.busy) return;
+      if (!state.selected.size || state.nameRun || state.batchSaving || state.busy) return;
       window.clearTimeout(state.searchTimer);
+      state.searchTimer = 0;
       applySearch();
       if (!state.selected.size) { refreshBatchSave(); return; }
       const appids = Array.from(state.selected);
@@ -2639,13 +2750,13 @@
 
     // 查询结果先全部校验再填入草稿；用户在等待期间改过的行保留较新的内容
     async function fetchCommunity(appids) {
-      if (state.referenceRun || !appids.length) return;
+      if (state.nameRun || !appids.length) return;
       const before = new Map(appids.map(appid => { const draft = draftOf(appid); return [appid, { ...draft, aliases: draft.aliases.slice() }]; }));
       const run = { rid: `${Date.now()}-${Math.random().toString(36).slice(2)}`, controller: new AbortController() };
-      state.referenceRun = run;
+      state.nameRun = run;
       state.message = "";
-      state.communityProgress?.close();
-      state.communityProgress = null;
+      state.nameProgress?.close();
+      state.nameProgress = null;
       refreshBatchSave();
       const restoreFocus = () => state.batchElement.querySelector("[data-lin-actions-toggle]").focus({ preventScroll: true });
       log.info("independent-name-community-start", "已开始获取勾选游戏的社区名称", { count: appids.length, requestId: run.rid });
@@ -2657,16 +2768,16 @@
           },
           restoreFocus,
         });
-        state.communityProgress = progress;
+        state.nameProgress = progress;
         const result = await request("reference-many", { appids, rid: run.rid }, Math.max(20000, Math.ceil(appids.length / 100) * 20000), run.controller.signal, progress.update);
-        if (state.referenceRun !== run || !state.started) return;
+        if (state.nameRun !== run || !state.started) return;
         const expected = new Set(appids);
         if (!Array.isArray(result.rows) || result.rows.length !== appids.length || result.rows.some(row => !row || !expected.delete(row.appid) || typeof row.name !== "string")) throw new TypeError("社区名称响应格式错误");
         let filled = 0;
         let missing = 0;
         let preserved = 0;
         for (let index = 0; index < result.rows.length; index += 1) {
-          if (state.referenceRun !== run || run.controller.signal.aborted || !state.started) return;
+          if (state.nameRun !== run || run.controller.signal.aborted || !state.started) return;
           const row = result.rows[index];
           const name = text(row.name);
           if (!name) missing += 1;
@@ -2680,20 +2791,20 @@
           }
           if ((index + 1) % 100 === 0) await new Promise(resolve => window.setTimeout(resolve, 0));
         }
-        if (state.referenceRun !== run || run.controller.signal.aborted || !state.started) return;
+        if (state.nameRun !== run || run.controller.signal.aborted || !state.started) return;
         progress.complete(i18n("steam.independentName.communityFilled", "已填入 $filled$ 款，无社区名称 $missing$ 款，保留新修改 $preserved$ 款；请点击保存修改。", { filled, missing, preserved }));
         log.info("independent-name-community-success", "社区名称已填入待保存草稿", { count: appids.length, filled, missing, preserved, requestId: run.rid });
       } catch (error) {
-        if (state.referenceRun !== run || run.controller.signal.aborted || !state.started) return;
+        if (state.nameRun !== run || run.controller.signal.aborted || !state.started) return;
         postReq({ type: "cancel-reference", rid: run.rid });
-        state.communityProgress?.close();
-        state.communityProgress = null;
+        state.nameProgress?.close();
+        state.nameProgress = null;
         resultNotice(error?.message || i18n("steam.independentName.requestFailed", "名称请求失败"), false);
         log.error("independent-name-community-failed", "勾选游戏的社区名称获取失败", { error, count: appids.length, requestId: run.rid });
       } finally {
-        if (state.referenceRun === run) {
-          state.referenceRun = null;
-          if (run.controller.signal.aborted) state.communityProgress = null;
+        if (state.nameRun === run) {
+          state.nameRun = null;
+          if (run.controller.signal.aborted) state.nameProgress = null;
           if (state.started) {
             renderTable();
             if (run.controller.signal.aborted) restoreFocus();
@@ -2722,7 +2833,7 @@
         transferUI?.stop();
         const editor=window.SteamBuff.nameTransferUI.create({
           mode:"independent",root:state.batchElement.querySelector("[data-lin-transfer]"),esc,i18n,setHtml,log,url:api.path.url,virtual:VIRTUAL,
-          locked:()=>state.busy||state.batchSaving||state.referenceRun||state.bulk,
+          locked:()=>state.busy||state.batchSaving||state.nameRun||state.bulk,
           beforeOpen(){window.clearTimeout(state.searchTimer);applySearch();closeActionsMenu(false);},
           getRows:()=>state.rows,getRow:id=>state.rowsByAppid.get(id),hasSelected:()=>state.selected.size>0,getSelected:()=>state.selected,official:row=>row?.official_name||"",
           capture:captureBatchAccess,
@@ -3059,8 +3170,6 @@
       }
       const reload = event.target.closest("[data-lin-native-retry]");
       if (reload) { void reloadNative(Number(reload.dataset.linNativeRetry)); return; }
-      const command = event.target.closest("[data-lin-native-command]");
-      if (command && state.nativeJob) { state.ch.postMessage({ script: ID, side: "ui", type: "sort-batch-" + command.dataset.linNativeCommand, rid: state.nativeJob.rid }); return; }
       if (state.transfer) return;
       const target = event.target;
       if (state.bulk) {
@@ -3099,6 +3208,13 @@
         if (community.disabled) return;
         closeActionsMenu();
         fetchSelectedCommunity(state.batchElement.querySelector("[data-lin-actions-toggle]"));
+        return;
+      }
+      const ai = target.closest("[data-lin-ai-many]");
+      if (ai) {
+        if (ai.disabled) return;
+        closeActionsMenu();
+        void generateBatchNames();
         return;
       }
       const panel = event.target.closest("[data-lin-batch-readings]");
@@ -3188,10 +3304,11 @@
       }
       const search = event.target.closest("[data-lin-search]");
       if (search) {
-        if (state.referenceRun || state.busy) return;
+        if (state.nameRun || state.busy) return;
         state.search = search.value;
         window.clearTimeout(state.searchTimer);
         state.searchTimer = window.setTimeout(() => {
+          state.searchTimer = 0;
           applySearch(true);
           renderTable();
         }, SEARCH_MS);
@@ -3243,7 +3360,7 @@
       }
       const selection = event.target.closest("[data-lin-select]");
       if (selection) {
-        if (state.referenceRun || state.busy) return;
+        if (state.nameRun || state.busy) return;
         const appid = Number(selection.dataset.linSelect);
         const wasSelected = state.selected.has(appid);
         if (selection.checked) state.selected.add(appid);
