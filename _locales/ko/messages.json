@@ -6414,7 +6414,7 @@
     "message": "클라우드 이름이 업데이트되었고, 이 행에는 저장하지 않은 수정이 있습니다"
   },
   "steam_independentName_saved": {
-    "message": "로컬에 저장됨"
+    "message": "클라우드에 동기화됨"
   },
   "steam_independentName_syncUploadPaused": {
     "message": "이름은 이 기기에 저장되었으며 클라우드 동기화가 중단되었습니다."

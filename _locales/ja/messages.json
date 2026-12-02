@@ -6414,7 +6414,7 @@
     "message": "クラウドの名称が更新されました。この行には未保存の変更があります"
   },
   "steam_independentName_saved": {
-    "message": "ローカルに保存済み"
+    "message": "クラウドに同期済み"
   },
   "steam_independentName_syncUploadPaused": {
     "message": "名前はこの端末に保存されました。クラウド同期が停止しています。"

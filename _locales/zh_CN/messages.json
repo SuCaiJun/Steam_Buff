@@ -6414,7 +6414,7 @@
     "message": "云端名称已更新，这行还有未保存的修改"
   },
   "steam_independentName_saved": {
-    "message": "本地已保存"
+    "message": "已同步到云端"
   },
   "steam_independentName_syncUploadPaused": {
     "message": "名称已保存在本机，云端同步受阻"

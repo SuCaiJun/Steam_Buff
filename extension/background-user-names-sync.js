@@ -9,11 +9,12 @@
  * @Remind        : 二次开发请保留原版权信息，谢谢。
  */
 
-// 两分钟上传当前登录用户还能提交的 pending，没有待上传、也没有额度拦截时不打网
+// 每两分钟处理当前账号能提交的 pending、额度恢复和待读回状态
 // 待上传全被额度拦住时仍拉一次云端状态，额度或确认集变化后同一轮再提交
 // 同步绑定本次登录会话。403 暂停云同步，账号中心才能确认独立名称权益失效
 // 独立名称或权益没开时只看登录和开关，不读名册
 // 批量 /submit 入队后，要等该账号的云端快照对上才清 pending
+// 入队后的临时读取失败只用已有 alarm 恢复读取，预算随账号快照写入
 // 响应里的 rejected 只停止入队时已确定、且仍与当前待上传一致的项；没有该字段或快照 unchanged 都不表示已处理
 // 名册只有这一条写路径，保存、合并和上传写回都排进同一条队列，读到最新槽之后才修改
 ((root) => {
@@ -34,6 +35,8 @@
   const PERIOD_MIN = 2;
   const FETCH_TIMEOUT_MS = 20_000;
   const CENTER_TIMEOUT_MS = 8_000;
+  const READ_RECOVERY_MAX = 3;
+  const TRANSIENT_READ_CODES = new Set([408, 429, 500, 502, 503, 504]);
   const SNAPSHOT_KEY = "st.userNames.snapshot";
   const MODE_KEY = `st.settings.${root.STConfig.libraryNameMode.key}.value`;
   const MEMBERSHIP_KEY = "steam_buff_membership";
@@ -119,7 +122,7 @@
   }
 
   // 名称请求的刷新与 401 重发走公共认证客户端，始终绑定发起时的会话
-  async function requestFor(owner, method, url, body, operationId, { retry = false, touchAuth = false } = {}) {
+  async function requestFor(owner, method, url, body, operationId, { retry = false, touchAuth = false, recoverRead = false } = {}) {
     const client = authClient();
     const boundOwner = owner.ownerId;
     if (!client || !boundOwner || !owner.sessionKey) {
@@ -145,7 +148,8 @@
           }
           const stored = await readStorage([MEMBERSHIP_KEY, AUTH_KEY, SNAPSHOT_KEY]);
           checkedOwner(ownerFrom(stored), owner);
-          if (store.syncHoldOf(stored[SNAPSHOT_KEY]?.byUser?.[boundOwner]?.syncHold)) {
+          const hold = store.syncHoldOf(stored[SNAPSHOT_KEY]?.byUser?.[boundOwner]?.syncHold);
+          if (recoverRead ? hold !== "read-pending" : hold) {
             throw Object.assign(new Error("名称云同步已暂停"), { code: "sync-paused" });
           }
         },
@@ -357,16 +361,23 @@
     return check;
   }
 
-  async function pauseSync(owner, stage, operationId, reason, { forbidden = false, retry = false } = {}) {
+  function transientReadFailure(error) {
+    return TRANSIENT_READ_CODES.has(Number(error?.code))
+      || error?.name === "TimeoutError"
+      || (error?.name === "TypeError" && (error.phase === "network" || error.phase === "response-read"));
+  }
+
+  async function pauseSync(owner, stage, operationId, reason, { forbidden = false, retry = false, recoverRead = false } = {}) {
+    const hold = recoverRead ? "read-pending" : stage;
     let newHold = false;
     const result = await commitOwner(owner.ownerId, (snapshot) => {
-      if (snapshot.syncHold && !(forbidden && snapshot.syncHold === "read-pending")) return snapshot;
+      if (snapshot.syncHold && (snapshot.syncHold !== "read-pending" || hold === "read-pending")) return snapshot;
       newHold = true;
-      return { ...snapshot, syncHold: forbidden ? stage : "read-pending" };
+      return { ...snapshot, syncHold: hold, readRecoveryAttempts: undefined };
     }, { sessionKey: owner.sessionKey });
     if (!result.ok) return result;
     if (newHold || (forbidden && retry)) {
-      log.warn("user-names-sync-paused", "独立名称云同步已暂停", {
+      log.warn("user-names-sync-paused", recoverRead ? "独立名称待读回云端结果" : "独立名称云同步已暂停", {
         operationId,
         ownerId: owner.ownerId,
         stage,
@@ -608,12 +619,12 @@
     }
   }
 
-  async function takeCloud(owner, local, operationId, reason, { retry = false, touchAuth = false, postAccepted = false } = {}) {
+  async function takeCloud(owner, local, operationId, reason, { retry = false, touchAuth = false, postAccepted = false, recoverRead = false } = {}) {
     const { ownerId, sessionKey } = owner;
     try {
       const since = sinceRevision(local);
       const url = CFG.steamBuff("/user/names") + (since ? `?sinceRevision=${encodeURIComponent(String(since))}` : "");
-      const body = await requestFor(owner, "GET", url, undefined, operationId, { retry, touchAuth });
+      const body = await requestFor(owner, "GET", url, undefined, operationId, { retry, touchAuth, recoverRead });
       const sameRevision = body?.unchanged === true;
       if (!Number.isSafeInteger(body?.revision) || body.revision < 0
         || !Number.isSafeInteger(body.quota) || body.quota < -1
@@ -622,11 +633,11 @@
       }
       const cloud = sameRevision ? null : store.compactCloud(body);
       const committed = await commitOwner(ownerId, (snapshot) => {
-        if (!retry && snapshot.syncHold) return snapshot;
+        if (!retry && (recoverRead ? snapshot.syncHold !== "read-pending" : snapshot.syncHold)) return snapshot;
         let next = snapshot;
         if (cloud) next = store.mergeCloud(snapshot, cloud);
         else if (snapshot.revision === body.revision) next = store.withQuota(snapshot, body.quota);
-        return retry ? { ...next, syncHold: "" } : next;
+        return retry || recoverRead ? { ...next, syncHold: "", readRecoveryAttempts: undefined } : next;
       }, { sessionKey, requireCustomNames: true });
       if (committed.reason === "owner-changed") {
         await logOwnerChanged(ownerId, operationId, reason);
@@ -639,6 +650,9 @@
           failure: committed.reason,
         });
         return { done: true, result: committed };
+      }
+      if (recoverRead && committed.snapshot.syncHold) {
+        return { done: true, result: { ok: false, reason: "sync-paused", kept: true } };
       }
       return { done: false, local: committed.snapshot };
     } catch (error) {
@@ -657,8 +671,9 @@
         error,
         reason,
       });
-      if (postAccepted) {
-        return { done: true, result: await pauseSync(owner, "read", operationId, reason) };
+      if (postAccepted || recoverRead) {
+        const canRecover = transientReadFailure(error) && (!recoverRead || local.readRecoveryAttempts < READ_RECOVERY_MAX);
+        return { done: true, result: await pauseSync(owner, "read", operationId, reason, { recoverRead: canRecover }) };
       }
       return { done: true, result: { ok: false, reason: "pull-failed", kept: true } };
     }
@@ -680,7 +695,17 @@
     if (syncMode(stored) !== CFG.libraryNameMode.values.INDEPENDENT) {
       return { skipped: true, reason: "independent-off" };
     }
-    const gated = await commitOwner(ownerId, (snapshot) => snapshot.syncHold && !retry ? snapshot : store.applyQuotaHold(snapshot), {
+    let exhausted = false;
+    const gated = await commitOwner(ownerId, (snapshot) => {
+      if (!retry && snapshot.syncHold === "read-pending") {
+        const attempts = snapshot.readRecoveryAttempts ?? 0;
+        exhausted = attempts >= READ_RECOVERY_MAX;
+        if (exhausted) return { ...snapshot, syncHold: "read", readRecoveryAttempts: undefined };
+        // 只在已有 alarm 的实际运行中占用次数，休眠不消耗预算
+        return { ...snapshot, readRecoveryAttempts: attempts + 1 };
+      }
+      return snapshot.syncHold && !retry ? snapshot : store.applyQuotaHold(snapshot);
+    }, {
       sessionKey,
       requireCustomNames: true,
     });
@@ -692,6 +717,23 @@
       return { ...gated, kept: true };
     }
     let local = gated.snapshot;
+    if (exhausted) {
+      log.warn("user-names-read-recovery-exhausted", "独立名称云端读取恢复已到上限", { operationId, reason });
+      return { ok: false, reason: "sync-paused", kept: true };
+    }
+    if (!retry && local.syncHold === "read-pending") {
+      log.warn("user-names-read-recovery-attempt", "独立名称正在自动重读云端结果", {
+        operationId,
+        reason,
+        attempt: local.readRecoveryAttempts,
+        maxAttempts: READ_RECOVERY_MAX,
+      });
+      const cloud = await takeCloud(owner, local, operationId, reason, { recoverRead: true });
+      if (cloud.done) return cloud.result;
+      log.warn("user-names-read-recovery-success", "独立名称云端读取已恢复", { operationId, reason });
+      // 本轮只确认先前的提交，未确认的改动由下一轮正常同步处理
+      return { ok: true, pending: Object.keys(cloud.local.pending).length };
+    }
     if (local.syncHold && !retry) {
       return { skipped: true, reason: "sync-paused" };
     }

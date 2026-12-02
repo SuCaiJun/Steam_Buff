@@ -21,6 +21,7 @@
   const PROGRESS_ATTR = "data-steam-buff-user-names-reference-progress";
   const SYNC_HOLD_ATTR = "data-steam-buff-user-names-sync-hold";
   const ACCESS_ATTR = "data-steam-buff-user-names-access-revision";
+  const SYNC_STATUS_EVENT = "steam-buff-user-name-sync-status";
   const PINYIN_LIB = "vendor/pinyin-pro/index.js";
   const MNEMONIC_CORE = "steam/features/library-custom-name/mnemonic.js";
   const TABLE_LIB = "steam/shared/name-table.js";
@@ -787,11 +788,48 @@
       `;
     }
 
+    function singleSyncStatus(game) {
+      if (!game.owner || game.owner !== state.snapshot.userId) return { kind: "", text: "" };
+      const live = game.syncStatus;
+      if (live && live.revision >= (state.snapshot.revision || 0)) {
+        // 清除名称时云端不会回传该行，待上传被清掉同样算确认
+        const saved = live.saved || (!live.pending && !!state.snapshot.pending?.[game.appid]);
+        return nameSyncStatus(live.pending, live.rejection, saved);
+      }
+      return syncStatus(game.appid);
+    }
+
+    function onSingleSyncStatus(event) {
+      const game = state.currentGame;
+      const change = event.detail;
+      if (!game || !change || change.appid !== game.appid || change.access !== game.access
+        || game.access !== document.documentElement.getAttribute(ACCESS_ATTR)
+        || !Number.isSafeInteger(change.revision)) return;
+      // 新窗口在身份回执前还持有上个账号的快照，两个账号的版本号不能比较
+      const revision = game.owner && game.owner === state.snapshot.userId ? state.snapshot.revision || 0 : 0;
+      if (change.revision < Math.max(revision, game.syncStatus?.revision || 0)) return;
+
+      const pending = change.pending === true;
+      game.syncStatus = {
+        revision: change.revision,
+        pending,
+        rejection: typeof change.rejection === "string" ? change.rejection : "",
+        saved: !pending && (change.saved === true || game.syncStatus?.saved || game.syncStatus?.pending),
+      };
+      if (state.singleMessage) return;
+      const message = event.currentTarget.querySelector("[data-lin-single-msg]");
+      if (!message) return;
+      // 原位刷新状态，保留正在输入的控件、光标和读音编辑窗
+      const status = singleSyncStatus(game);
+      message.classList.toggle("st-lin-sync-error", status.kind === "rejected");
+      if (message.textContent !== status.text) message.textContent = status.text;
+    }
+
     function singleModalHtml() {
       const game = state.currentGame || {};
       const appid = Number(game.appid) || 0;
       const draft = game.owner ? draftOf(appid) : {};
-      const status = game.owner ? syncStatus(appid) : { kind: "", text: "" };
+      const status = singleSyncStatus(game);
       const message = state.singleMessage || status.text || "";
       const disabled = state.singleBusy || !appid ? "disabled" : "";
       const original = Array.from(game.official_name || "");
@@ -1035,8 +1073,10 @@
         modal.addEventListener("keydown", onSingleKey);
         modal.addEventListener("input", onSingleInput);
         modal.addEventListener("compositionend", scheduleSingleReadings);
+        modal.addEventListener(SYNC_STATUS_EVENT, onSingleSyncStatus);
         document.body.appendChild(modal);
       }
+      modal.dataset.linSyncAppid = String(appid);
       state.opener = document.activeElement;
       // 排序草稿只属于本次窗口，不进入独立名称快照；关闭会丢弃它并取消尚未完成的回填。
       state.currentGame = {
@@ -2023,13 +2063,15 @@
     // 只读快照模块留下的 syncErrors。指纹对不上的旧错误已在 normalize 丢掉
     function syncStatus(appid) {
       const key = String(appid);
-      const pending = state.snapshot.pending?.[key];
-      const error = state.snapshot.syncErrors?.[key];
-      if (pending && error?.message) {
+      return nameSyncStatus(!!state.snapshot.pending?.[key], state.snapshot.syncErrors?.[key]?.message, !!state.snapshot.items?.[key]);
+    }
+
+    function nameSyncStatus(pending, rejection, saved) {
+      if (pending && rejection) {
         return {
           kind: "rejected",
           text: i18n("steam.independentName.syncBlocked", "云端拒绝：$message$", {
-            message: error.message,
+            message: rejection,
           }),
         };
       }
@@ -2039,10 +2081,10 @@
           text: i18n("steam.independentName.waitingCloud", "等待云端处理"),
         };
       }
-      if (cloudOf(appid).custom_name) {
+      if (saved) {
         return {
           kind: "saved",
-          text: i18n("steam.independentName.saved", "本地已保存"),
+          text: i18n("steam.independentName.saved", "已同步到云端"),
         };
       }
       return { kind: "", text: "" };
@@ -2483,7 +2525,7 @@
       adoptSnapshot(result.data);
       state.message = syncStatus(appid).text;
       if (state.currentGame === game && game?.appid === appid) {
-        state.singleMessage = state.message;
+        state.singleMessage = "";
         renderSingleModal();
       }
       log.info("independent-name-save-success", "独立版自定义名称已保存", { appid });

@@ -225,6 +225,11 @@
       pending[String(appid)] = { ...rowFrom(row), appid, type: "Game" };
     }
     const quota = Number(raw.quota);
+    const syncHold = syncHoldOf(raw.syncHold);
+    // 待读回的账号保留恢复预算，后台重启不能重置；旧快照可没有这个字段
+    const attempts = raw.readRecoveryAttempts;
+    const readRecoveryAttempts = syncHold === "read-pending" && Number.isSafeInteger(attempts) && attempts > 0
+      ? attempts : undefined;
     return {
       userId: userIdOf(raw.userId),
       revision: Number(raw.revision) || 0,
@@ -232,7 +237,8 @@
       count: Object.values(items).filter((row) => !!row.custom_name).length,
       quota: Number.isInteger(quota) ? quota : -1,
       allowed: raw.allowed !== false,
-      syncHold: syncHoldOf(raw.syncHold),
+      syncHold,
+      ...(readRecoveryAttempts && { readRecoveryAttempts }),
       items,
       pending,
       syncErrors: syncErrorsOf(raw, pending),
@@ -491,6 +497,7 @@
       quota: remote.quota,
       allowed: true,
       syncHold: current.syncHold,
+      readRecoveryAttempts: current.readRecoveryAttempts,
       items,
       pending: current.pending,
       syncErrors: current.syncErrors,

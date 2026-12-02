@@ -6414,7 +6414,7 @@
     "message": "雲端名稱已更新，這行還有未儲存的修改"
   },
   "steam_independentName_saved": {
-    "message": "已儲存在本機"
+    "message": "已同步至雲端"
   },
   "steam_independentName_syncUploadPaused": {
     "message": "名稱已儲存在本機，雲端同步受阻"

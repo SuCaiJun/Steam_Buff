@@ -137,6 +137,7 @@
   const USER_NAMES_REQ_ATTR = "data-steam-buff-user-names-request";
   const USER_NAMES_RES_ATTR = "data-steam-buff-user-names-response";
   const USER_NAMES_PROGRESS_ATTR = "data-steam-buff-user-names-reference-progress";
+  const USER_NAMES_SYNC_STATUS_EVENT = "steam-buff-user-name-sync-status";
   const API_NAME_REFERENCE = `${CFG.steamBuff("/store/names")}?sources=community`;
   const API_FREE_NAME_REFERENCE = `${CFG.steamBuff("/names/resolve")}?sources=community`;
   const AI_SERVICE = "steam-buff.ai";
@@ -2227,9 +2228,27 @@
 
   function writeUserNamesHold(snapshot) {
     const el = root();
-    const stage = snapshot?.syncHold === "read-pending" ? "read" : snapshot?.syncHold;
+    const stage = snapshot?.syncHold === "read-pending" ? "" : snapshot?.syncHold;
     const hold = stage ? `${snapshot.userId}:${stage}` : "";
     if (el && el.getAttribute(USER_NAMES_HOLD_ATTR) !== hold) el.setAttribute(USER_NAMES_HOLD_ATTR, hold);
+  }
+
+  // 编辑弹窗只需要正在查看的 AppID 的同步状态，显示名称未变化时也要通知
+  function notifyNameEditorSync(snapshot, access) {
+    const modal = document.getElementById("__RickyLibraryIndependentNameModal");
+    if (!modal || modal.hidden) return;
+    const appid = Number(modal.dataset.linSyncAppid);
+    if (!Number.isSafeInteger(appid) || appid <= 0) return;
+    modal.dispatchEvent(new CustomEvent(USER_NAMES_SYNC_STATUS_EVENT, {
+      detail: {
+        appid,
+        access,
+        revision: snapshot.revision,
+        pending: !!snapshot.pending[appid],
+        rejection: snapshot.syncErrors[appid]?.message,
+        saved: !!snapshot.items[appid],
+      },
+    }));
   }
 
   function postUserNames(data) {
@@ -2797,6 +2816,7 @@
       return;
     }
     watchUserNamesStorage.bound = true;
+    let namesChangeSequence = 0;
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !(USER_NAMES_KEY in changes || AUTH_KEY in changes || MEMBERSHIP_KEY in changes)) {
         return;
@@ -2813,10 +2833,14 @@
       }
       if (!(USER_NAMES_KEY in changes)) return;
       const next = changes[USER_NAMES_KEY]?.newValue;
+      const sequence = ++namesChangeSequence;
+      const access = root().getAttribute(USER_NAMES_ACCESS_ATTR);
       Promise.all([
         loadSettings(),
         storageGet([MEMBERSHIP_KEY, AUTH_KEY]),
       ]).then(([settings, rt]) => {
+        // 慢回调不得把旧快照重新发布到页面或弹窗
+        if (sequence !== namesChangeSequence || access !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) return;
         const membership = rt[MEMBERSHIP_KEY];
         if (!independentModeOn(steamSettingsFrom(settings, membership))) {
           return;
@@ -2825,6 +2849,7 @@
         const snapshot = userNamesStore.readUser(next, ownerId);
         writeUserNamesDataset(snapshot);
         writeUserNamesHold(snapshot);
+        if (ownerId) notifyNameEditorSync(snapshot, access);
       }).catch((error) => {
         globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "watch-user-names-storage-failed", message: "扩展后台或桥接处理失败", level: "error", phase: "watchUserNamesStorage" });});
     });

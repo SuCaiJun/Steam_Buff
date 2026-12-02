@@ -6414,7 +6414,7 @@
     "message": "The cloud name changed, and this row still has unsaved edits"
   },
   "steam_independentName_saved": {
-    "message": "Saved locally"
+    "message": "Synced to cloud"
   },
   "steam_independentName_syncUploadPaused": {
     "message": "Names are saved on this device. Cloud sync is blocked."
