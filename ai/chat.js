@@ -799,6 +799,12 @@
         labelProcess(process, calls, !steps.length);
       }
       replyText(content, message.content);
+      if (message.interrupted === "CHAT_TOOL_PROTOCOL_INVALID") {
+        const notice = document.createElement("p");
+        notice.className = "reply-status";
+        failed({ code: message.interrupted }, notice);
+        content.append(notice);
+      }
       appendSources(content, message.sources, !hasProcess);
     }
     return row;
@@ -1281,6 +1287,7 @@
       PROVIDER_DISABLED: ["ai_chat_itad_key", "请先在第三方服务中配置 ITAD API Key。"],
       CHAT_TOOL_NOT_ALLOWED: ["ai_chat_tool_not_allowed", "蒸汽机请求了未启用的工具。"],
       CHAT_TOOL_INVALID: ["ai_chat_tool_invalid", "工具请求参数无效。"],
+      CHAT_TOOL_PROTOCOL_INVALID: ["ai_chat_deepseek_tool_response_invalid", "DeepSeek 返回了无效的工具调用响应，本轮已停止。"],
       CHAT_TOOL_DECLINED: ["ai_chat_approval_declined", "已拒绝本次操作"],
       CHAT_APPROVAL_STALE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
       CHAT_APPROVAL_SCOPE: ["ai_chat_approval_scope", "操作超出本次工具的授权范围。请先确认目标，再发起新的工具调用。"],
@@ -1475,7 +1482,8 @@
               }, sources, tool);
           }
         }
-        if (error) failed(error, notice);
+        if (error || answer?.interrupted === "CHAT_TOOL_PROTOCOL_INVALID")
+          failed(error ?? { code: answer.interrupted }, notice);
         else {
           notice.remove();
           if (process && answer?.content?.trim() && !answer.interrupted && !process.details.contains(document.activeElement) &&

@@ -12777,6 +12777,9 @@
   "ai_chat_tool_invalid": {
     "message": "도구 요청의 매개변수가 잘못되었습니다."
   },
+  "ai_chat_deepseek_tool_response_invalid": {
+    "message": "DeepSeek가 잘못된 도구 호출 응답을 반환하여 이번 응답을 중단했습니다."
+  },
   "ai_chat_open_failed": {
     "message": "Steam AI 대화 창을 열지 못했습니다. 다시 시도하세요."
   },

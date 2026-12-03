@@ -23,6 +23,7 @@
   const TITLE_LIMIT = 48;
   const TOOL_ROUNDS = 3;
   const TOOL_CALLS = 6;
+  const DEEPSEEK_TOOL_TAG_PREFIXES = ["<｜DSML｜", "</｜DSML｜"];
   const PROMPT_ERRORS = Object.freeze({
     json: "PROMPT_JSON_INVALID",
     history: "PROMPT_HISTORY_INVALID",
@@ -183,8 +184,27 @@
     return field ? detail[field] : undefined;
   }
 
-  function collector(emit, bounded = true, reasoningField, structuredToolIds = []) {
+  function deepSeekContent(emit) {
+    let pending = "";
+    const publish = text => { if (text) emit({ type: "delta", text }); };
+    return {
+      push(text) {
+        const content = pending + text;
+        if (DEEPSEEK_TOOL_TAG_PREFIXES.some(prefix => content.includes(prefix)))
+          throw fault("CHAT_TOOL_PROTOCOL_INVALID", "DeepSeek 将 DSML 工具调用标记作为正文返回");
+        // 只暂存可能跨流式片段的标记前缀，普通正文继续流式显示
+        const start = content.lastIndexOf("<");
+        const suffix = start < 0 ? "" : content.slice(start);
+        pending = DEEPSEEK_TOOL_TAG_PREFIXES.some(prefix => prefix.startsWith(suffix)) ? suffix : "";
+        publish(content.slice(0, content.length - pending.length));
+      },
+      finish() { publish(pending); pending = ""; },
+    };
+  }
+
+  function collector(emit, bounded = true, reasoningField, structuredToolIds = [], deepSeek) {
     const calls = new Map();
+    const contentStream = deepSeek && deepSeekContent(emit);
     let argumentChars = 0;
     const argumentLimit = name => structuredToolIds.some(id => id.startsWith(name)) ? CONTEXT_LIMIT : 1024;
     const details = [];
@@ -235,14 +255,18 @@
           }
         }
         if (reasoningField === "signature") signature = readSignature(delta?.extra_content) ?? signature;
-        if (delta?.tool_calls != null && !Array.isArray(delta.tool_calls))
-          throw fault("CHAT_TOOL_INVALID", "AI 返回的工具请求格式无效");
+        const toolCalls = delta?.tool_calls;
+        const invalidToolCalls = toolCalls != null && !Array.isArray(toolCalls);
+        if (deepSeek?.toolChoice === "none" && (choice.finish_reason === "tool_calls" || invalidToolCalls || toolCalls?.length))
+          throw fault("CHAT_TOOL_PROTOCOL_INVALID", "DeepSeek 在只汇报进度时仍返回了工具调用");
+        if (invalidToolCalls) throw fault("CHAT_TOOL_INVALID", "AI 返回的工具请求格式无效");
         if (typeof delta?.content === "string" && delta.content.length) {
           length += delta.content.length;
           if (bounded && length > CONTEXT_LIMIT) throw fault("CHAT_RESPONSE_TOO_LONG", "AI 回复超过本轮可保存长度");
-          emit({ type: "delta", text: delta.content });
+          if (contentStream) contentStream.push(delta.content);
+          else emit({ type: "delta", text: delta.content });
         }
-        for (const part of delta?.tool_calls ?? []) {
+        for (const part of toolCalls ?? []) {
           if (!part || part.type != null && part.type !== "function")
             throw fault("CHAT_TOOL_INVALID", "AI 返回了不受支持的工具请求类型");
           if (!Number.isSafeInteger(part.index) || part.index < 0 || bounded && part.index >= TOOL_CALLS)
@@ -281,6 +305,7 @@
           throw fault("CHAT_TOOL_INVALID", "AI 返回的工具调用 ID 无效");
         if (bounded && result.some(call => call.function.arguments.length > 1024 && !structuredToolIds.includes(call.function.name)))
           throw fault("CHAT_TOOL_INVALID", "AI 返回的工具参数无效");
+        contentStream?.finish();
         return result;
       },
     };
@@ -484,6 +509,9 @@
     const canWriteExplicitly = explicitToolIds.length > 0;
     if (search) definitions.push(model.toolSchema(root.STBackgroundAiSearch.definition));
     const toolSize = JSON.stringify(definitions).length;
+    const deepSeekBase = root.STConfig.aiProviders.find(provider => provider.id === "deepseek").base;
+    const deepSeek = root.STAI.reasoningGateway(service) === "deepseek" ||
+      root.STAI.endpoint(service) === new URL("/v1/chat/completions", deepSeekBase).href;
     let count = 0;
     const sources = new Map();
     const webToolContext = new Map();
@@ -498,7 +526,10 @@
       const summarizeProgress = canWriteExplicitly && (toolBudgetExhausted || count === TOOL_CALLS || round === TOOL_ROUNDS);
       const requestMessages = summarizeProgress ? [{ ...messages[0], content: messages[0].content +
         "\n本轮已达到工具执行上限。根据已有回执汇报已查询、已保存和未处理的范围，说明用户可以发消息继续。不要把未执行的修改说成已完成。" }, ...messages.slice(1)] : messages;
-      if (textPayloadSize(requestMessages) + (summarizeProgress ? 0 : toolSize) > CONTEXT_LIMIT)
+      // DeepSeek 可能在工具历史仍存在时把调用标记发进正文，收尾请求显式关闭调用
+      const toolChoice = summarizeProgress && deepSeek ? "none" : undefined;
+      const includeTools = !summarizeProgress || toolChoice === "none";
+      if (textPayloadSize(requestMessages) + (includeTools ? toolSize : 0) > CONTEXT_LIMIT)
         throw fault("CHAT_CONTEXT_LIMIT", "对话请求过长，请压缩上下文或新建对话");
       // 前台调用（包括等待工具后的续答）优先占用共享 AI 并发槽。
       for (const controller of naming.values()) controller.abort(new DOMException("前台对话需要生成回复", "AbortError"));
@@ -513,12 +544,12 @@
         }
         reasoningStep.content += update.text;
         emit({ ...update, round });
-      }, true, reasoning.field, summarizeProgress ? [] : structuredToolIds);
+      }, true, reasoning.field, summarizeProgress ? [] : structuredToolIds, deepSeek ? { toolChoice } : undefined);
       let content;
       const attempt = { complete: false, usage: null };
       requests.push(attempt);
       try {
-        const response = await deps.round(service, requestMessages, summarizeProgress ? [] : definitions, signal, chat, reasoning);
+        const response = await deps.round(service, requestMessages, includeTools ? definitions : [], signal, chat, reasoning, toolChoice);
         content = response.content;
         attempt.usage = response.usage ?? null;
         attempt.complete = true;

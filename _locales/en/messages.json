@@ -12777,6 +12777,9 @@
   "ai_chat_tool_invalid": {
     "message": "The tool request has invalid parameters."
   },
+  "ai_chat_deepseek_tool_response_invalid": {
+    "message": "DeepSeek returned an invalid tool call response. This turn has stopped."
+  },
   "ai_chat_open_failed": {
     "message": "Could not open the Steam AI chat window. Try again."
   },

@@ -12777,6 +12777,9 @@
   "ai_chat_tool_invalid": {
     "message": "ツールのリクエスト引数が無効です。"
   },
+  "ai_chat_deepseek_tool_response_invalid": {
+    "message": "DeepSeek が無効なツール呼び出し応答を返したため、この返信を停止しました。"
+  },
   "ai_chat_open_failed": {
     "message": "Steam AI チャットを開けませんでした。もう一度お試しください。"
   },

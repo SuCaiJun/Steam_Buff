@@ -12777,6 +12777,9 @@
   "ai_chat_tool_invalid": {
     "message": "工具请求参数无效。"
   },
+  "ai_chat_deepseek_tool_response_invalid": {
+    "message": "DeepSeek 返回了无效的工具调用响应，本轮已停止。"
+  },
   "ai_chat_open_failed": {
     "message": "无法打开 Steam AI 对话窗口，请重试。"
   },
