@@ -342,8 +342,8 @@
   }
 
   /** 审批等待前绑定当前商店账号，查询时用同一身份重新核对 */
-  async function captureAccount(signal) {
-    try { return await bind(signal); }
+  async function captureAccount(signal, expectedSteamId) {
+    try { return await bind(signal, expectedSteamId); }
     catch (error) {
       signal?.throwIfAborted();
       log().error("steam-account-approval-identity-failed", "Steam 查询审批未能绑定当前账号", { error });
@@ -409,7 +409,7 @@
         const credential = kind === "licenses" ? null : await key();
         if (kind === "friend_library") return friendLibrary(args.steamId, args, credential, active);
         if (kind === "friend_achievements") return friendAchievements(args.steamId, args, credential, active);
-        const { expectedSteamId, webApproval } = options;
+        const { expectedSteamId, webApproval, bindStoreOwner } = options;
         const own = usesSession(kind, args);
         if (own && webApproval === null) throw fault("CHAT_APPROVAL_SCOPE", "本次工具授权未覆盖当前 Steam 账号");
         if (own && webApproval && expectedSteamId && webApproval.steamId !== expectedSteamId) throw changed();
@@ -417,6 +417,7 @@
         const steamId = binding?.steamId ?? args.steamId;
         const snapshot = binding?.snapshot;
         if (own && webApproval) await confirmOwner(steamId, snapshot, active);
+        if (own) bindStoreOwner?.(steamId);
         if (args.steamId && args.steamId !== steamId) throw fault("CHAT_TOOL_INVALID", "只能读取当前 Steam 账号的卡牌进度");
         if (kind === "licenses") return licenses(steamId, args, active, snapshot);
         if (kind === "badges") return badges(steamId, args, credential, active, own, snapshot);

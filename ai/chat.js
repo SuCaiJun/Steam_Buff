@@ -51,7 +51,7 @@
   let servicesReadFailed = false;
   let modelSelection;
   let searchSettings = { provider: "", invalid: false }, searchSettingsChanged = false;
-  let failedTurn;
+  let failedTurn, resumeButton;
   let composerView, composerBusy = true;
   const preferenceSaves = new Map();
   let liveUsage, compressing = false;
@@ -311,7 +311,9 @@
       clearApproval();
       pending = null;
       if (message.type === "done") resolve(message.result);
-      else reject(Object.assign(new Error("AI chat operation failed"), { code: message.code, parameter: message.parameter }));
+      else reject(Object.assign(new Error("AI chat operation failed"), {
+        code: message.code, parameter: message.parameter, detail: message.detail,
+      }));
     });
     opened.onDisconnect.addListener(() => {
       const reason = chrome.runtime.lastError;
@@ -587,7 +589,7 @@
     const change = step.facts?.wishlist ?? step.facts?.commerce;
     if (change) field(text("ai_chat_tool_changed", "已修改"), change.saved.toLocaleString(STI18n.intlLocale()));
     if (step.state !== "done") {
-      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason || failureText(step.errorCode, step.errorParameter));
+      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason || failureText(step.errorCode, step.errorParameter, step.errorDetail));
       const openCart = step.errorCode === "STEAM_CART_PAGE_REQUIRED";
       if (openCart || ["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(step.errorCode)) {
         const url = STConfig.vendors.steamStore.origin + (openCart ? "/cart/" : "/");
@@ -673,10 +675,9 @@
     return definition ? text(definition.label, definition.name) : text("ai_chat_tool_call", "工具调用");
   }
 
-  function showSteamToolIssue(step) {
-    return (STAI.storeTool(step.id) || step.id === STAI.PROVIDER_TOOL_IDS.wishlist_change) &&
-      (step.state === "failed" && step.errorCode || step.facts?.walletIssue ||
-        (step.facts?.wishlist ?? step.facts?.commerce)?.partial);
+  function showToolIssue(step) {
+    return step.errorCode === "CHAT_TOOL_UNCONFIRMED" || step.state === "failed" && step.errorCode ||
+      step.facts?.walletIssue || (step.facts?.wishlist ?? step.facts?.commerce)?.partial;
   }
 
   function replyTool(step, sources, tool = document.createElement("details")) {
@@ -690,10 +691,11 @@
       summary.append(name, state);
       tool.append(summary);
     }
-    if (tool.dataset.state !== step.state && showSteamToolIssue(step)) tool.open = true;
+    if (tool.dataset.state !== step.state && showToolIssue(step)) tool.open = true;
     tool.dataset.state = step.state;
     const outcome = step.facts?.walletOutcome;
-    const label = step.state === "done" && Object.hasOwn(walletStates, outcome) ? walletStates[outcome] : toolStates[step.state];
+    const label = step.errorCode === "CHAT_TOOL_UNCONFIRMED" ? walletStates.uncertain
+      : step.state === "done" && Object.hasOwn(walletStates, outcome) ? walletStates[outcome] : toolStates[step.state];
     tool.firstChild.lastChild.textContent = (step.facts?.wishlist ?? step.facts?.commerce)?.partial
       ? text("ai_chat_tool_partial", "部分完成") : text(...label);
     if (tool.childElementCount > 1) tool.lastElementChild.remove();
@@ -772,6 +774,43 @@
       : title;
   }
 
+  function appendContinue(content, message) {
+    if (!message?.resumable) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "reply-continue";
+    button.textContent = text("ai_chat_continue", "继续");
+    button.addEventListener("click", event => { void submit(event, true); });
+    resumeButton = button;
+    content.append(button);
+  }
+
+  function appendReceipts(content, message) {
+    if (message?.receiptSummary)
+      replyText(content, text("ai_chat_confirmed_receipts", "写入回执") + "\n\n" + message.receiptSummary);
+  }
+
+  function savedProcess(content, message, before = null) {
+    const steps = message.steps ?? [];
+    const reasoningSteps = message.reasoningSteps ?? [];
+    if (!steps.length && !reasoningSteps.length) return;
+    const process = replyProcess(content, before, steps.some(showToolIssue));
+    let calls = 0, reasoningIndex = 0;
+    for (const [index, step] of steps.entries()) {
+      while (reasoningSteps[reasoningIndex]?.beforeStep === index)
+        replyReasoning(process.body, reasoningSteps[reasoningIndex++].content);
+      if (step.type === "text") replyText(process.body, step.content);
+      else {
+        process.body.append(replyTool(step, message.sources ?? []));
+        if (step.state !== "blocked") calls += 1;
+      }
+    }
+    for (; reasoningIndex < reasoningSteps.length; reasoningIndex++)
+      replyReasoning(process.body, reasoningSteps[reasoningIndex].content);
+    labelProcess(process, calls, !steps.length);
+    return { process, calls, hasToolSteps: Boolean(steps.length) };
+  }
+
   function addMessage(message) {
     const { row, content } = messageFrame(message.role);
     if (message.role === "user") {
@@ -779,33 +818,17 @@
       content.textContent = [message.content, attachments].filter(Boolean).join("\n");
     }
     else {
-      const steps = message.steps ?? [];
-      const reasoningSteps = message.reasoningSteps ?? [];
-      const hasProcess = steps.length || reasoningSteps.length;
-      if (hasProcess) {
-        const process = replyProcess(content, null, steps.some(showSteamToolIssue));
-        let calls = 0, reasoningIndex = 0;
-        for (const [index, step] of steps.entries()) {
-          while (reasoningSteps[reasoningIndex]?.beforeStep === index)
-            replyReasoning(process.body, reasoningSteps[reasoningIndex++].content);
-          if (step.type === "text") replyText(process.body, step.content);
-          else {
-            process.body.append(replyTool(step, message.sources ?? []));
-            if (step.state !== "blocked") calls += 1;
-          }
-        }
-        for (; reasoningIndex < reasoningSteps.length; reasoningIndex++)
-          replyReasoning(process.body, reasoningSteps[reasoningIndex].content);
-        labelProcess(process, calls, !steps.length);
-      }
+      const hasProcess = Boolean(savedProcess(content, message));
       replyText(content, message.content);
-      if (message.interrupted === "CHAT_TOOL_PROTOCOL_INVALID") {
+      appendReceipts(content, message);
+      if (message.interrupted) {
         const notice = document.createElement("p");
         notice.className = "reply-status";
-        failed({ code: message.interrupted }, notice);
+        failed({ code: message.interrupted, parameter: message.interruptedParameter, detail: message.interruptedDetail }, notice);
         content.append(notice);
       }
       appendSources(content, message.sources, !hasProcess);
+      appendContinue(content, message);
     }
     return row;
   }
@@ -889,6 +912,7 @@
 
   function render() {
     failedTurn = null;
+    resumeButton = null;
     liveUsage = undefined;
     if (web) {
       welcome.hidden = thread.messages.length > 0;
@@ -925,10 +949,13 @@
 
   function syncComposer() {
     send.disabled = !canSend();
+    resumeButton?.setAttribute("aria-disabled", String(!canRequest()));
     composerView?.syncSize();
   }
 
   const selectedService = () => services.find(item => item.id === service.value);
+
+  const canRequest = () => !composerBusy && !pending && !savingTool && !servicesChanged && !servicesReadFailed && Boolean(selectedService());
 
   function enabledSearchProvider() {
     const selected = selectedService();
@@ -942,7 +969,7 @@
 
   function canSend() {
     const selected = selectedService(), typed = Boolean(input.value.trim()), images = composerView?.imageCount() ?? 0;
-    return !composerBusy && !pending && !savingTool && !servicesChanged && !servicesReadFailed && Boolean(selected) && Boolean(typed || images) &&
+    return canRequest() && Boolean(typed || images) &&
       (!typed || selected.inputs?.text !== false) && (composerView?.imagesSendable() ?? true);
   }
 
@@ -1244,8 +1271,8 @@
     if (window.parent !== window) window.parent.postMessage({ type: "st-ai-chat-ready" }, "*");
   }
 
-  function failureText(code, parameter) {
-    const caption = {
+  function failureText(code, parameter, detail) {
+    const captions = {
       CHAT_STOPPED: ["ai_chat_stopped", "已停止生成"],
       CHAT_TIMEOUT: ["ai_chat_timeout", "请求超时。可以重新发送。"],
       CHAT_CONNECTION_LOST: ["ai_chat_disconnected", "对话连接已断开。可以重新发送。"],
@@ -1280,6 +1307,7 @@
       CHAT_SEARCH_NETWORK: ["ai_chat_search_network", "无法连接搜索服务，请检查网络。"],
       CHAT_SEARCH_HTTP: ["ai_chat_search_http", "搜索服务请求失败，请稍后重试。"],
       CHAT_SEARCH_RESPONSE: ["ai_chat_search_response", "搜索服务返回了无效或过大的响应。"],
+      CHAT_SEARCH_SENSITIVE_QUERY: ["ai_chat_search_sensitive_query", "搜索词含有访问密钥，本轮已停止。"],
       AI_HOST_PERMISSION_REQUIRED: ["ai_chat_permission", "请在「AI 服务」中编辑并保存当前服务，以授权 AI 网关。"],
       AI_CONFIG_UNAVAILABLE: desktop ? ["ai_chat_setup_service", "请前往「扩展设置 → AI 服务」配置可用的服务。"] :
         ["ai_chat_config", "当前 AI 服务不可用，请检查设置。"],
@@ -1288,6 +1316,16 @@
       CHAT_TOOL_NOT_ALLOWED: ["ai_chat_tool_not_allowed", "蒸汽机请求了未启用的工具。"],
       CHAT_TOOL_INVALID: ["ai_chat_tool_invalid", "工具请求参数无效。"],
       CHAT_TOOL_PROTOCOL_INVALID: ["ai_chat_deepseek_tool_response_invalid", "DeepSeek 返回了无效的工具调用响应，本轮已停止。"],
+      CHAT_RESUME_CHANGED: ["ai_chat_resume_changed", "原对话的模型、提示词或工具设置已变化，无法继续。"],
+      CHAT_INCOMPLETE: ["ai_chat_response_incomplete", "AI 响应未完整结束，本轮已停止。"],
+      CHAT_RESPONSE_TOO_LONG: ["ai_chat_response_too_long", "AI 响应超过长度上限，本轮已停止。"],
+      CHAT_STREAM_EVENT_TOO_LARGE: ["ai_chat_response_too_long", "AI 响应超过长度上限，本轮已停止。"],
+      AI_STREAM_EVENT_INVALID: ["ai_chat_stream_invalid", "AI 服务返回了无效的流式响应。"],
+      AI_STREAM_TEXT_EMPTY: ["ai_chat_stream_empty", "AI 服务没有返回正文或工具调用。"],
+      NETWORK_REQUEST_FAILED: ["ai_chat_service_network", "无法连接 AI 服务，请检查网络后重试。"],
+      CHAT_TOOL_ALREADY_HANDLED: ["ai_chat_tool_already_handled", "该操作已有执行记录，已跳过重复请求。"],
+      CHAT_TOOL_UNCONFIRMED: ["ai_chat_tool_unconfirmed", "工具执行中断，结果待核实。"],
+      ...(Number.isInteger(parameter) && { HTTP_STATUS_ERROR: ["ai_chat_service_http_failed", "AI 服务请求失败（HTTP $parameter$）。"] }),
       CHAT_TOOL_DECLINED: ["ai_chat_approval_declined", "已拒绝本次操作"],
       CHAT_APPROVAL_STALE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
       CHAT_APPROVAL_SCOPE: ["ai_chat_approval_scope", "操作超出本次工具的授权范围。请先确认目标，再发起新的工具调用。"],
@@ -1332,12 +1370,14 @@
       WORKFLOW_TOOL_UNAVAILABLE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
       WORKFLOW_LIBRARY_UNAVAILABLE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
       CHAT_HISTORY_WRITE_FAILED: ["ai_chat_save_failed", "保存对话失败，请检查扩展存储空间。"],
-    }[code] || ["ai_chat_failed", "请求失败。可以再次发送或检查 AI 服务设置。"];
-    return text(...caption, { parameter });
+    };
+    if (Object.hasOwn(captions, code)) return text(...captions[code], { parameter });
+    const message = detail || text("ai_chat_failed", "请求失败。可以再次发送或检查 AI 服务设置。");
+    return code && code !== "CHAT_FAILED" ? message + " (" + code + ")" : message;
   }
 
   function failed(error, notice = status) {
-    notice.textContent = failureText(error.code, error.parameter);
+    notice.textContent = failureText(error.code, error.parameter, error.detail ?? STLoggerSchema.redactText(error.message));
     if (["AI_HOST_PERMISSION_REQUIRED", "AI_CONFIG_UNAVAILABLE", "PROVIDER_CONFIG_MISSING", "PROVIDER_DISABLED", "CHAT_REASONING_INVALID",
       "CHAT_SEARCH_CONFIG", "CHAT_SEARCH_ACCESS", "CHAT_SEARCH_PERMISSION"].includes(error.code))
       needsSettings = true;
@@ -1464,44 +1504,63 @@
         updates.push(update);
         if (!previewTimer) previewTimer = setTimeout(flush, STREAM_PREVIEW_MS);
       },
-      finish(answer, error) {
+      finish(answer, error, previous) {
         const follow = atTranscriptEnd();
         if (previewTimer) clearTimeout(previewTimer);
         flush(false);
+        const saved = previous && savedProcess(content, previous, process?.details ?? liveText ?? notice);
+        if (saved) {
+          if (process) {
+            process.body.prepend(...saved.process.body.childNodes);
+            if (saved.process.details.open) process.details.open = true;
+            saved.process.details.remove();
+          } else process = saved.process;
+          calls += saved.calls;
+          hasToolSteps ||= saved.hasToolSteps;
+          labelProcess(process, calls, !hasToolSteps);
+        }
         notice.removeAttribute("data-phase");
         if (answer?.interrupted) {
           finishText();
           replyText(content, answer.content, notice);
         } else finishText(answer?.content);
+        appendReceipts(content, answer);
         if (error || answer?.interrupted) {
           const code = error?.code ?? answer?.interrupted;
+          const interrupted = answer?.steps?.at(-1);
           for (const { step, tool } of tools.values()) {
             if (step.state === "running" || step.state === "waiting")
               replyTool({
-                ...step, state: code === "CHAT_STOPPED" ? "stopped" : "failed", errorCode: code,
+                ...step, state: code === "CHAT_STOPPED" ? "stopped" : "failed",
+                errorCode: interrupted?.errorCode === "CHAT_TOOL_UNCONFIRMED" && interrupted.startedAt === step.startedAt
+                  ? interrupted.errorCode : code,
               }, sources, tool);
           }
         }
-        if (error || answer?.interrupted === "CHAT_TOOL_PROTOCOL_INVALID")
-          failed(error ?? { code: answer.interrupted }, notice);
+        if (error || answer?.interrupted)
+          failed(error ?? { code: answer.interrupted, parameter: answer.interruptedParameter, detail: answer.interruptedDetail }, notice);
         else {
           notice.remove();
           if (process && answer?.content?.trim() && !answer.interrupted && !process.details.contains(document.activeElement) &&
-              !Array.from(tools.values()).some(({ step }) => showSteamToolIssue(step)))
+              !previous?.steps?.some(showToolIssue) &&
+              !Array.from(tools.values()).some(({ step }) => showToolIssue(step)))
             process.close();
         }
         const references = answer ? [...(answer.sources ?? []), ...sources.filter(source => source.transient)]
           : sources;
         if (references.some(source => source.transient)) references.sort((a, b) => a.reference - b.reference);
         appendSources(content, references);
+        appendContinue(content, answer);
         if (follow) transcript.scrollTop = transcript.scrollHeight;
       },
     };
   }
 
-  async function submit(event) {
+  async function submit(event, continuing = false) {
     event.preventDefault();
-    if (!canSend()) return;
+    if (continuing ? !canRequest() || !thread.messages.at(-1)?.resumable : !canSend()) return;
+    const previous = continuing ? thread.messages.at(-1) : undefined;
+    const pausedRow = continuing ? resumeButton.closest(".message-assistant") : undefined;
     const draft = input.value;
     const message = draft.trim();
     const serviceId = service.value;
@@ -1518,7 +1577,7 @@
     const serviceRevision = model.revision;
     if (desktop) stashDraft();
     let images = [];
-    if (composerView?.imageCount()) {
+    if (!continuing && composerView?.imageCount()) {
       busy(true);
       try { images = await composerView.readImages(); }
       catch (error) {
@@ -1534,31 +1593,34 @@
     if (web) welcome.hidden = true;
     toolsMenu.open = false;
     status.textContent = "";
-    const question = addMessage({ role: "user", content: message, imageCount: images.length });
+    const question = continuing ? undefined : addMessage({ role: "user", content: message, imageCount: images.length });
     const reply = startReply();
-    input.value = "";
+    if (!continuing) input.value = "";
     syncComposer();
     transcript.scrollTop = transcript.scrollHeight;
     let failure;
     liveUsage = undefined;
-    const request = { id: thread.id, revision: thread.revision, serviceId, serviceRevision, text: message, appId, approvalMode,
+    const request = { id: thread.id, revision: thread.revision, serviceId, serviceRevision, approvalMode,
+      ...(!continuing && { text: message, appId }),
       approvalVersion: STAI.CHAT_APPROVAL_VERSION, supportsWishlistApproval: true, supportsCommerceApproval: true, supportsCheckoutApproval: true,
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
       ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),
       ...(images.length && { images }) };
     try {
-      applyThreadUpdate(await call("send", request, (update, decide) => {
+      applyThreadUpdate(await call(continuing ? "resume" : "send", request, (update, decide) => {
         if (update.type === "usage") { liveUsage = update.usage; syncUsage(); }
         else if (update.type === "compaction") beginCompaction();
         else reply.progress(update, decide);
       }));
       liveUsage = undefined;
-      composerView?.clearImages();
+      if (!continuing) composerView?.clearImages();
       finishCompaction();
       records = [thread, ...records.filter(item => item.id !== thread.id)];
-      if (desktop) drafts.delete(thread.id);
+      if (desktop && !continuing) drafts.delete(thread.id);
       needsSettings = false;
+      resumeButton?.remove();
+      resumeButton = null;
     } catch (error) {
       if (compressing) finishCompaction();
       input.value = draft;
@@ -1570,13 +1632,21 @@
           thread = latest;
           modelSelection = undefined;
           render();
-          transcript.append(question, reply.row);
+          if (question) transcript.append(question);
+          transcript.append(reply.row);
         }
         catch (readError) { failure = readError; }
       }
     } finally {
-      if (failure) failedTurn = [question, reply.row];
-      reply.finish(failure ? null : thread.messages.at(-1), failure);
+      if (continuing && !failure) {
+        const follow = atTranscriptEnd();
+        pausedRow.remove();
+        reply.finish(thread.messages.at(-1), undefined, previous);
+        if (follow) transcript.scrollTop = transcript.scrollHeight;
+      } else {
+        if (failure) failedTurn = question ? [question, reply.row] : [reply.row];
+        reply.finish(failure ? null : thread.messages.at(-1), failure);
+      }
       renderControls();
       if (!document.activeElement?.closest(".reply-card")) input.focus();
     }

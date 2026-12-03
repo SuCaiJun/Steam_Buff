@@ -24,6 +24,7 @@
   const ORIGINAL_OWNER_ATTR = "data-steam-buff-original-owner";
   const HEADER_ATTR = "data-steam-buff-library-header";
   // BroadcastChannel 不缓存建立前的消息，缺项补读只处理当前挂载 AppID。
+  const SNAPSHOT_BATCH_SIZE = 200;
   const SNAPSHOT_REQUEST_TIMEOUT_MS = 3000;
   const SNAPSHOT_DATA_RETRIES = 3;
   const ENTRY_CACHE_LIMIT = 4096;
@@ -409,10 +410,11 @@
       pendingRid: "",
       pendingAt: 0,
       pendingIds: [],
-      pendingAll: false,
       snapshotRetryAt: 0,
       snapshotRetryAttempts: 0,
+      snapshotRetryIds: [],
       snapshotExhaustedIds: new Set(),
+      snapshotNotice: null,
       checkStartupSnapshot: true,
       backendRecovery: null,
       backendBlocked: false,
@@ -674,17 +676,17 @@
 
     function requeuePending() {
       if (!state.pendingRid) return;
-      if (state.pendingAll) {
-        state.refreshAll = true;
-        state.refreshIds.clear();
-      } else if (!state.refreshAll) {
+      if (!state.refreshAll) {
         for (const id of state.pendingIds) state.refreshIds.add(id);
       }
+      clearPending();
+      state.requestedKey = "";
+    }
+
+    function clearPending() {
       state.pendingRid = "";
       state.pendingAt = 0;
       state.pendingIds = [];
-      state.pendingAll = false;
-      state.requestedKey = "";
     }
 
     function queuePendingRows(ids) {
@@ -701,7 +703,19 @@
     function resetSnapshotRetry(resetIds = []) {
       state.snapshotRetryAt = 0;
       state.snapshotRetryAttempts = 0;
+      state.snapshotRetryIds = [];
       for (const id of resetIds) state.snapshotExhaustedIds.delete(id);
+    }
+
+    function showSnapshotFailure(detail) {
+      if (!state.snapshotNotice) {
+        const notice = document.createElement("p");
+        notice.setAttribute("role", "alert");
+        state.root.before(notice);
+        state.snapshotNotice = notice;
+      }
+      const title = window.STI18n.text("steam.librarySortTitle.snapshotFailed", "库名称读取失败");
+      state.snapshotNotice.textContent = `${title} · ${detail}`;
     }
 
     function cancelBackendRecovery() {
@@ -733,6 +747,7 @@
           state.backendRecovery = null;
           state.backendBlocked = true;
           log.error("library-sort-title-backend-recovery-failed", "库名称后台定向恢复失败", { error });
+          showSnapshotFailure(window.STLoggerSchema.redactText(error?.message ?? error));
         }
       }
     }
@@ -749,9 +764,11 @@
           cancelBackendRecovery();
           state.backendBlocked = true;
           requeuePending();
+          const message = window.STI18n.text("steam.librarySortTitle.snapshotTimeout", "名称后台快照没有响应");
           log.error("library-sort-title-backend-recovery-failed", "库名称后台接入后仍未收到匹配快照", {
-            error: new Error("名称后台快照没有响应"),
+            error: new Error(message),
           });
+          showSnapshotFailure(message);
           return;
         }
         void recoverBackend();
@@ -760,8 +777,12 @@
       }
       const fullRequest = state.refreshAll;
       let list;
+      const retryIds = state.snapshotRetryIds.filter(appid => state.rows.has(appid));
+      if (!retryIds.length) resetSnapshotRetry();
       if (fullRequest) {
         list = Array.from(state.rows.keys()).sort((a, b) => a - b);
+      } else if (retryIds.length) {
+        list = retryIds;
       } else if (state.refreshIds.size) {
         list = Array.from(state.refreshIds)
           .filter((appid) => state.rows.has(appid))
@@ -773,6 +794,8 @@
       }
       list = list.filter(appid => !state.snapshotExhaustedIds.has(appid));
       if (fullRequest) state.refreshAll = false;
+      for (const id of list.slice(SNAPSHOT_BATCH_SIZE)) state.refreshIds.add(id);
+      list = list.slice(0, SNAPSHOT_BATCH_SIZE);
       const key = list.join(",");
       if (!list.length) return;
       if (key === state.requestedKey) return;
@@ -781,8 +804,6 @@
       state.pendingRid = rid;
       state.pendingAt = Date.now();
       state.pendingIds = list.slice();
-      state.pendingAll = fullRequest;
-      state.refreshAll = false;
       for (const id of list) state.refreshIds.delete(id);
       state.channel.postMessage({
         script: ID,
@@ -881,10 +902,9 @@
       state.headerCells.clear();
       state.applyAll = false;
       state.requestedKey = "";
-      state.pendingRid = "";
-      state.pendingAt = 0;
-      state.pendingIds = [];
-      state.pendingAll = false;
+      clearPending();
+      state.snapshotNotice?.remove();
+      state.snapshotNotice = null;
       state.refreshIds.clear();
       state.refreshAll = false;
       state.repairIds.clear();
@@ -953,16 +973,25 @@
         schedule();
         return;
       }
-      if (data.type !== "snapshot"
+      if ((data.type !== "snapshot" && data.type !== "snapshot-error")
         || String(data.clientId || "") !== state.clientId
-        || String(data.rid || "") !== state.pendingRid) return;
+        || !state.pendingRid || String(data.rid || "") !== state.pendingRid) return;
       const requestedIds = state.pendingIds.slice();
+      clearPending();
+      if (data.type === "snapshot-error") {
+        for (const id of requestedIds) {
+          state.snapshotExhaustedIds.add(id);
+          state.refreshIds.delete(id);
+        }
+        resetSnapshotRetry();
+        cancelBackendRecovery();
+        state.displayVerification = null;
+        showSnapshotFailure(data.detail);
+        if (inLibrary(api)) schedule();
+        return;
+      }
       const requestedSet = new Set(requestedIds);
       state.snapshotRetryAt = 0;
-      state.pendingRid = "";
-      state.pendingAt = 0;
-      state.pendingIds = [];
-      state.pendingAll = false;
       state.revision = Number(data.revision) || state.revision;
       const receivedIds = new Set();
       for (const entry of Array.isArray(data.entries) ? data.entries : []) {
@@ -984,6 +1013,7 @@
       if (missingIds.length && state.snapshotRetryAttempts < SNAPSHOT_DATA_RETRIES) {
         state.snapshotRetryAttempts += 1;
         state.snapshotRetryAt = performance.now() + SNAPSHOT_REQUEST_TIMEOUT_MS;
+        state.snapshotRetryIds = missingIds;
         queueRefresh(missingIds);
       } else {
         state.checkStartupSnapshot = false;
@@ -997,10 +1027,16 @@
             requestId: String(data.rid), attempt: state.snapshotRetryAttempts,
             requestedCount: requestedIds.length, missingCount: missingIds.length,
           });
+          showSnapshotFailure(window.STI18n.text("steam.librarySortTitle.snapshotMissing",
+            "有 $count$ 项库名称数据仍不可用", { count: state.snapshotExhaustedIds.size }));
           resetSnapshotRetry();
         }
         if (!missingIds.length) {
           resetSnapshotRetry();
+          if (!state.snapshotExhaustedIds.size && !state.refreshAll && !state.refreshIds.size) {
+            state.snapshotNotice?.remove();
+            state.snapshotNotice = null;
+          }
           state.backendBlocked = false;
           if (state.backendRecovery) {
             if (state.backendRecovery.phase === "timeout") {
@@ -1032,7 +1068,7 @@
       }
       if (state.refreshAll || state.refreshIds.size) {
         state.requestedKey = "";
-        if (!state.snapshotRetryAt) schedule();
+        if (!state.snapshotRetryAt && inLibrary(api)) schedule();
       }
     }
 

@@ -5515,6 +5515,23 @@
   "store_familySharing_unsupported": {
     "message": "此游戏不支持家庭共享功能"
   },
+  "store_runtime_startFailed": {
+    "message": "Steam Buff 商店功能加载失败"
+  },
+  "steam_librarySortTitle_snapshotFailed": {
+    "message": "库名称读取失败"
+  },
+  "steam_librarySortTitle_snapshotTimeout": {
+    "message": "名称后台快照没有响应"
+  },
+  "steam_librarySortTitle_snapshotMissing": {
+    "message": "有 $count$ 项库名称数据仍不可用",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "store_runtime_featureStartFailed": {
     "message": "商店增强功能启动失败，其他功能已继续加载"
   },
@@ -12779,6 +12796,47 @@
   },
   "ai_chat_deepseek_tool_response_invalid": {
     "message": "DeepSeek 返回了无效的工具调用响应，本轮已停止。"
+  },
+  "ai_chat_continue": {
+    "message": "继续"
+  },
+  "ai_chat_confirmed_receipts": {
+    "message": "写入回执"
+  },
+  "ai_chat_resume_changed": {
+    "message": "原对话的模型、提示词或工具设置已变化，无法继续。"
+  },
+  "ai_chat_search_sensitive_query": {
+    "message": "搜索词含有访问密钥，本轮已停止。"
+  },
+  "ai_chat_stream_invalid": {
+    "message": "AI 服务返回了无效的流式响应。"
+  },
+  "ai_chat_stream_empty": {
+    "message": "AI 服务没有返回正文或工具调用。"
+  },
+  "ai_chat_service_network": {
+    "message": "无法连接 AI 服务，请检查网络后重试。"
+  },
+  "ai_chat_response_incomplete": {
+    "message": "AI 响应未完整结束，本轮已停止。"
+  },
+  "ai_chat_response_too_long": {
+    "message": "AI 响应超过长度上限，本轮已停止。"
+  },
+  "ai_chat_tool_already_handled": {
+    "message": "该操作已有执行记录，已跳过重复请求。"
+  },
+  "ai_chat_tool_unconfirmed": {
+    "message": "工具执行中断，结果待核实。"
+  },
+  "ai_chat_service_http_failed": {
+    "message": "AI 服务请求失败（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
   },
   "ai_chat_open_failed": {
     "message": "无法打开 Steam AI 对话窗口，请重试。"

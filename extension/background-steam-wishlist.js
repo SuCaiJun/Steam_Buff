@@ -145,6 +145,7 @@
       log().warn("steam-wishlist-read-failed", error.message, { error });
       throw error;
     }
+    approval.bindStoreOwner?.(before.steamId);
     const desired = operation === "add";
     const items = ids.map(appId => ({ appId, wishlistAction: operation, status: "proposed" }));
     if (!await approval.requestApproval({

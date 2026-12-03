@@ -1692,18 +1692,32 @@
     ["tabId", "frameId", "documentId", "connectionId"].every(key => left[key] === right[key]);
   const steamAccountEpoch = () => root.STBackgroundSteamAccount.snapshot().accountEpoch;
 
+  async function readChatSteamOwner(frame, epoch, signal, checkFrame) {
+    const check = current => {
+      signal.throwIfAborted();
+      if (epoch !== steamAccountEpoch() || !sameApprovalFrame(frame, current)) throw approvalStale();
+      checkFrame?.(current);
+    };
+    const owner = requiredOwner(await services.nativeFrameCommand("account-query", { action: "owner" }, { signal, checkFrame: check }));
+    check(await approvalFrame());
+    return owner;
+  }
+
+  async function resumeChatSteamOwner(expectedOwner, signal) {
+    const frame = await approvalFrame(), epoch = steamAccountEpoch();
+    const owner = await readChatSteamOwner(frame, epoch, signal);
+    if (owner !== expectedOwner) throw actionError("Steam 账号已切换，无法继续原对话操作", "ACCOUNT_CHANGED");
+    return { frame, epoch, owner };
+  }
+
   async function bindChatSteamOwner(chat, signal) {
     const account = chat.account;
     const frame = await approvalFrame(), epoch = steamAccountEpoch();
     account.checkFrame(frame);
     if (account.steamId) return account.steamId;
-    const check = current => {
-      signal.throwIfAborted();
-      if (epoch !== steamAccountEpoch() || !sameApprovalFrame(frame, current)) throw approvalStale();
-      account.checkFrame(current);
-    };
-    const owner = requiredOwner(await services.nativeFrameCommand("account-query", { action: "owner" }, { signal, checkFrame: check }));
-    check(await approvalFrame());
+    const owner = await readChatSteamOwner(frame, epoch, signal, account.checkFrame);
+    if (chat.steamSession?.expectedOwner && owner !== chat.steamSession.expectedOwner)
+      throw actionError("Steam 账号已切换，无法继续原对话操作", "ACCOUNT_CHANGED");
     const previous = chat.steamSession?.binding;
     if (previous && sameApprovalFrame(previous.frame, frame) && previous.epoch === epoch && previous.owner !== owner)
       throw approvalStale();
@@ -1715,6 +1729,8 @@
         delete chat.steamSession.wishlist;
       }
       chat.steamSession.binding = account.binding;
+      chat.steamSession.nativeOwners?.add(owner);
+      chat.steamSession.unboundNativeWrite = false;
     }
     return owner;
   }
@@ -1995,12 +2011,17 @@
     };
     check();
     const webApproval = mode === "ask" && chatScope.usesSteamWebAccount ? await root.STBackgroundSteamRead.captureAccount(signal) : null;
+    if (webApproval) chat.bindStoreOwner?.(webApproval.steamId);
     if (chatScope?.usesSteam) chat.account.approval = { frame: await approvalFrame(), epoch: steamAccountEpoch() };
     const items = chatScope ? approvalWriteItems(chatScope, chat) : [];
     if (chatScope?.writes.has(workflow.id) && !chatScope.writes.get(workflow.id).size)
       throw outsideApproval("未指定 AppID 或目标内容的 Steam 写入");
     if (chatScope && (chatScope.operations.size || items.length)) {
       check();
+      const session = chat.steamSession;
+      // 原生账号数据仍在批准后读取。未经绑定的首次写入审批中断后，重新发起。
+      if (chatScope.usesSteam && items.length && session?.nativeOwners && !session.nativeOwners.size && !session.storeOwners.size)
+        session.unboundNativeWrite = true;
       const operations = [...chatScope.operations.values()].map(({ key, ...details }) => details);
       const parameters = model.isPackagedProviderTool(workflow) && operations.some(operation => operation.kind === "steam-read")
         ? approvalParameters(input) : {};
@@ -2022,13 +2043,17 @@
           throw actionError("请在 AI 对话中直接调用对应的 Steam 工具，每次调用只允许执行一次", "CHAT_TOOL_NOT_ALLOWED");
         writeUsed = true;
         const approval = { requestApproval: chat.requestApproval, checkDefinition, receipt: chat.receipt,
-          expectedSteamId: chat.steamSession?.binding?.owner };
+          bindStoreOwner: chat.bindStoreOwner,
+          expectedSteamId: chat.steamSession?.expectedOwner ?? chat.steamSession?.binding?.owner };
         if (toolId === root.STAI.PROVIDER_TOOL_IDS.wishlist_change)
           return { wishlistChange: { ...approval, invalidateWishlist() { if (chat.steamSession) delete chat.steamSession.wishlist; } } };
         return { commerce: { ...approval, mode, sourceTab: chat.steamSession?.sourceTab } };
       }
       const tool = Object.values(root.STAI.ACCOUNT_TOOLS).find(item => item.id === toolId);
-      if (!tool?.writes) return { checkFrame: chat.account?.checkFrame, ...(mode === "ask" && tool?.steamWeb && { webApproval }) };
+      if (!tool?.writes) return { checkFrame: chat.account?.checkFrame, ...(tool?.steamWeb && {
+        ...(mode === "ask" && { webApproval }), bindStoreOwner: chat.bindStoreOwner,
+        ...(chat.steamSession?.expectedOwner && { expectedSteamId: chat.steamSession.expectedOwner }),
+      }) };
       if (toolId !== workflow.id || writeUsed) throw actionError("单次聊天工具调用只允许执行一次对应的批量修改指令", "CHAT_TOOL_NOT_ALLOWED");
       writeUsed = true;
       return { chat, scope: chatScope };
@@ -3852,6 +3877,7 @@
     checkReset,
     invalidateNativeFrame,
     runAccountChatTool,
+    resumeChatSteamOwner,
     start,
     ready,
     async completeSetup() {

@@ -5515,6 +5515,23 @@
   "store_familySharing_unsupported": {
     "message": "このゲームはファミリーシェアリングに対応していません"
   },
+  "store_runtime_startFailed": {
+    "message": "Steam Buff のストア機能を読み込めませんでした"
+  },
+  "steam_librarySortTitle_snapshotFailed": {
+    "message": "ライブラリ名を読み込めませんでした"
+  },
+  "steam_librarySortTitle_snapshotTimeout": {
+    "message": "ライブラリ名のサービスから応答がありません"
+  },
+  "steam_librarySortTitle_snapshotMissing": {
+    "message": "$count$ 件のライブラリ名データを取得できませんでした",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "store_runtime_featureStartFailed": {
     "message": "ストア拡張機能の開始に失敗しました。他の機能は引き続き読み込まれます。"
   },
@@ -12779,6 +12796,47 @@
   },
   "ai_chat_deepseek_tool_response_invalid": {
     "message": "DeepSeek が無効なツール呼び出し応答を返したため、この返信を停止しました。"
+  },
+  "ai_chat_continue": {
+    "message": "続ける"
+  },
+  "ai_chat_confirmed_receipts": {
+    "message": "書き込み結果"
+  },
+  "ai_chat_resume_changed": {
+    "message": "元の会話のモデル、プロンプト、またはツール設定が変わったため、続行できません。"
+  },
+  "ai_chat_search_sensitive_query": {
+    "message": "検索語にアクセスキーが含まれています。この応答を停止しました。"
+  },
+  "ai_chat_stream_invalid": {
+    "message": "AI サービスから無効なストリーミング応答が返されました。"
+  },
+  "ai_chat_stream_empty": {
+    "message": "AI サービスから返答やツール呼び出しが返されませんでした。"
+  },
+  "ai_chat_service_network": {
+    "message": "AI サービスに接続できません。ネットワークを確認して再試行してください。"
+  },
+  "ai_chat_response_incomplete": {
+    "message": "AI の応答が途中で終了したため、この返信を停止しました。"
+  },
+  "ai_chat_response_too_long": {
+    "message": "AI の応答が長さの上限を超えたため、この返信を停止しました。"
+  },
+  "ai_chat_tool_already_handled": {
+    "message": "この操作には実行記録があるため、重複したリクエストをスキップしました。"
+  },
+  "ai_chat_tool_unconfirmed": {
+    "message": "ツールの実行が中断されました。結果を確認してください。"
+  },
+  "ai_chat_service_http_failed": {
+    "message": "AI サービスへのリクエストに失敗しました（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
   },
   "ai_chat_open_failed": {
     "message": "Steam AI チャットを開けませんでした。もう一度お試しください。"

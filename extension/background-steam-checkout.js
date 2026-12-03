@@ -41,6 +41,7 @@
       ? await cart.openForRead(execScript, approval.expectedSteamId, signal, approval.sourceTab)
       : await cart.openForCommerce(execScript, approval.expectedSteamId, signal);
     if (!session) throw fault("STEAM_CART_PAGE_REQUIRED", "请先打开当前 Steam 账号已登录的商店购物车页面");
+    approval.bindStoreOwner?.(session.steamId);
     await approveRead(session, approval, signal, "checkout");
     const { cart: snapshot, held } = await checkoutSnapshot(session, signal);
     const details = await wallet.read(await wallet.bind(session, signal, execScript), signal, execScript);
@@ -94,6 +95,7 @@
       if (tool.kind === "wallet_redeem") {
         const session = await wallet.open(approval.expectedSteamId, signal, execScript);
         if (!session) return wallet.needsPage();
+        approval.bindStoreOwner?.(session.steamId);
         await approveRead(session, approval, signal, "wallet");
         return await wallet.redeem(session, signal, approval, execScript);
       }

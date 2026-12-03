@@ -206,7 +206,7 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
   white-space: pre-wrap;
 }
 .chat-tool-approval footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.chat-tool-approval button {
+.chat-tool-approval button, .reply-continue {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -215,7 +215,10 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
   border-radius: var(--st-radius-pill);
   background: var(--st-dialog-secondary-bg);
 }
-.chat-tool-approval button:hover:not(:disabled) { background: var(--st-dialog-secondary-bg-hover); }
+.chat-tool-approval button:hover:not(:disabled),
+.reply-continue:hover:not([aria-disabled="true"]) { background: var(--st-dialog-secondary-bg-hover); }
+.reply-continue { justify-self: start; min-block-size: var(--st-control-height-compact); }
+.reply-continue[aria-disabled="true"] { opacity: .5; cursor: default; }
 .chat-tool-approval #stop {
   display: grid;
   flex: none;

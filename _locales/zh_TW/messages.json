@@ -5515,6 +5515,23 @@
   "store_familySharing_unsupported": {
     "message": "此遊戲不支援家庭共享功能"
   },
+  "store_runtime_startFailed": {
+    "message": "Steam Buff 商店功能載入失敗"
+  },
+  "steam_librarySortTitle_snapshotFailed": {
+    "message": "遊戲庫名稱讀取失敗"
+  },
+  "steam_librarySortTitle_snapshotTimeout": {
+    "message": "名稱後端快照沒有回應"
+  },
+  "steam_librarySortTitle_snapshotMissing": {
+    "message": "有 $count$ 項遊戲庫名稱資料仍無法取得",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "store_runtime_featureStartFailed": {
     "message": "商店增強功能啟動失敗，其他功能已繼續載入"
   },
@@ -12779,6 +12796,47 @@
   },
   "ai_chat_deepseek_tool_response_invalid": {
     "message": "DeepSeek 傳回了無效的工具呼叫回應，本輪已停止。"
+  },
+  "ai_chat_continue": {
+    "message": "繼續"
+  },
+  "ai_chat_confirmed_receipts": {
+    "message": "寫入回執"
+  },
+  "ai_chat_resume_changed": {
+    "message": "原對話的模型、提示詞或工具設定已變更，無法繼續。"
+  },
+  "ai_chat_search_sensitive_query": {
+    "message": "搜尋詞含有存取金鑰，本輪已停止。"
+  },
+  "ai_chat_stream_invalid": {
+    "message": "AI 服務傳回無效的串流回應。"
+  },
+  "ai_chat_stream_empty": {
+    "message": "AI 服務沒有傳回正文或工具呼叫。"
+  },
+  "ai_chat_service_network": {
+    "message": "無法連線至 AI 服務，請檢查網路後重試。"
+  },
+  "ai_chat_response_incomplete": {
+    "message": "AI 回應未完整結束，本輪已停止。"
+  },
+  "ai_chat_response_too_long": {
+    "message": "AI 回應超過長度上限，本輪已停止。"
+  },
+  "ai_chat_tool_already_handled": {
+    "message": "此操作已有執行記錄，已略過重複請求。"
+  },
+  "ai_chat_tool_unconfirmed": {
+    "message": "工具執行中斷，結果待確認。"
+  },
+  "ai_chat_service_http_failed": {
+    "message": "AI 服務請求失敗（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
   },
   "ai_chat_open_failed": {
     "message": "無法開啟 Steam AI 對話視窗，請再試一次。"

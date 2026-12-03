@@ -34,7 +34,7 @@
   const SETTINGS_LOAD_PENDING = `${SETTINGS_LOAD_MARK}:pending`;
   const SETTINGS_RAIL_LOAD_MARK = "__steamBuffSettingsRailChunk";
   const SETTINGS_RAIL_LOAD_PENDING = `${SETTINGS_RAIL_LOAD_MARK}:pending`;
-  const storeLoadState = { chunks: new Set(), files: new Set(), pending: null };
+  const storeLoadState = { chunks: new Set(), files: new Set(), pending: null, notice: null };
   const CONTENT_BUNDLES = Object.freeze({
     steamContentDeps: "steam-content-deps",
     settingsShared: "settings-shared",
@@ -722,7 +722,9 @@
     if (domain === "store") {
       const store = globalThis.STStore = globalThis.STStore || {};
       store.loadChunk = loadStoreRuntime;
-      loadStoreRuntime().catch(() => {});
+      store.showLoadFailure = showStoreLoadFailure;
+      store.clearLoadFailure = clearStoreLoadFailure;
+      loadStoreRuntime().catch(showStoreLoadFailure);
     } else if (domain === "community") {
       const page = MATCH.communityTitlePage(location.href);
       if (page && (page.section !== "guide-detail" || globalThis.STPageContext.communityGuideTitle())) {
@@ -754,6 +756,35 @@
     return globalThis.STPageContext?.storePageType?.() || "other";
   }
 
+  function showStoreLoadFailure(error) {
+    const code = error?.code || "STORE_RUNTIME_START_FAILED";
+    const title = globalThis.STI18n.text("store.runtime.startFailed", "Steam Buff 商店功能加载失败");
+    if (!storeLoadState.notice) {
+      const notice = document.createElement("details");
+      const summary = document.createElement("summary");
+      const message = document.createElement("p");
+      summary.textContent = title;
+      message.setAttribute("role", "alert");
+      message.style.whiteSpace = "pre-line";
+      notice.open = true;
+      notice.append(summary, message);
+      document.body.prepend(notice);
+      storeLoadState.notice = notice;
+    }
+    storeLoadState.notice.dataset.code = code;
+    const detail = globalThis.STLoggerSchema.redactText(error?.message ?? error);
+    const text = `${detail} (${code})`;
+    if (storeLoadState.notice.lastElementChild.textContent !== text) {
+      storeLoadState.notice.lastElementChild.textContent = text;
+    }
+  }
+
+  function clearStoreLoadFailure(code) {
+    if (!storeLoadState.notice || (code && storeLoadState.notice.dataset.code !== code)) return;
+    storeLoadState.notice.remove();
+    storeLoadState.notice = null;
+  }
+
   function loadStoreRuntime() {
     const ctx = globalThis.STPageContext?.snapshot?.() || {};
     if (ctx.domain !== "store") {
@@ -775,6 +806,7 @@
         storeLoadState.chunks.add(type);
       } while (type !== storePageType());
       activateLightRuntime("store", { pageType: type, loadStrategy: "runtime-page-chunk" });
+      clearStoreLoadFailure("STORE_CHUNK_LOAD_FAILED");
       return true;
     })().catch(error => {
       error.code = "STORE_CHUNK_LOAD_FAILED";
@@ -783,6 +815,7 @@
         message: "商店页运行时按需加载失败", level: "error",
         meta: pageMeta({ pageType: storePageType() }),
       });
+      showStoreLoadFailure(error);
       throw error;
     }).finally(() => {
       storeLoadState.pending = null;

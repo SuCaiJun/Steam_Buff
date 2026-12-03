@@ -266,6 +266,7 @@
       ? await cart.openForRead(execScript, approval.expectedSteamId, signal, approval.sourceTab)
       : await cart.openForCommerce(execScript, approval.expectedSteamId, signal);
     if (!session) throw fault("STEAM_CART_PAGE_REQUIRED", "请打开当前 Steam 账号已登录的商店购物车页面");
+    approval.bindStoreOwner?.(session.steamId);
     await authorizeRead("cart", session, approval, signal);
     const initial = await cartLock(session, async () => ({
       snapshot: await readCart(session, signal), holds: await cart.holds(session.steamId),
@@ -507,6 +508,7 @@
     const { steamId, country, binding, documentId } = await licensePage(execScript, { tabId: tab.id },
       { expected: { steamId: approval.expectedSteamId } }, signal);
     const session = { steamId, country, binding, target: { tabId: tab.id, documentIds: [documentId] } };
+    approval.bindStoreOwner?.(steamId);
     await authorizeRead("license", session, approval, signal, appId);
     const preview = await inspectLicense(session, appId, args.packageId, signal, execScript);
     if (tool.kind === "free_eligibility" || preview.eligibility !== "claimable") return preview;

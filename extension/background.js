@@ -4597,7 +4597,7 @@
       return globalThis.STBackgroundSteamStoreTools.execute(tool, args, signal, { game: aiTools.steamGame, storeCountry: steamStoreCountry });
     },
     hasAiGatewayPermission,
-    async round(service, messages, tools, signal, chat, reasoning, toolChoice) {
+    async round(service, messages, tools, signal, chat, reasoning) {
       const next = globalThis.STAI.chatRequest(service, messages);
       const url = new URL(next.url);
       next.body.stream = true;
@@ -4606,7 +4606,6 @@
       if (tools.length) next.body.tools = tools;
       if (reasoning?.ignoreTemperature) delete next.body.temperature;
       if (reasoning?.body) Object.assign(next.body, reasoning.body);
-      if (toolChoice !== undefined) next.body.tool_choice = toolChoice;
       return runAiLimited(service.aiConcurrency, async () => {
         signal.throwIfAborted();
         if (!await hasAiGatewayPermission(url.href))

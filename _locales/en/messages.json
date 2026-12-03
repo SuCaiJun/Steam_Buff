@@ -5515,6 +5515,23 @@
   "store_familySharing_unsupported": {
     "message": "This game does not support Family Sharing"
   },
+  "store_runtime_startFailed": {
+    "message": "Steam Buff store features failed to load"
+  },
+  "steam_librarySortTitle_snapshotFailed": {
+    "message": "Could not load library names"
+  },
+  "steam_librarySortTitle_snapshotTimeout": {
+    "message": "The library name service did not respond"
+  },
+  "steam_librarySortTitle_snapshotMissing": {
+    "message": "Library name data is still unavailable for $count$ items",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "store_runtime_featureStartFailed": {
     "message": "A store enhancement failed to start. Other features will continue loading."
   },
@@ -12779,6 +12796,47 @@
   },
   "ai_chat_deepseek_tool_response_invalid": {
     "message": "DeepSeek returned an invalid tool call response. This turn has stopped."
+  },
+  "ai_chat_continue": {
+    "message": "Continue"
+  },
+  "ai_chat_confirmed_receipts": {
+    "message": "Write receipts"
+  },
+  "ai_chat_resume_changed": {
+    "message": "The original model, prompt, or tool settings changed. This reply cannot be resumed."
+  },
+  "ai_chat_search_sensitive_query": {
+    "message": "The search query contains an access key. This turn has stopped."
+  },
+  "ai_chat_stream_invalid": {
+    "message": "The AI service returned a malformed streaming response."
+  },
+  "ai_chat_stream_empty": {
+    "message": "The AI service returned neither a reply nor a tool call."
+  },
+  "ai_chat_service_network": {
+    "message": "Could not connect to the AI service. Check your connection and try again."
+  },
+  "ai_chat_response_incomplete": {
+    "message": "The AI response ended before it was complete. This turn has stopped."
+  },
+  "ai_chat_response_too_long": {
+    "message": "The AI response exceeded the length limit. This turn has stopped."
+  },
+  "ai_chat_tool_already_handled": {
+    "message": "This operation already has an execution record. The duplicate request was skipped."
+  },
+  "ai_chat_tool_unconfirmed": {
+    "message": "The tool was interrupted. Its outcome needs verification."
+  },
+  "ai_chat_service_http_failed": {
+    "message": "The AI service request failed (HTTP $parameter$).",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
   },
   "ai_chat_open_failed": {
     "message": "Could not open the Steam AI chat window. Try again."

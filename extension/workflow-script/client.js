@@ -31,26 +31,29 @@
     const { requestId } = request;
     if (!Number.isSafeInteger(requestId) || requestId <= job.lastRequest) return;
     job.lastRequest = requestId;
-    let result;
+    // 同一脚本的写请求共用提交检查点，按发送顺序处理
+    const previous = job.httpTail;
+    let releaseHttp;
+    job.httpTail = new Promise(resolve => { releaseHttp = resolve; });
+    await previous;
     try {
-      if (job.httpBusy || job.attempts >= 3) throw Object.assign(new Error("脚本 HTTP 请求超出执行预算"), { code: "WORKFLOW_HTTP_FAILED" });
-      job.httpBusy = true;
-      job.attempts++;
+      if (pending.get(id) !== job) return;
+      let result;
       try {
         const seconds = (job.httpDeadline - performance.now()) / 1000;
         if (seconds <= 0) throw Object.assign(new Error("脚本请求已超过执行时限"), { code: "WORKFLOW_HTTP_TIMEOUT" });
         result = { ok: true, value: await job.network(request, seconds, job.networkController.signal) };
-      } finally { job.httpBusy = false; }
-    } catch (error) {
-      if (error.code === "WORKFLOW_HTTP_PERMISSION_REQUIRED" || error.code === "WORKFLOW_HTTP_UNCERTAIN") {
-        // 站点待授权和已出站但结果不明的写请求由后台结束，脚本无法伪造此状态
-        port.postMessage({ action: "cancel", id });
-        settle(id, error);
-        return;
+      } catch (error) {
+        if (error.code === "WORKFLOW_HTTP_PERMISSION_REQUIRED" || error.code === "WORKFLOW_HTTP_UNCERTAIN") {
+          // 站点待授权和已出站但结果不明的写请求由后台结束，脚本无法伪造此状态
+          port.postMessage({ action: "cancel", id });
+          settle(id, error);
+          return;
+        }
+        result = { ok: false, error: { name: error.name, message: error.message, code: error.code } };
       }
-      result = { ok: false, error: { name: error.name, message: error.message, code: error.code } };
-    }
-    if (pending.get(id) === job) port.postMessage({ action: "http-result", id, result: { requestId, ...result } });
+      if (pending.get(id) === job) port.postMessage({ action: "http-result", id, result: { requestId, ...result } });
+    } finally { releaseHttp(); }
   }
   function connect(next) {
     if (next.name !== "steam-buff-workflow-script") return;
@@ -116,7 +119,7 @@
     if (signal?.aborted) throw signal.reason;
     let resolve, reject;
     const result = new Promise((yes, no) => { resolve = yes; reject = no; });
-    const job = { resolve, reject, ...(network ? { network, networkController: new AbortController(), lastRequest: 0, attempts: 0 } : {}) };
+    const job = { resolve, reject, ...(network && { network, networkController: new AbortController(), lastRequest: 0, httpTail: Promise.resolve() }) };
     pending.set(id, job);
     const cancel = () => { port?.postMessage({ action: "cancel", id }); settle(id, signal.reason); };
     signal?.addEventListener("abort", cancel, { once: true });
