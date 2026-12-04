@@ -230,7 +230,13 @@
     } catch (error) {
       log.error("floating-rail-settings-open-failed", "商店打开设置中心失败", { error });
       if (host?.isConnected) {
-        void root.STFeedback.show(shadow, { message: tr("settings.center.openFailed", "无法打开设置中心。") + " " + error.message });
+        // 扩展重载后，旧页面的消息 API 可能消失，或仍存在但调用时抛出固定错误。
+        const connectionInvalidated = error.message === "Extension context invalidated."
+          || !root.chrome?.runtime?.sendMessage;
+        const message = connectionInvalidated
+          ? tr("settings.center.connectionInvalidated", "扩展连接已失效，请刷新当前页面后重试。")
+          : tr("settings.center.openFailed", "无法打开设置中心。") + " " + error.message;
+        void root.STFeedback.show(shadow, { message });
       }
     }
   }

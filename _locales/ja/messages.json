@@ -158,6 +158,9 @@
   "settings_center_openFailed": {
     "message": "設定を開けませんでした。"
   },
+  "settings_center_connectionInvalidated": {
+    "message": "拡張機能との接続が切れました。現在のページを再読み込みしてから、もう一度お試しください。"
+  },
   "settings_center_cloudRegistrationFailed": {
     "message": "設定ページをバックグラウンドに登録できませんでした。"
   },

@@ -158,6 +158,9 @@
   "settings_center_openFailed": {
     "message": "無法開啟設定中心。"
   },
+  "settings_center_connectionInvalidated": {
+    "message": "擴充功能連線已失效，請重新整理目前頁面後再試。"
+  },
   "settings_center_cloudRegistrationFailed": {
     "message": "無法向背景程序登記設定頁。"
   },

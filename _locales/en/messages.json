@@ -158,6 +158,9 @@
   "settings_center_openFailed": {
     "message": "Could not open settings."
   },
+  "settings_center_connectionInvalidated": {
+    "message": "The extension connection was lost. Refresh the current page and try again."
+  },
   "settings_center_cloudRegistrationFailed": {
     "message": "Could not register the settings page with the extension."
   },

@@ -158,6 +158,9 @@
   "settings_center_openFailed": {
     "message": "无法打开设置中心。"
   },
+  "settings_center_connectionInvalidated": {
+    "message": "扩展连接已失效，请刷新当前页面后重试。"
+  },
   "settings_center_cloudRegistrationFailed": {
     "message": "无法向后台登记设置页。"
   },

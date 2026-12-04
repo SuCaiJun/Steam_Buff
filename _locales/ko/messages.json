@@ -158,6 +158,9 @@
   "settings_center_openFailed": {
     "message": "설정을 열 수 없습니다."
   },
+  "settings_center_connectionInvalidated": {
+    "message": "확장 프로그램 연결이 끊겼습니다. 현재 페이지를 새로고침한 후 다시 시도하세요."
+  },
   "settings_center_cloudRegistrationFailed": {
     "message": "백그라운드에 설정 페이지를 등록할 수 없습니다."
   },
