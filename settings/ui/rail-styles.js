@@ -21,6 +21,10 @@
     }
     * { box-sizing: border-box; }
     button { font-family: inherit; }
+
+    /* 悬浮栏宿主允许点击穿透，提示框需要显式接收点击。 */
+    .st-feedback-dialog[open] { pointer-events: auto; }
+
         .rail {
           position: fixed;
           right: 0;
