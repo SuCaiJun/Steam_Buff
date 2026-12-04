@@ -71,8 +71,6 @@
     .about-log-clear:focus-visible,
     .about-log-more:focus-visible,
     .about-log-close:focus-visible,
-    .about-settings-export:focus-visible,
-    .about-settings-import:focus-visible,
     .about-action-link:focus-visible,
     .about-update-link:focus-visible {
       outline: 2px solid var(--st-color-steam-blue);
@@ -144,8 +142,6 @@
     .about-check,
     .about-log-export,
     .about-log-clear,
-    .about-settings-export,
-    .about-settings-import,
     .about-action-link,
     .about-update-link {
       border: 0;

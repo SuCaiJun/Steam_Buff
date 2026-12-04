@@ -799,11 +799,12 @@
     "--st-dialog-secondary-bg": "var(--st-color-surface-subtle)",
     "--st-dialog-secondary-bg-hover": "var(--st-color-surface-subtle-hover)",
     "--st-dialog-primary-bg": "var(--st-color-primary)",
+    "--st-dialog-primary-color": "#ffffff",
     "--st-dialog-primary-shadow": "none",
+    "--st-dialog-danger-bg": "var(--st-color-danger-surface)",
     "--st-gradient-primary-vertical": "var(--st-color-primary)",
     "--st-gradient-settings-header": "var(--st-color-bg-body)",
     "--st-shadow-button-primary": "none",
-    "--st-settings-accent-text": "#ffffff",
     "--st-settings-switch-knob": "#ffffff",
   };
 

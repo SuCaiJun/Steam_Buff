@@ -70,7 +70,6 @@
         background: var(--st-color-steam-property-window);
       }
       [data-steam-key-form] { background: var(--st-color-bg-card); }
-      [data-steam-key-form] .btn-blue { color: var(--st-settings-accent-text); }
       @media (min-width: 460px) {
         [data-steam-key-form] .settings-row { flex-direction: row; align-items: center; gap: 16px; }
         [data-steam-key-form] .settings-value { width: auto; justify-content: flex-end; }

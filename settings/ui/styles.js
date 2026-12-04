@@ -455,7 +455,7 @@
         }
 
         .setting-mode-option.selected {
-          color: var(--st-color-white);
+          color: var(--st-dialog-primary-color);
           background: var(--st-color-steam-blue);
         }
 
@@ -643,78 +643,61 @@
 
         .switch {
           position: relative;
-          top: auto;
-          right: auto;
-          width: 42px;
-          height: 22px;
-          border: 1px solid var(--st-color-border-normal, var(--st-color-white-alpha-06));
-          border-radius: var(--st-radius-switch, 11px);
+          display: inline-block;
+          inline-size: 40px;
+          block-size: 36px;
+          flex: none;
+          margin: 0;
           padding: 0;
-          flex: 0 0 auto;
-          background: var(--st-color-surface-subtle, var(--st-color-white-alpha-08));
-          box-shadow: none;
+          border: 0;
+          border-radius: var(--st-radius-pill);
+          background: transparent;
           cursor: pointer;
-          transition: background var(--st-motion-normal, .2s ease), border-color var(--st-motion-normal, .2s ease), box-shadow var(--st-motion-normal, .2s ease);
+        }
+
+        .switch::before {
+          content: "";
+          position: absolute;
+          inset: 9px 4px;
+          border-radius: var(--st-radius-pill);
+          background: var(--st-settings-switch-off);
+          pointer-events: none;
+          transition: background-color var(--st-motion-fast);
         }
 
         .switch .knob {
           position: absolute;
-          top: 2px;
-          left: 2px;
-          width: 16px;
-          height: 16px;
-          display: block;
+          inset: 11px auto auto 6px;
+          inline-size: 14px;
+          block-size: 14px;
           border-radius: 50%;
-          background: var(--st-color-text-secondary, var(--st-color-text-secondary));
-          box-shadow: 0 2px 4px var(--st-color-black-alpha-30);
-          transform: translateX(0);
-          transition: transform var(--st-motion-switch, .25s cubic-bezier(.4, 0, .2, 1)), background-color var(--st-motion-switch, .25s cubic-bezier(.4, 0, .2, 1));
+          background: var(--st-settings-switch-knob);
+          pointer-events: none;
+          transition: transform var(--st-motion-switch);
         }
 
-        .switch:hover .knob {
-          transform: translateX(0);
-        }
-
-        .switch[aria-checked="true"],
-        .switch.form-switch.checked {
-          border-color: transparent;
+        .switch:is(button[aria-checked="true"], :has(> .switch-input:checked))::before {
           background: var(--st-color-primary);
-          box-shadow: var(--st-shadow-switch-checked, 0 0 12px var(--st-color-primary-alpha-30));
         }
 
-        .switch[aria-checked="true"] .knob,
-        .switch.form-switch input:checked + .knob {
-          background: var(--st-color-white, var(--st-color-white));
-          transform: translateX(20px);
+        .switch:is(button[aria-checked="true"], :has(> .switch-input:checked)) .knob {
+          transform: translateX(14px);
         }
 
-        .switch[aria-checked="true"]:hover .knob {
-          transform: translateX(20px);
-        }
-
-        .switch:disabled {
-          border-color: var(--st-color-white-alpha-04);
-          background: var(--st-color-white-alpha-04);
+        .switch:disabled,
+        .form-switch:has(> .switch-input:disabled) {
+          opacity: 0.6;
           cursor: not-allowed;
         }
 
-        .switch:disabled .knob,
-        .switch:disabled:hover .knob {
-          background: var(--st-color-text-disabled);
-        }
-
-        .switch.form-switch {
-          display: inline-block;
-        }
-
-        .switch.form-switch input {
+        .form-switch > .switch-input {
           position: absolute;
           inset: 0;
           width: 100%;
           height: 100%;
           margin: 0;
           opacity: 0;
-          cursor: pointer;
+          cursor: inherit;
         }
 
         .master-toggle,
@@ -796,8 +779,8 @@
         .ai-settings-card .ai-service-row { padding: 8px 14px; }
         .ai-settings-card .ai-service-copy { gap: 2px; }
         .ai-settings-card input[type="number"] { width: 88px; }
-        .ai-settings-card .form-switch:focus-within { outline: 2px solid var(--st-color-steam-blue); outline-offset: 2px; }
         .content-swap[data-active="ai-services"] > .page-subtitle { display: none; }
+        .ai-entry-card > .form-footer { padding-block: 8px; }
         .ai-entry-card .ai-chat-entry-fields { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
         .ai-entry-card[data-ai-search-form] { position: relative; }
         .ai-entry-card[data-ai-search-form] .ai-permission-wait { inset: 0; }
@@ -1027,7 +1010,7 @@
         }
 
         .settings-cloud-card [hidden] { display: none; }
-
+        .cloud-dav-feedback:empty { padding: 0; border: 0; }
 
         .control,
         .translate-value,
@@ -1359,26 +1342,15 @@
           background-position: center;
         }
 
-        .switch.form-switch .switch-input {
-          position: absolute;
-          inset: 0;
-          width: 100%;
-          height: 100%;
-          margin: 0;
-          opacity: 0;
-          cursor: pointer;
-        }
-
         .form-footer,
         .translate-actions,
         .settings-actions {
           margin: 0;
-          border-top: 1px solid var(--st-color-white-alpha-04);
+          border-top: 1px solid var(--st-color-border-light);
           padding: 14px 22px;
           display: flex;
           justify-content: flex-end;
           gap: 10px;
-          background: var(--st-color-black-alpha-12);
         }
 
         .btn,
@@ -1446,7 +1418,7 @@
         .translate-save,
         .settings-save {
           border-color: transparent;
-          color: var(--st-color-white, var(--st-color-white));
+          color: var(--st-dialog-primary-color);
           background: var(--st-dialog-primary-bg, var(--st-gradient-primary-vertical));
           box-shadow: var(--st-dialog-primary-shadow, var(--st-shadow-button-primary));
         }
@@ -1460,16 +1432,16 @@
 
         .store-price-chart-panel {
           display: grid;
-          gap: 12px;
-          padding: 12px;
+          gap: var(--st-spacing-md);
         }
 
         .store-price-chart-section {
           min-width: 0;
-          border: 1px solid var(--st-color-border-normal);
-          border-radius: var(--st-radius-md);
-          background: var(--st-color-surface-inset);
-          padding: 14px;
+        }
+
+        .store-price-chart-section + .store-price-chart-section {
+          border-block-start: 1px solid var(--st-color-border-light);
+          padding-block-start: var(--st-spacing-md);
         }
 
         .store-price-chart-section h4 {
@@ -1906,25 +1878,13 @@
       color: var(--st-color-text-primary);
       background: var(--st-dialog-surface);
     }
-    .settings-workspace :is(.btn-blue, .dialog-btn.primary, .setting-mode-option.selected) { color: var(--st-settings-accent-text); }
+    .content-swap[data-active="sync-backup"] .settings-actions {
+      flex-wrap: wrap;
+      padding-block: 8px;
+    }
     .settings-workspace .setting-mode-option.selected { background: var(--st-color-primary); }
-    .settings-workspace .switch {
-      inline-size: 40px; block-size: 36px; flex: none; position: relative; margin: 0;
-      border: 0; background: transparent; box-shadow: none;
-    }
-    .settings-workspace .switch::before {
-      content: ""; position: absolute; inset: 9px 4px; border-radius: var(--st-radius-pill);
-      background: var(--st-settings-switch-off); transition: background-color var(--st-motion-fast);
-    }
-    .settings-workspace .switch[aria-checked="true"]::before { background: var(--st-color-primary); }
-    .settings-workspace .switch .knob {
-      inset: 11px auto auto 6px; inline-size: 14px; block-size: 14px; border: 0;
-      background: var(--st-settings-switch-knob); transform: none;
-      transition: transform var(--st-motion-switch); box-shadow: none;
-    }
-    .settings-workspace .switch[aria-checked="true"] .knob { transform: translateX(14px); }
-    .settings-workspace :is(.form-switch, .switch-slider) { accent-color: var(--st-color-primary); }
-    .settings-workspace :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+    .settings-workspace :is(button, a, input, select, textarea, [tabindex]):focus-visible,
+    .settings-workspace .form-switch:has(> .switch-input:focus-visible) {
       outline: 2px solid var(--st-color-steam-blue);
       outline-offset: 2px;
     }
@@ -1945,7 +1905,11 @@
     .settings-search .st-search-combo__option:not([hidden]) { display: grid; gap: 3px; }
     .settings-search-result-name, .settings-search-result-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .settings-search-result-path { color: var(--st-color-text-muted); font-size: var(--st-font-size-caption); }
-    [data-settings-search-hit] { outline: 2px solid var(--st-color-steam-blue); outline-offset: -2px; }
+    .settings-workspace [data-settings-search-hit],
+    .settings-workspace [data-settings-search-hit]:focus-visible {
+      outline: 2px solid var(--st-color-steam-blue);
+      outline-offset: -4px;
+    }
     .center-warning { color: var(--st-color-warning); font-size: 13px; }
     @media (max-width: 700px) {
       .settings-workspace { grid-template-columns: minmax(0, 1fr); }

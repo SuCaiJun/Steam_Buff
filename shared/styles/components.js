@@ -496,7 +496,7 @@
     },
     primary: {
       border: '1px solid transparent',
-      color: 'var(--st-color-white)',
+      color: 'var(--st-dialog-primary-color, var(--st-color-white))',
       background: 'var(--st-dialog-primary-bg)',
       hoverBorder: 'transparent',
       hoverBackground: 'var(--st-dialog-primary-bg)',
@@ -505,9 +505,9 @@
     danger: {
       border: '1px solid var(--st-color-alert-danger-alpha-45)',
       color: 'var(--st-color-danger-text)',
-      background: 'var(--st-color-danger-alpha-72)',
+      background: 'var(--st-dialog-danger-bg, var(--st-color-danger-alpha-72))',
       hoverBorder: 'var(--st-color-danger)',
-      hoverBackground: 'var(--st-color-danger-soft-alpha-72)',
+      hoverBackground: 'var(--st-dialog-danger-bg, var(--st-color-danger-soft-alpha-72))',
       shadow: 'none',
     },
     ghost: {
