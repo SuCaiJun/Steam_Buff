@@ -1,0 +1,10 @@
+{
+  ".name": "Steam ファミリーライブラリを検索",
+  ".note": "現在の Steam ファミリーライブラリのゲーム、コピー数、所有メンバーを取得します。AppID またはゲーム名で検索でき、ページ分けにも対応します。",
+  ".description": "現在の Steam ファミリーライブラリのゲーム、コピー数、所有メンバーを取得します。AppID またはゲーム名で検索でき、ページ分けにも対応します。",
+  ".parameters.appId": "ゲームの AppID。",
+  ".parameters.term": "ゲーム名または検索語。",
+  ".parameters.start": "0 から始まる位置。次のページには前回の nextStart を使用します。",
+  ".parameters.limit": "1 ページに表示するゲーム数。",
+  ".variables.result": "ファミリーライブラリの検索結果"
+}

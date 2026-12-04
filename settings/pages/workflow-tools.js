@@ -30,6 +30,7 @@
   }
   function openDraft(workflow) {
     const draft = flow.clone(workflow);
+    flow.migrateToolArgumentSources(draft);
     const folds = flow.foldLayout(draft), entry = flow.entryRowLayout(draft, folds);
     for (const { list, markers } of folds) {
       for (const [offset, marker] of markers.entries()) {

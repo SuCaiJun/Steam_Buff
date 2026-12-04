@@ -13,6 +13,7 @@
   const byId = id => document.getElementById(id);
   const text = (key, fallback, params) => STI18n.text(key, fallback, params);
   const service = byId("service"), input = byId("message"), composer = byId("composer");
+  const walletInput = byId("composer-wallet"), walletCode = byId("composer-wallet-code");
   let history = byId("history"), historySlot;
   const transcript = byId("transcript"), status = byId("status"), stop = byId("stop");
   const checks = byId("tool-options"), toolsMenu = byId("tools");
@@ -134,7 +135,7 @@
   }
   function approvalRows(message, category) {
     const rows = [];
-    const { appIds, term, nickname, searchProvider, steamId, steamAccountId, country, estimatedSubtotal, walletBalance } = message.parameters;
+    const { appIds, term, nickname, searchProvider, steamId, steamAccountId, country, estimatedSubtotal, walletBalance, query } = message.parameters;
     if (searchProvider) rows.push([text("settings.ai.provider", "供应商"), searchProviderName(searchProvider)]);
     if (appIds?.length && !message.items.length) rows.push([text("ai_chat_approval_app_id", "当前查询 AppID"), appIds.join(", ")]);
     if (term) rows.push([text("ai_chat_approval_keyword", "搜索词"), term]);
@@ -145,6 +146,14 @@
     if (country) rows.push([text("ai_chat_approval_store_region", "商店地区"), country]);
     if (estimatedSubtotal) rows.push([text("ai_chat_approval_checkout_estimate", "预计小计"), estimatedSubtotal]);
     if (walletBalance) rows.push([text("ai_chat_wallet_balance", "Steam 钱包余额"), walletBalance]);
+    const queryLabels = {
+      start: ["workflow_approval_page_start", "分页起点"], limit: ["workflow_query_limit", "数量"],
+      cardPage: ["workflow_approval_card_page", "卡牌页码"], sortBy: ["workflow_approval_sort_by", "排序"],
+      language: ["workflow_approval_language", "语言"], reviewType: ["workflow_approval_review_type", "评测类型"],
+      cursor: ["workflow_approval_cursor", "游标"],
+    };
+    for (const [key, value] of Object.entries(query ?? {}))
+      if (Object.hasOwn(queryLabels, key)) rows.push([text(...queryLabels[key]), String(value)]);
     for (const operation of message.operations) {
       const title = operation.kind === category ? "" : text(...approvalLabels[operation.kind]);
       const detail = operation.kind === "network" ? operation.method + " " + operation.origin
@@ -588,6 +597,8 @@
     }
     const change = step.facts?.wishlist ?? step.facts?.commerce;
     if (change) field(text("ai_chat_tool_changed", "已修改"), change.saved.toLocaleString(STI18n.intlLocale()));
+    if (step.facts?.configurationIssue)
+      field(text("workflow_ui_editor", "编辑器"), failureText(step.facts.configurationIssue));
     if (step.state !== "done") {
       if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason || failureText(step.errorCode, step.errorParameter, step.errorDetail));
       const openCart = step.errorCode === "STEAM_CART_PAGE_REQUIRED";
@@ -677,7 +688,7 @@
 
   function showToolIssue(step) {
     return step.errorCode === "CHAT_TOOL_UNCONFIRMED" || step.state === "failed" && step.errorCode ||
-      step.facts?.walletIssue || (step.facts?.wishlist ?? step.facts?.commerce)?.partial;
+      step.facts?.walletIssue || step.facts?.configurationIssue || (step.facts?.wishlist ?? step.facts?.commerce)?.partial;
   }
 
   function replyTool(step, sources, tool = document.createElement("details")) {
@@ -948,12 +959,26 @@
   }
 
   function syncComposer() {
+    walletInput.hidden = !walletAvailable();
+    walletCode.disabled = composerBusy || walletInput.hidden;
+    if (walletInput.hidden) clearWalletInput();
+    input.required = !walletCode.value.trim() && !composerView?.imageCount();
     send.disabled = !canSend();
     resumeButton?.setAttribute("aria-disabled", String(!canRequest()));
     composerView?.syncSize();
   }
 
   const selectedService = () => services.find(item => item.id === service.value);
+  function walletAvailable() {
+    const selected = selectedService();
+    return Boolean(selected && selected.supportsTools !== false && selected.inputs?.text !== false &&
+      toolOptions.some(tool => tool.id === STAI.PROVIDER_TOOL_IDS.wallet_redeem && tool.enabled && tool.acceptsWalletCode));
+  }
+
+  function clearWalletInput() {
+    walletCode.value = "";
+    walletInput.open = false;
+  }
 
   const canRequest = () => !composerBusy && !pending && !savingTool && !servicesChanged && !servicesReadFailed && Boolean(selectedService());
 
@@ -968,7 +993,7 @@
   }
 
   function canSend() {
-    const selected = selectedService(), typed = Boolean(input.value.trim()), images = composerView?.imageCount() ?? 0;
+    const selected = selectedService(), typed = Boolean(input.value.trim() || walletAvailable() && walletCode.value.trim()), images = composerView?.imageCount() ?? 0;
     return canRequest() && Boolean(typed || images) &&
       (!typed || selected.inputs?.text !== false) && (composerView?.imagesSendable() ?? true);
   }
@@ -1192,6 +1217,7 @@
       const draft = drafts.get(id);
       const next = draft?.unsaved || (id ? await call("read", { id }) : newThread());
       if (!next) throw new Error("AI chat history record unavailable");
+      clearWalletInput();
       thread = next;
       const record = records.find(item => item.id === id);
       if (record && next.title) record.title = next.title;
@@ -1315,6 +1341,11 @@
       PROVIDER_DISABLED: ["ai_chat_itad_key", "请先在第三方服务中配置 ITAD API Key。"],
       CHAT_TOOL_NOT_ALLOWED: ["ai_chat_tool_not_allowed", "蒸汽机请求了未启用的工具。"],
       CHAT_TOOL_INVALID: ["ai_chat_tool_invalid", "工具请求参数无效。"],
+      CHAT_WALLET_CODE_MISMATCH: ["ai_wallet_code_mismatch", "AI 未使用本轮已填写的充值码，请重新发起兑换。"],
+      CHAT_WALLET_CODE_BINDING: ["ai_wallet_code_binding", "请启用兑换工具，并核对兑换指令中绑定的充值码参数。"],
+      CHAT_WALLET_CODE_IN_MESSAGE: ["ai_wallet_code_in_message", "请从普通消息中移除充值码，保留「本机充值码」中的输入。"],
+      CHAT_WALLET_RESULT_MISSING: ["ai_wallet_result_missing", "工具流程未完成兑换指令，请在编辑器核对执行路径。"],
+      CHAT_WALLET_RESULT_MISMATCH: ["ai_wallet_result_mismatch", "配置的返回值与 Steam 兑换结果不一致，请核对「返回工具结果」的绑定。"],
       CHAT_TOOL_PROTOCOL_INVALID: ["ai_chat_deepseek_tool_response_invalid", "DeepSeek 返回了无效的工具调用响应，本轮已停止。"],
       CHAT_RESUME_CHANGED: ["ai_chat_resume_changed", "原对话的模型、提示词或工具设置已变化，无法继续。"],
       CHAT_INCOMPLETE: ["ai_chat_response_incomplete", "AI 响应未完整结束，本轮已停止。"],
@@ -1562,7 +1593,8 @@
     const previous = continuing ? thread.messages.at(-1) : undefined;
     const pausedRow = continuing ? resumeButton.closest(".message-assistant") : undefined;
     const draft = input.value;
-    const message = draft.trim();
+    const voucher = !continuing && walletAvailable() ? walletCode.value.trim() : "";
+    const message = draft.trim() || (voucher ? text("ai_wallet_local_prompt", "请核对并兑换我在本机填写的 Steam 钱包充值码。") : "");
     const serviceId = service.value;
     const approvalMode = composerView?.getApprovalMode() ?? "ask";
     const reasoning = composerView?.getReasoning();
@@ -1595,7 +1627,7 @@
     status.textContent = "";
     const question = continuing ? undefined : addMessage({ role: "user", content: message, imageCount: images.length });
     const reply = startReply();
-    if (!continuing) input.value = "";
+    if (!continuing) { input.value = ""; clearWalletInput(); }
     syncComposer();
     transcript.scrollTop = transcript.scrollHeight;
     let failure;
@@ -1606,6 +1638,7 @@
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
       ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),
+      ...(voucher && { walletCode: voucher }),
       ...(images.length && { images }) };
     try {
       applyThreadUpdate(await call(continuing ? "resume" : "send", request, (update, decide) => {
@@ -1656,6 +1689,7 @@
     await STI18n.ready();
     document.documentElement.lang = STI18n.intlLocale();
     for (const node of document.querySelectorAll("[data-text]")) node.textContent = text(node.dataset.text, node.textContent);
+    STComponents.ensureStyle("st-ai-chat-wallet-field", STComponents.css.field("#composer-wallet-code"));
     iconControl(toolsTrigger, toolsTrigger.textContent);
     if (pane) mountPane();
     else stop.title = stop.textContent;
@@ -1686,6 +1720,7 @@
   create.addEventListener("click", () => {
     if (pending || !thread) return;
     stashDraft();
+    clearWalletInput();
     thread = newThread();
     input.value = status.textContent = "";
     render();
@@ -1702,6 +1737,7 @@
   });
   byId("composer-usage-compact").addEventListener("click", () => { void compactContext(); });
   input.addEventListener("input", syncComposer);
+  walletCode.addEventListener("input", syncComposer);
   composer.addEventListener("submit", submit);
   input.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
@@ -1733,6 +1769,7 @@
     } else if (window.parent !== window) requestClose(event);
   });
   window.addEventListener("pagehide", () => {
+    clearWalletInput();
     clearApproval();
     composerView?.dispose();
     chrome.storage.onChanged.removeListener(onPreferenceChanged);

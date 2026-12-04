@@ -93,11 +93,17 @@
     root.STBackgroundSteamStoreTools.argumentsFor(tool, args);
     try {
       if (tool.kind === "wallet_redeem") {
+        const value = approval.resolveWalletCode ? approval.resolveWalletCode(args.code) : args.code;
+        const code = value === undefined ? undefined : wallet.validateCode(value);
         const session = await wallet.open(approval.expectedSteamId, signal, execScript);
-        if (!session) return wallet.needsPage();
-        approval.bindStoreOwner?.(session.steamId);
-        await approveRead(session, approval, signal, "wallet");
-        return await wallet.redeem(session, signal, approval, execScript);
+        let result;
+        if (session) {
+          approval.bindStoreOwner?.(session.steamId);
+          await approveRead(session, approval, signal, "wallet");
+          result = await wallet.redeem(session, signal, approval, execScript, code);
+        } else result = wallet.needsPage();
+        approval.reportWalletResult?.(result);
+        return result;
       }
       if (["checkout_preview", "wallet_checkout"].includes(tool.kind))
         return await checkoutTool(tool, signal, approval, execScript);

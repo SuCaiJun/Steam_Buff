@@ -543,6 +543,11 @@ summary { cursor: pointer; padding: 4px 2px; }
 }
 .chat-composer #message:focus-visible { outline: none; }
 .chat-composer #message::placeholder { color: var(--st-color-text-secondary); }
+#composer-wallet { margin-block-end: var(--st-spacing-sm); }
+#composer-wallet summary { color: var(--st-color-text-secondary); cursor: pointer; }
+#composer-wallet label { display: block; margin-block-start: var(--st-spacing-sm); }
+#composer-wallet input { inline-size: 100%; margin-block: var(--st-spacing-xs); }
+#composer-wallet small { color: var(--st-color-text-secondary); }
 .chat-composer > footer { justify-content: flex-start; gap: var(--composer-gap); }
 .chat-composer :is(.composer-icon, #send, #stop, #composer-model, #composer-approval) {
   display: grid;

@@ -58,6 +58,29 @@
   ],
   "steps": [
     {
+      "id": "step-default-start",
+      "kind": "if",
+      "branches": [
+        {
+          "condition": {
+            "op": "missing",
+            "left": { "source": "variable", "id": "var-start", "path": [] }
+          },
+          "steps": [
+            {
+              "id": "step-first-page",
+              "kind": "action",
+              "action": "set",
+              "valueType": "number",
+              "value": { "literal": 0 },
+              "output": "var-start"
+            }
+          ]
+        }
+      ],
+      "otherwise": null
+    },
+    {
       "id": "step-validate",
       "kind": "if",
       "branches": [

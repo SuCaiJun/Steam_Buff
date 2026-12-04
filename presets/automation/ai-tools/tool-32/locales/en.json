@@ -1,6 +1,8 @@
 {
   ".name": "Redeem a Steam Wallet Code",
-  ".note": "Open the extension’s private redemption page, enter the code there and confirm the Steam account.",
-  ".description": "Open the extension’s private redemption page, enter the code there and confirm the Steam account.",
-  ".variables.result": "Result"
+  ".note": "Use the provided or locally entered wallet code. Review the receiving Steam account and confirm redemption in the popup.",
+  ".description": "Use the provided or locally entered wallet code. Review the receiving Steam account and confirm redemption in the popup.",
+  ".variables.result": "Result",
+  ".variables.code": "Wallet code",
+  ".parameters.code": "Wallet code or the local input reference for this turn. If omitted, enter it in the confirmation window."
 }

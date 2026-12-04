@@ -28,6 +28,7 @@ main {
 h1, h2, p, dl, dd { margin: 0; }
 h1 { font-size: 1.25rem; }
 h2 { font-size: 1rem; }
+#review-title:focus { outline: none; }
 dl { display: grid; gap: .4rem; }
 dl > div {
   display: flex;

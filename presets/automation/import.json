@@ -52,7 +52,8 @@
     "ai-tools/tool-29/definition.json",
     "ai-tools/tool-30/definition.json",
     "ai-tools/tool-31/definition.json",
-    "ai-tools/tool-32/definition.json"
+    "ai-tools/tool-32/definition.json",
+    "ai-tools/tool-33/definition.json"
   ],
   "triggers": [
     "triggers/trigger-1/definition.json",

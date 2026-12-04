@@ -6,8 +6,21 @@
   "executionId": "00000000-0000-4000-8000-000000000003",
   "enabled": true,
   "description": "$text:.description",
-  "parameters": [],
+  "parameters": [
+    {
+      "name": "code",
+      "type": "string",
+      "description": "$text:.parameters.code",
+      "required": false,
+      "variableId": "var-code"
+    }
+  ],
   "variables": [
+    {
+      "id": "var-code",
+      "name": "$text:.variables.code",
+      "type": "text"
+    },
     {
       "id": "var-result",
       "name": "$text:.variables.result",
@@ -19,6 +32,7 @@
       "id": "step-query",
       "kind": "action",
       "action": "steam-wallet-redeem",
+      "code": { "source": "variable", "id": "var-code", "path": [] },
       "output": "var-result"
     },
     {

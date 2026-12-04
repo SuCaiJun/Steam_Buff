@@ -35,6 +35,7 @@
   importScripts(chrome.runtime.getURL("shared/i18n.js"));
   importScripts(chrome.runtime.getURL("shared/settings-bus.js"));
   importScripts(chrome.runtime.getURL("shared/utils/network-request.js"));
+  importScripts(chrome.runtime.getURL("shared/utils/steam-protobuf.js"));
   importScripts(chrome.runtime.getURL("extension/background-cart.js"));
   importScripts(chrome.runtime.getURL("shared/lifecycle-prompt-contract.js"));
   importScripts(chrome.runtime.getURL("extension/background-lifecycle.js"));
@@ -72,6 +73,8 @@
   importScripts(chrome.runtime.getURL("extension/background-steam-wallet.js"));
   importScripts(chrome.runtime.getURL("extension/background-steam-checkout.js"));
   importScripts(chrome.runtime.getURL("extension/background-account-tools.js"));
+  importScripts(chrome.runtime.getURL("extension/background-family-protobuf.js"));
+  importScripts(chrome.runtime.getURL("extension/background-family-store.js"));
   importScripts(chrome.runtime.getURL("extension/background-family.js"));
   importScripts(chrome.runtime.getURL("extension/automation-store.js"));
   importScripts(chrome.runtime.getURL("extension/automation-schedule.js"));
@@ -4198,7 +4201,7 @@
     FAMILY_LIBRARY: async (request, sender, sendResponse) => {
       if (sender.id !== chrome.runtime.id || !isStoreSender(sender) || senderUrlObject(sender).protocol !== "https:" || sender.frameId !== 0) throw new Error("家庭库请求来源无效");
       try {
-        const value = await globalThis.STBackgroundFamily.execute(request);
+        const value = await globalThis.STBackgroundFamily.execute(request, sender);
         sendResponse({ success: true, value });
       } catch (error) {
         globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "family-library", event: "family-request-failed", message: "家庭库操作失败" });

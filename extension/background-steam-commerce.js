@@ -56,6 +56,12 @@
     return id;
   }
 
+  function validateArguments(tool, args) {
+    argumentsFor(tool, args);
+    if (tool.kind === "cart_change") cartArguments(args);
+    if (tool.kind === "free_eligibility" || tool.kind === "free_claim") licenseAppId(args);
+  }
+
   async function readCart(session, signal, prepare) {
     try { return await session.read(prepare); }
     catch (cause) {
@@ -261,7 +267,6 @@
 
   async function cartTool(tool, args, signal, approval, execScript) {
     const { operation } = args;
-    if (operation) cartArguments(args);
     const session = tool.kind === "cart_read"
       ? await cart.openForRead(execScript, approval.expectedSteamId, signal, approval.sourceTab)
       : await cart.openForCommerce(execScript, approval.expectedSteamId, signal);
@@ -518,7 +523,7 @@
   async function execute(tool, args, signal, approval, execScript) {
     if (!approval || !config.CHAT_APPROVAL_MODES.includes(approval.mode))
       throw fault("CHAT_TOOL_NOT_ALLOWED", "请在 AI 对话中直接调用 Steam 购物车或免费许可证工具");
-    argumentsFor(tool, args);
+    validateArguments(tool, args);
     try {
       if (tool.kind === "cart_read" || tool.kind === "cart_change") return await cartTool(tool, args, signal, approval, execScript);
       if (tool.kind === "free_eligibility" || tool.kind === "free_claim") return await freeTool(tool, args, signal, approval, execScript);
@@ -531,5 +536,5 @@
     }
   }
 
-  root.STBackgroundSteamCommerce = Object.freeze({ execute, approve, readCart, sameCart, displayLine });
+  root.STBackgroundSteamCommerce = Object.freeze({ execute, approve, readCart, sameCart, displayLine, validateArguments });
 })(globalThis);

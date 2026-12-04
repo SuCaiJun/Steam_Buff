@@ -305,10 +305,40 @@
     if (![...engine.walk(tool.steps, true)].some(node => node.action === "tool-return"))
       throw toolConfigError("请插入「返回工具结果」指令", "workflow_tool_missing_return");
   }
+  function directStoreInstruction(tool) {
+    if (!root.STAI.isDirectSteamTool(tool.id)) return null;
+    const entry = engine.entryInstruction("tool")?.id;
+    const steps = tool.steps.filter(node => !node.disabled && node.action !== entry && node.action !== "comment" && node.kind !== "fold");
+    if (steps.length !== 2 || steps[1].action !== "tool-return") return null;
+    return root.STAI.PROVIDER_TOOL_IDS[engine.providerQueries[steps[0].action]?.provider] === tool.id ? steps[0] : null;
+  }
+
+  function walletCodeBinding(tool, steps = engine.walk(tool.steps, true, true)) {
+    const parameter = tool.parameters.find(item => item.name === "code" && item.type === "string");
+    if (!parameter) return null;
+    for (const node of steps) {
+      if (node.action !== "steam-wallet-redeem") continue;
+      const value = engine.activeValue(node.code);
+      if (value?.source === "variable" && value.id === parameter.variableId && value.path?.length === 0) return node;
+    }
+    return null;
+  }
+
+  function requireBoundDirectInputs(tool) {
+    if (!root.STAI.isDirectSteamTool(tool.id) || !Array.isArray(tool.parameters) || tool.parameters.some(parameter => !parameter)) return;
+    const steps = [...engine.walk(tool.steps, true, true)];
+    const bound = new Set(steps.flatMap(node => [...engine.nodeReferences(node)].filter(ref => ref.source === "variable").map(ref => ref.id)));
+    const wallet = tool.id === root.STAI.PROVIDER_TOOL_IDS.wallet_redeem;
+    const unused = tool.parameters.find(parameter => wallet && parameter.name === "code"
+      ? !walletCodeBinding(tool, steps) : !bound.has(parameter.variableId));
+    if (unused) throw Object.assign(toolConfigError("请绑定或移除未使用的工具参数「" + unused.name + "」", "workflow_tool_unbound_input"), {
+      messageParams: { name: unused.name }, nodeId: steps.find(node => root.STAI.PROVIDER_TOOL_IDS[engine.providerQueries[node.action]?.provider] === tool.id)?.id,
+    });
+  }
   /** 工具元数据和返回结果使用与正式保存相同的检查，编辑器另外定位各指令错误 */
   function toolDiagnostics(tool) {
     const issues = [];
-    for (const check of [toolDefinition, requireToolResult]) {
+    for (const check of [toolDefinition, requireToolResult, requireBoundDirectInputs]) {
       try { check(tool); }
       catch (error) { if (error.code !== "WORKFLOW_CONFIG_INVALID") throw error; issues.push(error); }
     }
@@ -323,8 +353,10 @@
     const definition = clone({ id, name, revision, executionId, enabled, description, note, parameters, variables, steps,
       ...(providerInputVersion !== undefined && { providerInputVersion }), ...(folds ? { folds } : {}),
       ...(entryRow !== undefined && { entryRow }), ...(entryGroups !== undefined && { entryGroups }) });
+    engine.migrateToolArgumentSources(definition);
     engine.validate(definition, { structureOnly });
     requireToolResult(definition);
+    if (!structureOnly) requireBoundDirectInputs(definition);
     return definition;
   }
   const libraryDefinitionError = () => toolConfigError("自定义库的名称、输入或输出定义无效", "workflow_library_definition_invalid");
@@ -355,6 +387,7 @@
     const definition = clone({ id, name, revision, description, note, parameters: toolParameters(library.parameters),
       outputs: libraryOutputs(library), variables, steps, ...(executionId !== undefined && { executionId }),
       ...(folds ? { folds } : {}), ...(entryRow !== undefined && { entryRow }), ...(entryGroups !== undefined && { entryGroups }) });
+    engine.migrateToolArgumentSources(definition);
     engine.validate(definition, { structureOnly });
     if (![...engine.walk(definition.steps, true)].some(node => node.action === "library-return"))
       throw toolConfigError("请插入「指令输出」", "workflow_library_output_missing");
@@ -551,9 +584,6 @@
       }
     }
     if (direct) writeArguments(tool, args);
-    if (tool.providerInputVersion === 1 && tool.id === ids.achievement_sources &&
-        tool.parameters.some(parameter => parameter.name === "start" && !parameter.required))
-      return { ...args, start: args.start ?? 0 };
     return args;
   }
   function toolSchema(tool) {
@@ -801,7 +831,9 @@
     ids.clear();
     for (const workflow of result.workflows) {
       if (!/^wf-\d+$/.test(workflow.id) || ids.has(workflow.id)) throw new TypeError("工作流 ID 无效或重复");
-      ids.add(workflow.id); engine.validate(workflow, { structureOnly });
+      ids.add(workflow.id);
+      engine.migrateToolArgumentSources(workflow);
+      engine.validate(workflow, { structureOnly });
     }
     ids.clear();
     if (result.tools === undefined) result.tools = [];
@@ -870,6 +902,6 @@
   root.STAutomation = Object.freeze({ empty, KEY, ROUTE, CHANNEL, PREVIEW_CHANNEL, VERSION, DEFAULT_LANGUAGE, CHECK_INTERVAL_MS, isTriggerType,
     STEP_STATES, NOTICE_TYPES, RANGES, OPS, group, conditionFields,
     newWorkflow, newTrigger, newTool, newLibrary, validateTool, validateLibrary, libraryOutputs, libraryBindingIssue, parameterAccepts,
-    toolDiagnostics, toolParameters, toolArguments, toolSchema, toolTypes, matchesToolProperty, hasExplicitWrites, writeArguments, workflowDefinitionKey, triggerEventPaths, triggerParameterIssue, inputBindingIssue, workflowArguments, isOriginalProviderTool, isPackagedProviderTool, isParameterPreset, TOOL_CREDENTIALS_KEY, presetSections, isPresetId, reserveUserId, assemblePresets, loadDefaults, restoreFamilySchedule, normalize, walkSteps, operators, validateCondition, match, matchAsync, dateWindow, inRange, triggered, nativeConfig, clone });
+    toolDiagnostics, toolParameters, toolArguments, toolSchema, toolTypes, directStoreInstruction, walletCodeBinding, matchesToolProperty, hasExplicitWrites, writeArguments, workflowDefinitionKey, triggerEventPaths, triggerParameterIssue, inputBindingIssue, workflowArguments, isOriginalProviderTool, isPackagedProviderTool, isParameterPreset, TOOL_CREDENTIALS_KEY, presetSections, isPresetId, reserveUserId, assemblePresets, loadDefaults, restoreFamilySchedule, normalize, walkSteps, operators, validateCondition, match, matchAsync, dateWindow, inRange, triggered, nativeConfig, clone });
 
 })(globalThis);

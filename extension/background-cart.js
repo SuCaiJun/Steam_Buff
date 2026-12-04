@@ -20,53 +20,11 @@
   const readFailure = (code, message, extra) => Object.assign(new Error(message), { code, aiToolFailure: true, ...extra });
   let writes = Promise.resolve();
 
-  // Steam BrowserAPI uses binary protobuf and binds auth to the Store document's cookies.
-  function integer(value) {
-    const bytes = [];
-    let rest = BigInt(value);
-    do {
-      const next = rest >> 7n;
-      bytes.push(Number(rest & 127n) | (next ? 128 : 0));
-      rest = next;
-    } while (rest);
-    return bytes;
-  }
-
-  const numberField = (tag, value) => [tag * 8, ...integer(value)];
-  const bytesField = (tag, value) => [tag * 8 + 2, ...integer(value.length), ...value];
+  const { numberField, bytesField, fields } = globalThis.STSteamProtobuf;
   const countryBytes = country => new TextEncoder().encode(country);
   const removeBody = (country, lineId) => [...numberField(1, lineId), ...bytesField(2, countryBytes(country))];
   const addBody = (country, items) => [...bytesField(1, countryBytes(country)),
     ...items.flatMap(item => bytesField(2, numberField(item.kind === "bundle" ? 2 : 1, item.itemId)))];
-
-  function fields(bytes) {
-    const result = [];
-    let offset = 0;
-    function readInteger() {
-      let value = 0n;
-      for (let shift = 0n; shift <= 63n && offset < bytes.length; shift += 7n) {
-        const byte = bytes[offset++];
-        value |= BigInt(byte & 127) << shift;
-        if (!(byte & 128) && value <= 0xffffffffffffffffn) return value;
-      }
-      throw new TypeError("Steam 购物车 protobuf 整数格式无效");
-    }
-    while (offset < bytes.length) {
-      const key = readInteger();
-      const tag = Number(key >> 3n);
-      const wire = Number(key & 7n);
-      if (!tag || tag > 0x1fffffff) throw new TypeError("Steam 购物车 protobuf 字段无效");
-      if (wire === 0) {
-        result.push({ tag, wire, value: readInteger() });
-        continue;
-      }
-      const length = wire === 2 ? Number(readInteger()) : wire === 1 ? 8 : wire === 5 ? 4 : -1;
-      if (length < 0 || length > bytes.length - offset) throw new TypeError("Steam 购物车 protobuf 长度无效");
-      result.push({ tag, wire, value: bytes.subarray(offset, offset + length) });
-      offset += length;
-    }
-    return result;
-  }
 
   function decode(bytes, field = 1, details) {
     const carts = fields(Uint8Array.from(bytes)).filter(entry => entry.tag === field);

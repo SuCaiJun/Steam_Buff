@@ -192,7 +192,7 @@
     "message": "Steam の購入内容をプレビュー"
   },
   "ai_chat_tool_wallet_checkout": {
-    "message": "Steam ウォレットで支払う"
+    "message": "Steam の購入手続きへ"
   },
   "ai_chat_tool_wallet_redeem": {
     "message": "Steam ウォレットコードを引き換える"
@@ -292,6 +292,109 @@
   },
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam は通貨コードを個別に表示しませんでした"
+  },
+  "ai_wallet_local_input": {
+    "message": "ローカルのウォレットコード"
+  },
+  "ai_wallet_local_help": {
+    "message": "コードは端末内に保存され、AI にはこの応答で使う参照だけを渡します。引き換え前にアカウントを確認します。"
+  },
+  "ai_wallet_local_prompt": {
+    "message": "端末に入力した Steam ウォレットコードを確認して引き換えてください。"
+  },
+  "ai_wallet_input_in_confirmation": {
+    "message": "確認ウィンドウで入力"
+  },
+  "ai_wallet_code_mismatch": {
+    "message": "AI がこのメッセージ用に入力したウォレットコードを使用しませんでした。引き換えをやり直してください。"
+  },
+  "ai_wallet_code_binding": {
+    "message": "引き換えツールを有効にして、引き換え手順のウォレットコードの設定を確認してください。"
+  },
+  "ai_wallet_code_in_message": {
+    "message": "通常のメッセージからウォレットコードを削除し、ローカルのコード入力欄にだけ入力してください。"
+  },
+  "ai_wallet_result_missing": {
+    "message": "引き換え手順が完了しませんでした。エディターで実行経路を確認してください。"
+  },
+  "ai_wallet_result_mismatch": {
+    "message": "設定された戻り値は Steam の引き換え結果と一致しません。ツールの結果を返す手順の設定を確認してください。"
+  },
+  "workflow_tool_chat_only": {
+    "message": "Steam Buff のチャットからのみ利用可能"
+  },
+  "workflow_tool_current_cart": {
+    "message": "ログイン中のアカウントのカートを使用します。パラメーターは不要です。"
+  },
+  "workflow_tool_workflow_only": {
+    "message": "ワークフローで利用できます。独立チャットには組み込みツールが表示されます。"
+  },
+  "workflow_tool_preview_parameters": {
+    "message": "パラメーターをプレビュー"
+  },
+  "workflow_tool_preview_notice": {
+    "message": "ここでパラメーターを確認できます。実行は Steam Buff のチャットから行ってください。"
+  },
+  "workflow_tool_preview_inputs_only": {
+    "message": "ツールの入力値を確認しました。手順で計算される値は Steam Buff のチャットで確認できます。"
+  },
+  "workflow_tool_argument_source": {
+    "message": "パラメーターの取得元"
+  },
+  "workflow_tool_arguments_from_ai": {
+    "message": "AI が指定したパラメーターを使う"
+  },
+  "workflow_tool_arguments_configured": {
+    "message": "パラメーターを手動で指定"
+  },
+  "workflow_wallet_parameter_binding": {
+    "message": "AI 入力 · ウォレットコード (code)"
+  },
+  "workflow_error_wallet_binding": {
+    "message": "ウォレットコードのパラメーターを指定するか、確認ウィンドウで入力してください。"
+  },
+  "workflow_query_default_value": {
+    "message": "既定値 $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_error_tool_argument_source": {
+    "message": "ツールの実行でパラメーターの取得元を選び、設定してください。"
+  },
+  "workflow_tool_unbound_input": {
+    "message": "未使用のツールパラメーター「$name$」を割り当てるか、削除してください。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_cart_inputs_hint": {
+    "message": "追加するには AppID またはパッケージを指定します。バンドルは単独で指定します。削除にはカート項目 ID を入力します。全削除は操作だけを選びます。"
+  },
+  "workflow_free_inputs_hint": {
+    "message": "AppID または Steam ストアのリンクのどちらかを入力します。パッケージ ID は任意です。"
+  },
+  "workflow_approval_page_start": {
+    "message": "ページの開始位置"
+  },
+  "workflow_approval_card_page": {
+    "message": "カードのページ"
+  },
+  "workflow_approval_sort_by": {
+    "message": "並べ替え"
+  },
+  "workflow_approval_language": {
+    "message": "言語"
+  },
+  "workflow_approval_review_type": {
+    "message": "レビューの種類"
+  },
+  "workflow_approval_cursor": {
+    "message": "カーソル"
   },
   "ai_wallet_title": {
     "message": "Steam ウォレットコードを引き換える"
@@ -11819,6 +11922,9 @@
   },
   "ai_chat_tool_licenses": {
     "message": "自分の Steam ライセンス履歴を調べる"
+  },
+  "ai_chat_tool_family_library": {
+    "message": "Steam ファミリーライブラリを検索"
   },
   "workflow_query_app_ids": {
     "message": "AppID リスト"

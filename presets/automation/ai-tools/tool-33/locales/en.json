@@ -1,0 +1,10 @@
+{
+  ".name": "Query Steam Family Library",
+  ".note": "List games in the current Steam Family library with copy counts and owners. Search by AppID or game name, or browse by page.",
+  ".description": "List games in the current Steam Family library with copy counts and owners. Search by AppID or game name, or browse by page.",
+  ".parameters.appId": "Steam game AppID.",
+  ".parameters.term": "Game name or search term.",
+  ".parameters.start": "Zero-based offset. Use the previous nextStart for the next page.",
+  ".parameters.limit": "Games per page.",
+  ".variables.result": "Family library results"
+}

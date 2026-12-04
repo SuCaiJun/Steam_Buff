@@ -192,7 +192,7 @@
     "message": "Preview Steam Checkout"
   },
   "ai_chat_tool_wallet_checkout": {
-    "message": "Use Steam Wallet at Checkout"
+    "message": "Open Steam Checkout"
   },
   "ai_chat_tool_wallet_redeem": {
     "message": "Redeem a Steam Wallet Code"
@@ -292,6 +292,109 @@
   },
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam did not provide a separate currency code"
+  },
+  "ai_wallet_local_input": {
+    "message": "Local wallet code"
+  },
+  "ai_wallet_local_help": {
+    "message": "The code stays on this device. The AI receives a reference for this turn. You will review the Steam account before redeeming."
+  },
+  "ai_wallet_local_prompt": {
+    "message": "Review and redeem the Steam Wallet code I entered locally."
+  },
+  "ai_wallet_input_in_confirmation": {
+    "message": "Enter in the confirmation window"
+  },
+  "ai_wallet_code_mismatch": {
+    "message": "The AI did not use the wallet code entered for this message. Please start the redemption again."
+  },
+  "ai_wallet_code_binding": {
+    "message": "Enable the redemption tool and check the wallet code binding in its redemption step."
+  },
+  "ai_wallet_code_in_message": {
+    "message": "Remove the wallet code from the message and keep it in the local wallet code field."
+  },
+  "ai_wallet_result_missing": {
+    "message": "The workflow did not complete the redemption step. Check the execution path in the editor."
+  },
+  "ai_wallet_result_mismatch": {
+    "message": "The configured return value differs from the Steam redemption result. Check the Return Tool Result binding."
+  },
+  "workflow_tool_chat_only": {
+    "message": "Steam Buff chat only"
+  },
+  "workflow_tool_current_cart": {
+    "message": "This tool uses the signed-in account’s cart. No parameters are needed."
+  },
+  "workflow_tool_workflow_only": {
+    "message": "Available in workflows. The standalone chat uses the built-in tool catalog."
+  },
+  "workflow_tool_preview_parameters": {
+    "message": "Preview parameters"
+  },
+  "workflow_tool_preview_notice": {
+    "message": "Use this preview to check inputs. Start the operation in Steam Buff chat."
+  },
+  "workflow_tool_preview_inputs_only": {
+    "message": "Tool inputs checked. Review values calculated by workflow steps in Steam Buff chat."
+  },
+  "workflow_tool_argument_source": {
+    "message": "Argument source"
+  },
+  "workflow_tool_arguments_from_ai": {
+    "message": "Use original AI arguments"
+  },
+  "workflow_tool_arguments_configured": {
+    "message": "Bind arguments manually"
+  },
+  "workflow_wallet_parameter_binding": {
+    "message": "AI input · Wallet code (code)"
+  },
+  "workflow_error_wallet_binding": {
+    "message": "Bind the wallet code parameter or choose to enter it in the confirmation window."
+  },
+  "workflow_query_default_value": {
+    "message": "Default $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_error_tool_argument_source": {
+    "message": "Select and configure the argument source in Run Tool."
+  },
+  "workflow_tool_unbound_input": {
+    "message": "Bind or remove the unused tool parameter “$name$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_cart_inputs_hint": {
+    "message": "To add an item, enter an AppID or package ID. Enter a bundle ID on its own. To remove an item, enter its cart line ID. To clear the cart, select the operation only."
+  },
+  "workflow_free_inputs_hint": {
+    "message": "Enter either an AppID or a Steam store link. The package ID is optional."
+  },
+  "workflow_approval_page_start": {
+    "message": "Page offset"
+  },
+  "workflow_approval_card_page": {
+    "message": "Card page"
+  },
+  "workflow_approval_sort_by": {
+    "message": "Sort"
+  },
+  "workflow_approval_language": {
+    "message": "Language"
+  },
+  "workflow_approval_review_type": {
+    "message": "Review type"
+  },
+  "workflow_approval_cursor": {
+    "message": "Cursor"
   },
   "ai_wallet_title": {
     "message": "Redeem a Steam Wallet Code"
@@ -11819,6 +11922,9 @@
   },
   "ai_chat_tool_licenses": {
     "message": "Look up my Steam licenses"
+  },
+  "ai_chat_tool_family_library": {
+    "message": "Query Steam Family Library"
   },
   "workflow_query_app_ids": {
     "message": "AppID list"

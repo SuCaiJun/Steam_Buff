@@ -192,7 +192,7 @@
     "message": "預覽 Steam 結帳"
   },
   "ai_chat_tool_wallet_checkout": {
-    "message": "使用 Steam 錢包結帳"
+    "message": "前往 Steam 結帳"
   },
   "ai_chat_tool_wallet_redeem": {
     "message": "兌換 Steam 錢包儲值碼"
@@ -292,6 +292,109 @@
   },
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam 未單獨標示幣別"
+  },
+  "ai_wallet_local_input": {
+    "message": "本機儲值碼"
+  },
+  "ai_wallet_local_help": {
+    "message": "儲值碼留在本機，AI 只會收到本輪的輸入參照。兌換前還需核對帳號。"
+  },
+  "ai_wallet_local_prompt": {
+    "message": "請核對並兌換我在本機填寫的 Steam 錢包儲值碼。"
+  },
+  "ai_wallet_input_in_confirmation": {
+    "message": "在確認視窗填寫"
+  },
+  "ai_wallet_code_mismatch": {
+    "message": "AI 未使用本輪已填寫的儲值碼，請重新發起兌換。"
+  },
+  "ai_wallet_code_binding": {
+    "message": "請啟用兌換工具，並核對兌換指令中綁定的儲值碼參數。"
+  },
+  "ai_wallet_code_in_message": {
+    "message": "請從一般訊息中移除儲值碼，保留「本機儲值碼」中的輸入。"
+  },
+  "ai_wallet_result_missing": {
+    "message": "工具流程未完成兌換指令，請在編輯器核對執行路徑。"
+  },
+  "ai_wallet_result_mismatch": {
+    "message": "設定的傳回值與 Steam 兌換結果不一致，請核對「傳回工具結果」的綁定。"
+  },
+  "workflow_tool_chat_only": {
+    "message": "僅可在蒸汽姬對話中呼叫"
+  },
+  "workflow_tool_current_cart": {
+    "message": "此工具依目前登入帳號讀取購物車，無需填寫參數。"
+  },
+  "workflow_tool_workflow_only": {
+    "message": "此工具可從工作流程使用。獨立蒸汽姬使用內建工具目錄。"
+  },
+  "workflow_tool_preview_parameters": {
+    "message": "預覽參數"
+  },
+  "workflow_tool_preview_notice": {
+    "message": "在此檢查參數。正式操作請從蒸汽姬對話發起。"
+  },
+  "workflow_tool_preview_inputs_only": {
+    "message": "已檢查入口參數。依執行步驟產生的值請在蒸汽姬對話中核對。"
+  },
+  "workflow_tool_argument_source": {
+    "message": "參數來源"
+  },
+  "workflow_tool_arguments_from_ai": {
+    "message": "使用 AI 原始參數"
+  },
+  "workflow_tool_arguments_configured": {
+    "message": "手動繫結參數"
+  },
+  "workflow_wallet_parameter_binding": {
+    "message": "AI 傳參 · 儲值碼 (code)"
+  },
+  "workflow_error_wallet_binding": {
+    "message": "請繫結儲值碼參數，或選擇在確認視窗填寫"
+  },
+  "workflow_query_default_value": {
+    "message": "預設 $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_error_tool_argument_source": {
+    "message": "請在呼叫工具中明確選擇並填寫參數來源"
+  },
+  "workflow_tool_unbound_input": {
+    "message": "請繫結或移除未使用的工具參數「$name$」",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_cart_inputs_hint": {
+    "message": "加購請填 AppID 或套件，組合包須單獨指定。移除請填購物車項目 ID。清空只需選擇操作。"
+  },
+  "workflow_free_inputs_hint": {
+    "message": "AppID 與 Steam 商店連結擇一，套件 ID 選填。"
+  },
+  "workflow_approval_page_start": {
+    "message": "分頁起點"
+  },
+  "workflow_approval_card_page": {
+    "message": "卡牌頁碼"
+  },
+  "workflow_approval_sort_by": {
+    "message": "排序"
+  },
+  "workflow_approval_language": {
+    "message": "語言"
+  },
+  "workflow_approval_review_type": {
+    "message": "評論類型"
+  },
+  "workflow_approval_cursor": {
+    "message": "游標"
   },
   "ai_wallet_title": {
     "message": "兌換 Steam 錢包儲值碼"
@@ -11819,6 +11922,9 @@
   },
   "ai_chat_tool_licenses": {
     "message": "查詢我的授權記錄"
+  },
+  "ai_chat_tool_family_library": {
+    "message": "家庭庫查詢"
   },
   "workflow_query_app_ids": {
     "message": "AppID 清單"

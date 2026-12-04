@@ -192,7 +192,7 @@
     "message": "预览 Steam 结账"
   },
   "ai_chat_tool_wallet_checkout": {
-    "message": "使用 Steam 钱包结账"
+    "message": "前往 Steam 结账"
   },
   "ai_chat_tool_wallet_redeem": {
     "message": "兑换 Steam 钱包充值码"
@@ -292,6 +292,109 @@
   },
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam 未单独显示币种"
+  },
+  "ai_wallet_local_input": {
+    "message": "本机充值码"
+  },
+  "ai_wallet_local_help": {
+    "message": "充值码留在本机，AI 只会收到本轮的输入引用。兑换前还需核对账号。"
+  },
+  "ai_wallet_local_prompt": {
+    "message": "请核对并兑换我在本机填写的 Steam 钱包充值码。"
+  },
+  "ai_wallet_input_in_confirmation": {
+    "message": "在确认窗口填写"
+  },
+  "ai_wallet_code_mismatch": {
+    "message": "AI 未使用本轮已填写的充值码，请重新发起兑换。"
+  },
+  "ai_wallet_code_binding": {
+    "message": "请启用兑换工具，并核对兑换指令中绑定的充值码参数。"
+  },
+  "ai_wallet_code_in_message": {
+    "message": "请从普通消息中移除充值码，保留「本机充值码」中的输入。"
+  },
+  "ai_wallet_result_missing": {
+    "message": "工具流程未完成兑换指令，请在编辑器核对执行路径。"
+  },
+  "ai_wallet_result_mismatch": {
+    "message": "配置的返回值与 Steam 兑换结果不一致，请核对「返回工具结果」的绑定。"
+  },
+  "workflow_tool_chat_only": {
+    "message": "仅可在蒸汽机对话中调用"
+  },
+  "workflow_tool_current_cart": {
+    "message": "此工具按当前登录账号读取购物车，无需填写参数。"
+  },
+  "workflow_tool_workflow_only": {
+    "message": "此工具可从工作流使用。独立蒸汽机使用内置工具目录。"
+  },
+  "workflow_tool_preview_parameters": {
+    "message": "预览参数"
+  },
+  "workflow_tool_preview_notice": {
+    "message": "此处检查参数。正式操作请在蒸汽机对话中发起。"
+  },
+  "workflow_tool_preview_inputs_only": {
+    "message": "入口参数已检查。依赖执行步骤的值在蒸汽机对话中核对。"
+  },
+  "workflow_tool_argument_source": {
+    "message": "参数来源"
+  },
+  "workflow_tool_arguments_from_ai": {
+    "message": "使用 AI 原参数"
+  },
+  "workflow_tool_arguments_configured": {
+    "message": "手动绑定参数"
+  },
+  "workflow_wallet_parameter_binding": {
+    "message": "AI 传参 · 充值码 (code)"
+  },
+  "workflow_error_wallet_binding": {
+    "message": "请绑定充值码参数，或选择在确认窗口填写"
+  },
+  "workflow_query_default_value": {
+    "message": "默认 $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_error_tool_argument_source": {
+    "message": "请在调用工具中明确选择并填写参数来源"
+  },
+  "workflow_tool_unbound_input": {
+    "message": "请绑定或移除未使用的工具参数「$name$」",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_cart_inputs_hint": {
+    "message": "加购填写 AppID 或套餐，捆绑包单独指定。移除填写购物车行 ID。清空只选择操作。"
+  },
+  "workflow_free_inputs_hint": {
+    "message": "AppID 与 Steam 商店链接二选一，套餐 ID 选填。"
+  },
+  "workflow_approval_page_start": {
+    "message": "分页起点"
+  },
+  "workflow_approval_card_page": {
+    "message": "卡牌页码"
+  },
+  "workflow_approval_sort_by": {
+    "message": "排序"
+  },
+  "workflow_approval_language": {
+    "message": "语言"
+  },
+  "workflow_approval_review_type": {
+    "message": "评测类型"
+  },
+  "workflow_approval_cursor": {
+    "message": "游标"
   },
   "ai_wallet_title": {
     "message": "兑换 Steam 钱包充值码"
@@ -11819,6 +11922,9 @@
   },
   "ai_chat_tool_licenses": {
     "message": "查询我的许可证记录"
+  },
+  "ai_chat_tool_family_library": {
+    "message": "家庭库查询"
   },
   "workflow_query_app_ids": {
     "message": "AppID 列表"

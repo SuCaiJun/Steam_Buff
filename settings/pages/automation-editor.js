@@ -372,9 +372,13 @@
   function toolIssues(workflow, library) {
     const issues = [];
     for (const node of flow.walk(workflow.steps)) {
-      for (const id of flow.toolIds(node)) if (flow.isToolId(id) && !library.some(tool => tool.id === id))
-        issues.push(Object.assign(new Error(tr("workflow_tool_missing", "找不到工具 $id$，请导入或重新选择。", { id })),
-          { nodeId: node.id, field: node.action === "ai-call" ? "toolIds" : "toolId" }));
+      for (const id of flow.toolIds(node)) {
+        const field = node.action === "ai-call" ? "toolIds" : "toolId";
+        if (root.STAI.isDirectSteamTool(id))
+          issues.push(Object.assign(new Error(tr("workflow_tool_chat_only", "仅可在蒸汽机对话中调用")), { nodeId: node.id, field }));
+        else if (flow.isToolId(id) && !library.some(tool => tool.id === id))
+          issues.push(Object.assign(new Error(tr("workflow_tool_missing", "找不到工具 $id$，请导入或重新选择。", { id })), { nodeId: node.id, field }));
+      }
     }
     return issues;
   }
@@ -388,7 +392,10 @@
       ${library.length > 3 ? `<input type="search" data-tool-search placeholder="${esc(search)}" aria-label="${esc(search)}">` : ""}
       ${library.map(tool => {
         const checked = selected.includes(tool.id);
-        return `<label data-tool-choice><input type="checkbox" data-allowed-tool="${esc(tool.id)}" ${checked ? "checked" : !tool.enabled ? "disabled" : ""}>${esc(tool.name)}${tool.enabled ? "" : " · " + esc(tr("workflow_tool_unavailable", "不可用"))}</label>`;
+        const chatOnly = root.STAI.isDirectSteamTool(tool.id);
+        const detail = chatOnly ? tr("workflow_tool_chat_only", "仅可在蒸汽机对话中调用")
+          : tool.enabled ? "" : tr("workflow_tool_unavailable", "不可用");
+        return `<label data-tool-choice><input type="checkbox" data-allowed-tool="${esc(tool.id)}" ${checked ? "checked" : !tool.enabled || chatOnly ? "disabled" : ""}>${esc(tool.name)}${detail ? " · " + esc(detail) : ""}</label>`;
       }).join("")}</fieldset>`;
   }
   const chosenTools = container => [...container.querySelectorAll("[data-allowed-tool]:checked")].map(input => input.dataset.allowedTool);
@@ -1765,6 +1772,12 @@
     const nameLabel = tr("workflow_tool_parameter_name", "参数名"), typeLabel = tr("common_type", "类型");
     const detailLabel = tr("workflow_tool_parameter_description", "参数说明"), requiredLabel = tr("workflow_tool_required", "必填");
     const addParameterLabel = tr("workflow_tool_add_parameter", "添加参数");
+    const direct = inTool && model.directStoreInstruction(editor.draft);
+    const noInput = direct && flow.providerQueries[direct.action].fields.length === 0;
+    const contextNote = noInput ? tr("workflow_tool_current_cart", "此工具按当前登录账号读取购物车，无需填写参数。")
+      : direct ? tr("workflow_tool_chat_only", "仅可在蒸汽机对话中调用")
+        : inTool && editor.context !== "library" && !root.STAI.CHAT_TOOLS.some(tool => tool.id === editor.draft.id)
+          ? tr("workflow_tool_workflow_only", "此工具可从工作流使用。独立蒸汽机使用内置工具目录。") : "";
     const ids = root.STAI.PROVIDER_TOOL_IDS, filterGroups = new Map();
     if (inTool && editor.draft.providerInputVersion === 1 && !original.some(parameter => parameter.name === "conditions")) {
       if (editor.draft.id === ids.library) {
@@ -1815,14 +1828,15 @@
       for (const row of rows) (grouped[position.get(row.parameter.rowKey)] ?? free).push(row);
       formHtml(container, `<div class="aw aw-form aw-entry-form">
       <label class="aw-entry-description-field">${esc(editor.context === "library" ? tr("workflow_library_description", "描述") : inTool ? toolDescriptionLabel() : tr("workflow_parameter_description", "工作流描述"))}<textarea data-entry-description rows="3">${esc(draft.description)}</textarea></label>
+      ${contextNote ? `<p>${esc(contextNote)}</p>` : ""}
       <div class="aw-entry-list"${inTool ? " data-tool-entry" : ""}>
-        <div class="aw-toolbar">${button("parameter-add", addParameterLabel, "", "plus")}
-          ${button("parameter-group-add", tr("workflow_entry_group_add", "添加分组"), "", "folder-plus")}</div>
+        <div class="aw-toolbar">${button("parameter-add", addParameterLabel, noInput ? "disabled" : "", "plus")}
+          ${button("parameter-group-add", tr("workflow_entry_group_add", "添加分组"), noInput ? "disabled" : "", "folder-plus")}</div>
         ${draft.parameters.length ? `<div class="aw-entry-fields aw-entry-head" aria-hidden="true"><span>${esc(nameLabel)}</span><span>${esc(typeLabel)}</span>${inTool ? `<span>${esc(detailLabel)}</span><span>${esc(requiredLabel)}</span>` : ""}</div>` : ""}
         ${free.map(parameterRow).join("")}
         ${draft.groups.map(({ name }, index) => `<section class="aw-entry-section" data-entry-group="${index}" aria-label="${esc(name)}">
           <header class="aw-entry-group"><h3>${esc(name)}</h3><div class="aw-entry-group-actions">
-            ${button("parameter-add", addParameterLabel, `data-group="${index}" aria-label="${esc(addParameterLabel + " · " + name)}"`, "plus")}
+            ${button("parameter-add", addParameterLabel, `${noInput ? "disabled " : ""}data-group="${index}" aria-label="${esc(addParameterLabel + " · " + name)}"`, "plus")}
             ${iconButton("parameter-group-edit", tr("workflow_entry_group_edit", "编辑分组") + " · " + name, "pencil", `data-group="${index}"`)}
             ${iconButton("parameter-group-delete", tr("workflow_entry_group_delete", "删除分组") + " · " + name, "trash", `data-group="${index}"`)}
           </div></header>${grouped[index].map(parameterRow).join("")}</section>`).join("")}
@@ -2003,6 +2017,7 @@
   }
   const previewHttpOrigin = node => node.origin || flow.staticHttpOrigin(node.url);
   async function toolPreview(tool, bundle) {
+    if (root.STAI.isDirectSteamTool(tool.id)) return { sites: [], providers: [tool.name], scriptNetwork: false, request: {} };
     const { steps, scripts, libraryVersions, toolVersions } = previewPlan(tool, bundle);
     const network = await previewScriptNetwork(scripts);
     const requests = steps.filter(node => node.action === "http-request");
@@ -2012,10 +2027,11 @@
       request: { libraryVersions, toolVersions, confirmNetwork: requests.length > 0 || network.used } };
   }
   function toolSampleFields(tool) {
+    const wallet = tool.id === root.STAI.PROVIDER_TOOL_IDS.wallet_redeem;
     return tool.parameters.map(({ name, type, required }) => `<label>${esc(name)} · ${esc(toolTypeLabel(type))}${required ? " *" : ""}
       ${type === "boolean" ? `<select data-tool-sample>${options([["", ""], ["true", tr("common_yes", "是")], ["false", tr("common_no", "否")]], "")}</select>`
         : type === "object" || type === "array" ? '<textarea data-tool-sample></textarea>'
-          : `<input data-tool-sample type="${["number", "integer"].includes(type) ? "number" : "text"}" step="${type === "number" ? "any" : "1"}">`}</label>`).join("");
+          : `<input data-tool-sample type="${["number", "integer"].includes(type) ? "number" : wallet && name === "code" ? "password" : "text"}" step="${type === "number" ? "any" : "1"}">`}</label>`).join("");
   }
   function readToolSamples(container, tool) {
     const inputs = Object.fromEntries([...container.querySelectorAll("[data-tool-sample]")].flatMap((control, index) => {
@@ -2038,10 +2054,12 @@
   async function editorToolSamples(state, tool, plan) {
     if (!tool.parameters.length && !plan.request.confirmNetwork && !plan.providers.length) return {};
     let inputs;
-    const title = flow.isLibraryId(tool.id) ? tr("workflow_library_test", "试运行自定义库") : tr("workflow_tool_test", "测试工具");
+    const preview = root.STAI.isDirectSteamTool(tool.id);
+    const title = preview ? tr("workflow_tool_preview_parameters", "预览参数")
+      : flow.isLibraryId(tool.id) ? tr("workflow_library_test", "试运行自定义库") : tr("workflow_tool_test", "测试工具");
     const answer = await state.ctx.dialog(state.shadow, { title, className: "aw-param-dialog", form: true,
-      render: node => formHtml(node, `<div class="aw aw-form">${toolSampleNotice(plan)}${toolSampleFields(tool)}<div class="aw-error" role="alert"></div></div>`),
-      actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "run", label: tr("workflow_ui_run", "运行"), primary: true }],
+      render: node => formHtml(node, `<div class="aw aw-form">${toolSampleNotice(plan)}${preview ? `<p>${esc(tr("workflow_tool_preview_notice", "此处检查参数。正式操作请在蒸汽机对话中发起。"))}</p>` : ""}${toolSampleFields(tool)}<div class="aw-error" role="alert"></div></div>`),
+      actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "run", label: preview ? title : tr("workflow_ui_run", "运行"), primary: true }],
       onAction(action, node) {
         if (action !== "run") return true;
         try { inputs = readToolSamples(node, tool); return true; }
@@ -2054,9 +2072,11 @@
     const control = editor.root.querySelector('[data-aw="editor-run"]');
     const running = editor.run?.running, busy = editor.preparingRun || editor.run?.stopping;
     control.setAttribute("aria-disabled", String(!!busy));
-    const label = running ? tr("workflow_ui_stop_test", "停止试运行") : tr("workflow_ui_run", "运行");
+    const label = running ? tr("workflow_ui_stop_test", "停止试运行") : runLabel(editor.draft);
     html(control, icon(running ? "player-stop" : "player-play") + `<span class="aw-button-label">${esc(label)}</span>`);
   }
+  const runLabel = draft => root.STAI.isDirectSteamTool(draft.id)
+    ? tr("workflow_tool_preview_parameters", "预览参数") : tr("workflow_ui_run", "运行");
   function refreshEditorLibraries(editor, libraries, recheck = false) {
     const previous = new Map(editor.customLibraries.map(library => [library.id, library]));
     const current = new Map(libraries.map(library => [library.id, library]));
@@ -2213,10 +2233,13 @@
         const entry = { ...result.error, at: Date.now(), level: "error" };
         if (entry.code === "WORKFLOW_PREVIEW_UNSUPPORTED") entry.message = tr("workflow_ui_preview_unsupported", "草稿试运行已停在此指令。此指令需要正式运行。");
         append([entry]);
-      } else if (inTool && !result.cancelled) append([{ level: "success", text: JSON.stringify(result.value, null, 2) }]);
+      } else if (inTool && !result.cancelled) append([{ level: result.value?.status === "preview" ? "info" : "success", text: JSON.stringify(result.value, null, 2) }]);
       run.status = result.uncertain ? tr("workflow_script_preview_uncertain", "试运行已停止，已发送的写请求结果待核实")
         : result.cancelled ? tr("workflow_ui_test_stopped", "试运行已停止")
           : result.error ? tr("workflow_ui_run_failed", "运行失败")
+            : result.value?.status === "preview" ? result.value.entryOnly
+              ? tr("workflow_tool_preview_inputs_only", "入口参数已检查。依赖执行步骤的值在蒸汽机对话中核对。")
+              : tr("workflow_tool_preview_notice", "此处检查参数。正式操作请在蒸汽机对话中发起。")
             : result.steps?.some(step => step.status === "failed") ? tr("workflow_ui_failed_continued_as_configured", "失败，已按配置继续")
               : tr("workflow_ui_run_completed", "运行完成");
     } catch (error) {
@@ -2300,7 +2323,7 @@
         render: node => {
           html(node, `<div class="aw aw-editor"><div class="aw-editor-top"><label class="aw-workflow-name">${icon("binary-tree")}<input data-name aria-label="${esc(nameLabel)}" placeholder="${esc(nameLabel)}" value="${esc(draft.name)}"></label>
             <div class="aw-editor-toolbar" role="toolbar" aria-label="${esc(tr("workflow_ui_workflow_tools", "工作流工具"))}" focusgroup="toolbar wrap">${itemNoteButton(draft.note)}${iconButton("expand-all", tr("workflow_ui_expand_all", "全部展开"), "chevrons-down")}${iconButton("collapse-all", tr("workflow_ui_collapse_all", "全部折叠"), "chevrons-up")}<span class="aw-tool-separator" role="separator" aria-orientation="vertical"></span>${iconButton("undo", tr("workflow_ui_undo", "撤销"), "arrow-back-up")}${iconButton("redo", tr("workflow_ui_redo", "重做"), "arrow-forward-up")}<span class="aw-tool-separator" role="separator" aria-orientation="vertical"></span>${iconButton("variables", tr("workflow_ui_variables", "变量列表"), "variable")}${iconButton("validate", tr("workflow_ui_validate_again", "重新校验"), "list-check", 'aria-controls="aw-inspector-panel"')}</div>
-            ${button("editor-run", tr("workflow_ui_run", "运行"), 'class="aw-primary aw-editor-run"', "player-play")}
+            ${button("editor-run", runLabel(draft), 'class="aw-primary aw-editor-run"', "player-play")}
             </div><div class="aw-editor-main"><aside class="aw-palette" aria-label="${esc(tr("workflow_ui_action_library", "指令库"))}"><input type="search" data-search aria-label="${esc(tr("workflow_ui_search_actions", "搜索指令"))}" placeholder="${esc(tr("workflow_ui_search_actions", "搜索指令"))}">
             ${palette(context, draft.id)}
             </aside><div class="aw-canvas" role="listbox" aria-label="${esc(tr("workflow_ui_workflow_actions", "工作流指令"))}" aria-multiselectable="false"></div></div>
@@ -3167,16 +3190,33 @@
               ["result", tr("workflow_ui_tool_use_result", "传入已有结果")], ["skipped", tr("workflow_ui_tool_skip_request", "跳过 AI 的工具请求")],
               ["failed", tr("workflow_ui_tool_record_failure", "记录工具失败")],
             ]);
+            if (working.toolMode === "request") content += prop(tr("workflow_tool_argument_source", "参数来源"), "toolArgsSource", working.toolArgsSource ?? "request", [
+              ["request", tr("workflow_tool_arguments_from_ai", "使用 AI 原参数")], ["configured", tr("workflow_tool_arguments_configured", "手动绑定参数")],
+            ]);
             if (working.toolMode === "registered") content += prop(tr("ai_chat_tools", "工具"), "toolId", working.toolId || "", [
               ["", tr("workflow_ui_select_tool", "请选择工具"), true], ...availableTools(state, working.toolId ? [working.toolId] : [])
-                .map(tool => [tool.id, tool.name, !tool.enabled && tool.id !== working.toolId]),
+                .map(tool => [tool.id, tool.name + (root.STAI.isDirectSteamTool(tool.id) ? " · " + tr("workflow_tool_chat_only", "仅可在蒸汽机对话中调用") : ""),
+                  (root.STAI.isDirectSteamTool(tool.id) || !tool.enabled) && tool.id !== working.toolId]),
             ]);
           }
+          if (query?.provider === "cart_change") content += `<p>${esc(tr("workflow_cart_inputs_hint", "加购填写 AppID 或套餐，捆绑包单独指定。移除填写购物车行 ID。清空只选择操作。"))}</p>`;
+          if (["free_claim", "free_eligibility"].includes(query?.provider)) content += `<p>${esc(tr("workflow_free_inputs_hint", "AppID 与 Steam 商店链接二选一，套餐 ID 选填。"))}</p>`;
           const toolLabels = { toolRequest: "workflow_seed_tool_requests", toolArgs: "workflow_ui_tool_arguments", toolData: "workflow_output_tool_call", toolReason: "workflow_ui_tool_reason" };
           if (query?.filter) content += filterQueryInputs();
           content += flow.actionFields(working).filter(field => !query?.filter || field.key !== "conditions").map(field => {
-            const label = field.labelKey ? tr(field.labelKey, field.label) : toolLabels[field.key] ? tr(toolLabels[field.key], field.label)
+            let label = field.labelKey ? tr(field.labelKey, field.label) : toolLabels[field.key] ? tr(toolLabels[field.key], field.label)
               : query ? queryFieldLabel(field.key, field.label) : instructions.schemaLabel(field.label);
+            if (Object.hasOwn(field, "fallback")) label += " · " + tr("workflow_query_default_value", "默认 $value$", { value: String(field.fallback) });
+            if (field.variableOnly) {
+              const parameter = workspace.parameters?.find(item => item.name === field.key && item.type === "string");
+              const active = flow.activeValue(working[field.key]);
+              const valid = active?.source === "variable" && active.id === parameter?.variableId && active.path?.length === 0;
+              const binding = valid ? active.id : !active || active.literal === "" ? "" : "invalid";
+              const candidates = [["", tr("ai_wallet_input_in_confirmation", "在确认窗口填写")]];
+              if (parameter) candidates.push([parameter.variableId, tr("workflow_wallet_parameter_binding", "AI 传参 · 充值码 (code)")]);
+              if (binding === "invalid") candidates.push([binding, tr("workflow_error_wallet_binding", "请重新绑定充值码参数"), true]);
+              return `<label>${esc(label)}<select data-wallet-binding>${options(candidates, binding)}</select></label>`;
+            }
             const choices = instructions.schemaChoices(field.choices || []);
             return query && field.optional ? queryValue(label, working[field.key], field.key, field.type, choices.length ? [["", skipQuery()], ...choices] : [])
               : valueField(label, working[field.key], field.key, workspace, choices, key === "set" ? working.valueType : field.type, false, [], field.selectLiteralType);
@@ -3265,6 +3305,8 @@
     }
     function collectAll() {
       collect(container, working, workspace);
+      const wallet = container.querySelector("[data-wallet-binding]");
+      if (wallet && wallet.value !== "invalid") working.code = wallet.value ? flow.reference("variable", wallet.value, []) : flow.literal("");
       if (query) {
         for (const control of container.querySelectorAll("[data-query-typed]")) {
           const field = control.dataset.queryTyped, row = working.filterRows[field];
@@ -3374,7 +3416,11 @@
         if (!target.contextOutput) delete target.contextOutput;
         if (!target.toolRequestsOutput) delete target.toolRequestsOutput;
       }
-      if (target.action === "tool-call" && target.toolMode !== "registered") delete target.toolId;
+      if (target.action === "tool-call") {
+        if (target.toolMode !== "registered") delete target.toolId;
+        if (target.toolMode !== "request") delete target.toolArgsSource;
+        if (target.toolMode !== "registered" && target.toolArgsSource !== "configured") delete target.toolArgs;
+      }
       if (http) {
         if (editor.inTool) target.origin = flow.staticHttpOrigin(target.url) || target.origin || "";
         else delete target.origin;
@@ -3594,7 +3640,15 @@
               render(); node.querySelector("[data-record-mode]").focus(); return;
             }
             if (event.target.matches("[data-record-policy]")) syncRecordPolicies();
-            if (http && event.target.matches('[data-prop="method"]') || event.target.matches('[data-prop="toolMode"]')) { render(); return; }
+            if (event.target.matches('[data-prop="toolMode"],[data-prop="toolArgsSource"]')) {
+              if (working.toolMode === "request") working.toolArgsSource ??= "request";
+              if (working.toolMode === "registered" || working.toolArgsSource === "configured") working.toolArgs ??= flow.literal({});
+              const path = event.target.dataset.prop;
+              render();
+              node.querySelector(`[data-prop="${path}"]`)?.focus({ preventScroll: true });
+              return;
+            }
+            if (http && event.target.matches('[data-prop="method"]')) { render(); return; }
             if (event.target.matches('[data-prop="valueType"]') && Object.hasOwn(flow.activeValue(working.value), "literal")) {
               const type = working.valueType, old = flow.activeValue(working.value).literal;
               if (type !== "any" && !(type === "text" && typeof old === "string" || type === "number" && typeof old === "number" || type === "boolean" && typeof old === "boolean" || type === "list" && Array.isArray(old) || type === "object" && old && typeof old === "object" && !Array.isArray(old))) {

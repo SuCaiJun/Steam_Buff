@@ -154,11 +154,12 @@
     ["steam-checkout-preview", "checkout_preview", "预览 Steam 结账", "读取购物车小计和钱包余额", "商店与价格", {
       order: 110, fields: [],
     }],
-    ["steam-wallet-checkout", "wallet_checkout", "使用 Steam 钱包结账", "核对购物车后前往 Steam 原生结账", "商店与价格", {
+    ["steam-wallet-checkout", "wallet_checkout", "前往 Steam 结账", "核对购物车后前往 Steam 原生结账", "商店与价格", {
       order: 120, write: true, fields: [],
     }],
-    ["steam-wallet-redeem", "wallet_redeem", "兑换 Steam 钱包充值码", "在独立界面核对收款账号并兑换", "商店与价格", {
-      order: 130, write: true, fields: [],
+    ["steam-wallet-redeem", "wallet_redeem", "兑换 Steam 钱包充值码", "核对收款账号并确认兑换", "商店与价格", {
+      order: 130, write: true, fields: [{ ...optionalField("code", "Steam 钱包充值码", "text"),
+        labelKey: "ai_chat_wallet_code", allowMissing: true, variableOnly: true }],
     }],
     ["steam-wishlist-change", "wishlist_change", "修改 Steam 愿望单", "在 AI 对话确认后添加或移出愿望单", "游戏库与愿望单", {
       order: 50, write: true, fields: [data.field("appIds", "AppID 列表", "list", []), {
@@ -179,6 +180,10 @@
     ["steam-account-licenses", "licenses", "查询我的许可证记录", "读取当前账号的许可证取得记录", "Steam 账号", {
       order: 40, fields: accountPageInputs,
     }],
+    ["steam-family-library", "family_library", "家庭库查询", "读取当前家庭库的游戏、副本数量和持有成员", "家庭库", {
+      order: 20, fields: [optionalField("appId", "AppID", "number"),
+        { ...optionalField("term", "搜索词", "text"), labelKey: "ai_chat_approval_keyword" }, ...accountPageInputs],
+    }],
     ["steam-friend-library", "friend_library", "查询好友游戏库", "按 SteamID64 查询好友可见的游戏及游玩时长", "Steam 账号", {
       order: 50, fields: [targetSteamId, { ...optionalField("term", "搜索词", "text"), labelKey: "ai_chat_approval_keyword" }, {
         ...optionalField("sortBy", "游玩时长", "text"), labelKey: "promptToken_game_playtime_minutes", choices: [["playtime", "降序"]],
@@ -194,6 +199,11 @@
   ].map(([id, provider, name, hint, group, { order, argument, account = false, legacy = false, write = false, fields, filter, replaced } = {}]) => {
     fields ??= filter ? filterInputs(filter) : argument === "appId" ? [data.field("appId", "AppID", "number", 0)]
       : [data.field("taskArgs", "查询参数", "object", {})];
+    const spec = root.STAI.storeTool(root.STAI.PROVIDER_TOOL_IDS[provider]) ?? root.STAI.ACCOUNT_TOOLS[provider];
+    fields = fields.map(field => {
+      const property = spec?.properties[field.key];
+      return property && Object.hasOwn(property, "default") ? { ...field, fallback: property.default } : field;
+    });
     return Object.freeze({ id, provider, argument, name, label: "ai_chat_tool_" + provider, hint, icon: "database",
       category: "Steam 操作", chatAccess: legacy || write ? "steam-write" : "steam-read", chatAccount: account,
       group, order, legacy, fields, filter, replaced, outputType: filter ? "list" : "object", outputName: filter ? "AppID 列表" : "查询结果" });
@@ -212,7 +222,22 @@
   });
   const definitions = Object.freeze({ ...data.byId, ...effects, [http.id]: http, [aiTool.id]: aiTool, ...providerQueries });
   const actionFields = node => node.action === "record" && Object.hasOwn(node, "entries") ? [] : definitions[node.action]?.fields.filter(field =>
-    node.action !== aiTool.id || toolFields[node.toolMode]?.includes(field.key));
+    node.action !== aiTool.id || toolFields[node.toolMode]?.includes(field.key) &&
+      (field.key !== "toolArgs" || node.toolMode !== "request" || node.toolArgsSource === "configured"));
+
+  /** 旧定义的空字典表示使用 AI 请求参数，加载时转换为可见的来源选择 */
+  function migrateToolArgumentSources(workflow) {
+    let changed = false;
+    for (const node of walk(workflow.steps)) {
+      if (node.action !== aiTool.id || node.toolMode !== "request" || Object.hasOwn(node, "toolArgsSource")) continue;
+      const value = activeValue(node.toolArgs);
+      const oldEmpty = value?.literal && typeof value.literal === "object" && !Array.isArray(value.literal) && !Object.keys(value.literal).length;
+      node.toolArgsSource = oldEmpty ? "request" : "configured";
+      if (oldEmpty) delete node.toolArgs;
+      changed = true;
+    }
+    return changed;
+  }
   const failable = node => !!definitions[node.action] || ["script", "ai-call", "library-call"].includes(node.action);
   const catalog = [...data.definitions, ...effectDefinitions, http, aiTool, ...providerDefinitions, ...[
     ["if", "IF 判断", "条件判断", "git-branch", 10, "条件满足时执行内部指令"],
@@ -461,7 +486,11 @@
       });
       if (key === "family-refresh") node.requestTimeoutSeconds = 12;
       if (key === http.id) Object.assign(node, { method: "GET", requestTimeoutSeconds: httpMaxTimeout });
-      if (key === aiTool.id) node.toolMode = "request";
+      if (key === aiTool.id) {
+        node.toolMode = "request";
+        node.toolArgsSource = "request";
+        delete node.toolArgs;
+      }
       return node;
     }
     if (key === "script") return Object.assign(node, { code: [""], seconds: 10, output: variable(workflow, text("workflow_ui_script_result", "脚本结果")) });
@@ -689,6 +718,10 @@
               if (!Object.hasOwn(toolFields, node.toolMode) || node.toolMode === "registered" &&
                 !isToolId(node.toolId))
                 throw configurationError("请选择工具执行方式与工具", "workflow_error_tool_settings");
+              if (!structureOnly && node.toolMode === "request" &&
+                  (!(node.toolArgsSource === "request" || node.toolArgsSource === "configured") ||
+                    Object.hasOwn(node, "toolArgs") !== (node.toolArgsSource === "configured")))
+                throw Object.assign(configurationError("请在调用工具中明确选择并填写参数来源", "workflow_error_tool_argument_source"), { field: "toolArgsSource" });
               if (!["any", "object"].includes(workflow.variables.find(item => item.id === node.output).type))
                 throw configurationError("工具结果需要保存到字典或动态变量", "workflow_error_tool_output");
             }
@@ -699,6 +732,12 @@
               if (Object.hasOwn(node, "provider") || ["appId", "filters", "taskArgs"].some(key =>
                 !query.fields.some(field => field.key === key) && Object.hasOwn(node, key)))
                 throw configurationError("查询指令包含无效字段", "workflow_error_action_input");
+              if (!structureOnly && node.action === "steam-wallet-redeem" && Object.hasOwn(node, "code")) {
+                const code = activeValue(node.code);
+                const parameter = workflow.parameters?.find(item => item.name === "code" && item.type === "string");
+                if (code?.literal !== "" && (code?.source !== "variable" || code.path?.length !== 0 || code.id !== parameter?.variableId))
+                  throw Object.assign(configurationError("请绑定充值码参数，或选择在确认窗口填写", "workflow_error_wallet_binding"), { field: "code" });
+              }
               if (!["any", query.outputType].includes(workflow.variables.find(item => item.id === node.output)?.type))
                 throw configurationError(query.filter ? "筛选结果需要保存到列表或动态变量" : "查询结果需要保存到字典或动态变量",
                   query.filter ? "workflow_query_list_output" : "workflow_error_tool_output");
@@ -1466,9 +1505,10 @@
     sequence(workflow.steps, ["steps"], 0, "root-gap");
     return out;
   }
-  const previewable = node => node.kind === "if" || !!(data.byId[node.action] || effects[node.action]?.gameField || Object.hasOwn(providerQueries, node.action) || ["script", "ai-call", http.id].includes(node.action));
+  const previewable = node => node.kind === "if" || !directSteamToolId(node.action) &&
+    !!(data.byId[node.action] || effects[node.action]?.gameField || Object.hasOwn(providerQueries, node.action) || ["script", "ai-call", http.id].includes(node.action));
   root.STWorkflow = Object.freeze({ catalog: Object.freeze(catalog), definitions, actionFields, effects, providerQueries, outdatedQuery, queryDefaults, failable, previewable, names: Object.freeze(names), loops, markers, operations, clone, literal, constant, reference, isToolId, isProviderToolId, isLibraryId, instructionAvailable, toolIds,
-    instructions, instruction, entryInstruction, instructionContext, directSteamInstructionIssue,
+    instructions, instruction, entryInstruction, instructionContext, directSteamInstructionIssue, migrateToolArgumentSources,
     httpMethods, httpMaxTimeout, hasHttpBody, httpUrl, staticHttpOrigin, instructionPermission, permissionNotice, permissionDenial,
     numericId, variable, condition, comparison, multiple, unary, inputs, conditionInputs, inputValue, activeValue, references, nodeReferences, implicitToolInput, optionalRecordVariables, scopes, outputFields, evaluateValues, type, walk, createNode, validate, validateValue, validateCondition, read, write, matches, state, next, local, failed,
     complete, currentNode, raise, transfer, rows, insertionIndex, endMarker, foldPairs, foldLayout, entryRowLayout, entryPositionError, validateEntryPosition, validateLibraryOutputPosition, visitSequences, pathGet, errorData, errorObject, parameterVariableType, entryParameters, gameAppId });

@@ -19,7 +19,7 @@
     field("#wallet-code"),
   ));
   const text = (key, fallback) => STI18n.text(key, fallback);
-  let port, staged = "", submitted = false, finished = false;
+  let port, staged = "", supplied = false, submitted = false, finished = false;
   let composing = false;
 
   function clearCode() {
@@ -61,6 +61,15 @@
     finally { finish("ai_chat_wallet_cancelled", "已取消兑换", false); }
   }
 
+  function showReview(codeEnding, prefilled) {
+    supplied = prefilled;
+    ending.textContent = "••••" + codeEnding;
+    form.hidden = true;
+    back.hidden = prefilled;
+    review.hidden = false;
+    byId("review-title").focus();
+  }
+
   input.addEventListener("compositionstart", () => { composing = true; });
   input.addEventListener("compositionend", () => { composing = false; });
   input.addEventListener("keydown", event => {
@@ -78,10 +87,7 @@
     }
     input.value = "";
     const characters = Array.from(staged);
-    ending.textContent = "••••" + (characters.length > 4 ? characters.slice(-4).join("") : "");
-    form.hidden = true;
-    review.hidden = false;
-    byId("review-title").focus();
+    showReview(characters.length > 4 ? characters.slice(-4).join("") : "", false);
   });
   back.addEventListener("click", () => {
     if (submitted || finished) return;
@@ -93,13 +99,13 @@
     input.focus();
   });
   confirm.addEventListener("click", event => {
-    if (!event.isTrusted || submitted || finished || !staged) return;
+    if (!event.isTrusted || submitted || finished || !supplied && !staged) return;
     submitted = true;
     confirm.disabled = back.disabled = true;
     review.hidden = true;
     status.textContent = text("ai_chat_wallet_submitting", "Steam 正在处理兑换…");
     status.focus();
-    try { port.postMessage({ type: "submit", code: staged }); }
+    try { port.postMessage(supplied ? { type: "confirm" } : { type: "submit", code: staged }); }
     catch (error) {
       STLoggerFactory.createLogger("extension", "wallet-redeem").warn("wallet-port-lost", "Steam 兑换连接中断",
         { error: new Error("充值码提交连接中断", { cause: error.name }) });
@@ -133,8 +139,12 @@
           byId("wallet-balance").textContent = message.balance;
         }
         status.textContent = "";
-        byId("wallet-account").hidden = form.hidden = input.disabled = false;
-        input.focus();
+        byId("wallet-account").hidden = false;
+        if (typeof message.codeEnding === "string") showReview(message.codeEnding, true);
+        else {
+          form.hidden = input.disabled = false;
+          input.focus();
+        }
       } else if (message.type === "cancelled") {
         finish("ai_chat_wallet_cancelled", "已取消兑换", false);
       } else if (message.type === "result") {

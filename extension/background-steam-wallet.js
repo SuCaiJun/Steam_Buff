@@ -190,9 +190,14 @@
       reason: "兑换结果待核实，请查看 Steam 账户记录或官方兑换结果" };
   }
 
-  async function submit(entry, value, signal) {
+  function validateCode(value) {
     const code = typeof value === "string" ? value.trim() : "";
     if (!code || code.length > 256 || /[\r\n]/.test(code)) throw fault("CHAT_TOOL_INVALID", "请输入一个 Steam 钱包充值码");
+    return code;
+  }
+
+  async function submit(entry, value, signal) {
+    const code = validateCode(value);
     const { session, approval, execScript } = entry;
     signal.throwIfAborted();
     await approval.checkDefinition();
@@ -274,15 +279,21 @@
         entry.cancelLocal = () => post({ type: "cancelled" });
         if (message?.type === "open" && !ready) {
           ready = true;
+          const characters = entry.code === undefined ? undefined : Array.from(entry.code);
           post({ type: "ready", steamId: entry.session.steamId, country: entry.session.country,
-            balance: entry.details.balance, currency: entry.details.currency });
+            balance: entry.details.balance, currency: entry.details.currency,
+            ...(characters && { codeEnding: characters.length > 4 ? characters.slice(-4).join("") : "" }) });
         } else if (message?.type === "cancel" && ready && !handled) {
           handled = true;
           entry.reject(fault("CHAT_TOOL_DECLINED", "已取消 Steam 充值码兑换"));
           post({ type: "cancelled" });
-        } else if (message?.type === "submit" && ready && !handled) {
+        } else if (["confirm", "submit"].includes(message?.type) && ready && !handled) {
+          const prefetched = entry.code !== undefined;
+          if (prefetched !== (message.type === "confirm")) throw fault("CHAT_TOOL_INVALID", "充值码来源与当前确认窗口不一致");
           handled = true;
-          const result = await submit(entry, message.code, signal);
+          const value = prefetched ? entry.code : message.code;
+          entry.code = undefined;
+          const result = await submit(entry, value, signal);
           entry.resolve(result);
           post({ type: "result", result: result.result, balance: result.walletBalance });
         }
@@ -294,7 +305,15 @@
     });
   }
 
-  async function redeem(session, signal, approval, execScript) {
+  async function openConfirmation(id) {
+    const window = await chrome.windows.create({ url: page + "#" + id, type: "popup", focused: true, width: 500, height: 540 });
+    if (!Number.isInteger(window?.id)) throw fault("STEAM_WALLET_READ_FAILED", "无法打开 Steam 兑换确认窗口");
+    const tab = window.tabs?.[0] ?? (await chrome.tabs.query({ windowId: window.id }))[0];
+    if (!Number.isInteger(tab?.id)) throw fault("STEAM_WALLET_READ_FAILED", "无法确认 Steam 兑换窗口的页面");
+    return tab;
+  }
+
+  async function redeem(session, signal, approval, execScript, code) {
     const details = await read(session, signal, execScript);
     if (details.status !== "ok") return resultFor(session, details);
     if (!details.currency) return resultFor(session, { status: "currency_unverified" });
@@ -304,7 +323,7 @@
     let resolve, reject;
     const result = new Promise((yes, no) => { resolve = yes; reject = no; });
     const local = new AbortController();
-    const entry = { id, session, signal: AbortSignal.any([signal, local.signal]), approval, execScript, details, resolve, reject };
+    const entry = { id, session, signal: AbortSignal.any([signal, local.signal]), approval, execScript, details, code, resolve, reject };
     const abort = () => {
       if (!entry.dispatching) {
         reject(entry.signal.reason);
@@ -319,12 +338,13 @@
     entry.signal.addEventListener("abort", abort, { once: true });
     pending.set(id, entry);
     try {
-      entry.tab = chrome.tabs.create({ url: page + "#" + id });
+      entry.tab = openConfirmation(id);
       chrome.tabs.onRemoved.addListener(onTabRemoved);
       if (entry.signal.aborted) abort();
       const [, outcome] = await Promise.all([entry.tab, result]);
       return outcome;
     } finally {
+      entry.code = undefined;
       chrome.tabs.onRemoved.removeListener(onTabRemoved);
       entry.signal.removeEventListener("abort", abort);
       pending.delete(id);
@@ -332,5 +352,5 @@
     }
   }
 
-  root.STBackgroundSteamWallet = Object.freeze({ open, bind, read, needsPage, redeem, connect });
+  root.STBackgroundSteamWallet = Object.freeze({ open, bind, read, needsPage, redeem, connect, validateCode });
 })(globalThis);

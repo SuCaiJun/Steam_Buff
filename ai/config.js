@@ -951,7 +951,7 @@
     profile: "tool-16", friends: "tool-17", badges: "tool-18", licenses: "tool-19",
     friend_library: "tool-20", friend_achievements: "tool-21", game_batch: "tool-22", reviews: "tool-23", news: "tool-24",
     wishlist_change: "tool-25", cart_read: "tool-26", cart_change: "tool-27", free_eligibility: "tool-28", free_claim: "tool-29",
-    checkout_preview: "tool-30", wallet_checkout: "tool-31", wallet_redeem: "tool-32" });
+    checkout_preview: "tool-30", wallet_checkout: "tool-31", wallet_redeem: "tool-32", family_library: "tool-33" });
   const STORE_SEARCH_TOOL_ID = PROVIDER_TOOL_IDS.search;
   const WEB_SEARCH_TOOL_ID = "web_search";
   const searchProvider = id => globalThis.STConfig.aiSearchProviders.find(provider => provider.id === id);
@@ -975,7 +975,13 @@
   const steamIdProperty = { type: "string", pattern: "^[0-9]{17}$", description: "SteamID64 字符串，省略时使用当前登录账号。" };
   const friendIdProperty = { ...steamIdProperty, description: "目标好友的 SteamID64 字符串。只有昵称时，先查询 Steam 好友。" };
   const accountPageSize = { type: "integer", minimum: 1, maximum: 100 };
-  const accountPage = { start: pageProperty, limit: accountPageSize };
+  const STEAM_QUERY_DEFAULTS = Object.freeze({
+    accountPage: Object.freeze({ start: 0, limit: 25 }),
+    reviews: Object.freeze({ reviewType: "all", language: "all", cursor: "*", limit: 20 }),
+    news: Object.freeze({ limit: 10 }),
+  });
+  const accountPage = { start: { ...pageProperty, default: STEAM_QUERY_DEFAULTS.accountPage.start },
+    limit: { ...accountPageSize, default: STEAM_QUERY_DEFAULTS.accountPage.limit } };
   const appIdProperty = { type: "integer", minimum: 1, maximum: TOOL_APP_ID_MAX };
   const nonemptyText = { type: "string", minLength: 1 };
   const changeList = (properties, required = Object.keys(properties)) => ({ type: "array", minItems: 1,
@@ -1017,6 +1023,9 @@
       steamId: steamIdProperty, ...accountPage, cardPage: { type: "integer", minimum: 1 },
     }, [], false, true],
     ["licenses", "查询我的许可证记录", "读取当前 Steam 商店账号的许可证取得记录。", accountPage, [], false, true],
+    ["family_library", "家庭库查询", "读取当前 Steam 家庭组可共享的游戏、每款游戏的副本数量和持有成员。可按 AppID 或游戏名搜索，也可分页浏览。", {
+      appId: appIdProperty, term: nonemptyText, ...accountPage,
+    }, [], false, true],
     ["friend_library", "查询好友游戏库", "读取指定好友可见的游戏及 Steam 返回的累计游玩分钟数，可按游戏名搜索或按时长降序排列。", {
       steamId: friendIdProperty, term: nonemptyText, sortBy: { type: "string", enum: ["playtime"] }, ...accountPage,
     }, ["steamId"], false, true],
@@ -1036,11 +1045,13 @@
       appIds: idsProperty,
     }, ["appIds"]],
     ["reviews", "查询 Steam 游戏评测", "按 AppID 读取最新 Steam 评测，可按好评、差评和语言筛选，也可用游标翻页。", {
-      appId: appIdProperty, reviewType: { type: "string", enum: ["all", "positive", "negative"] },
-      language: { type: "string", pattern: "^[a-z][a-z_]+$" }, cursor: nonemptyText, limit: accountPageSize,
+      appId: appIdProperty, reviewType: { type: "string", enum: ["all", "positive", "negative"], default: STEAM_QUERY_DEFAULTS.reviews.reviewType },
+      language: { type: "string", pattern: "^[a-z][a-z_]+$", default: STEAM_QUERY_DEFAULTS.reviews.language },
+      cursor: { ...nonemptyText, default: STEAM_QUERY_DEFAULTS.reviews.cursor },
+      limit: { ...accountPageSize, default: STEAM_QUERY_DEFAULTS.reviews.limit },
     }, ["appId"]],
     ["news", "查询 Steam 游戏新闻", "按 AppID 读取最近的 Steam 新闻标题、发布日期、摘要和原文链接。", {
-      appId: appIdProperty, limit: accountPageSize,
+      appId: appIdProperty, limit: { ...accountPageSize, default: STEAM_QUERY_DEFAULTS.news.limit },
     }, ["appId"]],
     ["wishlist_change", "修改 Steam 愿望单", "在 AI 对话中确认对当前 Steam 账号的变更后，按 AppID 添加或移出愿望单。", {
       appIds: idsProperty, operation: { type: "string", enum: ["add", "remove"] },
@@ -1053,8 +1064,10 @@
     ["free_eligibility", "查询 Steam 免费领取资格", "按单个 AppID 或 Steam 商店商品链接核对当前账号的免费领取资格和套餐。", freeOfferProperties, [], "read"],
     ["free_claim", "领取 Steam 免费许可证", "按单个 AppID 或 Steam 商店商品链接核对免费许可证。只提交可验证且在 AI 对话中确认的免费套餐，提交后按套餐 ID 核对归属。", freeOfferProperties, [], "write"],
     ["checkout_preview", "预览 Steam 结账", "通过当前已登录的 Steam 商店页面核对购物车、预计小计、暂存商品和可核实的钱包余额，无需打开购物车。最终应付金额由 Steam 付款页面确认。", {}, [], "read", true],
-    ["wallet_checkout", "使用 Steam 钱包结账", "核对当前 Steam 购物车，确认后回到 Steam 原生结账，最终金额和扣款在 Steam 付款页确认。", {}, [], "write", true],
-    ["wallet_redeem", "兑换 Steam 钱包充值码", "打开独立的扩展兑换界面，由用户输入充值码、核对收款账号并确认。向模型返回脱敏结果。", {}, [], "write", true],
+    ["wallet_checkout", "前往 Steam 结账", "核对当前 Steam 购物车，确认后回到 Steam 原生结账，最终金额和扣款在 Steam 付款页确认。", {}, [], "write", true],
+    ["wallet_redeem", "兑换 Steam 钱包充值码", "使用提供的充值码或本轮本机输入引用，弹窗核对收款账号并确认。未提供时在弹窗填写。", {
+      code: { type: "string", minLength: 1 },
+    }, [], "write", true],
   ].map(([kind, name, description, properties, required, commerce, checkout]) => [PROVIDER_TOOL_IDS[kind], Object.freeze({
     id: PROVIDER_TOOL_IDS[kind], kind, label: "ai_chat_tool_" + kind, name, description, properties, required, commerce, ...(checkout && { checkout }),
   })])));
@@ -1095,7 +1108,10 @@
 
   function chatToolsFromWorkflow(workflow) {
     return (workflow?.tools ?? []).filter(tool => CHAT_TOOLS.some(provider => provider.id === tool.id))
-      .map(({ id, name, enabled }) => ({ id, name, enabled: enabled === true }));
+      .map(({ id, name, enabled, parameters }) => ({ id, name, enabled: enabled === true,
+        ...(id === PROVIDER_TOOL_IDS.wallet_redeem && Array.isArray(parameters) &&
+          parameters.some(item => item?.name === "code" && item.type === "string") && { acceptsWalletCode: true }),
+      }));
   }
 
   function chatText(data) {
@@ -1177,7 +1193,7 @@
     modelListIssue,
     hostPermissionPattern,
     chatRequest,
-    CHAT_TOOLS, CHAT_APPROVAL_MODES, CHAT_APPROVAL_VERSION, ACCOUNT_TOOLS, PROVIDER_TOOL_IDS, TOOL_APP_ID_MAX, isToolAppId, STORE_SEARCH_TOOL_ID, toolSchema, storeTool, isDirectSteamTool,
+    CHAT_TOOLS, CHAT_APPROVAL_MODES, CHAT_APPROVAL_VERSION, ACCOUNT_TOOLS, PROVIDER_TOOL_IDS, STEAM_QUERY_DEFAULTS, TOOL_APP_ID_MAX, isToolAppId, STORE_SEARCH_TOOL_ID, toolSchema, storeTool, isDirectSteamTool,
     WEB_SEARCH_TOOL_ID, searchProvider, isSearchKey, searchSettingsState, normalizeSearchSettings,
     validateChatToolIds, chatToolsFromWorkflow,
     chatBody,

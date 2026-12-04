@@ -63,7 +63,8 @@
     return { score: review_score, label: review_score_desc, positive: total_positive, negative: total_negative, total: total_reviews };
   }
 
-  async function reviews({ appId, reviewType = "all", language = "all", cursor = "*", limit = 20 }, signal) {
+  async function reviews(input, signal) {
+    const { appId, reviewType, language, cursor, limit } = { ...root.STAI.STEAM_QUERY_DEFAULTS.reviews, ...input };
     const url = steamApi.appReviews({
       appid: appId, filter: 1, languages: [language], review_type: REVIEW_TYPES[reviewType],
       purchase_type: 0, filter_offtopic_activity: true, cursor, num_per_page: limit,
@@ -96,7 +97,7 @@
     return url.href;
   }
 
-  async function news({ appId, limit = 10 }, signal) {
+  async function news({ appId, limit = root.STAI.STEAM_QUERY_DEFAULTS.news.limit }, signal) {
     const channel = (await publicJson(steamApi.appNews(appId, limit), signal))?.appnews;
     if (channel?.appid !== appId || !Array.isArray(channel.newsitems) || !uint(channel.count))
       throw invalid("Steam 未返回相应 AppID 的新闻列表");
