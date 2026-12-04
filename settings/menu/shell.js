@@ -154,8 +154,7 @@
 
     function itemPanelHtml(cat, item) {
       if (item?.aiTasks) {
-        const link = `<button class="setting-jump" type="button" data-settings-jump="ai-service-list">${esc(tr("settings.center.aiServiceLocation", "前往 AI 服务配置"))}</button>`;
-        return root.STWorkflowView.taskBindingsHtml(item.aiTasks) + link;
+        return root.STWorkflowView.taskBindingsHtml(item.aiTasks);
       }
       if (item?.panel === "game-links") {
         return panels.gameLinks().html();

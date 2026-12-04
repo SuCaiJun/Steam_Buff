@@ -131,9 +131,6 @@
   "settings_nav_label_news_enabled": {
     "message": "允许新闻弹窗翻译"
   },
-  "settings_nav_lock_nameMode": {
-    "message": "适用于 Steam 排序名称方案"
-  },
   "settings_theme_label": {
     "message": "主题"
   },
@@ -1115,13 +1112,13 @@
     "message": "自定义游戏名称"
   },
   "settings_feature_library_sort_title_desc": {
-    "message": "库列表优先显示自定义排序名称，并在 Steam 自定义页提供名称管理工具"
+    "message": "库列表优先显示自定义排序名称，并在 Steam 自定义页提供名称管理工具。"
   },
   "settings_feature_library_sort_title_original_search_name": {
     "message": "优化 Steam 原名搜索"
   },
   "settings_feature_library_sort_title_original_search_desc": {
-    "message": "存在自定义排序名称时，将 Steam 原名加入运行时搜索字段"
+    "message": "存在自定义排序名称时，将 Steam 原名加入运行时搜索字段。适用于免费版自定义名称方案。"
   },
   "settings_feature_library_group_labels_name": {
     "message": "分组显示在名称后面"

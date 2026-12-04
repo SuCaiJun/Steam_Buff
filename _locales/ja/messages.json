@@ -131,9 +131,6 @@
   "settings_nav_label_news_enabled": {
     "message": "ニュースポップアップの翻訳を許可"
   },
-  "settings_nav_lock_nameMode": {
-    "message": "Steam の並べ替え名で使用可能"
-  },
   "settings_theme_label": {
     "message": "テーマ"
   },
@@ -1121,7 +1118,7 @@
     "message": "Steamの元の名前の検索を改善"
   },
   "settings_feature_library_sort_title_original_search_desc": {
-    "message": "カスタム並べ替えタイトルがある場合、Steamの元の名前をランタイムの検索欄に追加します。"
+    "message": "カスタム並べ替えタイトルがある場合、Steamの元の名前をランタイムの検索欄に追加します。無料版のカスタム名で利用できます。"
   },
   "settings_feature_library_group_labels_name": {
     "message": "コレクションを名前の後に表示"

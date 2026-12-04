@@ -131,9 +131,6 @@
   "settings_nav_label_news_enabled": {
     "message": "允許新聞彈出視窗翻譯"
   },
-  "settings_nav_lock_nameMode": {
-    "message": "適用於 Steam 排序名稱方案"
-  },
   "settings_theme_label": {
     "message": "主題"
   },
@@ -1115,13 +1112,13 @@
     "message": "自訂遊戲名稱"
   },
   "settings_feature_library_sort_title_desc": {
-    "message": "收藏庫清單優先顯示自訂排序名稱，並在 Steam 自訂頁提供名稱管理工具"
+    "message": "收藏庫清單優先顯示自訂排序名稱，並在 Steam 自訂頁提供名稱管理工具。"
   },
   "settings_feature_library_sort_title_original_search_name": {
     "message": "最佳化 Steam 原名搜尋"
   },
   "settings_feature_library_sort_title_original_search_desc": {
-    "message": "存在自訂排序名稱時，將 Steam 原名加入執行階段搜尋欄位"
+    "message": "存在自訂排序名稱時，將 Steam 原名加入執行階段搜尋欄位。適用於免費版自訂名稱方案。"
   },
   "settings_feature_library_group_labels_name": {
     "message": "群組顯示在名稱後方"

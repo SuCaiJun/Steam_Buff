@@ -56,7 +56,7 @@
       const checked = item.disabled === true ? false : state(item.id) !== false;
       const enabled = available(item);
       const name = itemName(item);
-      const tip = enabled ? name : lockText(item);
+      const tip = enabled ? name : lockText(item) || name;
       return `
         <button class="switch" type="button" role="switch" aria-checked="${checked ? "true" : "false"}" data-feature="${escAttr(item.id)}" aria-label="${escAttr(name)}" title="${escAttr(tip)}" ${enabled ? "" : "disabled"}>
           <span class="knob"></span>
@@ -93,6 +93,9 @@
       const tip = enabled ? "" : lockText(item);
       const badgeClass = item.member === true ? "feature-badge member" : "feature-badge";
       const badge = item.badge ? itemBadge(item) : "";
+      const aiServiceLink = item.aiTasks
+        ? ` <button class="setting-jump" type="button" data-settings-jump="ai-service-list">${esc(tr("settings.center.aiServiceLocation", "前往 AI 服务配置"))} <span aria-hidden="true">›</span></button>`
+        : "";
       return `
         <article class="feature toggle-row${enabled ? "" : " disabled"}" data-settings-search-feature="${escAttr(item.id)}"${visible(item) ? "" : " hidden"}${tip ? ` title="${escAttr(tip)}"` : ""}>
           <div class="feature-main row-info">
@@ -100,9 +103,9 @@
               <span>${esc(itemName(item))}</span>
               ${badge ? `<span class="${badgeClass}">${esc(badge)}</span>` : ""}
               ${helpLinkHtml(item)}
-              ${enabled ? "" : `<span class="feature-lock">${esc(tip)}</span>`}
+              ${tip ? `<span class="feature-lock">${esc(tip)}</span>` : ""}
             </div>
-            <div class="feature-desc row-desc">${sourceTipHtml(item)}<span>${esc(itemDesc(item))}</span></div>
+            <div class="feature-desc row-desc">${sourceTipHtml(item)}<span>${esc(itemDesc(item))}${aiServiceLink}</span></div>
             ${item.id === "game-notes" ? `<button class="setting-jump" type="button" data-settings-jump="store-title-custom-name">${esc(tr("settings.center.storeNameLocation", "前往商店自定义名称"))}</button>` : ""}
           </div>
           ${controlHtml(item)}

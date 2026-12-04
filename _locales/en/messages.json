@@ -131,9 +131,6 @@
   "settings_nav_label_news_enabled": {
     "message": "Allow news pop-up translation"
   },
-  "settings_nav_lock_nameMode": {
-    "message": "Available with Steam sort names"
-  },
   "settings_theme_label": {
     "message": "Theme"
   },
@@ -1121,7 +1118,7 @@
     "message": "Improve Steam Original Name Search"
   },
   "settings_feature_library_sort_title_original_search_desc": {
-    "message": "Add the Steam original name to the runtime search field when a custom sort title exists."
+    "message": "Add the Steam original name to the runtime search field when a custom sort title exists. Available with the free custom naming plan."
   },
   "settings_feature_library_group_labels_name": {
     "message": "Show Collections After Names"

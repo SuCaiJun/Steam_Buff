@@ -1859,6 +1859,15 @@
       text-align: start;
     }
     .setting-jump:hover { text-decoration: underline; }
+    .feature-desc .setting-jump {
+      font: inherit;
+      margin: 0;
+      padding: 0;
+    }
+    .feature-desc .setting-jump:focus-visible {
+      outline: 2px solid var(--st-color-steam-blue);
+      outline-offset: 2px;
+    }
     .settings-feature-block .feature.disabled .switch { opacity: .6; }
     .body .section-header .dot { display: none; }
     .body .section-header { margin: 0; background: var(--st-color-bg-card); color: var(--st-color-text-primary); }

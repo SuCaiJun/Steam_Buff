@@ -882,7 +882,7 @@
         {
           id: "library-sort-title",
           name: "自定义游戏名称",
-          desc: "库列表优先显示自定义排序名称，并在 Steam 自定义页提供名称管理工具",
+          desc: "库列表优先显示自定义排序名称，并在 Steam 自定义页提供名称管理工具。",
           aiTasks: ["game-name"],
           area: "steam",
           enabled: true,
@@ -903,7 +903,7 @@
             {
               id: "library-sort-title-original-search",
               name: "优化 Steam 原名搜索",
-              desc: "存在自定义排序名称时，将 Steam 原名加入运行时搜索字段",
+              desc: "存在自定义排序名称时，将 Steam 原名加入运行时搜索字段。适用于免费版自定义名称方案。",
               area: "steam",
               enabled: false,
               deps: depAll(["library-sort-title"]),

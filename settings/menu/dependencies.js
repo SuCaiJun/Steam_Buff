@@ -106,7 +106,8 @@
       if (membershipGate.canUse?.(item, memberState()) === false) {
         return tr(item.lockKey, membershipGate.lockText?.(item, memberState()) || item.lock || "赞助者身份可用");
       }
-      if (!availableInMode(item)) return tr("settings.nav.lock.nameMode", "适用于 Steam 排序名称方案");
+      // 名称方案的适用条件已常驻在功能描述里。
+      if (!availableInMode(item)) return "";
       return tr(item.lockKey, item.lock || tr("settings.lock.depRequired", "需开启 $names$", { names: depNames(item) }));
     }
 
@@ -230,15 +231,13 @@
       }
       row.querySelector("[data-setting-mode]")?.setAttribute("aria-disabled", enabled ? "false" : "true");
 
-      if (!enabled) {
-        if (!lock && title) {
+      if (tip && title) {
+        if (!lock) {
           lock = document.createElement("span");
           lock.className = "feature-lock";
           title.appendChild(lock);
         }
-        if (lock) {
-          lock.textContent = tip;
-        }
+        lock.textContent = tip;
       } else {
         lock?.remove();
       }
