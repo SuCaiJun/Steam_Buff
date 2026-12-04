@@ -90,6 +90,7 @@
           fieldInput,
           masterItemHtml: deps.masterItemHtml,
           onConfigChange: (next) => setConfig("reviewFilter", next),
+          refreshConfig: options.refreshReviewFilter,
           render,
         });
       }
@@ -186,6 +187,7 @@
         instances.gameLinks = root.STSettingsGameLinksPanel.create({
           storage, config: getConfig("gameLinks"), esc, escAttr, fieldInput,
           onConfigChange: next => setConfig("gameLinks", next),
+          refreshConfig: options.refreshGameLinks,
         });
       }
       return instances.gameLinks;

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "3.0.11",
+  "version": "3.0.12",
   "description": "__MSG_extDescription__",
   "default_locale": "zh_CN",
   "author": "Ricky",
@@ -236,10 +236,6 @@
     }
   ],
   "web_accessible_resources": [
-    {
-      "resources": ["settings/cloud-card.html", "settings/steam-key-form.html"],
-      "matches": ["https://*.steampowered.com/*", "https://*.steamcommunity.com/*"]
-    },
     {
       "resources": ["ai/chat.html", "images/ai/avatar.png"],
       "matches": ["https://store.steampowered.com/*", "https://steamcommunity.com/*", "https://steamloopback.host/*"]

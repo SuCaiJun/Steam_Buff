@@ -98,7 +98,7 @@
   function dialog(shadow, options = {}) {
     const startedAt = Date.now();
     if (options.signal?.aborted) return Promise.resolve("cancel");
-    const panel = options.host ?? shadow?.querySelector?.(".panel");
+    const panel = options.host ?? shadow?.querySelector?.("[data-settings-dialog-host]");
     if (!panel) {
       log.warn("settings-dialog-mount-skipped", "设置弹窗挂载跳过", {
         reason: "panel-missing",
@@ -215,7 +215,7 @@
           layer.remove();
           life?.close?.();
           if (!native && !globalThis.STDialogLifecycle?.focus?.(options.restore?.() || restoreTarget)) {
-            globalThis.STDialogLifecycle?.focus?.(shadow.querySelector(".close"));
+            globalThis.STDialogLifecycle?.focus?.(shadow.querySelector(".nav-item[aria-current], .center-back"));
           }
         };
         if (native) dispose();
@@ -268,7 +268,6 @@
         }
       }
       layer.addEventListener("click", (event) => {
-        if (options.trustedActions && !event.isTrusted) return;
         const action = event.target.closest("[data-dialog-action]");
         if (action && action.disabled !== true) {
           if (native || typeof options.onAction === "function") void act(action.dataset.dialogAction || "");
@@ -301,15 +300,28 @@
 
   /** 结果提示独立于编辑器栈，关闭提示不会取消或重建底下的表单 */
   function notice(shadow, options) {
-    const overlay = shadow.querySelector(".overlay");
-    // 请求完成前用户可能已关闭设置；关闭动效期间同样不再接收迟到结果。
-    if (!overlay?.isConnected || overlay.hidden ||
-        (!overlay.classList.contains("open") && !overlay.querySelector(".settings-dialog-layer.show"))) {
-      return Promise.resolve();
-    }
-    return globalThis.STFeedback.show(overlay, { ...options, inheritTheme: true });
+    const host = shadow.querySelector("[data-settings-dialog-host]");
+    if (!host?.isConnected || host.hidden) return Promise.resolve();
+    return globalThis.STFeedback.show(host, { ...options, inheritTheme: true });
   }
-  const api = Object.freeze({ dialog, notice, cancel() { for (const entry of [...opened].reverse()) entry.cancel(); } });
+  async function reviewSavedEdit(shadow, details, focus) {
+    if (details == null) {
+      await notice(shadow, { message: text("settings.center.savedEditDeleted", "这项设置已被删除。关闭编辑前可复制草稿。"), focus });
+      return false;
+    }
+    const action = await dialog(shadow, {
+      native: true,
+      title: text("settings.center.savedEditTitle", "此项在另一处已更新"),
+      message: text("settings.center.savedEditBody", "请核对当前保存的内容。") + "\n\n" + details,
+      actions: [
+        { id: "cancel", label: text("common.cancel", "取消") },
+        { id: "review", label: text("settings.center.savedEditReview", "确认已核对"), primary: true },
+      ],
+    });
+    return action === "review";
+  }
+
+  const api = Object.freeze({ dialog, notice, reviewSavedEdit, cancel() { for (const entry of [...opened].reverse()) entry.cancel(); } });
   globalThis.STSettingsDialogs = api;
 
   if (typeof module === "object" && module.exports) {

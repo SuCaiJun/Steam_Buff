@@ -1,4 +1,193 @@
 {
+  "settings_nav_group_common": {
+    "message": "基本"
+  },
+  "settings_nav_group_games": {
+    "message": "ゲーム"
+  },
+  "settings_nav_group_tools": {
+    "message": "ツールとサービス"
+  },
+  "settings_nav_group_data": {
+    "message": "データとサポート"
+  },
+  "settings_nav_page_general": {
+    "message": "一般"
+  },
+  "settings_nav_page_account": {
+    "message": "アカウント"
+  },
+  "settings_nav_page_custom_names": {
+    "message": "カスタム名"
+  },
+  "settings_nav_page_game_info": {
+    "message": "ゲーム情報"
+  },
+  "settings_nav_page_prices": {
+    "message": "価格とイベント"
+  },
+  "settings_nav_page_purchases": {
+    "message": "購入とウォレット"
+  },
+  "settings_nav_page_review_filter": {
+    "message": "レビューの絞り込み"
+  },
+  "settings_nav_page_downloads": {
+    "message": "ダウンロード"
+  },
+  "settings_nav_page_translate": {
+    "message": "翻訳"
+  },
+  "settings_nav_page_ai_services": {
+    "message": "AI サービス"
+  },
+  "settings_nav_page_automation": {
+    "message": "自動化"
+  },
+  "settings_nav_page_third_party_services": {
+    "message": "外部サービス"
+  },
+  "settings_nav_page_sync_backup": {
+    "message": "同期とバックアップ"
+  },
+  "settings_nav_page_about": {
+    "message": "この拡張機能について"
+  },
+  "settings_nav_block_appearance": {
+    "message": "外観"
+  },
+  "settings_nav_block_client_display": {
+    "message": "Steam の画面"
+  },
+  "settings_nav_block_library_names": {
+    "message": "ライブラリでの名前"
+  },
+  "settings_nav_block_store_names": {
+    "message": "ストアとコミュニティでの名前"
+  },
+  "settings_nav_block_name_search": {
+    "message": "名前の検索"
+  },
+  "settings_nav_block_detail_layout": {
+    "message": "詳細のレイアウト"
+  },
+  "settings_nav_block_stats": {
+    "message": "評価と統計"
+  },
+  "settings_nav_block_game_links": {
+    "message": "関連リンク"
+  },
+  "settings_nav_block_collections": {
+    "message": "コレクション"
+  },
+  "settings_nav_block_notes": {
+    "message": "ゲームメモ"
+  },
+  "settings_nav_block_price_history": {
+    "message": "価格履歴"
+  },
+  "settings_nav_block_price_forecast": {
+    "message": "価格予測と比較"
+  },
+  "settings_nav_block_wishlist": {
+    "message": "ウィッシュリストのカード"
+  },
+  "settings_nav_block_events": {
+    "message": "イベント"
+  },
+  "settings_nav_block_checks": {
+    "message": "購入前の確認"
+  },
+  "settings_nav_block_subscriptions": {
+    "message": "外部サブスクリプション"
+  },
+  "settings_nav_block_family_library": {
+    "message": "ファミリーが所有するゲーム"
+  },
+  "settings_nav_block_cart": {
+    "message": "カートと DLC"
+  },
+  "settings_nav_block_wallet": {
+    "message": "ウォレットと購入履歴"
+  },
+  "settings_nav_block_achievements": {
+    "message": "Steam 実績"
+  },
+  "settings_nav_label_store_links": {
+    "message": "ストア詳細に関連リンクを表示"
+  },
+  "settings_nav_label_library_links": {
+    "message": "ライブラリに関連リンクを表示"
+  },
+  "settings_nav_label_store_online": {
+    "message": "ストアの現在のプレイヤー数"
+  },
+  "settings_nav_label_library_stats": {
+    "message": "ライブラリのプレイヤー統計"
+  },
+  "settings_nav_label_client_news": {
+    "message": "Steam クライアントのニュース翻訳"
+  },
+  "settings_nav_label_news_enabled": {
+    "message": "ニュースポップアップの翻訳を許可"
+  },
+  "settings_nav_lock_nameMode": {
+    "message": "Steam の並べ替え名で使用可能"
+  },
+  "settings_theme_label": {
+    "message": "テーマ"
+  },
+  "settings_theme_light": {
+    "message": "ライト"
+  },
+  "settings_theme_dark": {
+    "message": "ダーク"
+  },
+  "settings_theme_readFailed": {
+    "message": "保存したテーマを適用できませんでした。"
+  },
+  "settings_theme_saveFailed": {
+    "message": "テーマを保存できませんでした。"
+  },
+  "settings_center_back": {
+    "message": "設定に戻る"
+  },
+  "settings_center_loading": {
+    "message": "設定を読み込んでいます…"
+  },
+  "settings_center_unknownCategory": {
+    "message": "指定の項目が見つからないため、一般設定を表示しています。"
+  },
+  "settings_center_openFailed": {
+    "message": "設定を開けませんでした。"
+  },
+  "settings_center_cloudRegistrationFailed": {
+    "message": "設定ページをバックグラウンドに登録できませんでした。"
+  },
+  "settings_center_refreshFailed": {
+    "message": "更新された設定を読み込めませんでした。"
+  },
+  "settings_center_savedEditTitle": {
+    "message": "この項目は別の場所で更新されました"
+  },
+  "settings_center_savedEditBody": {
+    "message": "現在保存されている内容を確認してください。"
+  },
+  "settings_center_savedEditReview": {
+    "message": "確認しました"
+  },
+  "settings_center_savedEditDeleted": {
+    "message": "この項目は削除されました。編集画面を閉じる前に下書きをコピーできます。"
+  },
+  "settings_center_editConflict": {
+    "message": "この設定は別の場所で更新されました。最新の内容を確認してから保存してください。"
+  },
+  "settings_center_storeNameLocation": {
+    "message": "ストアのカスタム名設定へ"
+  },
+  "settings_center_aiServiceLocation": {
+    "message": "AI サービス設定へ"
+  },
   "ai_chat_tool_checkout_preview": {
     "message": "Steam の購入内容をプレビュー"
   },
@@ -717,12 +906,6 @@
   "settings_category_client_desc": {
     "message": "Steamクライアントのライブラリとダウンロードページを拡張します。このページの機能を有効または無効にした場合は、Steamクライアントの再起動が必要です。"
   },
-  "settings_feature_settings_startup_animation_name": {
-    "message": "設定センター起動アニメーション"
-  },
-  "settings_feature_settings_startup_animation_desc": {
-    "message": "初めて設定センターを開いたときに、ロゴの起動アニメーションを再生します。"
-  },
   "settings_feature_store_detail_reminders_name": {
     "message": "ストア詳細のリマインダーとチェック"
   },
@@ -1254,12 +1437,6 @@
   },
   "settings_drawer_expand": {
     "message": "展開"
-  },
-  "settings_drawer_collapseChildren": {
-    "message": "サブ機能を折りたたむ"
-  },
-  "settings_drawer_expandChildren": {
-    "message": "サブ機能を展開"
   },
   "settings_field_translate_scope_label": {
     "message": "対象範囲"
@@ -8789,9 +8966,6 @@
   },
   "setup_failed": {
     "message": "設定を完了できませんでした。もう一度お試しください。"
-  },
-  "setup_centerClosed": {
-    "message": "設定を閉じました。このタブを閉じてください。"
   },
   "settings_field_translate_aiTarget_label": {
     "message": "AI翻訳の対象言語"

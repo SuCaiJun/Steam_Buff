@@ -812,6 +812,24 @@
     return out;
   }
 
+  // 设置文档和后台恢复同属扩展源。比较与写入在同一个锁内完成。
+  function writePanelConfig(lock, data, diagnostics, read) {
+    const write = async () => {
+      if (diagnostics.expected !== undefined) {
+        const current = await read();
+        const changed = Object.entries(diagnostics.expected).some(([id, value]) => {
+          const expected = typeof current[id] === "number" ? Number(value) : value;
+          return JSON.stringify(expected) !== JSON.stringify(current[id]);
+        });
+        if (changed) throw Object.assign(new Error("设置已在另一处更新"), { code: "SETTINGS_CHANGED", current });
+      }
+      return put(data, diagnostics);
+    };
+    return globalThis.location?.protocol === "chrome-extension:"
+      ? globalThis.navigator.locks.request(lock, write)
+      : write();
+  }
+
   async function setReviewFilter(values, diagnostics = {}) {
     const defs = reviewFilterDefaults();
     const data = {};
@@ -838,7 +856,7 @@
       return false;
     }
 
-    const ok = await put(data, diagnostics);
+    const ok = await writePanelConfig(REVIEW_FILTER_PREFIX, data, diagnostics, getReviewFilter);
     logSave("review-filter", ok, { ...failureOperationMeta(ok, diagnostics), count: Object.keys(data).length });
     return ok;
   }
@@ -1230,7 +1248,7 @@
     const saved = next.items.some(item => !Object.hasOwn(item, "name"))
       ? model.seedNames(next, await templateLanguage(diagnostics.templateLocale ?? await getUiLocale({ strict: true })))
       : next;
-    return await put({ [GAME_LINKS_KEY]: saved }, diagnostics) ? saved : false;
+    return await writePanelConfig(GAME_LINKS_KEY, { [GAME_LINKS_KEY]: saved }, diagnostics, getGameLinks) ? saved : false;
   }
 
   async function getWorkflow({ reset = false } = {}) {
@@ -1371,6 +1389,7 @@
     getTranslate,
     getAiTargetLanguage,
     setTranslate,
+    REVIEW_FILTER_PREFIX,
     getReviewFilter,
     setReviewFilter,
     SEARCH_SUGGESTION_PREFIX,
@@ -1401,6 +1420,7 @@
     getStorePriceChart,
     setStorePriceChart,
     setStorePriceChartSettings,
+    GAME_LINKS_KEY,
     getGameLinks,
     setGameLinks,
     getWorkflow,

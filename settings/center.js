@@ -1,17 +1,268 @@
 (() => {
   "use strict";
 
+  const root = globalThis;
+  const api = root.STSettings;
+  const storage = api.storage;
+  const nav = root.STSettingsNavigation;
+  const themes = root.STTheme.settings;
+  const log = root.STLoggerFactory.createLogger("settings", "center");
+  const t = (key, label, params) => root.STI18n.text(key, label, params);
+  const host = document.getElementById("st-settings-root");
+  const shadow = host.attachShadow({ mode: "open" });
+  const requested = new URL(location.href).searchParams.get("category");
+  let active = nav.location(requested);
+  let unknownCategory = active === null;
+  active ??= "general";
+  let theme = themes.defaultId;
+  let themeChange = 0;
+  let savingTheme = false;
+  let status = "loading";
+  let bootError;
+  let booting;
+  let states = {};
+  let configs = {};
+  const featureKeys = api.catalog.featureItems().map(item => storage.key(item.id));
+  const storageRevision = {};
+  let membership = root.STSettingsMembership.empty();
+
+  const { esc, escAttr } = root.STSettingsHtml;
+  const dialog = root.STSettingsDialogs.dialog;
+  const deps = root.STSettingsMenuDependencies.create({
+    catalog: api.catalog, getStates: () => states, getMembership: () => membership,
+    getThirdPartyServices: () => configs.thirdPartyServices,
+    esc, escAttr, tipIconUrl: root.STSettingsAssets.tipIcon, helpIconUrl: root.STSettingsAssets.helpIcon,
+  });
+  const panels = root.STSettingsPanelFactory.create({
+    catalog: api.catalog, storage, deps, esc, escAttr, dialog,
+    getConfig: name => configs[name],
+    setConfig: (name, value) => { configs[name] = value; },
+    savePrompt: root.STSettingsToast.savePrompt,
+    fieldInput: root.STSettingsFields.fieldInput,
+    refreshReviewFilter, refreshGameLinks,
+    render: () => shell.render(shadow),
+  });
+  const manifest = chrome.runtime.getManifest();
+  const shell = root.STSettingsMenuShell.create({
+    api, storage, deps, panels, esc, escAttr, dialog,
+    status: () => status, error: () => bootError, retry: () => { void start(true); },
+    getTheme: () => theme, invalidCategory: () => unknownCategory,
+    getActiveCat: () => active, setActiveCat(id) {
+      active = id;
+      unknownCategory = false;
+      const url = new URL(location.href);
+      url.searchParams.set("category", id);
+      url.searchParams.delete("cloudRequest");
+      history.replaceState(null, "", url.href);
+    },
+    version: () => manifest.version,
+    homepage: () => manifest.homepage_url,
+    deviceName: () => "Steam Buff " + manifest.version,
+    parseJson: value => JSON.parse(value || "{}"),
+    timeText: value => value ? new Date(value).toLocaleString(root.STI18n.intlLocale(), { hour12: false }) : t("common.none", "暂无"),
+  });
+
   function applyLocale() {
-    document.documentElement.lang = STI18n.intlLocale();
-    document.title = STI18n.text("steamRootMenu.settingsCenter", "Steam Buff 设置中心");
-    const state = document.querySelector(".settings-page-state p");
-    if (!state.hasAttribute("role")) state.textContent = STI18n.text("setup.centerClosed", "设置中心已关闭，请关闭当前标签页。");
+    document.documentElement.lang = root.STI18n.intlLocale();
+    document.title = t("steamRootMenu.settingsCenter", "Steam Buff 设置中心");
   }
-  applyLocale();
-  window.addEventListener(STI18n.CHANGE_EVENT, applyLocale);
-  const root = document.documentElement;
-  if (!root?.dataset) return;
-  const category = new URL(location.href).searchParams.get("category");
-  if (["automation", "ai-services", "extension-settings", "third-party-services"].includes(category)) root.dataset.steamBuffOpenCat = category;
-  root.dataset.steamBuffOpenRequested = String(Date.now());
+
+  function applyTheme(id) {
+    root.STTheme.settings.apply(document.documentElement, id);
+    theme = id;
+    for (const button of shadow.querySelectorAll("[data-theme-choice]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.themeChoice === id));
+    }
+  }
+
+  function showError(error, event, message) {
+    log.error(event, message, { error });
+    void root.STSettingsDialogs.notice(shadow, { message: message + " " + error.message });
+  }
+
+  async function saveTheme(id) {
+    if (savingTheme || id === theme) return;
+    savingTheme = true;
+    try {
+      if (!Object.hasOwn(themes.choices, id)) throw new TypeError("无效的设置页主题 " + id);
+      await chrome.storage.local.set({ [themes.key]: id });
+      applyTheme(id);
+    } catch (error) {
+      showError(error, "theme-save-failed", t("settings.theme.saveFailed", "无法保存主题。"));
+    } finally {
+      savingTheme = false;
+    }
+  }
+
+  async function readPanel(read, event, message) {
+    try {
+      return await read();
+    } catch (error) {
+      log.error(event, message, { error });
+      return { unavailable: true, error: error.message };
+    }
+  }
+
+  async function loadSettings(aiError) {
+    const [flags, rights, translate, reviewFilter, searchSuggestion, ai, thirdPartyServices, storePriceChart, gameLinks] = await Promise.all([
+      storage.getAll({ strict: true }),
+      storage.getMembership({ strict: true }),
+      storage.getTranslate(),
+      readPanel(() => storage.getReviewFilter(), "review-filter-load-failed", "评论过滤规则读取失败"),
+      storage.getSearchSuggestions(),
+      readPanel(() => { if (aiError) throw aiError; return storage.getAi(); }, "ai-config-load-failed", "AI 服务配置读取失败"),
+      storage.getThirdPartyServices({ strict: true }),
+      storage.getStorePriceChart({ strict: true }),
+      readPanel(() => storage.getGameLinks(), "game-links-config-load-failed", "相关链接设置读取失败"),
+    ]);
+    states = flags;
+    membership = rights;
+    configs = { translate, reviewFilter, searchSuggestion, ai, thirdPartyServices, storePriceChart, gameLinks };
+    panels.syncConfigs(configs);
+  }
+
+  async function initialize(retry) {
+    if (retry) await root.STI18n.retry();
+    else await root.STI18n.ready();
+    applyLocale();
+    const revision = themeChange;
+    const saved = await chrome.storage.local.get(themes.key);
+    if (revision === themeChange) applyTheme(saved[themes.key] ?? themes.defaultId);
+
+    let initialized = true;
+    let aiError;
+    try {
+      initialized = await storage.waitForAiSettings({ retry });
+    } catch (error) {
+      // 旧 AI 连接无效时由 AI 面板显示失败。工作流错误由自动化的现有恢复流程处理
+      if (error.code === "AI_V222_INVALID_CONNECTION") aiError = error;
+      else if (error.code !== "WORKFLOW_CONFIG_INVALID") throw error;
+    }
+    if (initialized === false) {
+      status = "setup";
+      shell.render(shadow);
+      return;
+    }
+    await loadSettings(aiError);
+    await root.STSettingsPages.load(shell.pageCtx(shadow));
+    status = "";
+    shell.render(shadow);
+    shell.callPageOpen(shadow);
+    events.refreshSearch();
+    void root.STSettingsCloudUi.notifyOpen(shadow);
+    log.info("settings-center-opened", "独立设置页已打开", { category: active });
+  }
+
+  function start(retry = false) {
+    if (booting) return booting;
+    status = "loading";
+    shell.render(shadow);
+    booting = initialize(retry).catch(error => {
+      bootError = error;
+      status = "error";
+      log.error("settings-center-open-failed", "独立设置页加载失败", { category: active, error });
+      shell.render(shadow);
+    }).finally(() => { booting = null; });
+    return booting;
+  }
+
+  async function refreshConfig(name, read, apply) {
+    const revision = storageRevision[name] = (storageRevision[name] || 0) + 1;
+    try {
+      const next = await read();
+      if (revision === storageRevision[name] && host.isConnected) apply(next);
+    } catch (error) {
+      if (revision === storageRevision[name]) {
+        showError(error, "settings-center-refresh-failed", t("settings.center.refreshFailed", "无法读取更新后的设置。"));
+      }
+    }
+  }
+
+  function refreshReviewFilter() {
+    return refreshConfig("reviewFilter", storage.getReviewFilter, next => {
+      if (active === "review-filter" && !configs.reviewFilter.unavailable) panels.review().receiveConfig(shadow, next);
+      else {
+        const wasUnavailable = configs.reviewFilter.unavailable;
+        panels.setConfig("reviewFilter", next);
+        if (active === "review-filter" && wasUnavailable) shell.render(shadow);
+      }
+    });
+  }
+
+  function refreshGameLinks() {
+    return refreshConfig("gameLinks", storage.getGameLinks, next => {
+      if (active === "game-info" && !configs.gameLinks.unavailable) panels.gameLinks().receiveConfig(shadow, next);
+      else {
+        const wasUnavailable = configs.gameLinks.unavailable;
+        panels.setConfig("gameLinks", next);
+        if (active === "game-info" && wasUnavailable && !shell.hasDraft(shadow)) shell.render(shadow);
+      }
+    });
+  }
+
+  function changeSettings(changes, area) {
+    if (area !== "local") return;
+    if (Object.hasOwn(changes, themes.key)) {
+      themeChange++;
+      try {
+        applyTheme(changes[themes.key].newValue ?? themes.defaultId);
+      } catch (error) {
+        showError(error, "theme-change-failed", t("settings.theme.readFailed", "无法应用已保存的主题。"));
+      }
+    }
+    if (status === "setup" && changes[storage.SETUP_KEY]?.newValue) void start();
+    if (status) return;
+    if (featureKeys.some(key => Object.hasOwn(changes, key))) {
+      void refreshConfig("features", () => storage.getAll({ strict: true }), events.syncSavedFeatures);
+    }
+    if (Object.keys(changes).some(key => key.startsWith(storage.REVIEW_FILTER_PREFIX))) void refreshReviewFilter();
+    if (Object.hasOwn(changes, storage.GAME_LINKS_KEY)) void refreshGameLinks();
+  }
+
+  root.STDomUtils.setTrustedHTML(shadow, root.STDomUtils.trustedHTML(shell.template(), "settings-center-shell-template"));
+  host.replaceChildren();
+  const events = root.STSettingsMenuEvents.bind({
+    api, shadow, shell, deps, panels, setupPending: () => Boolean(status), saveTheme,
+    getStates: () => states, setState: (id, value) => { states[id] = value; },
+  });
+  root.STSettingsCloudUi.bind(shadow);
+  const probe = root.STMessageBus.listen("SETTINGS_CENTER_PROBE", (_message, sender, respond) => {
+    if (sender.id === chrome.runtime.id) respond({ ready: true });
+  }, { owner: "settings:center" });
+
+  async function registerPage() {
+    try {
+      const reply = await root.STMessageBus.request({ type: "SETTINGS_CENTER_READY" });
+      if (reply?.success !== true) throw new Error(reply?.error || "后台未确认设置页已就绪");
+    } catch (error) {
+      showError(error, "settings-center-registration-failed", t("settings.center.cloudRegistrationFailed", "无法向后台登记设置页。"));
+    }
+  }
+
+  root.addEventListener("pageshow", event => { if (event.persisted) void registerPage(); });
+  const membershipSubscription = root.STSettingsMembership.watch({ storage, onChange(next) {
+    membership = next;
+    if (status) return;
+    for (const item of api.catalog.featureItems()) {
+      if (!item.member && !item.options?.some(option => option.member)) continue;
+      deps.updateFeature(shadow, item.id);
+      deps.dependentIds(item.id).forEach(id => deps.updateFeature(shadow, id));
+    }
+  } });
+  chrome.storage.onChanged.addListener(changeSettings);
+  root.addEventListener(root.STI18n.CHANGE_EVENT, applyLocale);
+  root.addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    chrome.storage.onChanged.removeListener(changeSettings);
+    root.removeEventListener(root.STI18n.CHANGE_EVENT, applyLocale);
+    membershipSubscription?.dispose();
+    probe.dispose();
+    events.dispose();
+    shell.callPanelClose();
+    root.STSettingsPages.get("about").dispose();
+    root.STSettingsDialogs.cancel();
+    root.STSettingsCloudUi.dispose(shadow);
+  });
+  void registerPage();
+  void start();
 })();

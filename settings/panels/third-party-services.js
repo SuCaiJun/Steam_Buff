@@ -278,7 +278,7 @@
     }
 
     function mountSteamForm(shadow) {
-      const host = shadow.querySelector(".overlay.open [data-steam-key-frame-host]");
+      const host = shadow.querySelector("[data-steam-key-frame-host]");
       if (host && steamForm?.host === host) return;
       unmountSteamForm();
       if (!host) return;
@@ -308,8 +308,6 @@
           status.hidden = true;
         } else if (action === "draft" && typeof pending === "boolean") {
           steamForm.pending = pending;
-        } else if (action === "close") {
-          root.STSettingsMenu?.close();
         } else if (action === "failed") {
           fail();
         }
@@ -543,12 +541,12 @@
       const steamKey = fields.find(field => field.key === "steamWebApiKey");
       const body = `
         <div class="settings-form">
-          <details class="settings-card section-card"${privateSettings && new URLSearchParams(root.location.search).get("category") === "third-party-services" ? " open" : ""}>
-            <summary class="section-header settings-fold-title" data-settings-search-feature="third-party-services">
+          <section class="settings-card section-card">
+            <div class="section-header" data-settings-search-feature="third-party-services">
               <div class="dot"></div>
               <div class="title">${esc(text("settings.feature.third-party-services.name", "数据服务配置"))}</div>
               <div class="hint" data-itad-key-status>${esc(itadKeyStatus(getPath(persistedConf, itadKeyPath)))}</div>
-            </summary>
+            </div>
             <div class="settings-grid">
               ${fields.filter(field => field !== steamKey).map((field) => `
                 <div class="settings-row form-row">
@@ -563,7 +561,7 @@
               <button class="third-party-services-save btn btn-blue" type="button">${esc(text("common_save", "保存"))}</button>
               <span class="settings-action-status" data-itad-test-status role="status"></span>
             </div>
-          </details>
+          </section>
           ${steamKey ? steamSection() : ""}
         </div>
       `;
@@ -577,14 +575,14 @@
     }
 
     function steamSection() {
-      return `<details class="settings-card section-card" open>
-        <summary class="section-header settings-fold-title">
+      return `<section class="settings-card section-card">
+        <div class="section-header">
           <span class="dot"></span><span class="title">${esc(text("settings.thirdParty.steamSection", "Steam 相关"))}</span>
-        </summary>
+        </div>
         <div data-steam-key-frame-host>
           <div class="settings-card-note" role="status" data-steam-key-frame-status></div>
         </div>
-      </details>`;
+      </section>`;
     }
 
     function handleClick(event, shadow) {

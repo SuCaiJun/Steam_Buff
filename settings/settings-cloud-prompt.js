@@ -316,7 +316,9 @@
     }
   }
 
-  function onPrompt(payload) {
+  function onPrompt(payload, sender, respond) {
+    if (settingsUiReady() || sender.id !== root.chrome.runtime.id) return;
+    respond({ received: true });
     void handle(payload).catch(error => {
       log.warn("settings-cloud-prompt-failed", "设置云同步弹窗失败", { error });
     });
@@ -325,7 +327,9 @@
   if (root.STMessageBus?.ready && root.STMessageBus.listen) {
     root.STMessageBus.listen(PROMPT_TYPE, onPrompt, { owner: "settings:cloud-prompt", key: "prompt" });
   } else {
-    root.chrome.runtime.onMessage.addListener(payload => { if (payload?.type === PROMPT_TYPE) onPrompt(payload); });
+    root.chrome.runtime.onMessage.addListener((payload, sender, respond) => {
+      if (payload?.type === PROMPT_TYPE) onPrompt(payload, sender, respond);
+    });
   }
 
   root.STSettingsCloudPrompt = Object.freeze({ ready: true, openSettings, present, resultText });

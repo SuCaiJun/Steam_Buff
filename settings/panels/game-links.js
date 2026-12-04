@@ -21,6 +21,7 @@
     const tr=(key,fallback,params)=>root.STI18n.text(`gameLinks.${key}`,fallback,params);
     let conf=options.config?.unavailable===true?null:model.normalize(options.config),busy=false;
     let drag = null, publishingSavedConfig = false;
+    let refreshPending = false;
     const label=item=>{
       const entry=model.definition(item);
       return entry.name;
@@ -70,6 +71,34 @@
       node.hidden=true;
       if(error) void root.STSettingsDialogs.notice(host.getRootNode(), { title: tr('saveFailedTitle','保存失败'), message:text });
     }
+    function refreshWhenIdle() {
+      if (busy || drag || !refreshPending) return;
+      refreshPending = false;
+      void options.refreshConfig();
+    }
+
+    function receiveConfig(shadow, latest) {
+      if (busy || drag) {
+        refreshPending = true;
+        return;
+      }
+      if (JSON.stringify(latest) === JSON.stringify(conf)) return;
+      const host = panel(shadow);
+      const focused = shadow.activeElement;
+      const id = focused?.dataset.gameLinkId;
+      const action = focused?.dataset.gameLinksAction;
+      options.onConfigChange(latest);
+      if (!host?.querySelector('[data-game-links-list]')) return;
+      renderRows(host);
+      if (id && action) {
+        host.querySelector(`[data-game-link-id="${CSS.escape(id)}"][data-game-links-action="${CSS.escape(action)}"]`)?.focus();
+      }
+    }
+
+    function conflictText() {
+      return root.STI18n.text("settings.center.editConflict", "这项设置已在另一处更新。请核对新内容后再保存。");
+    }
+
     function renderRows(host){
       clearDrag();
       root.STDomUtils.setTrustedHTML(host.querySelector('[data-game-links-list]'),root.STDomUtils.trustedHTML(rows(),'game-links-settings-list'));
@@ -100,15 +129,17 @@
         host.removeAttribute('aria-busy');
         host.removeAttribute('data-order-saving');
         controls.forEach((node, index) => { node.disabled = disabled[index]; });
+        refreshWhenIdle();
       };
     }
-    async function save(host, next, statusHost = host, finishOrder = null) {
+    async function save(host, next, statusHost = host, finishOrder = null, expected = conf) {
       if (busy) return false;
       const unlock = lockControls(host, !!finishOrder);
       let success = false;
+      let conflict = false;
       const operationId = root.STLoggerFactory.createOperationId();
       try {
-        const saved = await options.storage.setGameLinks(next, { operationId });
+        const saved = await options.storage.setGameLinks(next, { operationId, expected });
         if (saved === false) throw new Error("相关链接设置写入失败");
         conf = model.normalize(saved);
         publishingSavedConfig = !!finishOrder;
@@ -123,14 +154,16 @@
         success = true;
         return true;
       } catch (error) {
-        message(statusHost, tr("saveFailed", "链接设置保存失败，已保留原配置，请重试。"), true);
+        conflict = error.code === "SETTINGS_CHANGED";
+        if (conflict) options.onConfigChange(error.current);
+        message(statusHost, conflict ? conflictText() : tr("saveFailed", "链接设置保存失败，已保留原配置，请重试。"), true);
         log.error("settings-save-failed", "相关链接设置保存失败", { operationId, error });
         return false;
       } finally {
         try { if (finishOrder) await finishOrder(success); }
         finally {
           unlock();
-          if (!finishOrder && host.isConnected) renderRows(host);
+          if ((!finishOrder || conflict) && host.isConnected) renderRows(host);
         }
       }
     }
@@ -157,7 +190,7 @@
       }
     }
     async function openEditor(shadow,id){
-      const original=id?conf.items.find(item=>item.id===id):null;
+      let original = id ? conf.items.find(item => item.id === id) : null;
       if(id&&!original)return;
       const entry=original?model.definition(original):null;
       const builtin=!!entry?.builtin;
@@ -180,7 +213,7 @@
           preview(host);
         },
         initial:host=>value(host,'name'),
-        onAction(action,editor){
+        async onAction(action,editor){
           if(action!=='save')return true;
           const next=model.normalize(conf),name=value(editor,'name'),url=value(editor,'url');
           if(!name.value.trim()){
@@ -205,6 +238,13 @@
           item.name=name.value;
           if(!builtin||(url.value.trim()&&url.value.trim()!==defaultEntry.urlTemplate))item.urlTemplate=url.value.trim();
           const index=next.items.findIndex(row=>row.id===item.id);
+          const current = next.items[index];
+          if (original && JSON.stringify(current) !== JSON.stringify(original)) {
+            const details = current ? [label(current), typeLabel(current.type) + " · " + scopeLabel(current.scope),
+              model.definition(current).urlTemplate].join("\n") : null;
+            if (await root.STSettingsDialogs.reviewSavedEdit(shadow, details, name)) original = current;
+            return false;
+          }
           if(index>=0)next.items[index]=item;else next.items.push(item);
           return save(panel(shadow),next,editor);
         }
@@ -234,6 +274,7 @@
         return;
       }
       let next=model.normalize(conf);
+      let expected = conf;
       if(action==='reset'){
         const confirmed = await root.STSettingsDialogs.dialog(shadow, {
           title: tr('reset','恢复默认'),
@@ -243,21 +284,29 @@
         if(confirmed!=='reset')return;
         const locale=await options.storage.getUiLocale({strict:true});
         const [current,text]=await Promise.all([options.storage.getGameLinks(),options.storage.templateLanguage(locale)]);
+        expected = current;
         next=model.resetBuiltins(current,text);
       }else{
         const index=next.items.findIndex(item=>item.id===id);
         if(index<0)return;
         if(action==='delete'){
+          const original = next.items[index];
           const confirmed = await root.STSettingsDialogs.dialog(shadow, {
             title: tr('deleteItem','删除 $name$',{name:label(next.items[index])}),
             message: tr('deleteConfirm','将从相关链接列表中删除此链接及其自定义设置。'),
             actions: [{id:'cancel',label:root.STI18n.text('common.cancel','取消')},{id:'delete',label:root.STI18n.text('common.delete','删除'),danger:true}]
           });
-          if(confirmed!=='delete'||!host.isConnected||busy||!conf||!conf.items.some(item=>item.id===id))return;
+          if(confirmed!=='delete'||!host.isConnected||busy||!conf)return;
+          const current = conf.items.find(item => item.id === id);
+          if (JSON.stringify(current) !== JSON.stringify(original)) {
+            message(host, conflictText(), true);
+            return;
+          }
+          expected = conf;
           next=model.remove(conf,id);
         }else if(action==='toggle')next.items[index].enabled=!next.items[index].enabled;else return;
       }
-      if(await save(host,next) && action==='reset') {
+      if (await save(host, next, host, null, expected) && action === 'reset') {
         void root.STSettingsDialogs.notice(shadow,{message:tr('resetDone','相关链接已恢复默认。')});
       }
     }
@@ -300,6 +349,7 @@
       clearOrderMotion(previous);
       root.removeEventListener('blur', clearDrag);
       root.document.removeEventListener('visibilitychange', cancelHiddenDrag);
+      refreshWhenIdle();
     }
     function clearOrderMotion(state) {
       root.cancelAnimationFrame(state.frame);
@@ -383,7 +433,7 @@
       preview.inert = true;
       preview.classList.add('game-links-drag-preview');
       Object.assign(preview.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, font: root.getComputedStyle(state.row).font });
-      state.row.closest('.overlay').append(preview);
+      state.row.closest('[data-settings-dialog-host]').append(preview);
       state.preview = preview;
       state.started = true;
       state.row.classList.add('dragging');
@@ -477,7 +527,7 @@
       }
       return true;
     }
-    return Object.freeze({html,setConfig,handleClick,handleChange,handleInput,handlePointer,handleKeyDown});
+    return Object.freeze({html,setConfig,receiveConfig,handleClick,handleChange,handleInput,handlePointer,handleKeyDown});
   }
   root.STSettingsGameLinksPanel=Object.freeze({create});
 })(globalThis);

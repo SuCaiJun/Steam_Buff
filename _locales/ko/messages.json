@@ -1,4 +1,193 @@
 {
+  "settings_nav_group_common": {
+    "message": "기본"
+  },
+  "settings_nav_group_games": {
+    "message": "게임"
+  },
+  "settings_nav_group_tools": {
+    "message": "도구 및 서비스"
+  },
+  "settings_nav_group_data": {
+    "message": "데이터 및 지원"
+  },
+  "settings_nav_page_general": {
+    "message": "일반"
+  },
+  "settings_nav_page_account": {
+    "message": "계정"
+  },
+  "settings_nav_page_custom_names": {
+    "message": "사용자 지정 이름"
+  },
+  "settings_nav_page_game_info": {
+    "message": "게임 정보"
+  },
+  "settings_nav_page_prices": {
+    "message": "가격 및 이벤트"
+  },
+  "settings_nav_page_purchases": {
+    "message": "구매 및 지갑"
+  },
+  "settings_nav_page_review_filter": {
+    "message": "평가 필터"
+  },
+  "settings_nav_page_downloads": {
+    "message": "다운로드"
+  },
+  "settings_nav_page_translate": {
+    "message": "번역"
+  },
+  "settings_nav_page_ai_services": {
+    "message": "AI 서비스"
+  },
+  "settings_nav_page_automation": {
+    "message": "자동화"
+  },
+  "settings_nav_page_third_party_services": {
+    "message": "타사 서비스"
+  },
+  "settings_nav_page_sync_backup": {
+    "message": "동기화 및 백업"
+  },
+  "settings_nav_page_about": {
+    "message": "정보"
+  },
+  "settings_nav_block_appearance": {
+    "message": "모양"
+  },
+  "settings_nav_block_client_display": {
+    "message": "Steam 인터페이스"
+  },
+  "settings_nav_block_library_names": {
+    "message": "라이브러리 이름"
+  },
+  "settings_nav_block_store_names": {
+    "message": "상점 및 커뮤니티 이름"
+  },
+  "settings_nav_block_name_search": {
+    "message": "이름 검색"
+  },
+  "settings_nav_block_detail_layout": {
+    "message": "상세 정보 레이아웃"
+  },
+  "settings_nav_block_stats": {
+    "message": "평점 및 통계"
+  },
+  "settings_nav_block_game_links": {
+    "message": "관련 링크"
+  },
+  "settings_nav_block_collections": {
+    "message": "컬렉션"
+  },
+  "settings_nav_block_notes": {
+    "message": "게임 메모"
+  },
+  "settings_nav_block_price_history": {
+    "message": "가격 기록"
+  },
+  "settings_nav_block_price_forecast": {
+    "message": "가격 예측 및 비교"
+  },
+  "settings_nav_block_wishlist": {
+    "message": "찜 목록 카드"
+  },
+  "settings_nav_block_events": {
+    "message": "이벤트"
+  },
+  "settings_nav_block_checks": {
+    "message": "구매 전 확인"
+  },
+  "settings_nav_block_subscriptions": {
+    "message": "구독"
+  },
+  "settings_nav_block_family_library": {
+    "message": "가족이 보유한 게임"
+  },
+  "settings_nav_block_cart": {
+    "message": "장바구니 및 DLC"
+  },
+  "settings_nav_block_wallet": {
+    "message": "지갑 및 구매 내역"
+  },
+  "settings_nav_block_achievements": {
+    "message": "Steam 도전 과제"
+  },
+  "settings_nav_label_store_links": {
+    "message": "상점 상세 페이지에 관련 링크 표시"
+  },
+  "settings_nav_label_library_links": {
+    "message": "라이브러리에 관련 링크 표시"
+  },
+  "settings_nav_label_store_online": {
+    "message": "상점의 현재 플레이어 수"
+  },
+  "settings_nav_label_library_stats": {
+    "message": "라이브러리의 플레이어 통계"
+  },
+  "settings_nav_label_client_news": {
+    "message": "Steam 클라이언트 뉴스 번역"
+  },
+  "settings_nav_label_news_enabled": {
+    "message": "뉴스 팝업 번역 허용"
+  },
+  "settings_nav_lock_nameMode": {
+    "message": "Steam 정렬 이름에서 사용 가능"
+  },
+  "settings_theme_label": {
+    "message": "테마"
+  },
+  "settings_theme_light": {
+    "message": "라이트"
+  },
+  "settings_theme_dark": {
+    "message": "다크"
+  },
+  "settings_theme_readFailed": {
+    "message": "저장한 테마를 적용할 수 없습니다."
+  },
+  "settings_theme_saveFailed": {
+    "message": "테마를 저장할 수 없습니다."
+  },
+  "settings_center_back": {
+    "message": "설정으로 돌아가기"
+  },
+  "settings_center_loading": {
+    "message": "설정을 불러오는 중…"
+  },
+  "settings_center_unknownCategory": {
+    "message": "해당 항목을 찾지 못해 일반 설정을 열었습니다."
+  },
+  "settings_center_openFailed": {
+    "message": "설정을 열 수 없습니다."
+  },
+  "settings_center_cloudRegistrationFailed": {
+    "message": "백그라운드에 설정 페이지를 등록할 수 없습니다."
+  },
+  "settings_center_refreshFailed": {
+    "message": "업데이트된 설정을 읽을 수 없습니다."
+  },
+  "settings_center_savedEditTitle": {
+    "message": "다른 곳에서 이 항목을 업데이트했습니다"
+  },
+  "settings_center_savedEditBody": {
+    "message": "현재 저장된 내용을 확인하세요."
+  },
+  "settings_center_savedEditReview": {
+    "message": "변경 내용 확인"
+  },
+  "settings_center_savedEditDeleted": {
+    "message": "이 항목이 삭제되었습니다. 편집을 닫기 전에 초안을 복사할 수 있습니다."
+  },
+  "settings_center_editConflict": {
+    "message": "다른 곳에서 이 설정을 변경했습니다. 최신 내용을 확인한 후 다시 저장하세요."
+  },
+  "settings_center_storeNameLocation": {
+    "message": "상점 사용자 지정 이름 설정으로 이동"
+  },
+  "settings_center_aiServiceLocation": {
+    "message": "AI 서비스 설정으로 이동"
+  },
   "ai_chat_tool_checkout_preview": {
     "message": "Steam 결제 미리 보기"
   },
@@ -717,12 +906,6 @@
   "settings_category_client_desc": {
     "message": "Steam 클라이언트 라이브러리와 다운로드 페이지를 개선합니다. 이 페이지의 기능을 켜거나 끄면 Steam 클라이언트를 다시 시작해야 합니다."
   },
-  "settings_feature_settings_startup_animation_name": {
-    "message": "설정 센터 시작 애니메이션"
-  },
-  "settings_feature_settings_startup_animation_desc": {
-    "message": "설정 센터를 처음 열 때 로고 시작 애니메이션을 재생합니다."
-  },
   "settings_feature_store_detail_reminders_name": {
     "message": "스토어 상세 정보 알림 및 확인"
   },
@@ -1254,12 +1437,6 @@
   },
   "settings_drawer_expand": {
     "message": "펼치기"
-  },
-  "settings_drawer_collapseChildren": {
-    "message": "하위 기능 접기"
-  },
-  "settings_drawer_expandChildren": {
-    "message": "하위 기능 펼치기"
   },
   "settings_field_translate_scope_label": {
     "message": "범위"
@@ -8789,9 +8966,6 @@
   },
   "setup_failed": {
     "message": "설정을 완료하지 못했습니다. 다시 시도해 주세요."
-  },
-  "setup_centerClosed": {
-    "message": "설정을 닫았습니다. 이 탭을 닫아도 됩니다."
   },
   "settings_field_translate_aiTarget_label": {
     "message": "AI 번역 대상 언어"

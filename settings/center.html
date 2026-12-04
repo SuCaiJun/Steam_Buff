@@ -7,9 +7,9 @@
   <link rel="stylesheet" href="./center.css">
 </head>
 <body>
-  <main class="settings-page-state" aria-live="polite">
-    <p>设置中心已关闭，请关闭当前标签页。</p>
-  </main>
+  <div id="st-settings-root">
+    <main class="settings-page-state" role="status">正在读取设置…</main>
+  </div>
   <!-- defer 保持下列依赖顺序，并在 DOMContentLoaded 前完成执行。 -->
   <script defer src="../ai/config.js"></script>
   <script defer src="../shared/config.js"></script>
@@ -66,12 +66,11 @@
   <script defer src="./pages/account/view.js"></script>
   <script defer src="./pages/account/actions.js"></script>
   <script defer src="./pages/account.js"></script>
-  <script defer src="./startup-animation.js"></script>
   <script defer src="../shared/utils/html.js"></script>
   <script defer src="../shared/ui/search-combo.js"></script>
   <script defer src="./ui/assets.js"></script>
   <script defer src="./ui/styles.js"></script>
-  <script defer src="./ui/page-translate.js"></script>
+  <script defer src="../shared/dialog-lifecycle.js"></script>
   <script defer src="./ui/dialogs.js"></script>
   <script defer src="./pages/automation-instructions.js"></script>
   <script defer src="./pages/workflow-tools.js"></script>
@@ -82,8 +81,8 @@
   <script defer src="./settings-cloud-ui.js"></script>
   <script defer src="./ui/toast.js"></script>
   <script defer src="./ui/fields.js"></script>
+  <script defer src="./menu/navigation.js"></script>
   <script defer src="./ui/feature-row.js"></script>
-  <script defer src="./ui/scroll-targets.js"></script>
   <script defer src="../shared/review-regex.js"></script>
   <script defer src="./panels/review-filter.js"></script>
   <script defer src="./panels/search-suggestions.js"></script>
@@ -97,9 +96,7 @@
   <script defer src="./menu/search-index.js"></script>
   <script defer src="./menu/search.js"></script>
   <script defer src="./menu/shell.js"></script>
-  <script defer src="./menu/controller.js"></script>
   <script defer src="./menu/events.js"></script>
   <script defer src="./center.js"></script>
-  <script defer src="./floating-menu.js"></script>
 </body>
 </html>

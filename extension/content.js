@@ -29,16 +29,11 @@
   const RUN_VERSION = "steam-buff-runtime-v85";
   const RUN_PENDING = `${RUN_VERSION}:pending`;
   const EXCLUDED_STEAM_CLEANUP_SCRIPT = "steam/runtime/cleanup-stale.js";
-  const SETTINGS_OPEN_MESSAGE = "STEAM_BUFF_OPEN_SETTINGS";
-  const SETTINGS_LOAD_MARK = "__steamBuffSettingsChunk";
-  const SETTINGS_LOAD_PENDING = `${SETTINGS_LOAD_MARK}:pending`;
   const SETTINGS_RAIL_LOAD_MARK = "__steamBuffSettingsRailChunk";
   const SETTINGS_RAIL_LOAD_PENDING = `${SETTINGS_RAIL_LOAD_MARK}:pending`;
   const storeLoadState = { chunks: new Set(), files: new Set(), pending: null, notice: null };
   const CONTENT_BUNDLES = Object.freeze({
     steamContentDeps: "steam-content-deps",
-    settingsShared: "settings-shared",
-    settingsUi: "settings-ui",
     settingsRail: "settings-rail",
     storeRuntime: "store-runtime",
     communityTitleName: "community-title-name",
@@ -416,18 +411,7 @@
     return steamContentDepsReady();
   }
 
-  function settingsReady() {
-    return !!globalThis.STSettings?.catalog &&
-      !!globalThis.STSettings?.storage &&
-      !!globalThis.STSettings?.panelSnapshot &&
-      !!globalThis.STSettings?.cloud &&
-      !!globalThis.STAutomation && !!globalThis.STPromptPlans &&
-      !!globalThis.STSettingsMembership;
-  }
 
-  function canOpenSettingsUi() {
-    return globalThis.STPageContext?.settingsPage?.() === "settings-web";
-  }
 
   function injectContentBundle(bundle, meta = {}, options = {}) {
     const id = String(bundle || "").trim();
@@ -549,57 +533,6 @@
     }
   }
 
-  async function ensureSettingsShared() {
-    if (settingsReady()) {
-      return true;
-    }
-    await injectContentBundle(CONTENT_BUNDLES.settingsShared);
-    return settingsReady();
-  }
-
-  async function loadSettingsUi(reason = "manual-open") {
-    if (!canOpenSettingsUi()) {
-      log({
-        level: "info",
-        domain: "settings",
-        feature: "settings-loader",
-        event: "settings-runtime-inject-skipped",
-        message: "当前页面不允许打开设置中心，跳过完整面板加载",
-        meta: pageMeta({ reason }),
-      });
-      return false;
-    }
-    if (globalThis[SETTINGS_LOAD_MARK] === "ready") {
-      return true;
-    }
-    if (globalThis[SETTINGS_LOAD_MARK] === SETTINGS_LOAD_PENDING) {
-      return false;
-    }
-    globalThis[SETTINGS_LOAD_MARK] = SETTINGS_LOAD_PENDING;
-    try {
-      await ensureSettingsShared();
-      await injectContentBundle(CONTENT_BUNDLES.settingsUi);
-      globalThis[SETTINGS_LOAD_MARK] = "ready";
-      activateLightRuntime("settings", {
-        reason,
-        loadStrategy: "runtime-on-open",
-      });
-      return true;
-    } catch (error) {
-      globalThis[SETTINGS_LOAD_MARK] = "";
-      log({
-        level: "error",
-        domain: "settings",
-        feature: "settings-loader",
-        event: "settings-runtime-inject-failed",
-        message: "设置中心按需加载失败",
-        error,
-        meta: pageMeta({ reason }),
-      });
-      throw error;
-    }
-  }
-
   async function loadSettingsRail(reason = "light-boot") {
     if (globalThis[SETTINGS_RAIL_LOAD_MARK] === "ready") {
       return true;
@@ -635,85 +568,11 @@
     }
   }
 
-  function openSettings(category = "", options = {}) {
-    const requestId = String(Date.now());
-    const el = root();
-    if (el?.dataset) {
-      el.dataset.steamBuffOpenRequested = requestId;
-      if (category) {
-        el.dataset.steamBuffOpenCat = String(category);
-      }
-      if (options.filteredReviews === true) {
-        el.dataset.steamBuffOpenFilteredReviews = "1";
-      }
-    }
-    loadSettingsUi("manual-open")
-      .then((loaded) => {
-        if (!loaded) {
-          return;
-        }
-        const target = root();
-        if (!target) {
-          return;
-        }
-        if (category) {
-          target.dataset.steamBuffOpenCat = String(category);
-        }
-        if (options.filteredReviews === true) {
-          target.dataset.steamBuffOpenFilteredReviews = "1";
-        }
-        target.dispatchEvent(new CustomEvent("STSettingsOpen", {
-          detail: {
-            filteredReviews: options.filteredReviews === true,
-          },
-        }));
-      })
-      .catch(() => {});
-  }
-
-  function bindSettingsOpenRequest() {
-    try {
-      root()?.addEventListener?.("STSettingsOpenRequest", (event) => {
-        openSettings(event?.detail?.category || "", {
-          filteredReviews: event?.detail?.filteredReviews === true,
-        });
-      });
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "bind-settings-open-request-failed", message: "绑定设置打开请求失败", level: "error", phase: "bindSettingsOpenRequest" });
-    }
-  }
-
-  function bindSettingsOpenMessage() {
-    try {
-      if (globalThis.STMessageBus?.ready && globalThis.STMessageBus?.listen) {
-        globalThis.STMessageBus.listen(SETTINGS_OPEN_MESSAGE, (request) => {
-          openSettings(request.category || "");
-          return false;
-        }, {
-          owner: "extension:content",
-          key: "settings-open",
-        });
-        return;
-      }
-      chrome.runtime.onMessage.addListener((request) => {
-        if (request?.type !== SETTINGS_OPEN_MESSAGE) {
-          return false;
-        }
-        openSettings(request.category || "");
-        return false;
-      });
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "bind-settings-open-message-failed", message: "绑定设置消息入口失败", level: "error", phase: "bindSettingsOpenMessage" });
-    }
-  }
-
   function runLightBoot() {
     if (!shouldLightBoot()) {
       return;
     }
     watchPageLog();
-    bindSettingsOpenMessage();
-    bindSettingsOpenRequest();
     loadSettingsRail("light-boot").catch(() => {});
     activateLightRuntime("settings", {
       loadStrategy: "content-script-light-boot",
@@ -1559,7 +1418,7 @@
   async function openNameAccountCenter(data) {
     const response = await globalThis.STMessageBus.request({
       type: CHROMIUM_WINDOW_OPEN,
-      url: chrome.runtime.getURL(SETTINGS_CENTER_PAGE),
+      url: chrome.runtime.getURL(SETTINGS_CENTER_PAGE) + "?category=account",
       requestId: safeRid(data.rid),
     }, {
       timeoutMs: 10_000,
@@ -3036,8 +2895,6 @@
       STPerformanceMonitor.start();
     }
     watchPageLog();
-    bindSettingsOpenMessage();
-    bindSettingsOpenRequest();
     watchSettingsChanges();
     ensureSteamNewsTranslateBridge();
     ensureAchievementTranslateBridge();

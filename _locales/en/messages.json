@@ -1,4 +1,193 @@
 {
+  "settings_nav_group_common": {
+    "message": "General"
+  },
+  "settings_nav_group_games": {
+    "message": "Games"
+  },
+  "settings_nav_group_tools": {
+    "message": "Tools and services"
+  },
+  "settings_nav_group_data": {
+    "message": "Data and support"
+  },
+  "settings_nav_page_general": {
+    "message": "General"
+  },
+  "settings_nav_page_account": {
+    "message": "Account"
+  },
+  "settings_nav_page_custom_names": {
+    "message": "Custom names"
+  },
+  "settings_nav_page_game_info": {
+    "message": "Game information"
+  },
+  "settings_nav_page_prices": {
+    "message": "Prices and events"
+  },
+  "settings_nav_page_purchases": {
+    "message": "Purchases and wallet"
+  },
+  "settings_nav_page_review_filter": {
+    "message": "Review filter"
+  },
+  "settings_nav_page_downloads": {
+    "message": "Downloads"
+  },
+  "settings_nav_page_translate": {
+    "message": "Translation"
+  },
+  "settings_nav_page_ai_services": {
+    "message": "AI services"
+  },
+  "settings_nav_page_automation": {
+    "message": "Automation"
+  },
+  "settings_nav_page_third_party_services": {
+    "message": "Third-party services"
+  },
+  "settings_nav_page_sync_backup": {
+    "message": "Sync and backup"
+  },
+  "settings_nav_page_about": {
+    "message": "About"
+  },
+  "settings_nav_block_appearance": {
+    "message": "Appearance"
+  },
+  "settings_nav_block_client_display": {
+    "message": "Steam interface"
+  },
+  "settings_nav_block_library_names": {
+    "message": "Library names"
+  },
+  "settings_nav_block_store_names": {
+    "message": "Store and community names"
+  },
+  "settings_nav_block_name_search": {
+    "message": "Name search"
+  },
+  "settings_nav_block_detail_layout": {
+    "message": "Details layout"
+  },
+  "settings_nav_block_stats": {
+    "message": "Ratings and statistics"
+  },
+  "settings_nav_block_game_links": {
+    "message": "Related links"
+  },
+  "settings_nav_block_collections": {
+    "message": "Collections"
+  },
+  "settings_nav_block_notes": {
+    "message": "Game notes"
+  },
+  "settings_nav_block_price_history": {
+    "message": "Price history"
+  },
+  "settings_nav_block_price_forecast": {
+    "message": "Price forecasts and comparisons"
+  },
+  "settings_nav_block_wishlist": {
+    "message": "Wishlist cards"
+  },
+  "settings_nav_block_events": {
+    "message": "Events"
+  },
+  "settings_nav_block_checks": {
+    "message": "Pre-purchase checks"
+  },
+  "settings_nav_block_subscriptions": {
+    "message": "Subscriptions"
+  },
+  "settings_nav_block_family_library": {
+    "message": "Games owned by family"
+  },
+  "settings_nav_block_cart": {
+    "message": "Cart and DLC"
+  },
+  "settings_nav_block_wallet": {
+    "message": "Wallet and spending"
+  },
+  "settings_nav_block_achievements": {
+    "message": "Steam achievements"
+  },
+  "settings_nav_label_store_links": {
+    "message": "Show related links on store pages"
+  },
+  "settings_nav_label_library_links": {
+    "message": "Show related links in the library"
+  },
+  "settings_nav_label_store_online": {
+    "message": "Current players on the store"
+  },
+  "settings_nav_label_library_stats": {
+    "message": "Player statistics in the library"
+  },
+  "settings_nav_label_client_news": {
+    "message": "News translation in the Steam client"
+  },
+  "settings_nav_label_news_enabled": {
+    "message": "Allow news pop-up translation"
+  },
+  "settings_nav_lock_nameMode": {
+    "message": "Available with Steam sort names"
+  },
+  "settings_theme_label": {
+    "message": "Theme"
+  },
+  "settings_theme_light": {
+    "message": "Light"
+  },
+  "settings_theme_dark": {
+    "message": "Dark"
+  },
+  "settings_theme_readFailed": {
+    "message": "Could not apply the saved theme."
+  },
+  "settings_theme_saveFailed": {
+    "message": "Could not save the theme."
+  },
+  "settings_center_back": {
+    "message": "Back to settings"
+  },
+  "settings_center_loading": {
+    "message": "Loading settings…"
+  },
+  "settings_center_unknownCategory": {
+    "message": "That section was not found. General settings are open."
+  },
+  "settings_center_openFailed": {
+    "message": "Could not open settings."
+  },
+  "settings_center_cloudRegistrationFailed": {
+    "message": "Could not register the settings page with the extension."
+  },
+  "settings_center_refreshFailed": {
+    "message": "Could not read the updated settings."
+  },
+  "settings_center_savedEditTitle": {
+    "message": "This item was updated elsewhere"
+  },
+  "settings_center_savedEditBody": {
+    "message": "Review the current saved values."
+  },
+  "settings_center_savedEditReview": {
+    "message": "I reviewed the changes"
+  },
+  "settings_center_savedEditDeleted": {
+    "message": "This item was deleted. You can copy your draft before closing the editor."
+  },
+  "settings_center_editConflict": {
+    "message": "This setting was updated elsewhere. Review the latest values before saving again."
+  },
+  "settings_center_storeNameLocation": {
+    "message": "Go to Store custom names"
+  },
+  "settings_center_aiServiceLocation": {
+    "message": "Go to AI service settings"
+  },
   "ai_chat_tool_checkout_preview": {
     "message": "Preview Steam Checkout"
   },
@@ -717,12 +906,6 @@
   "settings_category_client_desc": {
     "message": "Steam client library and download page enhancements require restarting the Steam client when features on this page are enabled or disabled."
   },
-  "settings_feature_settings_startup_animation_name": {
-    "message": "Settings Startup Animation"
-  },
-  "settings_feature_settings_startup_animation_desc": {
-    "message": "Play the logo startup animation the first time the settings center opens."
-  },
   "settings_feature_store_detail_reminders_name": {
     "message": "Store Detail Reminders and Checks"
   },
@@ -1254,12 +1437,6 @@
   },
   "settings_drawer_expand": {
     "message": "Expand"
-  },
-  "settings_drawer_collapseChildren": {
-    "message": "Collapse subfeatures"
-  },
-  "settings_drawer_expandChildren": {
-    "message": "Expand subfeatures"
   },
   "settings_field_translate_scope_label": {
     "message": "Scope"
@@ -8789,9 +8966,6 @@
   },
   "setup_failed": {
     "message": "Couldn’t finish setup. Please try again."
-  },
-  "setup_centerClosed": {
-    "message": "Settings closed. You can close this tab."
   },
   "settings_field_translate_aiTarget_label": {
     "message": "AI translation target"

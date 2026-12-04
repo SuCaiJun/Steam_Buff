@@ -11,7 +11,7 @@
 (() => {
   "use strict";
 
-  const openPanels = new WeakMap();
+  const surfaces = new WeakMap();
   const timeouts = new WeakMap();
 
   function text(key, fallback) {
@@ -19,24 +19,24 @@
   }
 
   function capture(shadow) {
-    const overlay = shadow?.querySelector(".overlay");
-    if (!overlay) return;
-    let scope = openPanels.get(overlay);
+    const host = shadow?.querySelector("[data-settings-dialog-host]");
+    if (!host) return;
+    let scope = surfaces.get(host);
     if (!scope) {
       scope = new AbortController();
-      openPanels.set(overlay, scope);
+      surfaces.set(host, scope);
     }
     return scope.signal;
   }
 
-  function dismiss(overlay) {
-    openPanels.get(overlay)?.abort();
-    openPanels.delete(overlay);
-    for (const status of overlay.querySelectorAll("[data-settings-inline-result]")) setStatus(status);
+  function dismiss(host) {
+    surfaces.get(host)?.abort();
+    surfaces.delete(host);
+    for (const status of host.querySelectorAll("[data-settings-inline-result]")) setStatus(status);
   }
 
   function isCurrent(node, signal) {
-    return !!node?.isConnected && !signal?.aborted && !node.closest(".overlay[hidden], .overlay:not(.open)");
+    return !!node?.isConnected && !signal?.aborted && !node.closest("[data-settings-dialog-host][hidden]");
   }
 
   function setStatus(node, message = "", tone = "", signal) {

@@ -249,17 +249,18 @@
       }
     }
 
-    function section(title, fields, surface) {
+    function section(title, fields, surface, extra = "") {
       return `
         <section class="translate-card section-card">
           <div class="section-header">
             <div class="dot"></div>
             <div class="title">${esc(title)}</div>
           </div>
+          ${extra}
           <div class="translate-grid">
             ${fields.map((field) => `
               <div class="translate-row form-row" data-translate-row="${escAttr(field.key)}" ${fieldVisible(field) ? "" : "hidden"}>
-                <span class="translate-label label">${esc(root.STSettingsFields?.label?.(field) || field.label)}</span>
+                <span class="translate-label label">${esc(field.key === "newsPopup" ? uiText("settings.nav.label.news-enabled", "允许新闻弹窗翻译") : (root.STSettingsFields?.label?.(field) || field.label))}</span>
                 <span class="translate-value control">${input(field)}</span>
               </div>
               ${field.key === bindings[surface].method ? bindingRows(surface) : ""}
@@ -269,7 +270,7 @@
       `;
     }
 
-    function html(cat) {
+    function html(cat, newsFeature = "") {
       const fields = getFields();
       const selectionKeys = new Set([
         "selection",
@@ -290,7 +291,7 @@
         <div class="translate-form">
           ${section(uiText("settings.translate.wholePage", "整页翻译"), base, "page")}
           ${section(uiText("settings.translate.selection", "划词翻译"), selection, "selection")}
-          ${section(uiText("settings.translate.newsPopup", "Steam 新闻弹窗翻译"), news, "news")}
+          ${section(uiText("settings.translate.newsPopup", "Steam 新闻弹窗翻译"), news, "news", newsFeature)}
           <div class="translate-actions form-footer">
             <span class="settings-action-status is-brief" data-save-status role="status"></span>
             <button class="translate-save btn btn-blue" type="button">${esc(uiText("common.saveSettings", "保存设置"))}</button>

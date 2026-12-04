@@ -151,7 +151,7 @@
   function senderAllowed(sender) {
     if (sender?.id !== chrome.runtime.id || typeof sender.url !== "string" || (sender.frameId !== undefined && sender.frameId !== 0)) return false;
     const url = new URL(sender.url);
-    return url.href === chrome.runtime.getURL("settings/center.html")
+    return (url.protocol === "chrome-extension:" && url.hostname === chrome.runtime.id && url.pathname === "/settings/center.html")
       || (url.protocol === "https:" && CFG.matchers.isSteamTranslateHost(url.hostname));
   }
 

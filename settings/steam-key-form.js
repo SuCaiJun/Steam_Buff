@@ -16,14 +16,10 @@
   if (window.parent === window || window.parent !== window.top || !URL.canParse(requestedParent)) return;
   const parentUrl = new URL(requestedParent);
   const extensionOrigin = "chrome-extension://" + chrome.runtime.id;
-  const match = STConfig.matchers;
-  const local = parentUrl.protocol === "chrome-extension:" && parentUrl.hostname === chrome.runtime.id;
-  const web = parentUrl.protocol === "https:" && (match.isSteamPoweredLikeHost(parentUrl.hostname) ||
-    match.isSteamCommunityLikeHost(parentUrl.hostname));
-  if (!local && !web) return;
-  const parentOrigin = local ? extensionOrigin : parentUrl.origin;
   const actualParent = location.ancestorOrigins?.[0];
-  if (actualParent && actualParent !== parentOrigin) return;
+  if (parentUrl.protocol !== "chrome-extension:" || parentUrl.hostname !== chrome.runtime.id ||
+      (actualParent && actualParent !== extensionOrigin) ||
+      window.parent.location.pathname !== "/settings/center.html") return;
 
   const log = STLoggerFactory.createLogger("settings", "steam-key-form");
   const text = (key, fallback, params) => STI18n.text(key, fallback, params);
@@ -31,7 +27,7 @@
 
   // 布局和编辑状态可跨文档通知，密钥操作在扩展文档内执行。
   function post(action, details = {}) {
-    window.parent.postMessage({ type: "steam-buff-steam-key-form", action, ...details }, parentOrigin);
+    window.parent.postMessage({ type: "steam-buff-steam-key-form", action, ...details }, extensionOrigin);
   }
 
   function steamTestMessage(reply) {
@@ -59,6 +55,9 @@
 
   async function mount() {
     await STI18n.ready();
+    const themes = STTheme.settings;
+    const applyTheme = id => themes.apply(document.documentElement, id ?? themes.defaultId);
+    applyTheme((await chrome.storage.local.get(themes.key))[themes.key]);
     const host = document.createElement("div");
     const shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
@@ -71,6 +70,7 @@
         background: var(--st-color-steam-property-window);
       }
       [data-steam-key-form] { background: var(--st-color-bg-card); }
+      [data-steam-key-form] .btn-blue { color: var(--st-settings-accent-text); }
       @media (min-width: 460px) {
         [data-steam-key-form] .settings-row { flex-direction: row; align-items: center; gap: 16px; }
         [data-steam-key-form] .settings-value { width: auto; justify-content: flex-end; }
@@ -178,9 +178,10 @@
     });
     test.addEventListener("click", event => { if (event.isTrusted) void run("test"); });
     clear.addEventListener("click", event => { if (event.isTrusted) credential.clear(); });
-    shadow.addEventListener("keydown", event => {
-      if (event.isTrusted && event.key === "Escape" && !event.isComposing) post("close");
-    });
+    const onTheme = (changes, area) => {
+      if (area === "local" && changes[themes.key]) applyTheme(changes[themes.key].newValue);
+    };
+    chrome.storage.onChanged.addListener(onTheme);
     window.addEventListener(STI18n.CHANGE_EVENT, applyLocale, { signal: lifetime.signal });
     applyLocale();
     document.body.append(host);
@@ -194,7 +195,12 @@
     };
     const observer = new ResizeObserver(reportLayout);
     observer.observe(form);
-    window.addEventListener("pagehide", () => { lifetime.abort(); observer.disconnect(); }, { once: true });
+    window.addEventListener("pagehide", event => {
+      if (event.persisted) return;
+      lifetime.abort();
+      observer.disconnect();
+      chrome.storage.onChanged.removeListener(onTheme);
+    });
     reportLayout();
 
     async function refreshKeyLength() {
