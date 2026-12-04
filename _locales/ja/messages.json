@@ -155,6 +155,30 @@
   "settings_center_unknownCategory": {
     "message": "指定の項目が見つからないため、一般設定を表示しています。"
   },
+  "settings_apply_aiJobUpdateFailed": {
+    "message": "AI モジュールはオフになりました。関連タスクの状態を更新できませんでした。$error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_failed": {
+    "message": "未適用 · $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_bindingInvalid": {
+    "message": "$error$。互換性のある AI サービスとプロンプトを選んでください。",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
   "settings_center_openFailed": {
     "message": "設定を開けませんでした。"
   },

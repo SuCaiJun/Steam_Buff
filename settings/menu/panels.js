@@ -104,9 +104,7 @@
           storage,
           config: getConfig("searchSuggestion"),
           esc,
-          dialog,
           fieldInput,
-          savePrompt,
           onConfigChange: (next) => setConfig("searchSuggestion", next),
         });
       }
@@ -137,8 +135,6 @@
           config: getConfig("translate"),
           esc,
           escAttr,
-          dialog,
-          savePrompt,
           fieldInput,
           masterItemHtml: deps.masterItemHtml,
           getAiConfig: () => getConfig("ai"),

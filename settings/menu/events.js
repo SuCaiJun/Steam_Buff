@@ -69,6 +69,8 @@
     addDisposer(search.dispose);
 
     async function confirmNavigation(signal) {
+      await root.STSettingsFields.waitForAutoApply(shadow);
+      if (signal?.aborted) return false;
       if (!shell.hasDraft(shadow)) return true;
       return await root.STSettingsDialogs.dialog(shadow, {
         native: true,
@@ -442,14 +444,6 @@
         return;
       }
 
-      if (panels.translate().handleClick(event, shadow)) {
-        return;
-      }
-
-      if (panels.searchSuggestion().handleClick(event, shadow)) {
-        return;
-      }
-
       if (panels.ai().handleClick(event, shadow)) {
         return;
       }
@@ -564,10 +558,6 @@
       }
 
       if (panels.ai().handleChange(event, shadow)) {
-        return;
-      }
-
-      if (panels.translate().handleChange(event, shadow)) {
         return;
       }
 

@@ -106,11 +106,14 @@
 
   // 只记录用户动过的控件，异步填充下拉选项或回显已存数值不会产生草稿。
   const editedControls = new WeakSet();
+  const appliedControls = new WeakMap();
   const editable = 'input, textarea, select, [contenteditable="true"]';
+  const editValue = control => ["checkbox", "radio"].includes(control.type) ? control.checked : control.value;
   function recordEdit(control) {
     if (control.matches?.(editable) &&
         !control.matches('[data-ui-locale], [data-update-hours], [data-setting-mode-option], [data-game-links-columns]')) {
-      editedControls.add(control);
+      if (appliedControls.has(control) && appliedControls.get(control) === editValue(control)) acceptEdit(control);
+      else editedControls.add(control);
     }
   }
   function acceptEdit(control) {
@@ -118,6 +121,149 @@
   }
   function hasEdits(scope) {
     return Array.from(scope.querySelectorAll(editable)).some(control => editedControls.has(control));
+  }
+
+  const applying = new WeakMap();
+  const autoApplyScopes = new WeakSet();
+  let applyErrorId = 0;
+
+  /** 等待当前设置页已提交的更改，再判断是否还有未保存的输入。 */
+  async function waitForAutoApply(shadow) {
+    while (applying.has(shadow)) await applying.get(shadow);
+  }
+
+  /** 提交一个字段或一组相互依赖的字段，成功后用实际保存值回显。 */
+  function bindAutoApply(scope, { selector, key, group = key, save, feature, onChange }) {
+    if (autoApplyScopes.has(scope)) return;
+    autoApplyScopes.add(scope);
+    const shadow = scope.getRootNode();
+    const controls = [...scope.querySelectorAll(selector)];
+    const groups = new Map();
+    const saved = new Map();
+    const log = globalThis.STLoggerFactory.createLogger("settings", feature);
+    const read = control => control.type === "checkbox" ? control.checked : control.value;
+    for (const control of controls) {
+      appliedControls.set(control, editValue(control));
+      if (control.type !== "radio" || control.checked) saved.set(key(control), read(control));
+    }
+
+    function clearError(state) {
+      if (!state.error) return;
+      const { control, note } = state.error;
+      const descriptions = (control.getAttribute("aria-describedby") || "").split(/\s+/)
+        .filter(id => id && id !== note.id);
+      if (descriptions.length) control.setAttribute("aria-describedby", descriptions.join(" "));
+      else control.removeAttribute("aria-describedby");
+      note.remove();
+      state.error = null;
+    }
+
+    function showIssue(state, control, message, tone) {
+      const note = control.ownerDocument.createElement("small");
+      note.id = `st-apply-error-${++applyErrorId}`;
+      note.className = "settings-apply-error settings-action-status";
+      note.dataset.tone = tone;
+      note.setAttribute("role", "alert");
+      const description = control.getAttribute("aria-describedby");
+      control.setAttribute("aria-describedby", description ? `${description} ${note.id}` : note.id);
+      note.textContent = message;
+      (control.closest(".form-row") || control.parentElement).append(note);
+      state.error = { control, note };
+    }
+
+    function confirmValue(state, id, edit, value) {
+      const { control } = edit;
+      const display = control.type === "checkbox" ? value : String(value);
+      saved.set(id, display);
+      const sameField = controls.filter(candidate => key(candidate) === id);
+      for (const candidate of sameField) {
+        appliedControls.set(candidate, candidate.type === "radio" ? candidate.value === display : display);
+        recordEdit(candidate);
+      }
+      if (state.draft.get(id) !== edit) return;
+      state.draft.delete(id);
+      if (!control.isConnected || read(control) !== edit.value ||
+          (control.type === "radio" && !control.checked)) return;
+      if (control.type === "checkbox") control.checked = display;
+      else if (control.type !== "radio") control.value = display;
+      sameField.forEach(acceptEdit);
+      onChange?.(control);
+    }
+
+    function commit(control) {
+      if (control.disabled || (control.type === "radio" && !control.checked)) return;
+      const id = key(control), groupId = group(control), value = read(control);
+      if (!groups.has(groupId)) groups.set(groupId, { draft: new Map(), ticket: 0 });
+      const state = groups.get(groupId);
+      if (state.busy && state.draft.get(id)?.value === value) return;
+      clearError(state);
+      state.draft.set(id, { control, value });
+      const ticket = ++state.ticket;
+      state.busy = true;
+      const pending = Promise.resolve(applying.get(shadow)).then(async () => {
+        if (state.ticket !== ticket) return;
+        const edits = [...state.draft];
+        const patch = Object.fromEntries(edits.filter(([id, edit]) => saved.get(id) !== edit.value)
+          .map(([id, edit]) => [id, edit.value]));
+        const row = control.closest(".form-row");
+        let operationId;
+        try {
+          let result = {};
+          if (Object.keys(patch).length) {
+            row?.setAttribute("aria-busy", "true");
+            operationId = globalThis.STLoggerFactory.createOperationId();
+            result = await save(patch, { operationId }, groupId);
+            if (!result || Object.keys(patch).some(id => !Object.hasOwn(result, id)))
+              throw new Error(text("common.saveFailed", "保存失败"));
+          }
+          for (const [id, edit] of edits) {
+            confirmValue(state, id, edit, Object.hasOwn(patch, id) ? result[id] : edit.value);
+          }
+          if (result.applyWarning && state.ticket === ticket && control.isConnected)
+            showIssue(state, control, result.applyWarning, "warning");
+        } catch (error) {
+          log.error("settings-auto-apply-failed", "自动应用设置失败", { operationId, error });
+          for (const [, { control }] of edits) recordEdit(control);
+          if (state.ticket === ticket && control.isConnected) {
+            const detail = error.code === "PROMPT_INVALID"
+              ? text("settings.apply.bindingInvalid", "$error$。请选择匹配的 AI 服务与提示词。", { error: error.message })
+              : error.message;
+            showIssue(state, control, text("settings.apply.failed", "未应用 · $error$", { error: detail }), "error");
+          }
+        } finally {
+          row?.removeAttribute("aria-busy");
+          if (state.ticket === ticket) state.busy = false;
+        }
+      });
+      applying.set(shadow, pending);
+      void pending.then(() => {
+        if (applying.get(shadow) === pending) applying.delete(shadow);
+      });
+    }
+
+    scope.addEventListener("change", event => {
+      if (!event.target.matches(selector)) return;
+      onChange?.(event.target);
+      commit(event.target);
+    });
+    scope.addEventListener("keydown", event => {
+      const control = event.target;
+      if (event.key !== "Enter" || event.isComposing || !control.matches(selector) ||
+          !["text", "number"].includes(control.type)) return;
+      event.preventDefault();
+      commit(control);
+    });
+
+    return function syncAppliedValue(control, value) {
+      const id = key(control);
+      const display = control.type === "checkbox" ? value : String(value);
+      saved.set(id, display);
+      appliedControls.set(control, display);
+      if (groups.get(group(control))?.draft.has(id)) return;
+      if (control.type === "checkbox") control.checked = display;
+      else control.value = display;
+      acceptEdit(control);
+    };
   }
 
   const credentialEditors = new WeakMap();
@@ -180,7 +326,7 @@
   }
 
   const api = Object.freeze({ fieldInput, label, localizedField, optionHtml, credentialMask, showCredentialMask, setSavedCredential, credentialValue,
-    recordEdit, acceptEdit, hasEdits, editableCredential });
+    recordEdit, acceptEdit, hasEdits, bindAutoApply, waitForAutoApply, editableCredential });
   globalThis.STSettingsFields = api;
 
   if (typeof module === "object" && module.exports) {

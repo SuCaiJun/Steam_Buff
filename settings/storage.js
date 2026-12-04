@@ -771,7 +771,9 @@
   }
 
   async function configureAi(action, value, diagnostics = {}) {
-    const message = { type: "AUTOMATION", action, value, operationId: diagnostics.operationId };
+    const message = { type: "AUTOMATION", action, value, operationId: diagnostics.operationId,
+      ...(diagnostics.registryOnly === true && { registryOnly: true }),
+      ...(diagnostics.returnValues === true && { returnValues: true }) };
     if (globalThis.STBackgroundAutomation) return globalThis.STBackgroundAutomation.configureAi(message, diagnostics);
     const response = await globalThis.STMessageBus.request(message, { timeoutMs: 120000, logFailures: false });
     if (response?.success !== true) throw Object.assign(new Error(response?.error || "AI 与翻译设置保存失败"), { code: response?.errorCode });
@@ -779,12 +781,20 @@
   }
 
   async function setTranslate(values, diagnostics = {}) {
-    await configureAi("save-translate", values, diagnostics);
-    return true;
+    const saved = await configureAi("save-translate", values, diagnostics);
+    return diagnostics.returnValues === true ? saved : true;
   }
 
   function setChatPreferences(values, diagnostics = {}) {
     return configureAi("save-chat-preferences", values, diagnostics);
+  }
+
+  function setAiPreferences(values, diagnostics = {}) {
+    return configureAi("save-ai-preferences", values, diagnostics);
+  }
+
+  function setTaskBinding(scene, values, diagnostics = {}) {
+    return configureAi("save-task-binding", { scene, values }, diagnostics);
   }
 
   async function getReviewFilter() {
@@ -880,6 +890,7 @@
     const data = {};
 
     for (const id of Object.keys(searchSuggestionDefaults())) {
+      if (diagnostics.partial && !Object.hasOwn(values, id)) continue;
       data[searchSuggestionKey(id)] = next[id];
     }
 
@@ -936,13 +947,13 @@
   }
 
   /** 三处关联配置在后台串行校验后一次写入，避免迁移或导入留下悬空引用 */
-  async function writeAiSettings({ ai, translate, workflow, familyFeature, setupLocale, gameLinks, finishPendingConnection, toolCredentials, chatPromptId, aiSearch }, diagnostics = {}) {
+  async function writeAiSettings({ ai, aiPreferences, translate, workflow, familyFeature, setupLocale, gameLinks, finishPendingConnection, toolCredentials, chatPromptId, aiSearch }, diagnostics = {}) {
     const data = translate ? translatePatch(translate) : {};
+    let flags = aiPreferences;
     if (ai) {
       const model = globalThis.STAI;
       const { enabled, aiConcurrency, ...registry } = model.serviceSettings(ai);
-      if (typeof enabled === "boolean") data[aiKey("enabled")] = enabled;
-      if (typeof aiConcurrency === "number") data[aiKey("aiConcurrency")] = aiConcurrency;
+      if (!diagnostics.registryOnly) flags = { enabled, aiConcurrency };
       const existing = diagnostics.onboardingOnly
         ? await get([SETUP_KEY, model.SERVICES_KEY, model.ONBOARDING_CONNECTION_KEY], { strict: true }) : null;
       if (existing && !existing[SETUP_KEY] && !Object.hasOwn(existing, model.SERVICES_KEY)) {
@@ -958,6 +969,8 @@
         data[model.SERVICES_KEY] = registry;
       }
     }
+    if (typeof flags?.enabled === "boolean") data[aiKey("enabled")] = flags.enabled;
+    if (typeof flags?.aiConcurrency === "number") data[aiKey("aiConcurrency")] = flags.aiConcurrency;
     if (finishPendingConnection) data[globalThis.STAI.ONBOARDING_CONNECTION_KEY] = null;
     if (workflow) data[globalThis.STAutomation.KEY] = workflow;
     if (toolCredentials) data[globalThis.STAutomation.TOOL_CREDENTIALS_KEY] = toolCredentials;
@@ -1404,6 +1417,8 @@
     getChatConfiguration,
     getChatPromptId,
     setChatPreferences,
+    setAiPreferences,
+    setTaskBinding,
     setAi,
     setAiSearch,
     writeAiSettings,

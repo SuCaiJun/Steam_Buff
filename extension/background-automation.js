@@ -26,6 +26,7 @@
     frameQueue = Promise.resolve(),
     alarmQueue = Promise.resolve(),
     reconciling = null,
+    reconcileGeneration = 0,
     resetTask = null,
     resetReason = null,
     accountBinding = null,
@@ -2852,9 +2853,8 @@
     }
     return next;
   }
-  function validateLinks(next, prior, replace) {
-    const { ai, translate, workflow } = next;
-    const validateLink = (link, old, label, active = true, enabling = false) => {
+  function bindingValidator({ ai, workflow }, prior, replace) {
+    return (link, old, label, active = true, enabling = false) => {
       if (!root.STAI.isServiceId(link.serviceId) ||
         ((link.promptId !== "" || active) && !root.STAI.isPromptId(link.promptId)))
         throw new TypeError(label + "的 AI 绑定格式无效");
@@ -2875,7 +2875,11 @@
         oldService?.revision !== service.revision || oldPlan?.revision !== plan.revision)
         root.STPromptPlans.validate(plan, service.protocol);
     };
+  }
 
+  function validateLinks(next, prior, replace) {
+    const { translate, workflow } = next;
+    const validateLink = bindingValidator(next, prior, replace);
     const before = featureLinks(prior.workflow, prior.translate);
     featureLinks(workflow, translate).forEach((link, index) => validateLink(link, before[index], link.label));
     for (const rule of [...workflow.workflows, ...workflow.tools, ...workflow.libraries ?? []]) {
@@ -3248,7 +3252,10 @@
       workflow = model.restoreFamilySchedule(base, patch.familySettings,
         patch.familyFeature !== false, initial, family);
     }
-    const ai = patch.ai ? reviseServices(patch.ai, oldAi, diagnostics.replace) : oldAi;
+    const sourceAi = diagnostics.registryOnly
+      ? { ...patch.ai, enabled: oldAi.enabled, aiConcurrency: oldAi.aiConcurrency }
+      : patch.ai;
+    const ai = sourceAi ? reviseServices(sourceAi, oldAi, diagnostics.replace) : oldAi;
     if (diagnostics.onboardingOnly) {
       const config = root.STAI;
       const previous = config.serviceSettings(oldAi);
@@ -3345,12 +3352,12 @@
   }
 
   async function publishNativeConfig(current, next, operationId, awaitingSteam = false) {
-    const frame = (await chrome.storage.session.get(FRAME_KEY))[FRAME_KEY];
-    if (!frame) return awaitingSteam;
-    const revisions = new Map(current.triggers.map((rule) => [rule.id, rule.revision]));
-    const resetRegex = next.epoch !== current.epoch || next.triggers.length !== current.triggers.length ||
-      next.triggers.some((rule) => revisions.get(rule.id) !== rule.revision);
     try {
+      const frame = (await chrome.storage.session.get(FRAME_KEY))[FRAME_KEY];
+      if (!frame) return awaitingSteam;
+      const revisions = new Map(current.triggers.map((rule) => [rule.id, rule.revision]));
+      const resetRegex = next.epoch !== current.epoch || next.triggers.length !== current.triggers.length ||
+        next.triggers.some((rule) => revisions.get(rule.id) !== rule.revision);
       await services.native(frame, "configuration", model.nativeConfig(next, resetRegex));
       return false;
     } catch (error) {
@@ -3437,6 +3444,87 @@
       return (await persistSettings({ workflow: { ...current, tools } }, { reason: "set-ai-tool-enabled" })).workflow;
     });
   }
+
+  async function saveAiPreferences(values, diagnostics) {
+    const entries = Object.entries(values ?? {});
+    if (!entries.length || entries.some(([key, value]) => key === "enabled" ? typeof value !== "boolean"
+      : key !== "aiConcurrency" || !Number.isInteger(value) || value < 1 || value > 10))
+      throw new TypeError("AI 模块设置无效");
+    const storage = root.STSettings.storage;
+    const current = await storage.getAiFlags();
+    const changed = Object.fromEntries(entries.filter(([key, value]) => value !== current[key]));
+    if (!Object.keys(changed).length) return current;
+    await storage.writeAiSettings({ aiPreferences: changed }, diagnostics);
+    const saved = { ...current, ...changed };
+    if (changed.enabled === false) {
+      try {
+        for (const job of await store.byStatus(activeStates)) {
+          if (job.service) await finish(job.id, "expired");
+        }
+      } catch (error) {
+        log.error("ai-disabled-job-update-failed", "AI 模块已关闭，更新任务状态失败", { operationId: diagnostics.operationId, error });
+        return { ...saved, jobUpdateError: error.message || String(error) };
+      }
+    }
+    log.info("ai-preferences-save-success", "AI 模块设置已保存", { operationId: diagnostics.operationId });
+    return saved;
+  }
+
+  async function saveTranslationFields(values, diagnostics) {
+    const storage = root.STSettings.storage;
+    const current = await storage.getTranslate();
+    const fields = Object.entries(values ?? {});
+    if (!fields.length || fields.some(([key, value]) => !Object.hasOwn(current, key) || typeof value !== typeof current[key]))
+      throw new TypeError("翻译设置无效");
+    const next = { ...current, ...values };
+    if (next.service === "steam-buff.ai") next.select = false;
+    const changed = Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== current[key]));
+    if (!Object.keys(changed).length) return next;
+
+    const bindings = Object.entries(root.STAI.TRANSLATION).filter(([, { service, prompt, webPrompt }]) =>
+      [service, prompt, webPrompt].some(key => key && Object.hasOwn(changed, key)));
+    if (bindings.length) {
+      const [ai, workflow] = await Promise.all([storage.getAi(), storage.getWorkflow()]);
+      const config = { ai, workflow };
+      const validate = bindingValidator(config, config, false);
+      for (const [surface, { service, prompt, webPrompt }] of bindings) {
+        for (const key of [prompt, webPrompt]) {
+          if (!key || (!Object.hasOwn(changed, service) && !Object.hasOwn(changed, key))) continue;
+          validate({ serviceId: next[service], promptId: next[key] },
+            { serviceId: current[service], promptId: current[key] }, translateNames[surface]);
+        }
+      }
+    }
+    await storage.writeAiSettings({ translate: changed }, diagnostics);
+    log.info("translation-fields-save-success", "翻译设置已保存", { operationId: diagnostics.operationId });
+    return next;
+  }
+
+  async function saveTaskBinding({ scene, values } = {}, diagnostics) {
+    const tasks = root.STAI.MANUAL_TASKS;
+    const entries = Object.entries(values ?? {});
+    if (!Object.hasOwn(tasks, scene) || !entries.length || entries.some(([key, value]) =>
+      key === "serviceId" ? !root.STAI.isServiceId(value) : key !== "promptId" || !root.STAI.isPromptId(value)))
+      throw new TypeError("手动任务的 AI 绑定无效");
+    const storage = root.STSettings.storage;
+    const [current, ai] = await Promise.all([storage.getWorkflow(), storage.getAi()]);
+    const previous = current.bindings[scene];
+    if (entries.every(([key, value]) => previous[key] === value)) return previous;
+    const binding = { ...previous, ...values };
+    const config = { ai, workflow: current };
+    bindingValidator(config, config, false)(binding, previous, tasks[scene]);
+    const next = { ...current, revision: current.revision + 1, bindings: { ...current.bindings, [scene]: binding } };
+    const activePass = reconciling;
+    const generation = reconcileGeneration;
+    await storage.writeAiSettings({ workflow: next }, diagnostics);
+    // 与定时认领重叠时，补上可能因旧修订提前结束的这一轮检查。
+    if (activePass || reconcileGeneration !== generation) requestReconcile();
+    // Steam 事件带配置修订号，手动任务绑定变化也需要发布新修订号。
+    await publishNativeConfig(current, next, diagnostics.operationId);
+    log.info("ai-task-binding-save-success", "手动任务的 AI 绑定已保存", { operationId: diagnostics.operationId, scene });
+    return binding;
+  }
+
   /** 编辑器、引导与导入共用配置锁，旧快照无法覆盖其他窗口的保存 */
   async function configureAi(request, diagnostics = {}) {
     if (!diagnostics.onboardingOnly) await requireSetup();
@@ -3448,8 +3536,14 @@
           if (typeof request.seedAiConnectionName !== "boolean") throw new TypeError("安装引导的 AI 连接名称状态无效");
           options.seedAiConnectionName = request.seedAiConnectionName;
         }
-        return configExclusive(async () => (await persistSettings({ ai: request.value }, options)).ai);
+        return configExclusive(async () => (await persistSettings({ ai: request.value },
+          { ...options, registryOnly: !options.onboardingOnly && request.registryOnly === true })).ai);
+      case "save-ai-preferences":
+        return configExclusive(() => saveAiPreferences(request.value, options));
+      case "save-task-binding":
+        return configExclusive(() => saveTaskBinding(request.value, options));
       case "save-translate":
+        if (request.returnValues === true) return configExclusive(() => saveTranslationFields(request.value, options));
         await configExclusive(() => persistSettings({ translate: request.value }, options));
         return true;
       case "save-chat-preferences": {
@@ -3534,6 +3628,7 @@
   async function reconcile() {
     if (resetReason) return;
     if (reconciling) return reconciling;
+    reconcileGeneration += 1;
     reconciling = (async () => {
       const now = Date.now();
       for (const job of await store.dueRuns(now)) await expireTimedJob(job.id, now);
@@ -3727,7 +3822,7 @@
       } catch (error) { if (controller.signal.aborted) return { cancelled: true, ...(writes.pending && { uncertain: true }) }; throw error; }
       finally { previews.delete(previewKey); }
     }
-    if (["save-ai-services", "save-translate", "save-chat-preferences", "apply-ai-settings"].includes(request.action))
+    if (["save-ai-services", "save-ai-preferences", "save-task-binding", "save-translate", "save-chat-preferences", "apply-ai-settings"].includes(request.action))
       return configureAi(request);
     if (request.action === "prompt-references") {
       await initialization;

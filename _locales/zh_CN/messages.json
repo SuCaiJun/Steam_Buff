@@ -155,6 +155,30 @@
   "settings_center_unknownCategory": {
     "message": "找不到请求的分类，已打开常规设置。"
   },
+  "settings_apply_aiJobUpdateFailed": {
+    "message": "AI 模块已关闭，更新相关任务状态失败。$error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_failed": {
+    "message": "未应用 · $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_bindingInvalid": {
+    "message": "$error$。请选择匹配的 AI 服务与提示词。",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
   "settings_center_openFailed": {
     "message": "无法打开设置中心。"
   },

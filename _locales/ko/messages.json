@@ -155,6 +155,30 @@
   "settings_center_unknownCategory": {
     "message": "해당 항목을 찾지 못해 일반 설정을 열었습니다."
   },
+  "settings_apply_aiJobUpdateFailed": {
+    "message": "AI 모듈이 꺼졌습니다. 관련 작업의 상태를 업데이트하지 못했습니다. $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_failed": {
+    "message": "적용되지 않음 · $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_bindingInvalid": {
+    "message": "$error$. 호환되는 AI 서비스와 프롬프트를 선택하세요.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
   "settings_center_openFailed": {
     "message": "설정을 열 수 없습니다."
   },

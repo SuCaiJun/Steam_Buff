@@ -459,22 +459,7 @@
           </div>
         </div>`;
       }).join("");
-      const enabled = `<span class="switch form-switch${conf.enabled ? " checked" : ""}">
-        <input type="checkbox" role="switch" class="switch-input" data-ai-global="enabled" ${conf.enabled ? "checked" : ""}>
-        <span class="knob" aria-hidden="true"></span>
-      </span>`;
-      const concurrency = `<input class="settings-control" type="number" min="1" max="10" data-ai-global="aiConcurrency" value="${conf.aiConcurrency}">`;
-      return `<section class="settings-card section-card">
-        <header class="section-header ai-service-section">
-          <h3 class="title">${esc(uiText("settings_ai_module_section", "模块设置"))}</h3>
-        </header>
-        <div class="settings-grid">${row(uiText("settings.ai.module", "AI 模块"), enabled)}${row(uiText("settings_field_ai_aiConcurrency_label", "AI 并发上限"), concurrency)}</div>
-        <footer class="form-footer">
-          <span class="settings-action-status is-brief" data-ai-global-save-status role="status"></span>
-          ${button("save-global", uiText("common.saveSettings", "保存设置"))}
-        </footer>
-      </section>
-      <section class="settings-card section-card">
+      return `<section class="settings-card section-card" data-ai-service-list>
         <header class="section-header ai-service-section">
           <h3 class="title">${esc(uiText("settings_ai_services_section", "服务列表"))}</h3>
           ${button("new", uiText("settings.ai.add", "＋ 添加 AI 服务"), true)}
@@ -483,11 +468,44 @@
       </section>`;
     }
 
+    function preferencesHtml() {
+      const enabled = `<span class="switch form-switch${conf.enabled ? " checked" : ""}">
+        <input type="checkbox" role="switch" class="switch-input" data-ai-global="enabled" ${conf.enabled ? "checked" : ""}>
+        <span class="knob" aria-hidden="true"></span>
+      </span>`;
+      const concurrency = `<input class="settings-control" type="number" min="1" max="10" data-ai-global="aiConcurrency" value="${conf.aiConcurrency}">`;
+      return `<section class="settings-card section-card" data-ai-preferences>
+        <header class="section-header ai-service-section">
+          <h3 class="title">${esc(uiText("settings_ai_module_section", "模块设置"))}</h3>
+        </header>
+        <div class="settings-grid">${row(uiText("settings.ai.module", "AI 模块"), enabled)}${row(uiText("settings_field_ai_aiConcurrency_label", "AI 并发上限"), concurrency)}</div>
+      </section>`;
+    }
+
+    function bindPreferences(shadow) {
+      const scope = shadow.querySelector("[data-ai-preferences]");
+      if (!scope) return;
+      root.STSettingsFields.bindAutoApply(scope, {
+        selector: "[data-ai-global]",
+        feature: "ai-module-preferences",
+        key: control => control.dataset.aiGlobal,
+        async save(values, diagnostics) {
+          if (Object.hasOwn(values, "aiConcurrency")) values.aiConcurrency = readConcurrency(Number(values.aiConcurrency));
+          const { jobUpdateError, ...saved } = await storage.setAiPreferences(values, diagnostics);
+          setConfig({ ...conf, ...saved });
+          options.onConfigChange?.(conf);
+          if (jobUpdateError) return { ...saved, applyWarning: uiText("settings.apply.aiJobUpdateFailed",
+            "AI 模块已关闭，更新相关任务状态失败。$error$", { error: jobUpdateError }) };
+          return saved;
+        },
+      });
+    }
+
     function content() {
       if (!conf) return `<section class="settings-card">
         <p class="settings-card-note" role="alert">${esc(uiText("settings.ai.loadFailedBody", "AI 服务配置读取失败，原配置已保留。"))}</p>
       </section>`;
-      return `${servicesHtml()}
+      return `${preferencesHtml()}${servicesHtml()}
 
       <div class="ai-permission-wait" data-ai-permission-wait role="status" aria-label="${esc(uiText("settings_ai_permissionWaiting", "等待浏览器授权"))}" hidden>
         <span class="ai-permission-spinner" aria-hidden="true"></span>
@@ -721,10 +739,7 @@
             </span>
           </div>
         </fieldset>
-        <footer class="form-footer">
-          <span class="settings-action-status" id="st-ai-chat-entry-status" data-ai-chat-status role="status"></span>
-          <button type="submit" class="btn btn-secondary" disabled>${esc(uiText("common.saveSettings", "保存设置"))}</button>
-        </footer>
+        <p class="settings-card-note" id="st-ai-chat-entry-status" data-ai-chat-status role="status" hidden></p>
       </form>`;
     }
 
@@ -732,7 +747,6 @@
       const form = shadow.querySelector("[data-ai-chat-form]");
       if (!form) return;
       const fields = form.querySelector("fieldset");
-      const save = form.querySelector('[type="submit"]');
       const status = form.querySelector("[data-ai-chat-status]");
       const nickname = form.elements.namedItem(chatNickname.id);
       const select = form.elements.namedItem(CHAT_PROMPT);
@@ -741,21 +755,10 @@
         for (const input of shortcut) input.parentElement.classList.toggle("selected", input.checked);
       };
       const unavailable = () => uiText("ai_chat_prompt_unavailable", "关联提示词不可用，请在「AI 服务 → 对话入口」重新选择。");
-      function showStatus(message = "") {
-        const invalid = select.selectedOptions[0]?.disabled === true;
-        select.setAttribute("aria-invalid", String(invalid));
-        if (invalid) select.setAttribute("aria-describedby", status.id);
-        else select.removeAttribute("aria-describedby");
-        status.removeAttribute("data-tone");
-        status.removeAttribute("data-settings-inline-result");
-        status.textContent = invalid ? unavailable() : message;
-      }
-      let saved;
       try {
         const [states, workflow] = await Promise.all([storage.getAll({ strict: true }), storage.getWorkflow()]);
         if (!form.isConnected) return;
-        saved = states;
-        nickname.value = saved[chatNickname.id] = chatNickname.normalize(states[chatNickname.id]);
+        nickname.value = chatNickname.normalize(states[chatNickname.id]);
         for (const [id, name] of root.STWorkflowView.promptChoices(workflow.prompts)) {
           select.add(new Option(name, id));
         }
@@ -765,7 +768,12 @@
           select.add(option);
         }
         select.value = states[CHAT_PROMPT];
-        showStatus();
+        if (select.selectedOptions[0]?.disabled === true) {
+          select.setAttribute("aria-invalid", "true");
+          select.setAttribute("aria-describedby", status.id);
+          status.textContent = unavailable();
+          status.hidden = false;
+        }
         for (const id of chatEntries) {
           const toggle = form.elements.namedItem(id);
           toggle.checked = states[id];
@@ -777,79 +785,39 @@
       } catch (error) {
         log.error("ai-chat-settings-load-failed", "读取对话入口设置失败", { error });
         status.textContent = uiText("settings_ai_chat_preferences_error", "读取或保存设置失败，请重试。");
+        status.hidden = false;
         return;
       }
-      function draft() {
-        return Object.fromEntries([
-          ...chatEntries.map(id => [id, form.elements.namedItem(id).checked]),
-          [chatNickname.id, nickname.value],
-          [CHAT_SHORTCUT, shortcut.value], [CHAT_PROMPT, select.value],
-        ]);
-      }
-      function changes() {
-        return Object.fromEntries(Object.entries(draft()).filter(([key, value]) => saved[key] !== value));
-      }
-      nickname.addEventListener("input", () => {
-        showStatus();
-        save.disabled = !Object.keys(changes()).length;
-      });
-      form.addEventListener("change", () => {
-        syncShortcut();
-        showStatus();
-        save.disabled = !Object.keys(changes()).length;
-      });
-      form.addEventListener("submit", async event => {
-        event.preventDefault();
-        const values = changes();
-        if (fields.disabled || !Object.keys(values).length) return;
-        const operationId = root.STLoggerFactory.createOperationId();
-        const signal = root.STSettingsToast.capture(shadow);
-        const hadFocus = shadow.activeElement === save;
-        showStatus();
-        fields.disabled = save.disabled = true;
-        try {
-          await storage.setChatPreferences(values, { operationId });
-          Object.assign(saved, values);
-          if (Object.hasOwn(values, chatNickname.id))
-            nickname.value = saved[chatNickname.id] = chatNickname.normalize(values[chatNickname.id]);
+      form.addEventListener("submit", event => event.preventDefault());
+      root.STSettingsFields.bindAutoApply(form, {
+        selector: "fieldset [name]",
+        feature: "ai-chat-preferences",
+        key: control => control.name,
+        onChange: syncShortcut,
+        async save(values, diagnostics) {
+          const ok = await storage.setChatPreferences(values, diagnostics);
+          if (ok !== true)
+            throw new Error(uiText("settings_ai_chat_preferences_error", "读取或保存设置失败，请重试。"));
+          if (Object.hasOwn(values, chatNickname.id)) values[chatNickname.id] = chatNickname.normalize(values[chatNickname.id]);
           if (Object.hasOwn(values, CHAT_PROMPT)) {
             for (const option of select.querySelectorAll("option[disabled]")) option.remove();
+            select.removeAttribute("aria-invalid");
+            if (select.getAttribute("aria-describedby") === status.id) select.removeAttribute("aria-describedby");
+            status.hidden = true;
           }
-          for (const input of fields.elements) root.STSettingsFields.acceptEdit(input);
-          showStatus();
-        } catch (error) {
-          log.error("ai-chat-settings-save-failed", "保存对话入口设置失败", { operationId, error });
-          if (error.code === "CHAT_PROMPT_UNAVAILABLE") {
-            const missing = select.selectedOptions[0];
-            select.value = saved[CHAT_PROMPT];
-            missing.remove();
-            showStatus(unavailable());
-          } else status.textContent = uiText("settings_ai_chat_preferences_error", "读取或保存设置失败，请重试。");
-          return;
-        } finally {
-          fields.disabled = false;
-          save.disabled = !Object.keys(changes()).length;
-        }
-        if (!root.STSettingsToast.isCurrent(status, signal)) return;
-        if (select.getAttribute("aria-invalid") !== "true") {
-          root.STSettingsToast.setStatus(status, uiText("settings.ai.settingsSaved", "AI 设置已保存。"), "success", signal);
-        }
-        if (hadFocus && !shadow.activeElement) (Object.hasOwn(values, chatNickname.id) ? nickname : select).focus({ preventScroll: true });
+          return values;
+        },
       });
     }
 
     function render(shadow, focus) {
-      const card = shadow.querySelector("[data-ai-card]");
-      if (!card) return;
-      const enabled = card.querySelector('[data-ai-global="enabled"]').checked;
-      const concurrency = card.querySelector('[data-ai-global="aiConcurrency"]').value;
-      root.STDomUtils.setTrustedHTML(card, root.STDomUtils.trustedHTML(content(), "settings-ai-services"));
-      const toggle = card.querySelector('[data-ai-global="enabled"]');
-      toggle.checked = enabled;
-      toggle.closest(".form-switch").classList.toggle("checked", enabled);
-      card.querySelector('[data-ai-global="aiConcurrency"]').value = concurrency;
-      if (focus) card.querySelector(focus)?.focus();
-      return card;
+      const list = shadow.querySelector("[data-ai-service-list]");
+      if (!list) return;
+      const template = list.ownerDocument.createElement("template");
+      root.STDomUtils.setTrustedHTML(template, root.STDomUtils.trustedHTML(servicesHtml(), "settings-ai-services"));
+      const fresh = template.content.firstElementChild;
+      list.replaceWith(fresh);
+      if (focus) fresh.querySelector(focus)?.focus();
     }
 
     function draftValues(card) {
@@ -940,16 +908,10 @@
       return next;
     }
 
-    function readConcurrency(input) {
-      const concurrency = input.valueAsNumber;
+    function readConcurrency(concurrency) {
       if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 10)
         throw new Error(uiText("settings.ai.limitInvalid", "AI 并发上限须为 1–10 的整数"));
       return concurrency;
-    }
-
-    function readGlobal(card) {
-      return { enabled: card.querySelector('[data-ai-global="enabled"]').checked,
-        aiConcurrency: readConcurrency(card.querySelector('[data-ai-global="aiConcurrency"]')) };
     }
 
     function checkConnection(service) {
@@ -958,7 +920,7 @@
     }
 
     async function persist(next, operationId) {
-      const saved = await storage.setAi(next, { operationId });
+      const saved = await storage.setAi(next, { operationId, registryOnly: true });
       setConfig(saved);
       options.onConfigChange?.(saved);
     }
@@ -1158,7 +1120,7 @@
       const selectedRow = () => [wizard ? null : activeModel, rows().find(row => row.dataset.aiModelRow === defaultModelId), list.firstElementChild]
         .find(row => row?.parentNode === list);
       const concurrencyField = () => form.querySelector("[data-ai-concurrency]");
-      const aiConcurrency = () => wizard ? readConcurrency(concurrencyField()) : registry.aiConcurrency;
+      const aiConcurrency = () => wizard ? readConcurrency(concurrencyField().valueAsNumber) : registry.aiConcurrency;
       const testKey = (row = selectedRow()) => row && JSON.stringify([connectionKey(), row.dataset.aiModelRow,
         field(row, "model").value.trim(), field(row, "temperature").value.trim(), field(row, "maxOutputTokens").value.trim(),
         concurrencyField()?.value]);
@@ -1582,11 +1544,7 @@
       }
     }
 
-    async function editService(action, service, registry, card, shadow, { operationId, testStatus, signal }) {
-      if (action === "save-global") {
-        await persist({ ...registry, ...readGlobal(card) }, operationId);
-        return '[data-ai-action="save-global"]';
-      }
+    async function editService(action, service, registry, shadow, { operationId, testStatus, signal }) {
       const primary = service.models.find(model => model.id === registry.defaultModelId) || service.models[0];
       const item = { ...service, ...primary };
       const fixed = service.models.some(model => model.id === registry.defaultModelId);
@@ -1642,17 +1600,13 @@
       const testStatus = action === "test" ? row?.querySelector("[data-ai-service-test-status]") : null;
       const hadFocus = shadow.activeElement === control;
       root.STSettingsToast.setStatus(testStatus);
-      if (action === "save-global") root.STSettingsToast.setStatus(card.querySelector("[data-ai-global-save-status]"));
       const inputs = [...card.querySelectorAll("input, select, button")].filter((input) => !input.disabled);
       inputs.forEach((input) => { input.disabled = true; });
       card.setAttribute("aria-busy", "true");
-      void editService(action, service, registry, card, shadow, { operationId, testStatus, signal }).then((focus) => {
+      void editService(action, service, registry, shadow, { operationId, testStatus, signal }).then((focus) => {
         if (!focus) return;
         const sameView = root.STSettingsToast.isCurrent(control, signal);
-        const rendered = render(shadow, sameView ? focus : "");
-        if (sameView && action === "save-global") {
-          root.STSettingsToast.setStatus(rendered?.querySelector("[data-ai-global-save-status]"), uiText("settings.ai.settingsSaved", "AI 设置已保存。"), "success", signal);
-        }
+        render(shadow, sameView ? focus : "");
       }).catch((error) => {
         if (error.code === "AI_HOST_PERMISSION_CANCELLED") return;
         if (action === "test") root.STSettingsToast.setStatus(testStatus, error.message, "error", signal);
@@ -1676,7 +1630,7 @@
       return true;
     }
 
-    return Object.freeze({ handleChange, handleClick, html, searchHtml, chatHtml, loadSearchForm, loadChatForm, setConfig,
+    return Object.freeze({ handleChange, handleClick, html, searchHtml, chatHtml, bindPreferences, loadSearchForm, loadChatForm, setConfig,
       createEditor, catalogNotice });
   }
 

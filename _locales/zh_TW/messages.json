@@ -155,6 +155,30 @@
   "settings_center_unknownCategory": {
     "message": "找不到要求的分類，已開啟一般設定。"
   },
+  "settings_apply_aiJobUpdateFailed": {
+    "message": "AI 模組已關閉，更新相關任務狀態失敗。$error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_failed": {
+    "message": "未套用 · $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_bindingInvalid": {
+    "message": "$error$。請選擇相容的 AI 服務與提示詞。",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
   "settings_center_openFailed": {
     "message": "無法開啟設定中心。"
   },

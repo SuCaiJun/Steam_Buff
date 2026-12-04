@@ -914,6 +914,12 @@
         .settings-action-status[data-tone="success"] { color: var(--st-color-success-text); }
         .settings-action-status[data-tone="warning"] { color: var(--st-color-warning); }
         .settings-action-status[data-tone="error"] { color: var(--st-color-danger-text); }
+        .settings-apply-error {
+          grid-column: 1 / -1;
+          flex-basis: 100%;
+          text-align: end;
+        }
+        .form-row:has(> .settings-apply-error) { flex-wrap: wrap; row-gap: 4px; }
         .third-party-services-actions { flex-wrap: wrap; }
         .third-party-services-actions [data-itad-test-status] { flex-basis: 100%; text-align: end; }
         .ai-service-dialog .settings-dialog-actions { flex-wrap: wrap; }

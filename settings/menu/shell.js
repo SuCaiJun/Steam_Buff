@@ -292,8 +292,10 @@
       if (active === "custom-names" || active === "translate") {
         void root.STWorkflowView.mountTaskBindings(shadow, pageCtx(shadow));
       }
+      if (active === "custom-names") panels.searchSuggestion().bind(shadow);
       if (active === "translate") void panels.translate().loadBindings(shadow);
       if (active === "ai-services") {
+        panels.ai().bindPreferences(shadow);
         void panels.ai().loadSearchForm(shadow);
         void panels.ai().loadChatForm(shadow);
       }

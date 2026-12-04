@@ -155,6 +155,30 @@
   "settings_center_unknownCategory": {
     "message": "That section was not found. General settings are open."
   },
+  "settings_apply_aiJobUpdateFailed": {
+    "message": "The AI module is off. Updating the affected tasks failed. $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_failed": {
+    "message": "Not applied · $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_bindingInvalid": {
+    "message": "$error$. Choose a compatible AI service and prompt.",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
   "settings_center_openFailed": {
     "message": "Could not open settings."
   },
