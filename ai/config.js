@@ -1085,7 +1085,7 @@
     ["free_claim", "领取 Steam 免费许可证", "按单个 AppID 或 Steam 商店商品链接核对免费许可证。只提交可验证且在 AI 对话中确认的免费套餐，提交后按套餐 ID 核对归属。", freeOfferProperties, [], "write"],
     ["checkout_preview", "预览 Steam 结账", "通过当前已登录的 Steam 商店页面核对购物车、预计小计、暂存商品和可核实的钱包余额，无需打开购物车。最终应付金额由 Steam 付款页面确认。", {}, [], "read", true],
     ["wallet_checkout", "前往 Steam 结账", "核对当前 Steam 购物车，确认后回到 Steam 原生结账，最终金额和扣款在 Steam 付款页确认。", {}, [], "write", true],
-    ["wallet_redeem", "兑换 Steam 钱包充值码", "使用提供的充值码或本轮本机输入引用，弹窗核对收款账号并确认。未提供时在弹窗填写。", {
+    ["wallet_redeem", "兑换 Steam 钱包充值码", "将用户在聊天中提供的完整充值码传给 code，弹窗核对收款账号后确认兑换。缺少充值码时在聊天中询问用户。", {
       code: { type: "string", minLength: 1 },
     }, [], "write", true],
   ].map(([kind, name, description, properties, required, commerce, checkout]) => [PROVIDER_TOOL_IDS[kind], Object.freeze({
@@ -1128,10 +1128,7 @@
 
   function chatToolsFromWorkflow(workflow) {
     return (workflow?.tools ?? []).filter(tool => CHAT_TOOLS.some(provider => provider.id === tool.id))
-      .map(({ id, name, enabled, parameters }) => ({ id, name, enabled: enabled === true,
-        ...(id === PROVIDER_TOOL_IDS.wallet_redeem && Array.isArray(parameters) &&
-          parameters.some(item => item?.name === "code" && item.type === "string") && { acceptsWalletCode: true }),
-      }));
+      .map(({ id, name, enabled }) => ({ id, name, enabled: enabled === true }));
   }
 
   function chatText(data) {

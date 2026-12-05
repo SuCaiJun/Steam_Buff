@@ -1495,6 +1495,7 @@
         !["CHAT_TOOL_INVALID", "AI_TOOL_RESPONSE_INVALID", "NETWORK_REQUEST_FAILED"].includes(error.code)) throw error;
       const detail = resultError(error, error.code || "WORKFLOW_AI_TOOL_FAILED");
       const failure = actionError(detail.reason, detail.code, error);
+      if (error.storeFilter) failure.storeFilter = error.storeFilter;
       if (steamWebQuery(node) || root.STAI.storeTool(root.STAI.PROVIDER_TOOL_IDS[flow.providerQueries[node.action].provider])) {
         failure.aiToolFailure = true;
         if (Number.isInteger(error.status)) failure.status = error.status;
@@ -2073,6 +2074,7 @@
     const id = "chat-account-tool-" + root.crypto.randomUUID();
     let writeUsed = false;
     const queryOptions = toolId => {
+      if (toolId === root.STAI.STORE_SEARCH_TOOL_ID) return { recordStoreSearch: chat.recordStoreSearch };
       if (root.STAI.isDirectSteamTool(toolId)) {
         if (toolId !== workflow.id || writeUsed)
           throw actionError("请在 AI 对话中直接调用对应的 Steam 工具，每次调用只允许执行一次", "CHAT_TOOL_NOT_ALLOWED");
@@ -2967,6 +2969,13 @@
       en: "a342a549616dad8aea2eb194e934d9b91190fd6f49a69185f939d141223c1d01",
       ja: "a5909ff323106f8e52c32a85677142ed8e4752ba0c8b1a28b1249489895759dc",
       ko: "79164e08156a7ca7c3b729ea9ea33bfe519a3d0b0f1647712c6a2f076ea70c23",
+    },
+    "tool-32": {
+      zh_CN: "550391b8b295f9bc10edd57e924581f853b5cc88a4c960b6b4080c62fe5dd860",
+      zh_TW: "a547518d392f30ca98b4c7c1c1b93298f37a385dca29f43aedc7b6bac22eedca",
+      en: "ba6fbcd385586ed1dce71d0083f76bc594e7eb4357e8848a59c5eeb34c4911c8",
+      ja: "65a3aa7f7fd4139ccb85ef05ee344d15ded37bf425939171ed77273cea38d536",
+      ko: "bcf5c34c5769e53c2546fab4388c616f3b6f8ad74683b3e64d01082038dc3d95",
     },
     "trigger-1": {
       zh_CN: "e32b0625328ce194b9dcd64e2cbbcfefdb703ddc11230b50014fd4f5ff506e4b",

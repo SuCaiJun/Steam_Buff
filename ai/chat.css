@@ -157,6 +157,56 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
 .reply-tool dl:empty { display: none; }
 .reply-tool dt { color: var(--st-dialog-muted-color); }
 .reply-tool dd { margin: 0; }
+.reply-tool-details { border-block-start: 1px solid var(--process-line); }
+.reply-tool-details > summary {
+  padding: 6px 10px;
+  border-radius: 4px;
+  color: var(--st-color-primary-soft-text);
+  cursor: pointer;
+}
+.reply-tool-details > summary:hover { background: var(--process-tint); }
+.reply-tool-detail-body {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 3px 10px 10px;
+}
+.reply-tool-detail-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.reply-tool-copy {
+  border: 1px solid var(--process-line);
+  border-radius: 4px;
+  padding: 4px 8px;
+  background: var(--process-tint);
+  color: var(--st-color-primary-soft-text);
+}
+.reply-tool-copy:hover { border-color: currentColor; }
+.reply-tool-detail-status, .reply-tool-detail-body p { margin: 0; color: var(--st-dialog-muted-color); }
+.reply-tool-detail-status:empty { display: none; }
+.reply-tool-detail-label { margin-block-end: 3px; font-weight: 600; }
+.reply-tool-detail-filter {
+  display: block;
+  margin-block-end: 4px;
+  color: var(--st-color-primary-soft-text);
+  overflow-wrap: anywhere;
+}
+.reply-tool-detail-body section { min-inline-size: 0; }
+.reply-tool-detail-body pre {
+  max-block-size: 8.5rem;
+  overflow: auto;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--process-line);
+  border-radius: 4px;
+  background: var(--st-dialog-surface-inset);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 0.92em/1.45 ui-monospace, Consolas, monospace;
+}
 .chat-tool-approval {
   display: grid;
   flex: none;
@@ -586,11 +636,6 @@ summary { cursor: pointer; padding: 4px 2px; }
 }
 .chat-composer #message:focus-visible { outline: none; }
 .chat-composer #message::placeholder { color: var(--st-color-text-secondary); }
-#composer-wallet { margin-block-end: var(--st-spacing-sm); }
-#composer-wallet summary { color: var(--st-color-text-secondary); cursor: pointer; }
-#composer-wallet label { display: block; margin-block-start: var(--st-spacing-sm); }
-#composer-wallet input { inline-size: 100%; margin-block: var(--st-spacing-xs); }
-#composer-wallet small { color: var(--st-color-text-secondary); }
 .chat-composer > footer { justify-content: flex-start; gap: var(--composer-gap); }
 .chat-composer :is(.composer-icon, #send, #stop, #composer-model, #composer-approval) {
   display: grid;

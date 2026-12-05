@@ -60,12 +60,6 @@
       <button type="button" id="composer-mention" class="composer-mention" hidden></button>
       <div id="composer-attachments" class="composer-attachments" hidden></div>
       <p id="composer-attachment-status" class="composer-attachment-status" role="status" hidden></p>
-      <details id="composer-wallet" hidden>
-        <summary data-text="ai_wallet_local_input">本机充值码</summary>
-        <label for="composer-wallet-code" data-text="ai_chat_wallet_code">Steam 钱包充值码</label>
-        <input id="composer-wallet-code" type="password" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="composer-wallet-help">
-        <small id="composer-wallet-help" data-text="ai_wallet_local_help">充值码留在本机，AI 只会收到本轮的输入引用。兑换前还需核对账号。</small>
-      </details>
       <footer>
         <button type="button" id="composer-add" class="composer-icon" data-text="ai_chat_add_images" hidden>添加图片</button>
         <input type="file" id="composer-files" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" multiple hidden>

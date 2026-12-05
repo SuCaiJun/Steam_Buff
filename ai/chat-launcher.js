@@ -27,6 +27,7 @@
     if (Number.isSafeInteger(appId) && appId > 0) target.searchParams.set("appId", String(appId));
     view.title = nickname;
     view.referrerPolicy = "no-referrer";
+    view.allow = "clipboard-write";
     view.src = target.href;
     return view;
   }
@@ -136,19 +137,67 @@
     title.style.setProperty("--recommendation-icon", 'url("' + iconSrc + '")');
     card.append(title);
 
+    const avatar = button.firstElementChild;
+    const owner = doc.defaultView;
     let hovered = false, dismissed = false, expanded = false, disposed = false;
+    let avatarPoint, passage;
     function sync() {
       if (disposed) return;
       const focus = shadow.activeElement;
-      const next = !dismissed && (hovered || focus?.matches(":focus-visible") || card.contains(focus));
+      const next = !dismissed && (hovered || passage || focus?.matches(":focus-visible") || card.contains(focus));
       if (expanded === Boolean(next)) return;
       expanded = Boolean(next);
       dock.toggleAttribute("data-preview", expanded);
       if (expanded) doc.addEventListener("keydown", escape, true);
-      else doc.removeEventListener("keydown", escape, true);
+      else {
+        avatarPoint = undefined;
+        doc.removeEventListener("keydown", escape, true);
+      }
+    }
+    function stopPassage() {
+      passage?.abort();
+      passage = undefined;
+    }
+    function followPassage(event) {
+      const { pointerId } = event;
+      const image = avatar.getBoundingClientRect();
+      const fromAvatar = avatarPoint?.pointerId === pointerId &&
+        avatarPoint.x >= image.left && avatarPoint.x <= button.getBoundingClientRect().right &&
+        avatarPoint.y >= image.top && avatarPoint.y <= image.bottom;
+      const tipX = fromAvatar ? avatarPoint.x : (image.left + image.right) / 2;
+      const tipY = fromAvatar ? avatarPoint.y : (image.top + image.bottom) / 2;
+      const { left, right, top, bottom } = card.getBoundingClientRect();
+      const width = tipX - right;
+      if (width <= 0) return;
+      const opening = owner.getComputedStyle(bubble).visibility !== "visible";
+      // 展开动画中前卡会轻微平移，给斜向路径的边缘留出容差。
+      const inset = 4;
+      function inside({ clientX, clientY }) {
+        // 指针可能先到达卡片，等卡片淡入后才会收到 pointerenter。
+        if (opening && clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) return true;
+        if (clientX < right - inset || clientX > tipX + inset) return false;
+        const fraction = Math.max(0, Math.min(1, (tipX - clientX) / width));
+        return clientY >= tipY + (top - tipY) * fraction - inset &&
+          clientY <= tipY + (bottom - tipY) * fraction + inset;
+      }
+      if (!inside(event)) return;
+
+      passage = new AbortController();
+      const { signal } = passage;
+      const finish = () => { stopPassage(); sync(); };
+      const endPointer = event => { if (event.pointerId === pointerId) finish(); };
+      // 仅跟踪穿越间隙的指针，移动期间使用同一份几何快照。
+      doc.addEventListener("pointermove", event => {
+        if (event.pointerId === pointerId && !inside(event)) finish();
+      }, { capture: true, passive: true, signal });
+      doc.addEventListener("pointercancel", endPointer, { capture: true, signal });
+      doc.documentElement.addEventListener("pointerleave", endPointer, { signal });
+      owner.addEventListener("blur", finish, { signal });
+      owner.addEventListener("resize", finish, { signal });
     }
     function dismiss() {
       dismissed = true;
+      stopPassage();
       sync();
     }
     function escape(event) {
@@ -158,8 +207,16 @@
       if (card.contains(shadow.activeElement)) button.focus({ preventScroll: true });
       dismiss();
     }
+    function rememberAvatarPoint(event) {
+      if (event.pointerType === "touch") return;
+      avatarPoint = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    }
+    button.addEventListener("pointerenter", rememberAvatarPoint);
+    button.addEventListener("pointermove", rememberAvatarPoint, { passive: true });
+    button.addEventListener("pointerup", rememberAvatarPoint);
     dock.addEventListener("pointerenter", event => {
       if (event.pointerType === "touch") return;
+      stopPassage();
       hovered = true;
       dismissed = false;
       sync();
@@ -168,6 +225,7 @@
       if (event.pointerType === "touch") return;
       hovered = false;
       if (!shadow.activeElement) dismissed = false;
+      if (expanded && !dismissed && !event.buttons && !shadow.host.hasAttribute("data-dragging")) followPassage(event);
       sync();
     });
     dock.addEventListener("focusin", event => {
@@ -201,6 +259,7 @@
     shadow.append(dock);
     return () => {
       disposed = true;
+      stopPassage();
       doc.removeEventListener("keydown", escape, true);
     };
   }
@@ -377,8 +436,6 @@
         pointer-events:none;visibility:hidden;opacity:0}
       .dock[data-preview] .recommendations{visibility:visible;opacity:1}
       :host([data-dragging]) .recommendations,:host([data-open]) .recommendations{visibility:hidden;opacity:0}
-      .recommendations::before{content:"";position:absolute;inset-inline-start:100%;inset-block-end:calc(-1 * var(--bubble-lift));
-        inline-size:var(--bubble-gap);block-size:var(--chat-avatar-size);pointer-events:auto}
       .recommendation-stack{position:relative}
       .recommendation-stack::before{content:"";position:absolute;inset:0;border-radius:14px;
         transform:rotate(5deg);background:linear-gradient(135deg,

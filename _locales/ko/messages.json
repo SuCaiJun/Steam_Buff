@@ -317,26 +317,11 @@
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam에서 별도 통화 코드를 제공하지 않았습니다"
   },
-  "ai_wallet_local_input": {
-    "message": "로컬 지갑 코드"
-  },
-  "ai_wallet_local_help": {
-    "message": "코드는 기기에 남고 AI에는 이번 요청의 참조만 전달됩니다. 사용하기 전에 Steam 계정을 확인합니다."
-  },
-  "ai_wallet_local_prompt": {
-    "message": "기기에 입력한 Steam 지갑 코드를 확인하고 사용해 주세요."
-  },
   "ai_wallet_input_in_confirmation": {
     "message": "확인 창에서 입력"
   },
-  "ai_wallet_code_mismatch": {
-    "message": "AI가 이번 메시지에 입력한 지갑 코드를 사용하지 않았습니다. 교환을 다시 시작하세요."
-  },
   "ai_wallet_code_binding": {
     "message": "교환 도구를 활성화하고 교환 단계의 지갑 코드 연결을 확인하세요."
-  },
-  "ai_wallet_code_in_message": {
-    "message": "메시지에서 지갑 코드를 지우고 로컬 지갑 코드 필드에만 입력하세요."
   },
   "ai_wallet_result_missing": {
     "message": "워크플로가 교환 단계를 완료하지 못했습니다. 편집기에서 실행 경로를 확인하세요."
@@ -13085,6 +13070,42 @@
   },
   "ai_chat_tool_started": {
     "message": "시작 시간"
+  },
+  "ai_chat_tool_detail_show": {
+    "message": "세부 정보 보기"
+  },
+  "ai_chat_tool_detail_copy": {
+    "message": "JSON 복사"
+  },
+  "ai_chat_tool_detail_copied": {
+    "message": "복사됨"
+  },
+  "ai_chat_tool_detail_input": {
+    "message": "입력 인수"
+  },
+  "ai_chat_tool_detail_effective": {
+    "message": "실제로 사용한 값"
+  },
+  "ai_chat_tool_detail_output": {
+    "message": "도구 출력"
+  },
+  "ai_chat_tool_detail_error": {
+    "message": "오류 세부 정보"
+  },
+  "ai_chat_tool_detail_model": {
+    "message": "모델에 전달한 내용"
+  },
+  "ai_chat_tool_detail_execution": {
+    "message": "실행 정보"
+  },
+  "ai_chat_tool_detail_unrecorded": {
+    "message": "기록 없음"
+  },
+  "ai_chat_tool_detail_no_output": {
+    "message": "출력 없음"
+  },
+  "ai_chat_tool_detail_transient": {
+    "message": "검색 자료는 이번 답변에서만 사용할 수 있으며, 기록에는 실행 정보만 저장됩니다."
   },
   "ai_chat_tool_result": {
     "message": "결과"

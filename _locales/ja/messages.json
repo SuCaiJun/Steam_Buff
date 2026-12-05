@@ -317,26 +317,11 @@
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam は通貨コードを個別に表示しませんでした"
   },
-  "ai_wallet_local_input": {
-    "message": "ローカルのウォレットコード"
-  },
-  "ai_wallet_local_help": {
-    "message": "コードは端末内に保存され、AI にはこの応答で使う参照だけを渡します。引き換え前にアカウントを確認します。"
-  },
-  "ai_wallet_local_prompt": {
-    "message": "端末に入力した Steam ウォレットコードを確認して引き換えてください。"
-  },
   "ai_wallet_input_in_confirmation": {
     "message": "確認ウィンドウで入力"
   },
-  "ai_wallet_code_mismatch": {
-    "message": "AI がこのメッセージ用に入力したウォレットコードを使用しませんでした。引き換えをやり直してください。"
-  },
   "ai_wallet_code_binding": {
     "message": "引き換えツールを有効にして、引き換え手順のウォレットコードの設定を確認してください。"
-  },
-  "ai_wallet_code_in_message": {
-    "message": "通常のメッセージからウォレットコードを削除し、ローカルのコード入力欄にだけ入力してください。"
   },
   "ai_wallet_result_missing": {
     "message": "引き換え手順が完了しませんでした。エディターで実行経路を確認してください。"
@@ -13085,6 +13070,42 @@
   },
   "ai_chat_tool_started": {
     "message": "開始時刻"
+  },
+  "ai_chat_tool_detail_show": {
+    "message": "詳細を表示"
+  },
+  "ai_chat_tool_detail_copy": {
+    "message": "JSON をコピー"
+  },
+  "ai_chat_tool_detail_copied": {
+    "message": "コピーしました"
+  },
+  "ai_chat_tool_detail_input": {
+    "message": "入力引数"
+  },
+  "ai_chat_tool_detail_effective": {
+    "message": "実際に使用した値"
+  },
+  "ai_chat_tool_detail_output": {
+    "message": "ツールの出力"
+  },
+  "ai_chat_tool_detail_error": {
+    "message": "エラーの詳細"
+  },
+  "ai_chat_tool_detail_model": {
+    "message": "モデルに送信した内容"
+  },
+  "ai_chat_tool_detail_execution": {
+    "message": "実行情報"
+  },
+  "ai_chat_tool_detail_unrecorded": {
+    "message": "記録なし"
+  },
+  "ai_chat_tool_detail_no_output": {
+    "message": "出力なし"
+  },
+  "ai_chat_tool_detail_transient": {
+    "message": "検索データは今回の応答にのみ使用されます。記録には実行情報が保存されます。"
   },
   "ai_chat_tool_result": {
     "message": "結果"

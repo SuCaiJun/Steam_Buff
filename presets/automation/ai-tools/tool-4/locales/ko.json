@@ -12,7 +12,7 @@
   ".parameters.6.description": "포함할 Steam 태그입니다. 예: [\"独立\",\"解谜\"]. Steam 중국어 간체 이름이나 \"492\" 같은 ID 문자열을 사용합니다.",
   ".parameters.7.description": "제외할 Steam 태그입니다. 예: [\"独立\"] 또는 [\"492\"]. 형식은 tags와 같습니다.",
   ".parameters.8.description": "스토어 상품 유형입니다. 예: [\"游戏\"](게임) 또는 [\"DLC\"]. Steam 중국어 간체 이름이나 \"998\" 같은 ID 문자열을 사용합니다.",
-  ".parameters.9.description": "플레이 인원 및 방식입니다. 예: [\"在线合作\"]. Steam 중국어 간체 이름이나 ID 문자열을 사용합니다.",
+  ".parameters.9.description": "Steam 중국어 간체 이름 또는 ID 문자열을 사용합니다. 온라인 협동은 \"在线合作\" 또는 \"38\", 공유·분할 화면 협동은 \"同屏/分屏合作\" 또는 \"39\"(\"本地合作\"도 허용), LAN 협동은 \"局域网合作\" 또는 \"48\"입니다.",
   ".parameters.10.description": "Steam 기능입니다. 예: [\"Steam 云\",\"家庭共享\"]. Steam 중국어 간체 이름이나 ID 문자열을 사용합니다.",
   ".parameters.11.description": "컨트롤러 지원입니다. 예: [\"Xbox 控制器支持\"]. Steam 중국어 간체 이름이나 ID 문자열을 사용합니다.",
   ".parameters.12.description": "접근성 기능입니다. 예: [\"可调整难度\"]. Steam 중국어 간체 이름이나 ID 문자열을 사용합니다.",

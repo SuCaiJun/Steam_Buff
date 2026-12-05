@@ -12,7 +12,7 @@
   ".parameters.6.description": "要納入的 Steam 標籤，例如 [\"独立\",\"解谜\"]。使用 Steam 簡體中文標籤或編號字串，例如 \"492\"。",
   ".parameters.7.description": "要排除的 Steam 標籤，例如 [\"独立\"] 或 [\"492\"]，格式同 tags。",
   ".parameters.8.description": "商店商品類型，例如 [\"游戏\"] 或 [\"DLC\"]。使用 Steam 簡體中文名稱或編號字串，例如 \"998\"。",
-  ".parameters.9.description": "玩家人數或連線模式，例如 [\"在线合作\"]。使用 Steam 簡體中文名稱或編號字串。",
+  ".parameters.9.description": "使用 Steam 簡體中文名稱或編號字串。線上合作用 \"在线合作\" 或 \"38\"，本機同螢幕／分割畫面合作用 \"同屏/分屏合作\" 或 \"39\"（也接受 \"本地合作\"），區域網路合作用 \"局域网合作\" 或 \"48\"。",
   ".parameters.10.description": "Steam 功能，例如 [\"Steam 云\",\"家庭共享\"]。使用 Steam 簡體中文名稱或編號字串。",
   ".parameters.11.description": "控制器支援，例如 [\"Xbox 控制器支持\"]。使用 Steam 簡體中文名稱或編號字串。",
   ".parameters.12.description": "輔助功能，例如 [\"可调整难度\"]。使用 Steam 簡體中文名稱或編號字串。",

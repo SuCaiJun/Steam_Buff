@@ -103,8 +103,10 @@
       if (!args[key]?.length) continue;
       const options = directory.options.get(group);
       const choices = args[key].map(name => {
-        const choice = options.get(name.trim().toLowerCase());
-        if (!choice) throw invalid("Steam 商店无法识别筛选值：" + key + " · " + name);
+        const label = name.trim().toLowerCase();
+        const choice = options.get(label) ?? (key === "playerModes" && label === "本地合作" ? options.get("39") : undefined);
+        if (!choice) throw Object.assign(invalid("Steam 商店无法识别筛选值：" + key + " · " + name),
+          { storeFilter: { field: key, value: name } });
         return choice;
       });
       params.set(key === "excludeTags" ? "untags" : group, [...new Set(choices)].join(","));
@@ -176,15 +178,18 @@
   }
 
   /** 请求单页，金额以分返回。精确价格筛选只影响本页命中，不改变 Steam 的候选数与分页 */
-  async function search(args, request, signal) {
+  async function search(args, request, signal, recordRequest) {
     const store = root.STConfig.vendors.steamStore;
     const start = args.start ?? 0;
+    const details = recordRequest && { parameters: args };
+    recordRequest?.(details);
     const usesCatalog = args.priceBelow !== undefined || Object.keys(groups).some(key => args[key]?.length);
     const directory = usesCatalog ? await catalog(request, store, signal) : null;
     signal.throwIfAborted();
     const filters = searchParams(args, directory);
     const url = new URL(store.searchResults);
     url.search = new URLSearchParams({ ...Object.fromEntries(filters), query: "", start, count: PAGE_SIZE, dynamic_data: "", infinite: "1" });
+    if (details) details.query = Object.fromEntries(url.searchParams);
     const result = readResults(await request(url, signal, "application/json"), start, store);
     if (args.freeOnly) result.items = result.items.filter(item => item.priceMinor === 0);
     if (args.priceBelow !== undefined) {

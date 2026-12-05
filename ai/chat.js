@@ -13,7 +13,6 @@
   const byId = id => document.getElementById(id);
   const text = (key, fallback, params) => STI18n.text(key, fallback, params);
   const service = byId("service"), input = byId("message"), composer = byId("composer");
-  const walletInput = byId("composer-wallet"), walletCode = byId("composer-wallet-code");
   let history = byId("history"), historySlot;
   const transcript = byId("transcript"), status = byId("status"), stop = byId("stop");
   const checks = byId("tool-options"), toolsMenu = byId("tools");
@@ -422,6 +421,27 @@
     });
   }
 
+  async function readToolDetail(id, detailId) {
+    const channel = chrome.runtime.connect({ name: "st-ai-chat-v1" });
+    try {
+      return await new Promise((resolve, reject) => {
+        channel.onMessage.addListener(message => {
+          if (message.sequence !== 1) return;
+          if (message.type === "done") resolve(message.result);
+          else reject(Object.assign(new Error("AI tool details could not be loaded"), {
+            code: message.code, parameter: message.parameter, detail: message.detail,
+          }));
+        });
+        channel.onDisconnect.addListener(() => reject(Object.assign(new Error("AI chat connection ended", {
+          cause: chrome.runtime.lastError,
+        }), { code: "CHAT_CONNECTION_LOST" })));
+        channel.postMessage({ action: "tool-detail", sequence: 1, id, detailId });
+      });
+    } finally {
+      channel.disconnect();
+    }
+  }
+
   function showComposerSaveFailure(search) {
     status.textContent = search ? text("ai_chat_search_preference_failed", "未能保存本会话的联网搜索设置")
       : text("ai_chat_model_preference_failed", "未能保存本会话的模型和思考档位");
@@ -681,7 +701,9 @@
     if (step.facts?.configurationIssue)
       field(text("workflow_ui_editor", "编辑器"), failureText(step.facts.configurationIssue));
     if (step.state !== "done") {
-      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason || failureText(step.errorCode, step.errorParameter, step.errorDetail));
+      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason ||
+        (step.id === STAI.STORE_SEARCH_TOOL_ID && step.errorCode === "CHAT_TOOL_INVALID" && step.errorDetail) ||
+        failureText(step.errorCode, step.errorParameter, step.errorDetail));
       const openCart = step.errorCode === "STEAM_CART_PAGE_REQUIRED";
       if (openCart || ["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(step.errorCode)) {
         const url = STConfig.vendors.steamStore.origin + (openCart ? "/cart/" : "/");
@@ -774,6 +796,98 @@
       step.facts?.walletIssue || step.facts?.configurationIssue || (step.facts?.wishlist ?? step.facts?.commerce)?.partial;
   }
 
+  function toolDetails(step, message, threadId) {
+    const details = document.createElement("details");
+    details.className = "reply-tool-details";
+    const summary = document.createElement("summary");
+    summary.textContent = text("ai_chat_tool_detail_show", "查看详情");
+    const body = document.createElement("div");
+    body.className = "reply-tool-detail-body";
+    const status = document.createElement("span");
+    status.className = "reply-tool-detail-status";
+    status.setAttribute("role", "status");
+    details.append(summary, body);
+    body.append(status);
+
+    let loading = false, loaded = false;
+    details.addEventListener("toggle", async () => {
+      if (!details.open || loading || loaded) return;
+      loading = true;
+      status.textContent = text("common_loading", "加载中…");
+      try {
+        const saved = step.detailEntry ?? (step.detailId ? await readToolDetail(threadId, step.detailId) : null);
+        const previousError = step.errorDetail ?? (message?.steps?.at(-1) === step && message.interrupted === step.errorCode
+          ? message.interruptedDetail : undefined);
+        const entry = saved ?? {
+          execution: { toolId: step.id, state: step.state, startedAt: step.startedAt },
+          ...(step.errorCode && { error: { code: step.errorCode, message: previousError, parameter: step.errorParameter } }),
+        };
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "reply-tool-copy";
+        copy.textContent = text("ai_chat_tool_detail_copy", "复制 JSON");
+        copy.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(JSON.stringify(entry, null, 2));
+            status.textContent = text("ai_chat_tool_detail_copied", "已复制");
+          } catch (error) {
+            log.warn("chat-tool-detail-copy-failed", "复制工具调用详情失败", { error });
+            status.textContent = text("common_copyFailedManual", "复制失败，请手动复制");
+          }
+        });
+        const actions = document.createElement("div");
+        actions.className = "reply-tool-detail-actions";
+        status.textContent = "";
+        actions.append(copy, status);
+        body.append(actions);
+        const field = (key, label, value, missing) => {
+          const section = document.createElement("section");
+          section.dataset.field = key;
+          const title = document.createElement("div");
+          title.className = "reply-tool-detail-label";
+          title.textContent = label;
+          section.append(title);
+          if (key === "effective") {
+            const modes = [...new Set(value?.steamRequests?.map(request => request.query?.category3).filter(Boolean))];
+            if (modes.length) {
+              const applied = document.createElement("code");
+              applied.className = "reply-tool-detail-filter";
+              applied.textContent = "Steam · " + modes.map(mode => "category3=" + mode).join(" · ");
+              section.append(applied);
+            }
+          }
+          const block = document.createElement(value !== undefined ? "pre" : "p");
+          if (value !== undefined) {
+            block.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+            block.tabIndex = 0;
+            block.setAttribute("aria-label", label);
+          } else block.textContent = missing ?? text("ai_chat_tool_detail_unrecorded", "未记录");
+          section.append(block);
+          body.append(section);
+        };
+        if (entry.unavailable === "transient-search") {
+          const note = document.createElement("p");
+          note.textContent = text("ai_chat_tool_detail_transient", "相关搜索资料仅供本轮回复使用，明细只保存执行信息。");
+          body.append(note);
+        } else {
+          field("input", text("ai_chat_tool_detail_input", "传入参数"), entry.input);
+          field("effective", text("ai_chat_tool_detail_effective", "实际使用的值"), entry.effective);
+          field("output", text("ai_chat_tool_detail_output", "工具返回"), entry.output, saved?.error
+            ? text("ai_chat_tool_detail_no_output", "未产生返回") : undefined);
+          if (entry.error) field("error", text("ai_chat_tool_detail_error", "具体报错"), entry.error);
+          if (entry.modelOutput !== undefined) field("model-output", text("ai_chat_tool_detail_model", "发给模型"), entry.modelOutput);
+        }
+        field("execution", text("ai_chat_tool_detail_execution", "执行信息"), entry.execution);
+        loaded = true;
+      } catch (error) {
+        status.textContent = failureText(error.code, error.parameter, error.detail);
+      } finally {
+        loading = false;
+      }
+    });
+    return details;
+  }
+
   function replyTool(step, sources, tool = document.createElement("details")) {
     if (!tool.firstChild) {
       tool.className = "reply-tool";
@@ -792,8 +906,10 @@
       : step.state === "done" && Object.hasOwn(walletStates, outcome) ? walletStates[outcome] : toolStates[step.state];
     tool.firstChild.lastChild.textContent = (step.facts?.wishlist ?? step.facts?.commerce)?.partial
       ? text("ai_chat_tool_partial", "部分完成") : text(...label);
-    if (tool.childElementCount > 1) tool.lastElementChild.remove();
-    tool.append(toolFacts(step, sources));
+    const facts = toolFacts(step, sources);
+    if (tool.children[1]) tool.children[1].replaceWith(facts);
+    else tool.append(facts);
+    if (step.detailAvailable && tool.childElementCount === 2) tool.append(toolDetails(step, null, thread.id));
     return tool;
   }
 
@@ -895,7 +1011,9 @@
         replyReasoning(process.body, reasoningSteps[reasoningIndex++].content);
       if (step.type === "text") replyText(process.body, step.content);
       else {
-        process.body.append(replyTool(step, message.sources ?? []));
+        const tool = replyTool(step, message.sources ?? []);
+        tool.append(toolDetails(step, message, thread.id));
+        process.body.append(tool);
         if (step.state !== "blocked") calls += 1;
       }
     }
@@ -1043,26 +1161,13 @@
   }
 
   function syncComposer() {
-    walletInput.hidden = !walletAvailable();
-    walletCode.disabled = composerBusy || walletInput.hidden;
-    if (walletInput.hidden) clearWalletInput();
-    input.required = !walletCode.value.trim() && !composerView?.imageCount();
+    input.required = !composerView?.imageCount();
     send.disabled = !canSend();
     resumeButton?.setAttribute("aria-disabled", String(!canRequest()));
     composerView?.syncSize();
   }
 
   const selectedService = () => services.find(item => item.id === service.value);
-  function walletAvailable() {
-    const selected = selectedService();
-    return Boolean(selected && selected.supportsTools !== false && selected.inputs?.text !== false &&
-      toolOptions.some(tool => tool.id === STAI.PROVIDER_TOOL_IDS.wallet_redeem && tool.enabled && tool.acceptsWalletCode));
-  }
-
-  function clearWalletInput() {
-    walletCode.value = "";
-    walletInput.open = false;
-  }
 
   const canRequest = () => !composerBusy && !pending && !savingTool && !servicesChanged && !servicesReadFailed && Boolean(selectedService());
 
@@ -1077,7 +1182,7 @@
   }
 
   function canSend() {
-    const selected = selectedService(), typed = Boolean(input.value.trim() || walletAvailable() && walletCode.value.trim()), images = composerView?.imageCount() ?? 0;
+    const selected = selectedService(), typed = Boolean(input.value.trim()), images = composerView?.imageCount() ?? 0;
     return canRequest() && Boolean(typed || images) &&
       (!typed || selected.inputs?.text !== false) && (composerView?.imagesSendable() ?? true);
   }
@@ -1301,7 +1406,6 @@
       const draft = drafts.get(id);
       const next = draft?.unsaved || (id ? await call("read", { id }) : newThread());
       if (!next) throw new Error("AI chat history record unavailable");
-      clearWalletInput();
       thread = next;
       const record = records.find(item => item.id === id);
       if (record && next.title) record.title = next.title;
@@ -1539,9 +1643,7 @@
       PROVIDER_DISABLED: ["ai_chat_itad_key", "请先在第三方服务中配置 ITAD API Key。"],
       CHAT_TOOL_NOT_ALLOWED: ["ai_chat_tool_not_allowed", "蒸汽机请求了未启用的工具。"],
       CHAT_TOOL_INVALID: ["ai_chat_tool_invalid", "工具请求参数无效。"],
-      CHAT_WALLET_CODE_MISMATCH: ["ai_wallet_code_mismatch", "AI 未使用本轮已填写的充值码，请重新发起兑换。"],
       CHAT_WALLET_CODE_BINDING: ["ai_wallet_code_binding", "请启用兑换工具，并核对兑换指令中绑定的充值码参数。"],
-      CHAT_WALLET_CODE_IN_MESSAGE: ["ai_wallet_code_in_message", "请从普通消息中移除充值码，保留「本机充值码」中的输入。"],
       CHAT_WALLET_RESULT_MISSING: ["ai_wallet_result_missing", "工具流程未完成兑换指令，请在编辑器核对执行路径。"],
       CHAT_WALLET_RESULT_MISMATCH: ["ai_wallet_result_mismatch", "配置的返回值与 Steam 兑换结果不一致，请核对「返回工具结果」的绑定。"],
       CHAT_TOOL_PROTOCOL_INVALID: ["ai_chat_deepseek_tool_response_invalid", "DeepSeek 返回了无效的工具调用响应，本轮已停止。"],
@@ -1766,6 +1868,21 @@
               }, sources, tool);
           }
         }
+        const displayed = new Map([...tools.values()].map(({ step, tool }) => [step.detailId, tool]));
+        const restored = new Set(previous?.steps?.map(step => step.detailId));
+        for (const step of answer?.steps ?? []) {
+          if (!step.detailId || restored.has(step.detailId)) continue;
+          let tool = displayed.get(step.detailId);
+          if (!tool) {
+            process ??= replyProcess(content, notice, true);
+            tool = replyTool(step, answer.sources ?? []);
+            process.body.append(tool);
+            hasToolSteps = true;
+            if (step.state !== "blocked") calls += 1;
+            labelProcess(process, calls);
+          }
+          if (tool.childElementCount === 2) tool.append(toolDetails(step, answer, thread.id));
+        }
         if (error || answer?.interrupted)
           failed(error ?? { code: answer.interrupted, parameter: answer.interruptedParameter, detail: answer.interruptedDetail }, notice);
         else {
@@ -1792,8 +1909,7 @@
     const previous = continuing ? thread.messages.at(-1) : undefined;
     const pausedRow = continuing ? resumeButton.closest(".message-assistant") : undefined;
     const draft = input.value;
-    const voucher = !direct && !continuing && walletAvailable() ? walletCode.value.trim() : "";
-    const message = suggestion ?? (draft.trim() || (voucher ? text("ai_wallet_local_prompt", "请核对并兑换我在本机填写的 Steam 钱包充值码。") : ""));
+    const message = suggestion ?? draft.trim();
     const serviceId = service.value;
     const approvalMode = composerView?.getApprovalMode() ?? "ask";
     const reasoning = composerView?.getReasoning();
@@ -1826,7 +1942,7 @@
     status.textContent = "";
     const question = continuing ? undefined : addMessage({ role: "user", content: message, imageCount: images.length });
     const reply = startReply();
-    if (!direct && !continuing) { input.value = ""; clearWalletInput(); }
+    if (!direct && !continuing) input.value = "";
     syncComposer();
     transcript.scrollTop = transcript.scrollHeight;
     let failure;
@@ -1837,7 +1953,6 @@
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
       ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),
-      ...(voucher && { walletCode: voucher }),
       ...(images.length && { images }) };
     try {
       applyThreadUpdate(await call(continuing ? "resume" : "send", request, (update, decide) => {
@@ -1910,7 +2025,6 @@
     await STI18n.ready();
     document.documentElement.lang = STI18n.intlLocale();
     for (const node of document.querySelectorAll("[data-text]")) node.textContent = text(node.dataset.text, node.textContent);
-    STComponents.ensureStyle("st-ai-chat-wallet-field", STComponents.css.field("#composer-wallet-code"));
     iconControl(toolsTrigger, toolsTrigger.textContent);
     if (pane) {
       mountPane();
@@ -1930,7 +2044,6 @@
   create.addEventListener("click", () => {
     if (pending || !thread) return;
     stashDraft();
-    clearWalletInput();
     thread = newThread();
     input.value = status.textContent = "";
     render();
@@ -1947,7 +2060,6 @@
   });
   byId("composer-usage-compact").addEventListener("click", () => { void compactContext(); });
   input.addEventListener("input", syncComposer);
-  walletCode.addEventListener("input", syncComposer);
   composer.addEventListener("submit", submit);
   input.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
@@ -1979,7 +2091,6 @@
     } else if (window.parent !== window) requestClose(event);
   });
   window.addEventListener("pagehide", () => {
-    clearWalletInput();
     clearApproval();
     composerView?.dispose();
     chrome.storage.onChanged.removeListener(onPreferenceChanged);

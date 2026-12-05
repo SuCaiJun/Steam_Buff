@@ -12,7 +12,7 @@
   ".parameters.6.description": "含める Steam タグ。例 [\"独立\",\"解谜\"]。Steam の簡体字中国語ラベルまたは \"492\" のような ID 文字列を指定します。",
   ".parameters.7.description": "除外する Steam タグ。例 [\"独立\"] または [\"492\"]。書式は tags と同じです。",
   ".parameters.8.description": "商品タイプ。例 [\"游戏\"]（ゲーム）や [\"DLC\"]。Steam の簡体字中国語ラベルまたは \"998\" のような ID 文字列を指定します。",
-  ".parameters.9.description": "プレイ人数やマルチプレイ形式。例 [\"在线合作\"]。Steam の簡体字中国語ラベルまたは ID 文字列を指定します。",
+  ".parameters.9.description": "Steam の簡体字中国語ラベルまたは ID 文字列を指定します。オンライン協力は \"在线合作\" または \"38\"、画面共有・分割協力は \"同屏/分屏合作\" または \"39\"（\"本地合作\" も可）、LAN 協力は \"局域网合作\" または \"48\" です。",
   ".parameters.10.description": "Steam の機能。例 [\"Steam 云\",\"家庭共享\"]。Steam の簡体字中国語ラベルまたは ID 文字列を指定します。",
   ".parameters.11.description": "コントローラ対応。例 [\"Xbox 控制器支持\"]。Steam の簡体字中国語ラベルまたは ID 文字列を指定します。",
   ".parameters.12.description": "アクセシビリティ機能。例 [\"可调整难度\"]。Steam の簡体字中国語ラベルまたは ID 文字列を指定します。",

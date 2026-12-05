@@ -4469,7 +4469,7 @@
     itadPrices(appId, signal) {
       return chatPricePack(appId, signal);
     },
-    steamStoreSearch(args, signal) {
+    steamStoreSearch(args, signal, recordRequest) {
       return globalThis.STSteamStoreSearch.search(args, (url, parent, accept) =>
         globalThis.STNetworkRequest.run(STORE_FETCH_TIMEOUT_MS, async requestSignal => {
           let response;
@@ -4483,7 +4483,7 @@
           if (!(response.headers.get("content-type") || "").toLowerCase().startsWith(accept))
             throw Object.assign(new TypeError("Steam 商店搜索响应类型异常"), { code: "AI_TOOL_RESPONSE_INVALID" });
           return response.text();
-        }, parent), signal);
+        }, parent), signal, recordRequest);
     },
   };
   chrome.runtime.onConnect.addListener(globalThis.STBackgroundAiChat.connect(aiTools));

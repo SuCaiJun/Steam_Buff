@@ -317,26 +317,11 @@
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam 未单独显示币种"
   },
-  "ai_wallet_local_input": {
-    "message": "本机充值码"
-  },
-  "ai_wallet_local_help": {
-    "message": "充值码留在本机，AI 只会收到本轮的输入引用。兑换前还需核对账号。"
-  },
-  "ai_wallet_local_prompt": {
-    "message": "请核对并兑换我在本机填写的 Steam 钱包充值码。"
-  },
   "ai_wallet_input_in_confirmation": {
     "message": "在确认窗口填写"
   },
-  "ai_wallet_code_mismatch": {
-    "message": "AI 未使用本轮已填写的充值码，请重新发起兑换。"
-  },
   "ai_wallet_code_binding": {
     "message": "请启用兑换工具，并核对兑换指令中绑定的充值码参数。"
-  },
-  "ai_wallet_code_in_message": {
-    "message": "请从普通消息中移除充值码，保留「本机充值码」中的输入。"
   },
   "ai_wallet_result_missing": {
     "message": "工具流程未完成兑换指令，请在编辑器核对执行路径。"
@@ -13085,6 +13070,42 @@
   },
   "ai_chat_tool_started": {
     "message": "开始时间"
+  },
+  "ai_chat_tool_detail_show": {
+    "message": "查看详情"
+  },
+  "ai_chat_tool_detail_copy": {
+    "message": "复制 JSON"
+  },
+  "ai_chat_tool_detail_copied": {
+    "message": "已复制"
+  },
+  "ai_chat_tool_detail_input": {
+    "message": "传入参数"
+  },
+  "ai_chat_tool_detail_effective": {
+    "message": "实际使用的值"
+  },
+  "ai_chat_tool_detail_output": {
+    "message": "工具返回"
+  },
+  "ai_chat_tool_detail_error": {
+    "message": "具体报错"
+  },
+  "ai_chat_tool_detail_model": {
+    "message": "发给模型"
+  },
+  "ai_chat_tool_detail_execution": {
+    "message": "执行信息"
+  },
+  "ai_chat_tool_detail_unrecorded": {
+    "message": "未记录"
+  },
+  "ai_chat_tool_detail_no_output": {
+    "message": "未产生返回"
+  },
+  "ai_chat_tool_detail_transient": {
+    "message": "相关搜索资料仅供本轮回复使用，明细只保存执行信息。"
   },
   "ai_chat_tool_result": {
     "message": "结果"

@@ -317,26 +317,11 @@
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam did not provide a separate currency code"
   },
-  "ai_wallet_local_input": {
-    "message": "Local wallet code"
-  },
-  "ai_wallet_local_help": {
-    "message": "The code stays on this device. The AI receives a reference for this turn. You will review the Steam account before redeeming."
-  },
-  "ai_wallet_local_prompt": {
-    "message": "Review and redeem the Steam Wallet code I entered locally."
-  },
   "ai_wallet_input_in_confirmation": {
     "message": "Enter in the confirmation window"
   },
-  "ai_wallet_code_mismatch": {
-    "message": "The AI did not use the wallet code entered for this message. Please start the redemption again."
-  },
   "ai_wallet_code_binding": {
     "message": "Enable the redemption tool and check the wallet code binding in its redemption step."
-  },
-  "ai_wallet_code_in_message": {
-    "message": "Remove the wallet code from the message and keep it in the local wallet code field."
   },
   "ai_wallet_result_missing": {
     "message": "The workflow did not complete the redemption step. Check the execution path in the editor."
@@ -13085,6 +13070,42 @@
   },
   "ai_chat_tool_started": {
     "message": "Started at"
+  },
+  "ai_chat_tool_detail_show": {
+    "message": "View details"
+  },
+  "ai_chat_tool_detail_copy": {
+    "message": "Copy JSON"
+  },
+  "ai_chat_tool_detail_copied": {
+    "message": "Copied"
+  },
+  "ai_chat_tool_detail_input": {
+    "message": "Input arguments"
+  },
+  "ai_chat_tool_detail_effective": {
+    "message": "Effective values"
+  },
+  "ai_chat_tool_detail_output": {
+    "message": "Tool output"
+  },
+  "ai_chat_tool_detail_error": {
+    "message": "Error details"
+  },
+  "ai_chat_tool_detail_model": {
+    "message": "Sent to model"
+  },
+  "ai_chat_tool_detail_execution": {
+    "message": "Execution"
+  },
+  "ai_chat_tool_detail_unrecorded": {
+    "message": "Not recorded"
+  },
+  "ai_chat_tool_detail_no_output": {
+    "message": "No output produced"
+  },
+  "ai_chat_tool_detail_transient": {
+    "message": "Search data is available for this reply only. The record contains execution information."
   },
   "ai_chat_tool_result": {
     "message": "Result"

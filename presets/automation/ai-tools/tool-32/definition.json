@@ -11,7 +11,7 @@
       "name": "code",
       "type": "string",
       "description": "$text:.parameters.code",
-      "required": false,
+      "required": true,
       "variableId": "var-code"
     }
   ],

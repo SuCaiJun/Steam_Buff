@@ -1,8 +1,8 @@
 {
   ".name": "Redeem a Steam Wallet Code",
-  ".note": "Use the provided or locally entered wallet code. Review the receiving Steam account and confirm redemption in the popup.",
-  ".description": "Use the provided or locally entered wallet code. Review the receiving Steam account and confirm redemption in the popup.",
+  ".note": "Send a wallet code in chat, then review the receiving account and confirm redemption.",
+  ".description": "Pass the complete wallet code from the user's chat message as code. Ask for it in chat if it is missing. The user reviews the receiving Steam account and confirms before submission.",
   ".variables.result": "Result",
   ".variables.code": "Wallet code",
-  ".parameters.code": "Wallet code or the local input reference for this turn. If omitted, enter it in the confirmation window."
+  ".parameters.code": "The complete Steam Wallet code provided by the user in chat."
 }
