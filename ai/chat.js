@@ -33,16 +33,20 @@
   const web = params.get("layout") === "web";
   const pane = desktop || web;
   const welcome = byId("welcome");
+  const suggestions = byId("suggestions"), suggestionFailures = byId("suggestion-failures");
+  const suggestionTexts = STConfig.aiChatSuggestions;
   const heading = document.querySelector("header > h1"), welcomeTitle = welcome.querySelector("h2");
   const drafts = new Map();
   let name = STConfig.aiChatName;
   let nicknameChanged = false;
   let userAvatar, avatarPort;
+  let suggestionPort, suggestionListener;
   document.documentElement.classList.toggle("desktop-chat", desktop);
   document.documentElement.classList.toggle("web-chat", web);
   const rawApp = Number(params.get("appId"));
   const appId = Number.isSafeInteger(rawApp) && rawApp > 0 && rawApp <= 0xffffffff ? rawApp : undefined;
   let port, pending, thread, sequence = 0;
+  let conversationLoad, canReloadConversation = false;
   let toolSyncVersion = 0, savingTool = false;
   let toolOptions = [];
   let sendShortcutChanged = false, sendWithCtrl = true;
@@ -998,13 +1002,14 @@
     composerView?.setDraft(thread.id, draft?.files);
     busy(false);
     syncUsage();
+    syncSuggestionFailures();
   }
 
   function render() {
     failedTurn = null;
     resumeButton = null;
     liveUsage = undefined;
-    if (web) {
+    if (pane) {
       welcome.hidden = thread.messages.length > 0;
       transcript.replaceChildren(welcome);
     } else transcript.replaceChildren();
@@ -1033,7 +1038,7 @@
     stop.hidden = !generating;
     stop.disabled = !generating;
     stop.removeAttribute("aria-busy");
-    if (web) for (const button of byId("suggestions").children) button.disabled = value;
+    if (pane) for (const button of suggestions.children) button.disabled = value;
     if (!value) void refreshServices();
   }
 
@@ -1196,8 +1201,8 @@
     send.setAttribute("aria-keyshortcuts", sendWithCtrl ? "Control+Enter" : "Enter");
   }
 
-  async function refreshServices() {
-    if (!servicesChanged || !thread || composerBusy || pending || savingTool) return;
+  async function refreshServices(retry = false) {
+    if ((!servicesChanged && !retry) || !thread || composerBusy || pending || savingTool) return;
     servicesChanged = false;
     const result = call("services");
     syncComposer();
@@ -1367,13 +1372,127 @@
     actions.hidden = settings.hidden = false;
     for (const control of [settings, close]) iconControl(control, control.textContent);
     close.addEventListener("click", requestClose);
-    byId("suggestions").addEventListener("click", event => {
-      if (event.target.tagName !== "BUTTON") return;
-      input.value = event.target.textContent;
-      syncComposer();
-      input.focus();
-    });
     if (window.parent !== window) window.parent.postMessage({ type: "st-ai-chat-ready" }, "*");
+  }
+
+  function mountGuidance() {
+    for (const [id, fallback] of Object.entries(suggestionTexts)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text(id, fallback);
+      button.addEventListener("click", () => {
+        input.value = button.textContent;
+        syncComposer();
+        input.focus();
+      });
+      suggestions.append(button);
+    }
+  }
+
+  function syncSuggestionFailures() {
+    let visible = false;
+    for (const row of suggestionFailures.children) {
+      if (!row.dataset.thread && thread) row.dataset.thread = thread.id;
+      row.hidden = row.dataset.thread !== (thread?.id ?? "");
+      visible ||= !row.hidden;
+    }
+    suggestionFailures.hidden = !visible;
+  }
+
+  function showSuggestionFailure(question, reason, existing) {
+    const row = existing ?? document.createElement("div");
+    const caption = document.createElement("span");
+    caption.textContent = `${question} · ${reason}`;
+    row.replaceChildren(caption);
+    if (thread || canReloadConversation) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = text("common_retry", "重试");
+      retry.addEventListener("click", async event => {
+        if (!event.isTrusted) return;
+        retry.disabled = true;
+        try {
+          if (!thread) await loadConversation();
+          else if (servicesReadFailed) await refreshServices(true);
+        } catch (error) {
+          log.error("chat-suggestion-reload-failed", "重试推荐问题时读取聊天状态失败", { error });
+          showSuggestionFailure(question, suggestionFailureText(error), row);
+          return;
+        }
+        await sendSuggestion(question, row);
+      });
+      row.append(retry);
+    }
+    if (!existing) {
+      row.dataset.thread = thread?.id ?? "";
+      suggestionFailures.append(row);
+    }
+    syncSuggestionFailures();
+  }
+
+  function suggestionFailureText(error) {
+    return failureText(error.code, error.parameter, error.detail ?? STLoggerSchema.redactText(error.message));
+  }
+
+  async function sendSuggestion(question, row) {
+    const model = selectedService();
+    const unavailable = !thread || servicesReadFailed || !model;
+    if (unavailable || model.inputs?.text === false || !canRequest()) {
+      const reason = unavailable
+        ? (servicesReadFailed ? failureText("CHAT_MODEL_LIST_READ_FAILED") :
+          status.textContent || text("ai_chat_no_available_models", "没有可用模型。请在「扩展设置 → AI 服务」配置或启用模型。"))
+        : model.inputs?.text === false
+          ? failureText("CHAT_INPUT_TYPE_UNAVAILABLE")
+          : text("ai_chat_suggestion_busy", "对话正在处理其他操作，请稍后重试。");
+      showSuggestionFailure(question, reason, row);
+      return;
+    }
+    row?.remove();
+    if (row) syncSuggestionFailures();
+    try {
+      const failure = await submit(null, false, question);
+      if (failure) showSuggestionFailure(question, suggestionFailureText(failure));
+    } catch (error) {
+      log.error("chat-suggestion-failed", "推荐问题发送失败", { error });
+      showSuggestionFailure(question, suggestionFailureText(error));
+    }
+  }
+
+  function receiveSuggestion(suggestion) {
+    const { id, locale } = suggestion ?? {};
+    if (typeof id !== "string" || !Object.hasOwn(suggestionTexts, id) || !STI18n.SUPPORTED.includes(locale)) return false;
+    void STI18n.load(locale).then(() => {
+      return sendSuggestion(STI18n.forLocale(locale)(id, suggestionTexts[id]));
+    }).catch(error => {
+      log.error("chat-suggestion-load-failed", "读取推荐问题失败", { error });
+      failed(error);
+    });
+    return true;
+  }
+
+  function connectSuggestions() {
+    if (window.parent === window) return;
+    const { steamLoopback, steamStore } = STConfig.hosts;
+    const ready = { type: "st-ai-chat-suggestions-ready" };
+    if (desktop && params.get("titlebar") === "hosted") {
+      // 客户端入口在 Steam 原生页面，问题仅从该宿主拿到的专用端口接收
+      const channel = new MessageChannel();
+      suggestionPort = channel.port1;
+      suggestionPort.onmessage = event => { if (event.isTrusted) receiveSuggestion(event.data); };
+      window.parent.postMessage(ready, STConfig.origin(steamLoopback), [channel.port2]);
+      return;
+    }
+    const store = STConfig.origin(steamStore);
+    if (!web || params.get("parentOrigin") !== store) return;
+    // 同 URL 的其他聊天文档也会收到运行时消息，只让发出这次 ready 的文档消费
+    const instance = crypto.randomUUID();
+    suggestionListener = (message, sender, respond) => {
+      if (message?.type !== "st-ai-chat-suggestion" || message.instance !== instance ||
+          sender.id !== chrome.runtime.id || sender.origin !== store) return;
+      respond(receiveSuggestion(message.suggestion));
+    };
+    chrome.runtime.onMessage.addListener(suggestionListener);
+    window.parent.postMessage({ ...ready, instance }, store);
   }
 
   function failureText(code, parameter, detail) {
@@ -1666,14 +1785,15 @@
     };
   }
 
-  async function submit(event, continuing = false) {
-    event.preventDefault();
-    if (continuing ? !canRequest() || !thread.messages.at(-1)?.resumable : !canSend()) return;
+  async function submit(event, continuing = false, suggestion) {
+    event?.preventDefault();
+    const direct = suggestion !== undefined;
+    if (!direct && (continuing ? !canRequest() || !thread.messages.at(-1)?.resumable : !canSend())) return;
     const previous = continuing ? thread.messages.at(-1) : undefined;
     const pausedRow = continuing ? resumeButton.closest(".message-assistant") : undefined;
     const draft = input.value;
-    const voucher = !continuing && walletAvailable() ? walletCode.value.trim() : "";
-    const message = draft.trim() || (voucher ? text("ai_wallet_local_prompt", "请核对并兑换我在本机填写的 Steam 钱包充值码。") : "");
+    const voucher = !direct && !continuing && walletAvailable() ? walletCode.value.trim() : "";
+    const message = suggestion ?? (draft.trim() || (voucher ? text("ai_wallet_local_prompt", "请核对并兑换我在本机填写的 Steam 钱包充值码。") : ""));
     const serviceId = service.value;
     const approvalMode = composerView?.getApprovalMode() ?? "ask";
     const reasoning = composerView?.getReasoning();
@@ -1688,7 +1808,7 @@
     const serviceRevision = model.revision;
     if (desktop) stashDraft();
     let images = [];
-    if (!continuing && composerView?.imageCount()) {
+    if (!direct && !continuing && composerView?.imageCount()) {
       busy(true);
       try { images = await composerView.readImages(); }
       catch (error) {
@@ -1701,12 +1821,12 @@
     busy(true, true);
     failedTurn?.forEach(row => row.remove());
     failedTurn = null;
-    if (web) welcome.hidden = true;
+    if (pane) welcome.hidden = true;
     toolsMenu.open = false;
     status.textContent = "";
     const question = continuing ? undefined : addMessage({ role: "user", content: message, imageCount: images.length });
     const reply = startReply();
-    if (!continuing) { input.value = ""; clearWalletInput(); }
+    if (!direct && !continuing) { input.value = ""; clearWalletInput(); }
     syncComposer();
     transcript.scrollTop = transcript.scrollHeight;
     let failure;
@@ -1726,16 +1846,16 @@
         else reply.progress(update, decide);
       }));
       liveUsage = undefined;
-      if (!continuing) composerView?.clearImages();
+      if (!direct && !continuing) composerView?.clearImages();
       finishCompaction();
       records = [thread, ...records.filter(item => item.id !== thread.id)];
-      if (desktop && !continuing) drafts.delete(thread.id);
+      if (desktop && !continuing && !direct) drafts.delete(thread.id);
       needsSettings = false;
       resumeButton?.remove();
       resumeButton = null;
     } catch (error) {
       if (compressing) finishCompaction();
-      input.value = draft;
+      if (!direct) input.value = draft;
       failure = error;
       if (error.code === "CHAT_CHANGED" || error.code === "CHAT_SEARCH_PREFERENCE_CHANGED") {
         try {
@@ -1762,6 +1882,28 @@
       renderControls();
       if (!document.activeElement?.closest(".reply-card")) input.focus();
     }
+    return failure;
+  }
+
+  function loadConversation() {
+    conversationLoad ??= (async () => {
+      const version = toolSyncVersion;
+      const [prefs, state] = await Promise.all([
+        STSettingsBus.rawGet([sendShortcutKey, chatNickname.storageKey], {
+          owner: "settings:ai-chat", reason: "chat-preferences", strict: true,
+        }),
+        call("state"),
+      ]);
+      if (version === toolSyncVersion) renderTools(state.tools);
+      if (!nicknameChanged) applyNickname(prefs[chatNickname.storageKey]);
+      if (!sendShortcutChanged) applySendShortcut(prefs[sendShortcutKey]);
+      if (!searchSettingsChanged && state.search) searchSettings = state.search;
+      ({ threads: records, services } = state);
+      servicesReadFailed = state.servicesError === "CHAT_MODEL_LIST_READ_FAILED";
+      thread = records.length ? await call("read", { id: records[0].id }) : newThread();
+      render();
+    })().finally(() => { conversationLoad = null; });
+    return conversationLoad;
   }
 
   async function init() {
@@ -1770,25 +1912,14 @@
     for (const node of document.querySelectorAll("[data-text]")) node.textContent = text(node.dataset.text, node.textContent);
     STComponents.ensureStyle("st-ai-chat-wallet-field", STComponents.css.field("#composer-wallet-code"));
     iconControl(toolsTrigger, toolsTrigger.textContent);
-    if (pane) mountPane();
-    else stop.title = stop.textContent;
+    if (pane) {
+      mountPane();
+      mountGuidance();
+    } else stop.title = stop.textContent;
     if (web) mountWeb();
     chrome.storage.onChanged.addListener(onPreferenceChanged);
-    const version = toolSyncVersion;
-    const [prefs, state] = await Promise.all([
-      STSettingsBus.rawGet([sendShortcutKey, chatNickname.storageKey], {
-        owner: "settings:ai-chat", reason: "chat-preferences", strict: true,
-      }),
-      call("state"),
-    ]);
-    if (version === toolSyncVersion) renderTools(state.tools);
-    if (!nicknameChanged) applyNickname(prefs[chatNickname.storageKey]);
-    if (!sendShortcutChanged) applySendShortcut(prefs[sendShortcutKey]);
-    if (!searchSettingsChanged && state.search) searchSettings = state.search;
-    ({ threads: records, services } = state);
-    servicesReadFailed = state.servicesError === "CHAT_MODEL_LIST_READ_FAILED";
-    thread = records.length ? await call("read", { id: records[0].id }) : newThread();
-    render();
+    canReloadConversation = true;
+    await loadConversation();
     if (web && document.hasFocus() && document.activeElement === document.body) history.focus();
   }
 
@@ -1853,9 +1984,14 @@
     composerView?.dispose();
     chrome.storage.onChanged.removeListener(onPreferenceChanged);
     avatarPort?.close();
+    suggestionPort?.close();
+    if (suggestionListener) chrome.runtime.onMessage.removeListener(suggestionListener);
     port?.disconnect();
   }, { once: true });
   if (pane) connectAvatar();
   busy(true);
-  void init().catch(error => { failed(error); settings.hidden = desktop; });
+  void init().catch(error => { failed(error); settings.hidden = desktop; }).then(connectSuggestions).catch(error => {
+    log.error("chat-suggestion-bridge-failed", "推荐问题接入对话失败", { error });
+    failed(error);
+  });
 })();

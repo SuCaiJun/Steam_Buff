@@ -12330,14 +12330,29 @@
   "ai_chat_switch_session": {
     "message": "Switch conversation"
   },
+  "ai_chat_suggestions_title": {
+    "message": "Suggested questions"
+  },
+  "ai_chat_suggestion_delivery_failed": {
+    "message": "Delivery could not be confirmed. Check the chat window."
+  },
+  "ai_chat_suggestion_busy": {
+    "message": "Chat is handling another action. Try again when it finishes."
+  },
   "ai_chat_suggest_coop": {
-    "message": "Recommend Steam games for two-player co-op"
+    "message": "Recommend two-player co-op games"
   },
   "ai_chat_suggest_price": {
-    "message": "How can I tell if a game is at its lowest price?"
+    "message": "How do I check a game's lowest price?"
   },
   "ai_chat_suggest_players": {
-    "message": "Where can I see a Steam game's player count?"
+    "message": "How do I see a game's player count?"
+  },
+  "ai_chat_suggest_wishlist": {
+    "message": "Which wishlist games are on sale?"
+  },
+  "ai_chat_suggest_language": {
+    "message": "How do I find games that support Chinese?"
   },
   "ai_chat_untitled": {
     "message": "New conversation"

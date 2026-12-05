@@ -49,14 +49,11 @@
       <section id="welcome" hidden>
         <img src="../images/ai/avatar.png" alt="" width="56" height="56">
         <h2>蒸汽姬</h2>
-        <div id="suggestions">
-          <button type="button" data-text="ai_chat_suggest_coop">推荐几款适合双人联机的 Steam 游戏</button>
-          <button type="button" data-text="ai_chat_suggest_price">怎么判断一款游戏现在是不是史低？</button>
-          <button type="button" data-text="ai_chat_suggest_players">Steam 游戏的在线人数在哪里看？</button>
-        </div>
+        <div id="suggestions"></div>
       </section>
     </div>
     <p id="status" role="status"></p>
+    <div id="suggestion-failures" aria-live="polite" hidden></div>
     <form id="composer">
       <label for="message" data-text="ai_chat_message">消息</label>
       <textarea id="message" rows="3" maxlength="16000" required></textarea>

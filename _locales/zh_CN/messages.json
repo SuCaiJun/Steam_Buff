@@ -12330,14 +12330,29 @@
   "ai_chat_switch_session": {
     "message": "切换会话"
   },
+  "ai_chat_suggestions_title": {
+    "message": "猜你想问"
+  },
+  "ai_chat_suggestion_delivery_failed": {
+    "message": "无法确认推荐问题是否送达，请查看聊天窗口。"
+  },
+  "ai_chat_suggestion_busy": {
+    "message": "对话正在处理其他操作，请稍后重试。"
+  },
   "ai_chat_suggest_coop": {
-    "message": "推荐几款适合双人联机的 Steam 游戏"
+    "message": "推荐几款双人联机游戏"
   },
   "ai_chat_suggest_price": {
-    "message": "怎么判断一款游戏现在是不是史低？"
+    "message": "怎么查游戏史低？"
   },
   "ai_chat_suggest_players": {
-    "message": "Steam 游戏的在线人数在哪里看？"
+    "message": "怎么看游戏在线人数？"
+  },
+  "ai_chat_suggest_wishlist": {
+    "message": "愿望单里哪些游戏在打折？"
+  },
+  "ai_chat_suggest_language": {
+    "message": "怎么找支持中文的游戏？"
   },
   "ai_chat_untitled": {
     "message": "新会话"

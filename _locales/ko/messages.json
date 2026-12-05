@@ -12330,14 +12330,29 @@
   "ai_chat_switch_session": {
     "message": "대화 전환"
   },
+  "ai_chat_suggestions_title": {
+    "message": "추천 질문"
+  },
+  "ai_chat_suggestion_delivery_failed": {
+    "message": "질문 전달 여부를 확인할 수 없습니다. 채팅 창을 확인하세요."
+  },
+  "ai_chat_suggestion_busy": {
+    "message": "채팅에서 다른 작업을 처리 중입니다. 완료된 후 다시 시도하세요."
+  },
   "ai_chat_suggest_coop": {
-    "message": "2인 협동 플레이에 좋은 Steam 게임을 추천해 줘"
+    "message": "2인 협동 게임을 추천해 줘"
   },
   "ai_chat_suggest_price": {
-    "message": "게임이 역대 최저가인지 어떻게 알 수 있어?"
+    "message": "게임 역대 최저가는 어떻게 확인해?"
   },
   "ai_chat_suggest_players": {
-    "message": "Steam 게임의 동시 접속자 수는 어디서 볼 수 있어?"
+    "message": "게임 동시 접속자 수는 어떻게 확인해?"
+  },
+  "ai_chat_suggest_wishlist": {
+    "message": "찜한 게임 중 어떤 게임이 할인 중이야?"
+  },
+  "ai_chat_suggest_language": {
+    "message": "중국어 지원 게임은 어떻게 찾아?"
   },
   "ai_chat_untitled": {
     "message": "새 대화"

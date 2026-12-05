@@ -12330,14 +12330,29 @@
   "ai_chat_switch_session": {
     "message": "切換會話"
   },
+  "ai_chat_suggestions_title": {
+    "message": "猜你想問"
+  },
+  "ai_chat_suggestion_delivery_failed": {
+    "message": "無法確認推薦問題是否送達，請查看聊天視窗。"
+  },
+  "ai_chat_suggestion_busy": {
+    "message": "對話正在處理其他操作，請稍後重試。"
+  },
   "ai_chat_suggest_coop": {
-    "message": "推薦幾款適合雙人連線的 Steam 遊戲"
+    "message": "推薦幾款雙人連線遊戲"
   },
   "ai_chat_suggest_price": {
-    "message": "怎麼判斷一款遊戲現在是不是史低？"
+    "message": "怎麼查遊戲史低？"
   },
   "ai_chat_suggest_players": {
-    "message": "在哪裡可以查看 Steam 遊戲的上線人數？"
+    "message": "怎麼看遊戲線上人數？"
+  },
+  "ai_chat_suggest_wishlist": {
+    "message": "願望單裡哪些遊戲在特價？"
+  },
+  "ai_chat_suggest_language": {
+    "message": "怎麼找支援中文的遊戲？"
   },
   "ai_chat_untitled": {
     "message": "新對話"

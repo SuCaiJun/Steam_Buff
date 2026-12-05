@@ -481,15 +481,16 @@ summary { cursor: pointer; padding: 4px 2px; }
   to { opacity: 1; transform: none; }
 }
 .web-chat #transcript { padding: 22px 16px; }
-.web-chat #welcome {
+:is(.web-chat, .desktop-chat) #welcome {
   width: min(100%, 352px);
   margin: clamp(12px, 7dvh, 60px) auto 0;
   text-align: center;
 }
-.web-chat #welcome img { display: block; margin: auto; border-radius: 16px; border: 1px solid var(--st-dialog-border-hover); }
-.web-chat #welcome h2 { margin: 10px 0 22px; color: var(--st-dialog-title-color); font-size: 20px; font-weight: 650; }
-.web-chat #suggestions { display: grid; gap: 8px; }
-.web-chat #suggestions button {
+.desktop-chat #welcome { margin-block-start: clamp(8px, 3dvh, 32px); }
+#welcome img { display: block; margin: auto; border-radius: 16px; border: 1px solid var(--st-dialog-border-hover); }
+#welcome h2 { margin: 10px 0 16px; color: var(--st-dialog-title-color); font-size: 20px; font-weight: 650; }
+#suggestions { display: grid; gap: 8px; }
+#suggestions button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -497,8 +498,8 @@ summary { cursor: pointer; padding: 4px 2px; }
   padding: 10px 12px;
   text-align: start;
 }
-.web-chat #suggestions button:hover:not(:disabled) { border-color: var(--st-dialog-border-hover); background: var(--chat-reply); }
-.web-chat #suggestions button::after {
+#suggestions button:hover:not(:disabled) { border-color: var(--st-dialog-border-hover); background: var(--chat-reply); }
+#suggestions button::after {
   content: "";
   flex: 0 0 14px;
   height: 14px;
@@ -506,6 +507,28 @@ summary { cursor: pointer; padding: 4px 2px; }
   mask: url("../images/tabler/chevron-down.svg") center / contain no-repeat;
   transform: rotate(-90deg);
 }
+
+#suggestion-failures {
+  inline-size: min(768px, calc(100% - 24px));
+  margin: 4px auto;
+  overflow: auto;
+  max-block-size: 22dvh;
+}
+#suggestion-failures > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--st-dialog-border);
+  border-radius: var(--st-control-radius);
+  background: var(--st-dialog-surface-raised);
+  color: var(--st-dialog-text-color);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#suggestion-failures button { flex: none; }
 
 .chat-composer,
 :is(.desktop-chat, .web-chat) .chat-tool-approval {

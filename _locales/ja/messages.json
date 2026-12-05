@@ -12330,14 +12330,29 @@
   "ai_chat_switch_session": {
     "message": "会話を切り替え"
   },
+  "ai_chat_suggestions_title": {
+    "message": "おすすめの質問"
+  },
+  "ai_chat_suggestion_delivery_failed": {
+    "message": "質問の送信を確認できませんでした。チャットウィンドウをご確認ください。"
+  },
+  "ai_chat_suggestion_busy": {
+    "message": "チャットで別の操作を処理中です。完了後に再試行してください。"
+  },
   "ai_chat_suggest_coop": {
-    "message": "2人協力プレイにおすすめのSteamゲームは？"
+    "message": "2人で遊べる協力ゲームを教えて"
   },
   "ai_chat_suggest_price": {
-    "message": "ゲームが過去最安値かどうか、どう調べる？"
+    "message": "ゲームの最安値はどう調べる？"
   },
   "ai_chat_suggest_players": {
-    "message": "Steamゲームの同時接続数はどこで見られる？"
+    "message": "ゲームの同時接続数はどう見る？"
+  },
+  "ai_chat_suggest_wishlist": {
+    "message": "ウィッシュリストでセール中のゲームは？"
+  },
+  "ai_chat_suggest_language": {
+    "message": "中国語対応のゲームはどう探す？"
   },
   "ai_chat_untitled": {
     "message": "新しい会話"
