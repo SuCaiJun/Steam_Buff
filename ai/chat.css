@@ -43,8 +43,37 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
 .message-text { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply-card { position: relative; display: grid; min-width: 0; gap: 10px; white-space: normal; }
 .reply-card > * { min-width: 0; }
-:is(.desktop-chat, .web-chat) .reply-card:has(> .reply-process) {
+:is(.desktop-chat, .web-chat) .reply-card:has(> :is(.reply-process, .reply-live:not(:empty))) {
   min-inline-size: clamp(0px, calc(100vw - 104px), 270px);
+}
+.reply-live {
+  display: grid;
+  gap: 8px;
+}
+.reply-live:empty { display: none; }
+.reply-tool-activity,
+.reply-tool-issue {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  overflow-wrap: anywhere;
+}
+.reply-tool-activity,
+.reply-compaction {
+  color: var(--st-color-text-secondary);
+  font-size: 12px;
+}
+.reply-tool-activity .reply-tool-state::before {
+  content: "·";
+  margin-inline-end: 6px;
+}
+.reply-tool-issue {
+  color: var(--st-color-danger-text);
+  font-size: 13px;
+}
+.reply-tool-issue:is([data-outcome="native_checkout"], [data-outcome="native_required"]) {
+  color: var(--st-color-text-secondary);
 }
 .reply-status { margin: 0; color: var(--st-dialog-muted-color); font-size: 13px; }
 .reply-status:empty { display: none; }
@@ -140,12 +169,10 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
   min-inline-size: 0;
   color: var(--st-dialog-muted-color);
 }
-.reply-reasoning-title { margin-block-end: 4px; font-weight: 600; }
-.reply-process[data-reasoning-only] .reply-reasoning-title { display: none; }
 .reply-reasoning-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply-tool-state { color: var(--st-dialog-muted-color); white-space: nowrap; }
-.reply-tool:is([data-state="running"], [data-state="waiting"]) .reply-tool-state { color: var(--st-color-primary-soft-text); }
-.reply-tool:is([data-state="blocked"], [data-state="failed"]) .reply-tool-state { color: var(--st-color-danger-text); }
+:is(.reply-tool, .reply-tool-activity):is([data-state="running"], [data-state="waiting"]) .reply-tool-state { color: var(--st-color-primary-soft-text); }
+:is(.reply-tool, .reply-tool-activity):is([data-state="blocked"], [data-state="failed"]) .reply-tool-state { color: var(--st-color-danger-text); }
 .reply-tool dl {
   display: grid;
   grid-template-columns: minmax(0, auto) minmax(0, 1fr);

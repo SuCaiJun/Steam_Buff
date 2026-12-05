@@ -269,6 +269,9 @@
   "ai_chat_wallet_native_checkout": {
     "message": "Steam 장바구니를 열었습니다"
   },
+  "ai_chat_checkout_next": {
+    "message": "Steam 장바구니를 열었습니다. Steam에서 최종 금액과 결제 수단을 확인한 후 결제를 진행하세요."
+  },
   "ai_chat_wallet_follow_steam": {
     "message": "Steam에서 계속"
   },
@@ -12798,6 +12801,9 @@
   "ai_chat_compaction_done": {
     "message": "압축했습니다. 새 사용량을 기다리는 중입니다."
   },
+  "ai_chat_turn_compacted": {
+    "message": "이전 대화를 압축했습니다"
+  },
   "ai_chat_compaction_failed": {
     "message": "압축이 완료되지 않아 원래 컨텍스트를 보존했습니다."
   },
@@ -12820,6 +12826,9 @@
   },
   "ai_chat_compaction_too_large": {
     "message": "이전 대화가 한 번의 요약 요청 크기 제한을 초과합니다. 원본 대화는 보존됩니다."
+  },
+  "ai_chat_active_context_too_large": {
+    "message": "현재 메시지와 도구 결과가 컨텍스트 한도를 초과합니다. 작업을 여러 질문으로 나눠 주세요."
   },
   "ai_chat_context_too_large": {
     "message": "요청이 너무 깁니다. 컨텍스트를 압축하거나 새 대화를 시작하세요."

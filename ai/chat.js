@@ -416,7 +416,7 @@
     const channel = connect();
     return new Promise((resolve, reject) => {
       pending = { sequence: ++sequence, resolve, reject, progress };
-      try { channel.postMessage({ action, sequence, ...payload }); }
+      try { channel.postMessage({ action, sequence, ...payload, turnProgress: true }); }
       catch (error) { pending = null; reject(error); }
     });
   }
@@ -673,6 +673,23 @@
     return id === "bocha" ? text("settings_ai_search_bocha", "博查 Web Search") : STAI.searchProvider(id)?.name;
   }
 
+  function toolRecoveryLink(code) {
+    const cart = code === "STEAM_CART_PAGE_REQUIRED";
+    if (!cart && !["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(code)) return null;
+    const url = STConfig.vendors.steamStore.origin + (cart ? "/cart/" : "/");
+    const label = cart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
+      : text("ai_chat_steam_open_store", "打开 Steam 商店");
+    return desktop || STClientEnvironment.isSteamClientPage()
+      ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
+      : sourceLink({ url }, label);
+  }
+
+  function toolFailure(step) {
+    return (step.facts?.wishlist ?? step.facts?.commerce)?.reason ||
+      (step.id === STAI.STORE_SEARCH_TOOL_ID && step.errorCode === "CHAT_TOOL_INVALID" && step.errorDetail) ||
+      failureText(step.errorCode, step.errorParameter, step.errorDetail);
+  }
+
   function toolFacts(step, sources) {
     const facts = document.createElement("dl");
     const field = (label, value) => {
@@ -701,19 +718,8 @@
     if (step.facts?.configurationIssue)
       field(text("workflow_ui_editor", "编辑器"), failureText(step.facts.configurationIssue));
     if (step.state !== "done") {
-      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason ||
-        (step.id === STAI.STORE_SEARCH_TOOL_ID && step.errorCode === "CHAT_TOOL_INVALID" && step.errorDetail) ||
-        failureText(step.errorCode, step.errorParameter, step.errorDetail));
-      const openCart = step.errorCode === "STEAM_CART_PAGE_REQUIRED";
-      if (openCart || ["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(step.errorCode)) {
-        const url = STConfig.vendors.steamStore.origin + (openCart ? "/cart/" : "/");
-        const label = openCart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
-          : text("ai_chat_steam_open_store", "打开 Steam 商店");
-        const link = desktop || STClientEnvironment.isSteamClientPage()
-          ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
-          : sourceLink({ url }, label);
-        field(text("ai_chat_tool_continue", "下一步"), link);
-      }
+      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), toolFailure(step));
+      field(text("ai_chat_tool_continue", "下一步"), toolRecoveryLink(step.errorCode));
       return facts;
     }
     const { source, facts: data } = step;
@@ -782,6 +788,7 @@
     redeemed: ["ai_chat_wallet_redeemed", "Steam 已确认兑换"],
     empty_cart: ["ai_chat_wallet_empty_cart", "购物车为空"],
   };
+  const walletFollowups = ["native_checkout", "native_required", "uncertain"];
 
   function toolName(id) {
     if (id === STAI.WEB_SEARCH_TOOL_ID) return text("ai_chat_web_search", "联网搜索");
@@ -792,8 +799,10 @@
   }
 
   function showToolIssue(step) {
-    return step.errorCode === "CHAT_TOOL_UNCONFIRMED" || step.state === "failed" && step.errorCode ||
-      step.facts?.walletIssue || step.facts?.configurationIssue || (step.facts?.wishlist ?? step.facts?.commerce)?.partial;
+    return step.errorCode === "CHAT_TOOL_UNCONFIRMED" ||
+      (step.state === "failed" || step.state === "blocked" && step.errorCode !== "CHAT_TOOL_DECLINED") && step.errorCode ||
+      step.facts?.walletIssue || step.facts?.configurationIssue || (step.facts?.wishlist ?? step.facts?.commerce)?.partial ||
+      walletFollowups.includes(step.facts?.walletOutcome);
   }
 
   function toolDetails(step, message, threadId) {
@@ -888,36 +897,55 @@
     return details;
   }
 
-  function replyTool(step, sources, tool = document.createElement("details")) {
-    if (!tool.firstChild) {
-      tool.className = "reply-tool";
-      const summary = document.createElement("summary");
-      const name = document.createElement("span");
-      const state = document.createElement("span");
-      name.textContent = toolName(step.id);
-      state.className = "reply-tool-state";
-      summary.append(name, state);
-      tool.append(summary);
-    }
-    if (tool.dataset.state !== step.state && showToolIssue(step)) tool.open = true;
-    tool.dataset.state = step.state;
+  function toolStateText(step) {
     const outcome = step.facts?.walletOutcome;
     const label = step.errorCode === "CHAT_TOOL_UNCONFIRMED" ? walletStates.uncertain
       : step.state === "done" && Object.hasOwn(walletStates, outcome) ? walletStates[outcome] : toolStates[step.state];
-    tool.firstChild.lastChild.textContent = (step.facts?.wishlist ?? step.facts?.commerce)?.partial
+    return (step.facts?.wishlist ?? step.facts?.commerce)?.partial
       ? text("ai_chat_tool_partial", "部分完成") : text(...label);
-    const facts = toolFacts(step, sources);
-    if (tool.children[1]) tool.children[1].replaceWith(facts);
-    else tool.append(facts);
-    if (step.detailAvailable && tool.childElementCount === 2) tool.append(toolDetails(step, null, thread.id));
+  }
+
+  function toolRow(container, step) {
+    const name = document.createElement("span");
+    const state = document.createElement("span");
+    name.textContent = toolName(step.id);
+    state.className = "reply-tool-state";
+    state.textContent = toolStateText(step);
+    container.append(name, state);
+  }
+
+  function replyToolActivity(step, activity) {
+    if (activity) activity.lastChild.textContent = toolStateText(step);
+    else {
+      activity = document.createElement("div");
+      activity.className = "reply-tool-activity";
+      toolRow(activity, step);
+    }
+    activity.dataset.state = step.state;
+    return activity;
+  }
+
+  function replyTool(step, sources, message) {
+    const tool = document.createElement("details");
+    const summary = document.createElement("summary");
+    tool.className = "reply-tool";
+    tool.dataset.state = step.state;
+    tool.open = Boolean(showToolIssue(step));
+    toolRow(summary, step);
+    tool.append(summary, toolFacts(step, sources), toolDetails(step, message, thread.id));
     return tool;
   }
 
-  function replyProcess(content, before = null, open = false) {
+  function replyProcess(content, before, elapsedMs, open = false) {
     const details = document.createElement("details");
     details.className = "reply-process";
     details.open = open;
     const summary = document.createElement("summary");
+    const label = text("ai_chat_view_process", "查看过程");
+    summary.textContent = Number.isFinite(elapsedMs)
+      ? text("common_elapsedSeconds", "用时 $seconds$ 秒", { seconds: Math.max(1, Math.ceil(elapsedMs / 1000)).toLocaleString(STI18n.intlLocale()) })
+      : label;
+    if (Number.isFinite(elapsedMs)) summary.setAttribute("aria-label", label + " · " + summary.textContent);
     const body = document.createElement("div");
     body.className = "reply-process-body";
     let animation;
@@ -959,29 +987,25 @@
     });
     details.append(summary, body);
     content.insertBefore(details, before);
-    return { details, summary, body, close: () => settle(false) };
+    return { summary, body };
   }
 
   function replyReasoning(parent, content = "") {
     const section = document.createElement("div");
     section.className = "reply-reasoning";
-    const title = document.createElement("div");
-    title.className = "reply-reasoning-title";
-    title.textContent = text("ai_chat_thinking_label", "深度思考");
     const copy = document.createElement("div");
     copy.className = "reply-reasoning-text";
     const value = copy.appendChild(document.createTextNode(content));
-    section.append(title, copy);
+    section.append(copy);
     parent.append(section);
     return value;
   }
 
-  function labelProcess(process, calls, onlyReasoning = false) {
-    process.details.toggleAttribute("data-reasoning-only", onlyReasoning);
-    const title = onlyReasoning ? text("ai_chat_thinking_label", "深度思考") : text("ai_chat_view_process", "查看过程");
-    process.summary.textContent = calls
-      ? title + " · " + text("ai_chat_tool_call_count", "$count$ 次工具调用", { count: calls })
-      : title;
+  function compactionActivity(phase) {
+    const row = document.createElement("div");
+    row.className = "reply-compaction";
+    row.textContent = compactionText(phase, true);
+    return row;
   }
 
   function appendContinue(content, message) {
@@ -1000,27 +1024,44 @@
       replyText(content, text("ai_chat_confirmed_receipts", "写入回执") + "\n\n" + message.receiptSummary);
   }
 
-  function savedProcess(content, message, before = null) {
+  function appendToolIssues(content, steps, interruption) {
+    for (const step of steps) {
+      if (!showToolIssue(step)) continue;
+      const { walletIssue, configurationIssue, walletOutcome } = step.facts ?? {};
+      const change = step.facts?.wishlist ?? step.facts?.commerce;
+      const reason = [
+        step.state !== "done" && step.errorCode && step.errorCode !== interruption ? toolFailure(step)
+          : change?.partial && !step.errorCode ? change.reason || toolStateText(step) : "",
+        walletIssue && failureText(walletIssue.code, walletIssue.httpStatus),
+        configurationIssue && failureText(configurationIssue),
+        walletOutcome === "native_checkout"
+          ? text("ai_chat_checkout_next", "已打开 Steam 购物车。请在 Steam 核对最终金额和支付方式后确认付款。")
+          : walletFollowups.includes(walletOutcome) && toolStateText(step),
+      ].filter(Boolean).join(" · ");
+      const link = toolRecoveryLink(step.errorCode);
+      if (!reason && !link) continue;
+      const row = document.createElement("div");
+      row.className = "reply-tool-issue";
+      if (walletOutcome) row.dataset.outcome = walletOutcome;
+      row.append(toolName(step.id) + (reason ? " · " + reason : ""));
+      if (link) row.append(link);
+      content.append(row);
+    }
+  }
+
+  function appendSavedSteps(body, message, live = false) {
     const steps = message.steps ?? [];
     const reasoningSteps = message.reasoningSteps ?? [];
-    if (!steps.length && !reasoningSteps.length) return;
-    const process = replyProcess(content, before, steps.some(showToolIssue));
-    let calls = 0, reasoningIndex = 0;
+    let reasoningIndex = 0;
     for (const [index, step] of steps.entries()) {
       while (reasoningSteps[reasoningIndex]?.beforeStep === index)
-        replyReasoning(process.body, reasoningSteps[reasoningIndex++].content);
-      if (step.type === "text") replyText(process.body, step.content);
-      else {
-        const tool = replyTool(step, message.sources ?? []);
-        tool.append(toolDetails(step, message, thread.id));
-        process.body.append(tool);
-        if (step.state !== "blocked") calls += 1;
-      }
+        replyReasoning(body, reasoningSteps[reasoningIndex++].content);
+      if (step.type === "text") replyText(body, step.content);
+      else if (step.type === "compaction") body.append(compactionActivity(step.status));
+      else body.append(live ? replyToolActivity(step) : replyTool(step, message.sources ?? [], message));
     }
     for (; reasoningIndex < reasoningSteps.length; reasoningIndex++)
-      replyReasoning(process.body, reasoningSteps[reasoningIndex].content);
-    labelProcess(process, calls, !steps.length);
-    return { process, calls, hasToolSteps: Boolean(steps.length) };
+      replyReasoning(body, reasoningSteps[reasoningIndex].content);
   }
 
   function addMessage(message) {
@@ -1030,9 +1071,14 @@
       content.textContent = [message.content, attachments].filter(Boolean).join("\n");
     }
     else {
-      const hasProcess = Boolean(savedProcess(content, message));
-      replyText(content, message.content);
-      appendReceipts(content, message);
+      const hasProcess = Boolean(message.steps?.length || message.reasoningSteps?.length);
+      if (hasProcess) {
+        const { body } = replyProcess(content, null, message.elapsedMs, Boolean(message.interrupted));
+        appendSavedSteps(body, message);
+      }
+      if (message.content?.trim()) replyText(content, message.content);
+      if (!message.interrupted) appendReceipts(content, message);
+      appendToolIssues(content, message.steps ?? [], message.interrupted);
       if (message.interrupted) {
         const notice = document.createElement("p");
         notice.className = "reply-status";
@@ -1197,7 +1243,7 @@
     const awaiting = !liveUsage?.completed && thread.awaitingUsage;
     const last = liveUsage && !liveUsage.completed && matches(thread.usage) ? thread.usage.last : report?.last;
     const waitingForSelected = matches(awaiting);
-    const phase = compressing ? "running" : !liveUsage && compression?.atRevision === thread.revision ? compression.status
+    const phase = compressing ? "running" : !liveUsage && compression?.atRevision === thread.revision && compression.awaitingUsage !== false ? compression.status
       : waitingForSelected ? "done" : undefined;
     composerView.setUsage({
       used: awaiting ? undefined : last?.total,
@@ -1210,7 +1256,8 @@
     });
   }
 
-  function compactionText(phase) {
+  function compactionText(phase, inTurn = false) {
+    if (phase === "done" && inTurn) return text("ai_chat_turn_compacted", "已压缩较早的对话");
     const message = {
       running: ["ai_chat_compaction_running", "正在压缩上下文…"],
       done: ["ai_chat_compaction_done", "已压缩，等待新用量"],
@@ -1605,6 +1652,7 @@
       CHAT_TIMEOUT: ["ai_chat_timeout", "请求超时。可以重新发送。"],
       CHAT_CONNECTION_LOST: ["ai_chat_disconnected", "对话连接已断开。可以重新发送。"],
       CHAT_CONTEXT_LIMIT: ["ai_chat_context_too_large", "对话请求过长。可压缩上下文或新建对话。"],
+      CHAT_CONTEXT_ACTIVE_TOO_LARGE: ["ai_chat_active_context_too_large", "当前消息和本轮工具结果已超过长度上限。请把任务拆成多个问题。"],
       CHAT_PROMPT_UNAVAILABLE: ["ai_chat_prompt_unavailable", "关联提示词不可用，请在「AI 服务 → 对话入口」重新选择。"],
       CHAT_PROMPT_DISABLED: ["ai_chat_prompt_disabled", "关联提示词已停用，请启用或重新选择。"],
       CHAT_PROMPT_MESSAGE_MISSING: ["ai_chat_prompt_message_missing", "所选提示词的用户消息缺少「聊天消息」占位符。请在「自动化 → 提示词」中修改。"],
@@ -1720,21 +1768,28 @@
     }
   }
 
-  function startReply() {
+  function startReply(previous) {
     const { row, content } = messageFrame("assistant");
+    const earlier = document.createElement("div");
+    if (previous) {
+      earlier.className = "reply-live";
+      appendSavedSteps(earlier, previous, true);
+      appendReceipts(earlier, previous);
+      if (earlier.childElementCount) content.append(earlier);
+    }
+    const timeline = document.createElement("div");
+    timeline.className = "reply-live";
     const notice = document.createElement("p");
     notice.className = "reply-status";
     notice.setAttribute("role", "status");
-    content.append(notice);
+    content.append(timeline, notice);
     const waiting = text("ai_chat_waiting", "正在生成…");
     notice.textContent = waiting;
     notice.dataset.phase = "active";
     const updates = [];
     const tools = new Map();
     const sources = [];
-    let process;
-    let reasoning, hasToolSteps = false;
-    let calls = 0;
+    let reasoning, compaction;
     let previewTimer = 0;
     let liveText;
     let liveSource = "";
@@ -1778,9 +1833,7 @@
         }
         if (update.type === "reasoning") {
           if (reasoning?.round !== update.round) {
-            process ??= replyProcess(content, liveText ?? notice, true);
-            reasoning = { round: update.round, node: replyReasoning(process.body) };
-            labelProcess(process, calls, !hasToolSteps);
+            reasoning = { round: update.round, node: replyReasoning(timeline) };
           }
           additions.set(reasoning.node, (additions.get(reasoning.node) ?? "") + update.text);
           continue;
@@ -1790,17 +1843,17 @@
           if (notice.textContent) notice.textContent = "";
           continue;
         }
-        const { index, step } = update;
-        const previous = step && tools.get(index);
-        if (!previous) {
-          if (step || liveSource.trim()) {
-            hasToolSteps = true;
-            process ??= replyProcess(content, liveText ?? notice, true);
-            finishText(undefined, process.body);
-            if (step && step.state !== "blocked") calls += 1;
-            labelProcess(process, calls);
-          }
+        if (update.type === "compaction") {
+          if (update.status === "running") {
+            finishText(undefined, timeline);
+            compaction = compactionActivity(update.status);
+            timeline.append(compaction);
+          } else compaction.textContent = compactionText(update.status, true);
+          notice.dataset.phase = "tool";
+          notice.textContent = compaction.textContent;
+          continue;
         }
+        const { index, step } = update;
         if (!step) {
           notice.dataset.phase = "active";
           notice.textContent = text(...toolStates.running);
@@ -1809,13 +1862,15 @@
         if (step.source?.url && !sources.some(source => !source.kind && source.url === step.source.url)) sources.push(step.source);
         for (const source of update.webSources ?? [])
           if (!sources.some(item => item.kind === "web-search" && item.reference === source.reference)) sources.push(source);
-        const tool = replyTool(step, sources, previous?.tool);
-        if (!previous) process.body.append(tool);
-        tools.set(index, { step, tool });
-        notice.dataset.phase = step.state === "running" ? "tool" : "active";
-        notice.textContent = step.state === "running"
-          ? tool.firstChild.firstChild.textContent + " · " + text(...toolStates.running)
-          : step.state === "done" ? waiting : "";
+        const existing = tools.get(index)?.activity;
+        const activity = replyToolActivity(step, existing);
+        if (!existing) {
+          finishText(undefined, timeline);
+          timeline.append(activity);
+        }
+        tools.set(index, { step, activity });
+        notice.dataset.phase = "tool";
+        notice.textContent = activity.firstChild.textContent + " · " + activity.lastChild.textContent;
       }
       for (const [node, value] of additions) node.appendData(value);
       updates.length = 0;
@@ -1835,66 +1890,53 @@
         updates.push(update);
         if (!previewTimer) previewTimer = setTimeout(flush, STREAM_PREVIEW_MS);
       },
-      finish(answer, error, previous) {
+      finish(answer, error) {
         const follow = atTranscriptEnd();
         if (previewTimer) clearTimeout(previewTimer);
         flush(false);
-        const saved = previous && savedProcess(content, previous, process?.details ?? liveText ?? notice);
-        if (saved) {
-          if (process) {
-            process.body.prepend(...saved.process.body.childNodes);
-            if (saved.process.details.open) process.details.open = true;
-            saved.process.details.remove();
-          } else process = saved.process;
-          calls += saved.calls;
-          hasToolSteps ||= saved.hasToolSteps;
-          labelProcess(process, calls, !hasToolSteps);
-        }
+        const focused = timeline.contains(document.activeElement) ? document.activeElement : null;
+        const focusedEarlier = earlier.contains(document.activeElement);
+        earlier.remove();
+        const interruption = error?.code ?? answer?.interrupted;
+        const interrupted = Boolean(answer?.interrupted || error);
         notice.removeAttribute("data-phase");
-        if (answer?.interrupted) {
-          finishText();
-          replyText(content, answer.content, notice);
+        if (interrupted) {
+          finishText(undefined, timeline.childElementCount ? timeline : content);
+          if (answer?.content?.trim()) replyText(content, answer.content, notice);
         } else finishText(answer?.content);
-        appendReceipts(content, answer);
-        if (error || answer?.interrupted) {
-          const code = error?.code ?? answer?.interrupted;
-          const interrupted = answer?.steps?.at(-1);
-          for (const { step, tool } of tools.values()) {
-            if (step.state === "running" || step.state === "waiting")
-              replyTool({
-                ...step, state: code === "CHAT_STOPPED" ? "stopped" : "failed",
-                errorCode: interrupted?.errorCode === "CHAT_TOOL_UNCONFIRMED" && interrupted.startedAt === step.startedAt
-                  ? interrupted.errorCode : code,
-              }, sources, tool);
-          }
-        }
-        const displayed = new Map([...tools.values()].map(({ step, tool }) => [step.detailId, tool]));
-        const restored = new Set(previous?.steps?.map(step => step.detailId));
-        for (const step of answer?.steps ?? []) {
-          if (!step.detailId || restored.has(step.detailId)) continue;
-          let tool = displayed.get(step.detailId);
-          if (!tool) {
-            process ??= replyProcess(content, notice, true);
-            tool = replyTool(step, answer.sources ?? []);
-            process.body.append(tool);
-            hasToolSteps = true;
-            if (step.state !== "blocked") calls += 1;
-            labelProcess(process, calls);
-          }
-          if (tool.childElementCount === 2) tool.append(toolDetails(step, answer, thread.id));
-        }
-        if (error || answer?.interrupted)
-          failed(error ?? { code: answer.interrupted, parameter: answer.interruptedParameter, detail: answer.interruptedDetail }, notice);
-        else {
-          notice.remove();
-          if (process && answer?.content?.trim() && !answer.interrupted && !process.details.contains(document.activeElement) &&
-              !previous?.steps?.some(showToolIssue) &&
-              !Array.from(tools.values()).some(({ step }) => showToolIssue(step)))
-            process.close();
-        }
-        const references = answer ? [...(answer.sources ?? []), ...sources.filter(source => source.transient)]
-          : sources;
+        const references = answer ? [...(answer.sources ?? []), ...sources.filter(source => source.transient)] : sources;
         if (references.some(source => source.transient)) references.sort((a, b) => a.reference - b.reference);
+        const resumed = error ? undefined : previous;
+        const earlierSteps = resumed?.steps ?? [];
+        const restored = new Set(earlierSteps.map(step => step.detailId));
+        const unshown = new Map((answer?.steps ?? []).filter(step => step.detailId && !restored.has(step.detailId))
+          .map(step => [step.detailId, step]));
+        const toolSteps = [...earlierSteps];
+        for (const { step, activity } of tools.values()) {
+          const saved = unshown.get(step.detailId);
+          const final = interrupted && ["running", "waiting"].includes(step.state)
+            ? saved ?? { ...step, state: interruption === "CHAT_STOPPED" ? "stopped" : "failed", errorCode: interruption }
+            : step;
+          unshown.delete(step.detailId);
+          toolSteps.push(final);
+          activity.replaceWith(replyTool(final, references, answer));
+        }
+        for (const step of unshown.values()) {
+          toolSteps.push(step);
+          timeline.append(replyTool(step, references, answer));
+        }
+        if (timeline.childElementCount || earlierSteps.length || resumed?.reasoningSteps?.length) {
+          const process = replyProcess(content, timeline, answer?.elapsedMs, interrupted);
+          if (resumed) appendSavedSteps(process.body, resumed);
+          process.body.append(...timeline.childNodes);
+          if (focused || focusedEarlier) (interrupted && focused?.isConnected ? focused : process.summary).focus({ preventScroll: true });
+        }
+        timeline.remove();
+        if (interrupted)
+          failed(error ?? { code: answer.interrupted, parameter: answer.interruptedParameter, detail: answer.interruptedDetail }, notice);
+        else notice.remove();
+        if (!answer?.interrupted) appendReceipts(content, answer);
+        appendToolIssues(content, toolSteps, interruption);
         appendSources(content, references);
         appendContinue(content, answer);
         if (follow) transcript.scrollTop = transcript.scrollHeight;
@@ -1941,11 +1983,16 @@
     toolsMenu.open = false;
     status.textContent = "";
     const question = continuing ? undefined : addMessage({ role: "user", content: message, imageCount: images.length });
-    const reply = startReply();
+    const reply = startReply(previous);
+    if (pausedRow) {
+      const focused = pausedRow.contains(document.activeElement);
+      pausedRow.remove();
+      if (focused) stop.focus({ preventScroll: true });
+    }
     if (!direct && !continuing) input.value = "";
     syncComposer();
     transcript.scrollTop = transcript.scrollHeight;
-    let failure;
+    let failure, refreshed = false;
     liveUsage = undefined;
     const request = { id: thread.id, revision: thread.revision, serviceId, serviceRevision, approvalMode,
       ...(!continuing && { text: message, appId }),
@@ -1957,7 +2004,7 @@
     try {
       applyThreadUpdate(await call(continuing ? "resume" : "send", request, (update, decide) => {
         if (update.type === "usage") { liveUsage = update.usage; syncUsage(); }
-        else if (update.type === "compaction") beginCompaction();
+        else if (update.type === "compaction" && update.scope !== "turn") beginCompaction();
         else reply.progress(update, decide);
       }));
       liveUsage = undefined;
@@ -1979,21 +2026,16 @@
           thread = latest;
           modelSelection = undefined;
           render();
+          refreshed = true;
           if (question) transcript.append(question);
           transcript.append(reply.row);
         }
         catch (readError) { failure = readError; }
       }
     } finally {
-      if (continuing && !failure) {
-        const follow = atTranscriptEnd();
-        pausedRow.remove();
-        reply.finish(thread.messages.at(-1), undefined, previous);
-        if (follow) transcript.scrollTop = transcript.scrollHeight;
-      } else {
-        if (failure) failedTurn = question ? [question, reply.row] : [reply.row];
-        reply.finish(failure ? null : thread.messages.at(-1), failure);
-      }
+      if (pausedRow && failure && !refreshed) reply.row.before(pausedRow);
+      if (failure) failedTurn = question ? [question, reply.row] : [reply.row];
+      reply.finish(failure ? null : thread.messages.at(-1), failure);
       renderControls();
       if (!document.activeElement?.closest(".reply-card")) input.focus();
     }

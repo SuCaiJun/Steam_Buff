@@ -269,6 +269,9 @@
   "ai_chat_wallet_native_checkout": {
     "message": "Steam cart opened"
   },
+  "ai_chat_checkout_next": {
+    "message": "The Steam cart is open. Review the final amount and payment method in Steam before confirming payment."
+  },
   "ai_chat_wallet_follow_steam": {
     "message": "Continue in Steam"
   },
@@ -12798,6 +12801,9 @@
   "ai_chat_compaction_done": {
     "message": "Compacted. Waiting for new usage."
   },
+  "ai_chat_turn_compacted": {
+    "message": "Earlier messages compacted"
+  },
   "ai_chat_compaction_failed": {
     "message": "Compaction did not complete. The original context is available."
   },
@@ -12820,6 +12826,9 @@
   },
   "ai_chat_compaction_too_large": {
     "message": "Earlier turns exceed the size limit for one summary request. The original chat is available."
+  },
+  "ai_chat_active_context_too_large": {
+    "message": "This message and its tool results exceed the context limit. Split the task into several questions."
   },
   "ai_chat_context_too_large": {
     "message": "This request is too long. Compact the context or start a new chat."

@@ -269,6 +269,9 @@
   "ai_chat_wallet_native_checkout": {
     "message": "已打开 Steam 购物车"
   },
+  "ai_chat_checkout_next": {
+    "message": "已打开 Steam 购物车。请在 Steam 核对最终金额和支付方式后确认付款。"
+  },
   "ai_chat_wallet_follow_steam": {
     "message": "需在 Steam 继续"
   },
@@ -12798,6 +12801,9 @@
   "ai_chat_compaction_done": {
     "message": "已压缩，等待新用量"
   },
+  "ai_chat_turn_compacted": {
+    "message": "已压缩较早的对话"
+  },
   "ai_chat_compaction_failed": {
     "message": "压缩未完成，已保留原上下文。"
   },
@@ -12820,6 +12826,9 @@
   },
   "ai_chat_compaction_too_large": {
     "message": "旧对话超出单次摘要请求的长度限制。原记录已保留。"
+  },
+  "ai_chat_active_context_too_large": {
+    "message": "当前消息和本轮工具结果已超过长度上限。请把任务拆成多个问题。"
   },
   "ai_chat_context_too_large": {
     "message": "对话请求过长。可压缩上下文或新建对话。"

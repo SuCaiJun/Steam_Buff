@@ -269,6 +269,9 @@
   "ai_chat_wallet_native_checkout": {
     "message": "Steam のカートを開きました"
   },
+  "ai_chat_checkout_next": {
+    "message": "Steam のカートを開きました。Steam で最終金額と支払い方法を確認してから決済してください。"
+  },
   "ai_chat_wallet_follow_steam": {
     "message": "Steam で続行"
   },
@@ -12798,6 +12801,9 @@
   "ai_chat_compaction_done": {
     "message": "圧縮済み。新しい使用量を待っています。"
   },
+  "ai_chat_turn_compacted": {
+    "message": "以前の会話を圧縮しました"
+  },
   "ai_chat_compaction_failed": {
     "message": "圧縮が完了しなかったため、元のコンテキストを保持しました。"
   },
@@ -12820,6 +12826,9 @@
   },
   "ai_chat_compaction_too_large": {
     "message": "過去の会話が 1 回の要約リクエストの上限を超えています。元の会話を保持しました。"
+  },
+  "ai_chat_active_context_too_large": {
+    "message": "現在のメッセージとツール結果がコンテキストの上限を超えています。タスクを複数の質問に分けてください。"
   },
   "ai_chat_context_too_large": {
     "message": "リクエストが長すぎます。コンテキストを圧縮するか、新しいチャットを開いてください。"
