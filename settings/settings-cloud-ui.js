@@ -308,17 +308,13 @@
     const { action, ...values } = input;
     const { expectedSession } = target;
     if (input.action === "enable") {
-      const consent = channel?.provider === "webdav"
-        ? tr("settings.cloud.consentDav", "API 密钥、设置和成就译文会在本机加密后上传至 WebDAV。可用已授权的设备或恢复文件解密。")
-        : tr("settings.cloud.consentOfficial", "API 密钥、设置和成就译文会在本机加密后上传至 Steam Buff。可用已授权的设备或恢复文件解密。");
+      const consent = root.STSettingsCloud.approvalText("enable", channel?.provider);
       if (await confirm(shadow, tr("settings.cloud.enable", "启用云同步"), consent,
         tr("settings.cloud.enableConfirm", "确认开启")) !== "ok" || !active(shadow, stamp)) return;
     }
     if (action === "reset") {
       if (!channel) return dialogs().notice(shadow, { message: resultText({ success: false, code: "channel-changed" }) });
-      const warning = channel?.provider === "webdav"
-        ? tr("settings.cloud.resetMessageDav", "这将删除 WebDAV 上的当前备份并关闭本机同步。已下载的备份和本机数据会保留。")
-        : tr("settings.cloud.resetMessage", "这将删除当前云同步备份并关闭本机同步。本机数据会保留。");
+      const warning = root.STSettingsCloud.approvalText("reset", channel.provider);
       if (await confirm(shadow, tr("settings.cloud.resetTitle", "删除远端备份？"),
         warning,
         tr("settings.cloud.reset", "删除远端备份"), true) !== "ok" || !active(shadow, stamp)) return;
@@ -530,7 +526,7 @@
         : tr("settings.cloud.recoverDevice", "用恢复文件授权");
     const result = await dialog(shadow, {
       form: true, className: "cloud-vault-dialog", title: label,
-      message: restoring ? tr("settings.cloud.restoreArchiveMessage", "将用备份覆盖本机设置和同一条目的成就译文，并暂停本机云同步。") : "",
+      message: restoring ? cloud.approvalText(action) : "",
       render(box) {
         if (offline) {
           archiveInput = vaultField(box, tr("settings.cloud.archiveFile", "加密备份文件"), document.createElement("input"));

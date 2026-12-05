@@ -16177,6 +16177,51 @@
   "workflow_ai_tools_tab": {
     "message": "AI 工具"
   },
+  "workflow_system_tool_badge": {
+    "message": "系統"
+  },
+  "workflow_system_tool_readonly": {
+    "message": "系統工具禁止修改"
+  },
+  "workflow_user_tools": {
+    "message": "使用者 AI 工具"
+  },
+  "workflow_tool_factory": {
+    "message": "原廠預設"
+  },
+  "ai_systemTool_settingsName": {
+    "message": "設定中心管理"
+  },
+  "ai_systemTool_settingsDescription": {
+    "message": "查詢及修改設定中心的設定。"
+  },
+  "ai_systemTool_approval": {
+    "message": "管理擴充功能設定"
+  },
+  "ai_systemTool_pause": {
+    "message": "暫停"
+  },
+  "ai_systemTool_enabled": {
+    "message": "已啟用"
+  },
+  "ai_systemTool_paused": {
+    "message": "已暫停"
+  },
+  "ai_systemTool_localInput": {
+    "message": "由使用者在本機輸入"
+  },
+  "ai_systemTool_previousValue": {
+    "message": "目前值"
+  },
+  "ai_systemTool_nextValue": {
+    "message": "目標值"
+  },
+  "ai_systemTool_pending": {
+    "message": "待處理"
+  },
+  "ai_systemTool_disableAiImpact": {
+    "message": "依賴 AI 服務的進行中自動化工作將過期"
+  },
   "workflow_libraries_tab": {
     "message": "自訂庫"
   },

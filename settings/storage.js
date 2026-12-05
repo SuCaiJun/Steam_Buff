@@ -512,7 +512,7 @@
       return false;
     }
 
-    const ok = await put(data, diagnostics);
+    const ok = await writePanelConfig("st.settings.features", data, diagnostics, () => getAll({ strict: true }));
     logSave("features", ok, { count: Object.keys(data).length });
     return ok;
   }
@@ -525,7 +525,8 @@
       : Boolean(enabled);
     const operationId = String(diagnostics?.operationId || "");
     try {
-      const ok = await put({ [key(id)]: value }, { ...diagnostics, operationId });
+      const ok = await writePanelConfig("st.settings.features", { [key(id)]: value },
+        { ...diagnostics, operationId }, () => getAll({ strict: true }));
       log[ok ? "info" : "warn"](ok ? "setting-toggle-success" : "setting-save-failed", ok ? "设置开关已保存" : "设置开关保存失败", {
         operationId,
         featureId: id,
@@ -823,21 +824,26 @@
   }
 
   // 设置文档和后台恢复同属扩展源。比较与写入在同一个锁内完成。
-  function writePanelConfig(lock, data, diagnostics, read) {
-    const write = async () => {
-      if (diagnostics.expected !== undefined) {
-        const current = await read();
-        const changed = Object.entries(diagnostics.expected).some(([id, value]) => {
-          const expected = typeof current[id] === "number" ? Number(value) : value;
-          return JSON.stringify(expected) !== JSON.stringify(current[id]);
-        });
-        if (changed) throw Object.assign(new Error("设置已在另一处更新"), { code: "SETTINGS_CHANGED", current });
-      }
-      return put(data, diagnostics);
-    };
+  function withPanelLock(lock, write) {
     return globalThis.location?.protocol === "chrome-extension:"
       ? globalThis.navigator.locks.request(lock, write)
       : write();
+  }
+
+  function checkPanelExpected(current, expected, discloseCurrent = false) {
+    if (Object.entries(expected).some(([id, value]) => {
+      const actual = id.split(".").reduce((entry, key) => entry?.[key], current);
+      return JSON.stringify(typeof actual === "number" ? Number(value) : value) !== JSON.stringify(actual);
+    })) throw Object.assign(new Error("设置已在另一处更新"), {
+      code: "SETTINGS_CHANGED", ...(discloseCurrent && { current }),
+    });
+  }
+
+  function writePanelConfig(lock, data, diagnostics, read) {
+    return withPanelLock(lock, async () => {
+      if (diagnostics.expected !== undefined) checkPanelExpected(await read(), diagnostics.expected, true);
+      return put(data, diagnostics);
+    });
   }
 
   async function setReviewFilter(values, diagnostics = {}) {
@@ -894,7 +900,8 @@
       data[searchSuggestionKey(id)] = next[id];
     }
 
-    const ok = await put(data, diagnostics);
+    const ok = await writePanelConfig(SEARCH_SUGGESTION_PREFIX, data, diagnostics,
+      () => getSearchSuggestions({ strict: true }));
     logSave("search-suggestions", ok, { ...failureOperationMeta(ok, diagnostics), count: Object.keys(data).length });
     return ok ? next : false;
   }
@@ -1039,7 +1046,18 @@
   }
 
   /** 未编辑的 ITAD 密钥可省略写入，已编辑的密钥可在写入前校验原值 */
-  async function setThirdPartyServices(values, diagnostics = {}) {
+  function setThirdPartyServices(values, diagnostics = {}) {
+    return withPanelLock(STORE_PRICE_CHART_KEY, () => saveThirdPartyServices(values, diagnostics));
+  }
+
+  async function saveThirdPartyServices(values, diagnostics) {
+    const patch = diagnostics.partialServices;
+    if (patch) {
+      const current = await getThirdPartyServices({ strict: true });
+      checkPanelExpected(current, diagnostics.expected);
+      values = { ...current, ...patch, isthereanydeal: { ...current.isthereanydeal, ...patch.isthereanydeal },
+        routes: { ...current.routes, ...patch.routes } };
+    }
     const steamKey = values?.steamWebApiKey;
     const keyData = steamKey === undefined ? {} : steamWebApiKeyData(steamKey);
     const currentChart = await getStorePriceChart({ strict: true });
@@ -1101,10 +1119,20 @@
     return ok ? next : false;
   }
 
-  async function setStorePriceChartSettings(values = {}, diagnostics = {}) {
+  function setStorePriceChartSettings(values = {}, diagnostics = {}) {
+    return withPanelLock(STORE_PRICE_CHART_KEY, () => saveStorePriceChartSettings(values, diagnostics));
+  }
+
+  async function saveStorePriceChartSettings(values, diagnostics) {
     const preserveItadKey = diagnostics.preserveItadKey === true;
-    const current = preserveItadKey || !values.thirdPartyServices ? await getThirdPartyServices({ strict: true }) : null;
-    const rawServices = values.thirdPartyServices || current;
+    const current = preserveItadKey || diagnostics.expected || !values.thirdPartyServices ? await getThirdPartyServices({ strict: true }) : null;
+    if (diagnostics.expected) {
+      const chart = await getStorePriceChart({ strict: true });
+      checkPanelExpected({ chart, country: current.isthereanydeal.country, shops: current.isthereanydeal.shops }, diagnostics.expected);
+    }
+    const rawServices = diagnostics.expected ? {
+      ...current, isthereanydeal: { ...current.isthereanydeal, ...values.thirdPartyServices?.isthereanydeal },
+    } : values.thirdPartyServices || current;
     const mainCountry = rawServices?.isthereanydeal?.country === "auto"
       ? "CN"
       : rawServices?.isthereanydeal?.country;
@@ -1357,6 +1385,7 @@
     const { promptDeletion, creation } = diagnostics;
     if (globalThis.STBackgroundAutomation)
       return globalThis.STBackgroundAutomation.saveConfig(next, {
+        ...diagnostics,
         operationId: diagnostics.operationId,
         replace: diagnostics.replaceWorkflow === true,
         promptDeletion, creation,
@@ -1399,6 +1428,7 @@
     normalizeMembership,
     getMembership,
     setMembership,
+    TRANS_PREFIX,
     getTranslate,
     getAiTargetLanguage,
     setTranslate,
@@ -1422,6 +1452,7 @@
     setAi,
     setAiSearch,
     writeAiSettings,
+    THIRD_PARTY_SERVICES_PREFIX,
     getThirdPartyServices,
     getSteamWebApiKey,
     hasSteamWebApiKey,
@@ -1432,6 +1463,7 @@
     normalizeThirdPartyServices,
     STORE_PRICE_CHART_KEY,
     normalizeStorePriceChart,
+    normalizeStorePriceChartSettings,
     getStorePriceChart,
     setStorePriceChart,
     setStorePriceChartSettings,

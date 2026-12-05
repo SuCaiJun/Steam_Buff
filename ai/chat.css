@@ -200,10 +200,30 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
 .chat-tool-approval li + li { border-block-start: 1px solid var(--st-dialog-divider); }
 .chat-tool-approval li strong { font-weight: 600; }
 .chat-tool-approval li span { color: var(--st-color-text-secondary); }
+.chat-tool-approval[data-kind="settings"] li span {
+  flex-basis: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .chat-tool-approval li code {
   flex-basis: 100%;
   color: var(--st-color-text-secondary);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-settings-local-field {
+  display: grid;
+  gap: 4px;
+  margin-block-start: 8px;
+}
+.chat-settings-local-field input {
+  min-inline-size: 0;
+  min-block-size: var(--st-control-height-regular);
+  padding: 4px 8px;
+  color: inherit;
+  background: var(--st-dialog-surface-inset);
+  border: 1px solid var(--st-dialog-divider);
+  border-radius: var(--st-control-radius);
 }
 .chat-tool-approval footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .chat-tool-approval button, .reply-continue {

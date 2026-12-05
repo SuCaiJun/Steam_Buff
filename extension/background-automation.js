@@ -3367,7 +3367,8 @@
     }
   }
 
-  async function resetAutomation(operationId) {
+  async function resetAutomation(operationId, diagnostics = {}) {
+    await diagnostics.beforeCloudWrite?.();
     if (await initialization === false) throw new Error("请先完成安装引导");
     let restartRecovery = false;
     try { await startup; }
@@ -3385,7 +3386,7 @@
       // 原生写入可能正持有配置锁，先释放可取消的等待并阻止旧任务发出下一步
       for (const controller of requests.values()) controller.abort(reason);
       for (const { controller } of previews.values()) controller.abort(reason);
-      services.cancelChatTurns();
+      services.cancelChatTurns(diagnostics.signal);
       result = await configExclusive(async () => {
         const [current, ai, translate, chatPromptId] = await Promise.all([
           storage.getWorkflow({ reset: true }), storage.getAi(), storage.getTranslate(), storage.getChatPromptId(),
@@ -3404,7 +3405,7 @@
         try {
           await storage.writeAiSettings({ workflow, translate: translation, toolCredentials: {},
             ...(!prompts.has(chatPromptId) && { chatPromptId: root.STAI.PRESET_PROMPTS.chat }),
-          }, { operationId, reason: "reset-automation" });
+          }, { ...diagnostics, operationId, reason: "reset-automation" });
         } catch (error) {
           throw actionError("旧任务已停止，出厂配置保存失败", "AUTOMATION_RESET_SAVE_FAILED", error);
         }
@@ -3419,6 +3420,11 @@
     if (restartRecovery) await startRecovery();
     return result;
   }
+  function reset(operationId, diagnostics) {
+    if (!resetTask) resetTask = resetAutomation(operationId, diagnostics).finally(() => { resetTask = null; });
+    return resetTask;
+  }
+
   async function requireSetup() {
     if (await startup === false) throw new Error("请先完成安装引导");
   }
@@ -3430,7 +3436,9 @@
     });
   }
   async function saveConfig(value, diagnostics = {}) {
-    return (await commitConfig(value, diagnostics)).workflow;
+    const { workflow, steamPending } = await commitConfig(value, diagnostics);
+    if (steamPending) diagnostics.onSteamPending?.();
+    return workflow;
   }
   async function setToolEnabled(id, enabled) {
     if (!flow.isToolId(id) || typeof enabled !== "boolean") throw new TypeError("AI 工具启用状态无效");
@@ -3445,6 +3453,11 @@
     });
   }
 
+  function checkExpectedFields(current, diagnostics) {
+    if (Object.entries(diagnostics.expected ?? {}).some(([key, value]) => current[key] !== value))
+      throw actionError("设置已在另一处更新", "SETTINGS_CHANGED");
+  }
+
   async function saveAiPreferences(values, diagnostics) {
     const entries = Object.entries(values ?? {});
     if (!entries.length || entries.some(([key, value]) => key === "enabled" ? typeof value !== "boolean"
@@ -3452,6 +3465,7 @@
       throw new TypeError("AI 模块设置无效");
     const storage = root.STSettings.storage;
     const current = await storage.getAiFlags();
+    checkExpectedFields(current, diagnostics);
     const changed = Object.fromEntries(entries.filter(([key, value]) => value !== current[key]));
     if (!Object.keys(changed).length) return current;
     await storage.writeAiSettings({ aiPreferences: changed }, diagnostics);
@@ -3473,6 +3487,7 @@
   async function saveTranslationFields(values, diagnostics) {
     const storage = root.STSettings.storage;
     const current = await storage.getTranslate();
+    checkExpectedFields(current, diagnostics);
     const fields = Object.entries(values ?? {});
     if (!fields.length || fields.some(([key, value]) => !Object.hasOwn(current, key) || typeof value !== typeof current[key]))
       throw new TypeError("翻译设置无效");
@@ -3509,6 +3524,7 @@
     const storage = root.STSettings.storage;
     const [current, ai] = await Promise.all([storage.getWorkflow(), storage.getAi()]);
     const previous = current.bindings[scene];
+    checkExpectedFields(previous, diagnostics);
     if (entries.every(([key, value]) => previous[key] === value)) return previous;
     const binding = { ...previous, ...values };
     const config = { ai, workflow: current };
@@ -3678,10 +3694,7 @@
   async function execute(request, sender, onPreviewLog) {
     if (request.action === "settings-ready") return ready({ retry: request.retry === true });
     if (request.action === "filter-options") { await requireSetup(); return readQueryOptions(request.field); }
-    if (request.action === "reset") {
-      if (!resetTask) resetTask = resetAutomation(request.operationId).finally(() => { resetTask = null; });
-      return resetTask;
-    }
+    if (request.action === "reset") return reset(request.operationId);
     if (request.action === "site-permissions") return sitePermissions(request.hosts, request.workflow);
     if (request.action === "remove-site-permission") {
       const { removable } = await sitePermissions();
@@ -4049,6 +4062,7 @@
     checkReset,
     invalidateNativeFrame,
     runAccountChatTool,
+    reset,
     resumeChatSteamOwner,
     start,
     ready,

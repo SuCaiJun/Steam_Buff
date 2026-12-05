@@ -915,8 +915,7 @@
     }
 
     function checkConnection(service) {
-      if (!service.host?.trim() || !service.model?.trim()) throw new Error(uiText("settings.ai.gatewayRequired", "请填写 AI 网关地址和模型"));
-      ai.endpoint(service);
+      ai.validateConnection(service);
     }
 
     async function persist(next, operationId) {
@@ -1071,7 +1070,7 @@
       };
       const prefill = !savedConnection || (!draft.provider && !draft.host && !draft.key && !draft.models.some(model => model.model));
       let provider = providers.find(preset => preset.id === (prefill ? "deepseek" : draft.provider)) || providers.at(-1);
-      const requiresTest = !draft.host || !draft.models.some(model => model.model);
+      const requiresTest = ai.requiresConnectionTest(draft);
       const preset = prefill ? ai.presetConnection(provider) : null;
       const values = { ...draft, ...preset, name: defaultName ?? (draft.name || providerLabel(provider)) };
       let form, list, initial, initialConnection, catalog, catalogRequest, dragging;
@@ -1104,7 +1103,7 @@
       const field = (row, name) => row.querySelector(`[data-ai-model-field="${name}"]`);
       const actionButton = (row, action) => row.querySelector(`[data-ai-editor-action="${action}"]`);
       const reasoningKey = row => JSON.stringify([control("host").value.trim(), field(row, "model").value.trim()]);
-      const origin = host => URL.canParse(host) ? new URL(host).origin : "";
+      const origin = ai.connectionOrigin;
       let hostOrigin = origin(values.host);
       const connectionKey = () => {
         const v = draftValues(form);
@@ -1429,12 +1428,7 @@
         const connections = savedConnection
           ? registry.connections.map(row => row.id === item.id ? item : row) : [...registry.connections, item];
         const value = { ...registry, ...flags, defaultModelId, connections: structuredClone(connections) };
-        if (defaultModelId !== ai.DEFAULT_SERVICE_ID) {
-          const previous = value.connections.find(row => row.models.some(model => model.id === ai.DEFAULT_SERVICE_ID));
-          if (previous) previous.models = previous.models.flatMap(model => model.id !== ai.DEFAULT_SERVICE_ID
-            ? [model] : model.model ? [{ ...model, id: ai.newServiceId() }] : []);
-        }
-        return { value: ai.serviceSettings(value), connection: item };
+        return { value: ai.serviceSettings(ai.normalizeDefaultModelId(value)), connection: item };
       }
 
       return {

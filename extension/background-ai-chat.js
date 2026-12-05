@@ -360,6 +360,10 @@
   }
 
   function toolFacts(name, value, queryResult) {
+    if (name === root.STBackgroundSettingsTool?.id) return {
+      settings: value?.operationId ? value.items?.map(({ label, target, status, reason, warning }) => ({ label, target, status, reason, warning })) : undefined,
+      count: value?.items?.length,
+    };
     if (queryResult) return {
       count: queryResult.appIds.length, matched: queryResult.matched, unavailable: queryResult.unavailable,
     };
@@ -631,6 +635,9 @@
     });
     const { wishlist_change } = root.STAI.PROVIDER_TOOL_IDS;
     if (search) definitions.push(model.toolSchema(root.STBackgroundAiSearch.definition));
+    const settingsTool = root.STBackgroundSettingsTool;
+    const settingsEnabled = settingsTool && await root.STSystemTools.enabled(settingsTool.id);
+    if (settingsEnabled) definitions.push(settingsTool.schema());
     const toolSize = JSON.stringify(definitions).length;
     const deepSeekBase = root.STConfig.aiProviders.find(provider => provider.id === "deepseek").base;
     const deepSeek = root.STAI.reasoningGateway(service) === "deepseek" ||
@@ -726,7 +733,8 @@
         const id = call.function.name;
         const index = turn.count++;
         const webSearch = id === root.STAI.WEB_SEARCH_TOOL_ID;
-        const tool = { type: "tool", id: webSearch || root.STAI.CHAT_TOOLS.some(item => item.id === id) ? id : null };
+        const system = id === settingsTool?.id;
+        const tool = { type: "tool", id: webSearch || system || root.STAI.CHAT_TOOLS.some(item => item.id === id) ? id : null };
         const current = { index, callId: call.id, step: tool, started: false };
         turn.current = current;
         const report = (step, webSources) => emit({ type: "tools", tools: tool.id ? [tool.id] : [], index, step,
@@ -734,14 +742,23 @@
         const account = accountSpec(id), definition = selected.get(id);
         let args;
         try {
-          if (webSearch ? !search : !definition || !(await storage.getChatTools()).some(tool => tool.id === id && tool.enabled))
+          if (webSearch ? !search : system ? !settingsEnabled || !await root.STSystemTools.enabled(id)
+            : !definition || !(await storage.getChatTools()).some(tool => tool.id === id && tool.enabled))
             throw fault("CHAT_TOOL_NOT_ALLOWED", "AI 请求了未启用的工具");
-          args = webSearch ? webSearchArguments(call.function.arguments, search, service.key) : model.toolArguments(definition, call.function.arguments);
+          args = system ? settingsTool.parse(call.function.arguments) : webSearch
+            ? webSearchArguments(call.function.arguments, search, service.key) : model.toolArguments(definition, call.function.arguments);
           if (webSearch) tool.search = { provider: search.provider.id, query: args.query };
           if (!account && Object.hasOwn(args, "appId") && !root.STAI.isToolAppId(args.appId))
             throw fault("CHAT_TOOL_INVALID", "AI 返回的 Steam AppID 无效");
           if (args.appId !== undefined) tool.appId = args.appId;
         } catch (error) {
+          if (system) {
+            const step = { ...tool, state: "blocked", errorCode: error.code, errorDetail: error.message };
+            steps.push(step);
+            recordResult({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ status: "failed", code: error.code, reason: error.message }) });
+            report(step);
+            continue;
+          }
           if (["CHAT_TOOL_NOT_ALLOWED", "CHAT_TOOL_INVALID", "CHAT_SEARCH_SENSITIVE_QUERY"].includes(error.code))
             report({ ...tool, state: "blocked", errorCode: error.code });
           throw error;
@@ -761,7 +778,7 @@
         }
         tool.startedAt = Date.now();
         const original = definition && model.isOriginalProviderTool(definition);
-        current.replayRead = webSearch || original && !account?.writes &&
+        current.replayRead = system && args.operation !== "apply" || webSearch || original && !account?.writes &&
           id !== wishlist_change && root.STAI.storeTool(id)?.commerce !== "write";
         current.direct = original && root.STAI.isDirectSteamTool(id);
         current.nativeWrite = original && account?.writes;
@@ -780,7 +797,19 @@
           return allowed;
         };
         try {
-          if (webSearch) value = await runWebSearch(deps, search, args, mode, signal, requestApproval, onStart);
+          if (system) value = await settingsTool.run(args, {
+            ...deps.systemSettings, mode, signal, onStart,
+            testAi: service => deps.systemSettings.testAi(service, signal),
+            discoverAi: service => deps.systemSettings.discoverAi(service, signal),
+            testSearch: config => deps.systemSettings.testSearch(config, signal),
+            requestApproval: scope => requestApproval({ ...scope, toolId: id }),
+            deliverFile: file => emit({ type: "settings-file", file }),
+            receipt(items) {
+              current.hasReceipt = true;
+              receipts.set(index, { index, key, toolId: id, items });
+            },
+          });
+          else if (webSearch) value = await runWebSearch(deps, search, args, mode, signal, requestApproval, onStart);
           else {
             const permission = {
               mode, serviceId: service.id, onStart, steamSession,
@@ -841,10 +870,11 @@
             const approvalFailure = ["CHAT_APPROVAL_STALE", "CHAT_APPROVAL_SCOPE", "CHAT_TOOL_NOT_ALLOWED", "WORKFLOW_TOOL_UNAVAILABLE", "WORKFLOW_LIBRARY_UNAVAILABLE"].includes(error.code);
             const oldQuery = error.messageKey === "workflow_query_reconfigure";
             const walletFailure = id === walletId && ["CHAT_WALLET_CODE_BINDING", "CHAT_WALLET_CODE_MISMATCH", "CHAT_WALLET_RESULT_MISSING"].includes(error.code);
-            if (!oldQuery && !approvalFailure && !walletFailure && (!(account || root.STAI.storeTool(id)) || !error.aiToolFailure && !Number.isInteger(error.status) && error.name !== "TimeoutError" &&
+            if (!system && !oldQuery && !approvalFailure && !walletFailure && (!(account || root.STAI.storeTool(id)) || !error.aiToolFailure && !Number.isInteger(error.status) && error.name !== "TimeoutError" &&
               !["ACCOUNT_CHANGED", "AI_TOOL_RESPONSE_INVALID", "STEAM_LOGIN_REQUIRED", "STEAM_DATA_UNAVAILABLE", "CHAT_TOOL_INVALID",
                 "WORKFLOW_CONFIG_INVALID", "WORKFLOW_SCRIPT_TIMEOUT", "AUTOMATION_NAME_ACCESS"].includes(error.code))) throw error;
-            value = { status: "failed", code: oldQuery ? "WORKFLOW_QUERY_RECONFIGURE" : error.code || "STEAM_DATA_UNAVAILABLE", reason: error.message };
+            value = { status: "failed", code: oldQuery ? "WORKFLOW_QUERY_RECONFIGURE"
+              : error.code || (system ? "SYSTEM_SETTING_FAILED" : "STEAM_DATA_UNAVAILABLE"), reason: error.message };
             if (error.code === "STEAM_CART_READ_HTTP" && Number.isInteger(error.status)) value.httpStatus = error.status;
             if (error.code === "STEAM_CART_READ_RESULT" && Number.isInteger(error.steamResult)) value.steamResult = error.steamResult;
           }
@@ -886,7 +916,7 @@
           ...(transientStoreSearch && { transient: true }) } : null;
         if (source?.url && !sources.has(source.url)) sources.set(source.url, source);
         const failed = value?.status === "failed"
-          || value?.status === "partial" && (id === wishlist_change || root.STAI.storeTool(id)?.commerce === "write");
+          || value?.status === "partial" && (system || id === wishlist_change || root.STAI.storeTool(id)?.commerce === "write");
         const errorParameter = value?.code === "STEAM_CART_READ_HTTP" ? value.httpStatus
           : value?.code === "STEAM_CART_READ_RESULT" ? value.steamResult : undefined;
         const step = { ...tool, state: failed ? "failed" : value?.declined ? "blocked" : "done",
@@ -1080,7 +1110,8 @@
 
   function savedReceipts(previous, receipts) {
     return [...(previous?.receipts ?? []), ...[...receipts.values()].map(({ toolId, items }) => ({
-      toolId, items: items.map(({ appId, status, savedCount, achievementResults, wishlistAction, inWishlist, commerceAction, kind, itemId, lineId }) =>
+      toolId, items: items.map(({ appId, status, savedCount, achievementResults, wishlistAction, inWishlist, commerceAction, kind, itemId, lineId,
+        settingId, label, target, reason }) => settingId ? { settingId, label, target, status, reason } :
         ({ appId, status, savedCount, ...(achievementResults && { achievementResults }),
           ...(wishlistAction && { wishlistAction, ...(typeof inWishlist === "boolean" && { inWishlist }) }),
           ...(commerceAction && { commerceAction, kind, itemId, lineId }) })),
@@ -1092,6 +1123,7 @@
     return receipts.flatMap(({ toolId, items }) => {
       const tool = root.STAI.CHAT_TOOLS.find(entry => entry.id === toolId);
       return items.map(item => {
+        if (item.settingId) return `- ${item.label} · ${labels[item.status] ?? item.status}${item.reason ? " · " + item.reason : ""}`;
         if (item.commerceAction === "redeem") return "- Steam 钱包充值码兑换 · " +
           (item.status === "saved" ? "已兑换" : labels[item.status]);
         if (item.commerceAction) {
@@ -1252,7 +1284,8 @@
         if (!images.length && !turn.transientSearchUsed && !walletCall && sameAccount && turn.messages.length &&
             textPayloadSize(turn.messages) <= CONTEXT_LIMIT && (!turn.contextFull || earlierThread?.messages.length)) {
           for (const { key, items } of receipts.values()) {
-            if (items.some(item => ["saved", "partial", "uncertain"].includes(item.status))) turn.writeKeys.add(key);
+            if (items.some(item => ["saved", "partial", "uncertain", "restart-required", "completed", "opened", "waiting"].includes(item.status)))
+              turn.writeKeys.add(key);
           }
           answer.resume = { ...identity, displayLanguage, messages: safeToolHistory(turn), count: turn.count,
             requests, declined: [...turn.declined], writeKeys: [...turn.writeKeys],
@@ -1348,7 +1381,7 @@
       port.onMessage.addListener(request => {
         if (request?.action === "decide-tool") {
           if (approval?.id === request.id && approval.sequence === request.sequence && typeof request.approved === "boolean")
-            approval.resolve(request.approved);
+            approval.resolve(approval.settings ? { approved: request.approved, inputs: request.settingValues } : request.approved);
           return;
         }
         if (request?.action === "cancel") {
@@ -1382,6 +1415,7 @@
         const approve = (proposal, waiting) => new Promise((resolve, reject) => {
           controller.signal.throwIfAborted();
           if (request.approvalVersion !== root.STAI.CHAT_APPROVAL_VERSION ||
+              proposal.settings?.length && request.supportsSettingsApproval !== true ||
               proposal.items?.some(item => item.wishlistAction) && request.supportsWishlistApproval !== true ||
               proposal.commerce && request.supportsCommerceApproval !== true ||
               proposal.checkout && request.supportsCheckoutApproval !== true)
@@ -1401,7 +1435,7 @@
               heartbeat = setTimeout(keepAlive, APPROVAL_KEEPALIVE_MS);
             } catch (error) { controller.abort(error); }
           };
-          approval = { id, sequence: request.sequence, resolve(value) { clear(); resolve(value); } };
+          approval = { id, sequence: request.sequence, settings: Boolean(proposal.settings), resolve(value) { clear(); resolve(value); } };
           controller.signal.addEventListener("abort", abort, { once: true });
           try {
             waiting();
@@ -1447,8 +1481,10 @@
   }
 
   /** 恢复自动化时，取消使用旧提示词与工具的在途对话和尚未完成的审批 */
-  function cancelTurns() {
-    for (const controller of active.values()) controller.abort(new DOMException("因恢复初始化停止", "AbortError"));
+  function cancelTurns(exceptSignal) {
+    for (const controller of active.values()) {
+      if (controller.signal !== exceptSignal) controller.abort(new DOMException("因恢复初始化停止", "AbortError"));
+    }
   }
 
   root.STBackgroundAiChat = Object.freeze({ connect, collector, execute, cancelTurns });

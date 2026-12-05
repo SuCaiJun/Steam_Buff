@@ -24,6 +24,8 @@
   let configs = {};
   const featureKeys = api.catalog.featureItems().map(item => storage.key(item.id));
   const storageRevision = {};
+  const pendingPanelReads = new Map();
+  let pendingPaneRedraw = false;
   let membership = root.STSettingsMembership.empty();
 
   const { esc, escAttr } = root.STSettingsHtml;
@@ -49,6 +51,7 @@
     getTheme: () => theme, invalidCategory: () => unknownCategory,
     getActiveCat: () => active, setActiveCat(id) {
       active = id;
+      panels.syncConfigs(configs);
       unknownCategory = false;
       const url = new URL(location.href);
       url.searchParams.set("category", id);
@@ -200,6 +203,52 @@
     });
   }
 
+  function refreshExternalPanels(changes) {
+    const keys = Object.keys(changes);
+    const match = prefix => keys.some(key => key.startsWith(prefix));
+    const editedAi = root.STAI.SETTINGS_KEYS.some(key => Object.hasOwn(changes, key));
+    const panelsToRead = [
+      [match(storage.SEARCH_SUGGESTION_PREFIX), "searchSuggestion", ["custom-names"], storage.getSearchSuggestions],
+      [match(storage.TRANS_PREFIX), "translate", ["translate"], storage.getTranslate],
+      [editedAi, "ai", ["ai-services", "translate", "custom-names"], storage.getAi],
+      [match(storage.THIRD_PARTY_SERVICES_PREFIX), "thirdPartyServices",
+        ["third-party-services", "prices"], () => storage.getThirdPartyServices({ strict: true })],
+      [Object.hasOwn(changes, storage.STORE_PRICE_CHART_KEY), "storePriceChart",
+        ["prices"], () => storage.getStorePriceChart({ strict: true })],
+    ].filter(([edited]) => edited);
+    const workflow = changes[root.STConfig.automationConfigKey]?.newValue;
+    const oldWorkflow = changes[root.STConfig.automationConfigKey]?.oldValue;
+    const bindingsChanged = workflow && ["translate", "custom-names", "ai-services"].includes(active) &&
+      (JSON.stringify(workflow.bindings) !== JSON.stringify(oldWorkflow?.bindings) ||
+       JSON.stringify(workflow.prompts) !== JSON.stringify(oldWorkflow?.prompts));
+    const searchChanged = Object.hasOwn(changes, root.STConfig.aiSearchKey) && active === "ai-services";
+    for (const [, name, categories, read] of panelsToRead) pendingPanelReads.set(name, { categories, read });
+    pendingPaneRedraw ||= Boolean(bindingsChanged || searchChanged);
+    if (!pendingPanelReads.size && !pendingPaneRedraw) return;
+    const reads = [...pendingPanelReads];
+    void refreshConfig("external-panels", async () => {
+      await root.STSettingsFields.waitForAutoApply(shadow);
+      return Promise.all(reads.map(async ([name, { categories, read }]) => [name, categories, await read()]));
+    }, next => {
+      let redraw = pendingPaneRedraw;
+      pendingPaneRedraw = false;
+      pendingPanelReads.clear();
+      const hasDraft = shell.hasDraft(shadow);
+      for (const [name, categories, value] of next) {
+        if (JSON.stringify(configs[name]) === JSON.stringify(value)) continue;
+        const visible = categories.includes(active);
+        if (visible && hasDraft) configs[name] = value;
+        else panels.setConfig(name, value);
+        redraw ||= visible;
+      }
+      if (redraw && !hasDraft) {
+        const focus = shadow.activeElement?.id;
+        shell.render(shadow);
+        if (focus) shadow.getElementById(focus)?.focus({ preventScroll: true });
+      }
+    });
+  }
+
   function changeSettings(changes, area) {
     if (area !== "local") return;
     if (Object.hasOwn(changes, themes.key)) {
@@ -217,6 +266,8 @@
     }
     if (Object.keys(changes).some(key => key.startsWith(storage.REVIEW_FILTER_PREFIX))) void refreshReviewFilter();
     if (Object.hasOwn(changes, storage.GAME_LINKS_KEY)) void refreshGameLinks();
+    if (active === "general" && Object.hasOwn(changes, root.STConfig.updates.settingKey)) void shell.refreshUpdateCheck(shadow);
+    refreshExternalPanels(changes);
   }
 
   root.STDomUtils.setTrustedHTML(shadow, root.STDomUtils.trustedHTML(shell.template(), "settings-center-shell-template"));

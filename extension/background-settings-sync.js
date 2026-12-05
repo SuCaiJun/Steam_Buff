@@ -86,6 +86,7 @@
     }
     const ctx = {
       channel, session, userId: who.userId, sessionKey: who.sessionKey, operationId: input.operationId,
+      beforeSystemWrite: input.beforeSystemWrite,
       async check() {
         const [{ channel: actual, meta }, current] = await Promise.all([cloud.readChannel(), identity()]);
         if (current.sessionKey !== who.sessionKey || current.userId !== who.userId) {
@@ -113,9 +114,10 @@
     });
   }
 
-  function commitChannel(ctx, update) {
+  function commitChannel(ctx, update, { finish = false } = {}) {
     return serialMeta(async () => {
       await ctx.check();
+      if (!finish) await ctx.beforeSystemWrite?.();
       const channel = { ...update, id: root.crypto.randomUUID(), userId: ctx.userId, session: ctx.session };
       await cloud.saveChannel(channel);
       lastPrompt = "";
@@ -226,6 +228,7 @@
     return async () => {
       await ctx.check();
       if (editClock !== atEdit) throw cloud.error("local-changed", "云同步期间本机数据已变化");
+      await ctx.beforeSystemWrite?.();
     };
   }
 
@@ -480,6 +483,7 @@
 
   async function applyRestore(input, reader, opened, guard, source) {
     await guard();
+    await input.beforeSystemWrite?.();
     const settings = await data.unpackSettings(opened.data.settings);
     const store = root.STAchievementTranslationStore;
     const plan = await data.achievementPlan(reader, opened.header, {}, opened.data.achievements, "use-cloud", guard);
@@ -545,9 +549,10 @@
 
   async function deleteBackup(ctx, adapter, input) {
     const remote = await adapter.check();
+    await ctx.beforeSystemWrite?.();
     if (remote.exists) await adapter.remove(remote.revision);
     try {
-      await commitChannel(ctx, { provider: ctx.channel.provider, dav: ctx.channel.dav ?? null, enabled: false });
+      await commitChannel(ctx, { provider: ctx.channel.provider, dav: ctx.channel.dav ?? null, enabled: false }, { finish: true });
     } catch (cause) {
       throw Object.assign(new Error("远端备份已删除，本机同步状态更新失败", { cause }),
         { code: "delete-partial", cloudCleared: true });
@@ -710,6 +715,7 @@
     waiting += 1;
     const after = async () => {
       try {
+        await request.beforeSystemWrite?.();
         return await execute(request);
       } finally {
         waiting -= 1;

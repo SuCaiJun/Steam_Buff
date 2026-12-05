@@ -16177,6 +16177,51 @@
   "workflow_ai_tools_tab": {
     "message": "AI 工具"
   },
+  "workflow_system_tool_badge": {
+    "message": "系统"
+  },
+  "workflow_system_tool_readonly": {
+    "message": "系统工具禁止修改"
+  },
+  "workflow_user_tools": {
+    "message": "用户 AI 工具"
+  },
+  "workflow_tool_factory": {
+    "message": "出厂预设"
+  },
+  "ai_systemTool_settingsName": {
+    "message": "设置中心管理"
+  },
+  "ai_systemTool_settingsDescription": {
+    "message": "查询和修改设置中心的设置。"
+  },
+  "ai_systemTool_approval": {
+    "message": "管理扩展设置"
+  },
+  "ai_systemTool_pause": {
+    "message": "暂停"
+  },
+  "ai_systemTool_enabled": {
+    "message": "已启用"
+  },
+  "ai_systemTool_paused": {
+    "message": "已暂停"
+  },
+  "ai_systemTool_localInput": {
+    "message": "由用户在本机输入"
+  },
+  "ai_systemTool_previousValue": {
+    "message": "当前值"
+  },
+  "ai_systemTool_nextValue": {
+    "message": "目标值"
+  },
+  "ai_systemTool_pending": {
+    "message": "待处理"
+  },
+  "ai_systemTool_disableAiImpact": {
+    "message": "依赖 AI 服务的活动自动化任务会过期"
+  },
   "workflow_libraries_tab": {
     "message": "自定义库"
   },

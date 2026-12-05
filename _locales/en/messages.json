@@ -16177,6 +16177,51 @@
   "workflow_ai_tools_tab": {
     "message": "AI Tools"
   },
+  "workflow_system_tool_badge": {
+    "message": "System"
+  },
+  "workflow_system_tool_readonly": {
+    "message": "System tools cannot be modified"
+  },
+  "workflow_user_tools": {
+    "message": "User AI tools"
+  },
+  "workflow_tool_factory": {
+    "message": "Factory preset"
+  },
+  "ai_systemTool_settingsName": {
+    "message": "Manage Settings"
+  },
+  "ai_systemTool_settingsDescription": {
+    "message": "Look up and change settings."
+  },
+  "ai_systemTool_approval": {
+    "message": "Manage extension settings"
+  },
+  "ai_systemTool_pause": {
+    "message": "Pause"
+  },
+  "ai_systemTool_enabled": {
+    "message": "Enabled"
+  },
+  "ai_systemTool_paused": {
+    "message": "Paused"
+  },
+  "ai_systemTool_localInput": {
+    "message": "Entered locally by the user"
+  },
+  "ai_systemTool_previousValue": {
+    "message": "Current value"
+  },
+  "ai_systemTool_nextValue": {
+    "message": "New value"
+  },
+  "ai_systemTool_pending": {
+    "message": "Pending"
+  },
+  "ai_systemTool_disableAiImpact": {
+    "message": "Active automations that rely on AI services will expire"
+  },
   "workflow_libraries_tab": {
     "message": "Custom Library"
   },

@@ -617,6 +617,27 @@
     triggers: ["triggers", "trigger-"],
     libraries: ["custom-libraries", "lib-"],
   });
+  const definitionFiles = Object.freeze({
+    workflows: { property: "workflow", suffix: ".workflow.json" },
+    tools: { property: "tool", type: "steam-buff-tool", suffix: ".tool.json" },
+    libraries: { property: "library", type: "steam-buff-library", suffix: ".library.json" },
+  });
+
+  function definitionPackage(section, definition) {
+    const { property, type } = definitionFiles[section];
+    return { ...(type && { type }), schemaVersion: 1, [property]: definition };
+  }
+
+  function readDefinitionPackage(section, data) {
+    const { property, type } = definitionFiles[section];
+    if (data?.schemaVersion !== 1 || type && data.type !== type)
+      throw new TypeError("自动化文件类型或版本无效");
+    const definition = data[property];
+    if (section === "tools") return validateTool(definition);
+    if (section === "libraries") return validateLibrary(definition);
+    if (!/^wf-\d+$/.test(definition?.id)) throw new TypeError("工作流文件编号无效");
+    return definition;
+  }
   const presetRoot = "presets/automation/";
   const presetLocales = new Set(["zh_CN", "zh_TW", "en", "ja", "ko"]);
   const firstUserId = 100;
@@ -902,6 +923,6 @@
   root.STAutomation = Object.freeze({ empty, KEY, ROUTE, CHANNEL, PREVIEW_CHANNEL, VERSION, DEFAULT_LANGUAGE, CHECK_INTERVAL_MS, isTriggerType,
     STEP_STATES, NOTICE_TYPES, RANGES, OPS, group, conditionFields,
     newWorkflow, newTrigger, newTool, newLibrary, validateTool, validateLibrary, libraryOutputs, libraryBindingIssue, parameterAccepts,
-    toolDiagnostics, toolParameters, toolArguments, toolSchema, toolTypes, directStoreInstruction, walletCodeBinding, matchesToolProperty, hasExplicitWrites, writeArguments, workflowDefinitionKey, triggerEventPaths, triggerParameterIssue, inputBindingIssue, workflowArguments, isOriginalProviderTool, isPackagedProviderTool, isParameterPreset, TOOL_CREDENTIALS_KEY, presetSections, isPresetId, reserveUserId, assemblePresets, loadDefaults, restoreFamilySchedule, normalize, walkSteps, operators, validateCondition, match, matchAsync, dateWindow, inRange, triggered, nativeConfig, clone });
+    toolDiagnostics, toolParameters, toolArguments, toolSchema, toolTypes, directStoreInstruction, walletCodeBinding, matchesToolProperty, hasExplicitWrites, writeArguments, workflowDefinitionKey, triggerEventPaths, triggerParameterIssue, inputBindingIssue, workflowArguments, isOriginalProviderTool, isPackagedProviderTool, isParameterPreset, TOOL_CREDENTIALS_KEY, presetSections, definitionFiles, definitionPackage, readDefinitionPackage, isPresetId, reserveUserId, assemblePresets, loadDefaults, restoreFamilySchedule, normalize, walkSteps, operators, validateCondition, match, matchAsync, dateWindow, inRange, triggered, nativeConfig, clone });
 
 })(globalThis);

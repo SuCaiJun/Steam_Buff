@@ -41,11 +41,13 @@
   importScripts(chrome.runtime.getURL("extension/background-lifecycle.js"));
   importScripts(chrome.runtime.getURL("vendor/fflate/fflate.js"));
   importScripts(chrome.runtime.getURL("ai/config.js"));
+  importScripts(chrome.runtime.getURL("ai/system-tools.js"));
   importScripts(chrome.runtime.getURL("vendor/htmlparser2/parser.js"));
   importScripts(chrome.runtime.getURL("extension/steam-store-search.js"));
   importScripts(chrome.runtime.getURL("extension/background-ai-search.js"));
   importScripts(chrome.runtime.getURL("extension/background-ai-chat.js"));
   importScripts(chrome.runtime.getURL("shared/price-comparison-catalog.js"));
+  importScripts(chrome.runtime.getURL("shared/review-regex.js"));
   importScripts(chrome.runtime.getURL("shared/game-links.js"));
   importScripts(chrome.runtime.getURL("shared/auth-session.js"));
   importScripts(chrome.runtime.getURL("settings/catalog.js"));
@@ -89,6 +91,15 @@
   importScripts(chrome.runtime.getURL("extension/settings-cloud-remotes.js"));
   importScripts(chrome.runtime.getURL("extension/background-settings-sync.js"));
   importScripts(chrome.runtime.getURL("extension/background-user-names-sync.js"));
+  importScripts(chrome.runtime.getURL("shared/styles/theme.js"));
+  importScripts(chrome.runtime.getURL("settings/menu/navigation.js"));
+  importScripts(chrome.runtime.getURL("settings/directory.js"));
+  importScripts(chrome.runtime.getURL("settings/credential-tests.js"));
+  importScripts(chrome.runtime.getURL("settings/settings-backup.js"));
+  importScripts(chrome.runtime.getURL("extension/background-settings-values.js"));
+  importScripts(chrome.runtime.getURL("extension/background-settings-resources.js"));
+  importScripts(chrome.runtime.getURL("extension/background-settings-management.js"));
+  importScripts(chrome.runtime.getURL("extension/background-settings-tool.js"));
 
   const CFG = globalThis.STConfig;
   const ONBOARDING = globalThis.STOnboardingContract;
@@ -4263,6 +4274,10 @@
     [ONBOARDING_OPEN_SETTINGS_MESSAGE]: openOnboardingSettings,
     [SETTINGS_OPEN_MESSAGE]: openSettingsFromWeb,
     SETTINGS_CENTER_READY: settingsCenterReady,
+    async SYSTEM_SETTINGS_ACCOUNT(request, sender, respond) {
+      if (!isSettingsSender(sender)) throw new Error("账号操作来源无效");
+      respond({ success: true, value: await globalThis.STBackgroundSettingsManagement.accountMessage(request, sender) });
+    },
     SETTINGS_CLOUD_SYNC: settingsCloudMessage,
     USER_NAMES_COMMIT: commitUserNames,
     AUTH_COMMIT: commitAuthMessage,
@@ -4400,6 +4415,27 @@
     },
   });
   const aiTools = {
+    systemSettings: {
+      async discoverAi(service, signal) {
+        const request = globalThis.STAI.modelListRequest(service);
+        if (!await hasAiGatewayPermission(request.url)) throw new Error("当前 AI 网关未获得浏览器授权");
+        return fetchAiModels(request, 15_000, signal);
+      },
+      async testAi(service, signal) {
+        const stream = globalThis.STBackgroundAiChat.collector(() => {}, false);
+        await aiTools.round({ ...service, enabled: true }, [{ role: "user", content: "请回复 OK。" }], [], signal, stream);
+        return { connected: true };
+      },
+      async testSearch(config, signal) {
+        const ai = globalThis.STAI, provider = ai.searchProvider(config?.provider);
+        if (!provider || !ai.isSearchKey(config?.apiKey)) throw new TypeError("请配置搜索服务和 API 密钥");
+        if (!await hasAiGatewayPermission(provider.endpoint)) throw new Error("搜索服务域名未授权");
+        const results = await globalThis.STBackgroundAiSearch.search(provider, config.apiKey, "Steam Buff", signal);
+        return { count: results.length };
+      },
+      automationHistory: (id, before) => globalThis.STBackgroundAutomation.execute(id ? { action: "get", id } : { action: "list", before }),
+      checkUpdates: () => globalThis.STBackgroundUpdate.checkNow(),
+    },
     accountTool: accountTools.execute,
     steamRead: globalThis.STBackgroundSteamRead.execute,
     steamStoreTool(tool, args, signal, options) {

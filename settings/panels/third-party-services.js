@@ -11,7 +11,7 @@
 ((root) => {
   "use strict";
 
-  const TEST_TIMEOUT_MS = 12 * 1000;
+  const itadTest = () => root.STSettingsCredentialTests.itad;
   const log = root.STLoggerFactory.createLogger("settings", "third-party-services");
   const privateSettings = root.location?.protocol === "chrome-extension:"
     && root.location.pathname === "/settings/center.html";
@@ -75,16 +75,6 @@
     return String(conf?.isthereanydeal?.key || "").trim() !== "";
   }
 
-  function testUrl() {
-    const endpoint = root.STConfig?.vendors?.isthereanydeal?.statsMostPopular;
-    if (typeof endpoint !== "function") {
-      const error = new Error(text("settings.thirdParty.testEndpointUnavailable", "ITAD 测试接口配置未就绪。"));
-      error.name = "ConfigurationError";
-      throw error;
-    }
-    return endpoint(1, 0);
-  }
-
   function testFailureFromStatus(status) {
     if (status === 401 || status === 403) {
       return {
@@ -119,21 +109,6 @@
       message: text("common.networkFailed", "网络请求失败，请检查网络连接或稍后重试。"),
       retryable: true,
     };
-  }
-
-  function parseTestPayload(response) {
-    try {
-      const payload = JSON.parse(response?.data || "null");
-      if (!payload || (typeof payload !== "object" && !Array.isArray(payload))) {
-        throw new Error("invalid-shape");
-      }
-      return payload;
-    } catch (error) {
-      const err = new Error(text("settings.thirdParty.invalidResponse", "ITAD 测试接口响应格式异常。"));
-      err.name = "ValidationError";
-      err.cause = error;
-      throw err;
-    }
   }
 
   function create(options = {}) {
@@ -477,14 +452,11 @@
       });
       try {
         const response = await root.STSettingsApiRequest.request({
-          url: testUrl(),
+          url: itadTest().url(),
           method: "GET",
-          headers: {
-            Accept: "application/json",
-            "ITAD-API-Key": key,
-          },
+          headers: itadTest().headers(key),
           allowHttpError: true,
-          timeoutMs: TEST_TIMEOUT_MS,
+          timeoutMs: itadTest().timeoutMs,
           label: text("settings.thirdParty.testRequestLabel", "ITAD 测试接口"),
           operationId,
           requestId: id,
@@ -503,7 +475,7 @@
           updateStatus(failure.message, "error");
           return;
         }
-        parseTestPayload(response);
+        itadTest().parse(response?.data);
         log.info("itad-test-success", "ITAD 连接测试成功", {
           operationId,
           requestId: id,

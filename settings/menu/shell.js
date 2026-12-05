@@ -427,6 +427,7 @@
       getActiveCat,
       setActiveCat,
       hasDraft,
+      refreshUpdateCheck,
       searchEntries: () => root.STSettingsSearchIndex.collect(allCategories(), catName),
       searchReady(entry) {
         if (entry.cloud) return cloudReady;

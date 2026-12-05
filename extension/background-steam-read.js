@@ -97,13 +97,13 @@
     return data;
   }
 
-  async function testKey(candidate) {
+  async function testKey(candidate, signal) {
     return root.STNetworkRequest.run(TIMEOUT_MS, async signal => {
       const credential = await key(candidate);
       // 使用 Steamworks 文档的示例 ID，测试结果只返回鉴权状态。
       const data = await api(steamApi.playerSummaries(["77561197978236369"]), credential, signal);
       if (!Array.isArray(data?.response?.players)) throw invalid("Steam 档案列表结构无效");
-    });
+    }, signal);
   }
 
   const info = (source, url) => ({ source, url, checkedAt: new Date().toISOString() });

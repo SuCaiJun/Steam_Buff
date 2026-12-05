@@ -113,6 +113,7 @@
     write: ["ai_chat_approval_steam_write", "Steam 修改"],
     network: ["workflow_ui_network", "网络"],
     script: ["workflow_ui_run_javascript", "运行 JavaScript"],
+    settings: ["ai_systemTool_approval", "管理扩展设置"],
   };
   const commerceActions = {
     add: ["ai_chat_approval_cart_add", "确认加购"],
@@ -229,6 +230,7 @@
     const name = message.toolName ?? toolName(message.toolId);
     const kinds = new Set(message.operations.map(operation => operation.kind));
     if (message.items.length && message.checkoutAction !== "openCart") kinds.add("write");
+    if (message.settings?.length) kinds.add("settings");
     const kind = kinds.size === 1 ? kinds.values().next().value : "mixed";
     const header = document.createElement("header"), category = document.createElement("span");
     const body = document.createElement("div"), actions = document.createElement("footer");
@@ -257,17 +259,73 @@
     } else if (writes.length) {
       body.append(approvalList(writes));
     }
+    if (message.settings?.length) {
+      const format = value => typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      const settingActions = {
+        create: ["common_create", "新建"], update: ["common_edit", "修改"], delete: ["common_delete", "删除"],
+        clear: ["common_clear", "清空"], import: ["common_import", "导入"], export: ["common_export", "导出"],
+        reset: ["workflow_ui_restore_defaults", "恢复初始化"], test: ["common_testConnection", "测试连接"],
+        configure: ["common_edit", "修改"], copy: ["common_copy", "复制"], login: ["settings.account.login", "登录"],
+        logout: ["settings.account.logout", "退出登录"],
+      };
+      body.append(approvalList(message.settings.map(({ label, target, action, before, after, note }) => [
+        target ? label + " · " + target : label,
+        [action && action !== "set" ? text(...(settingActions[action] ?? [undefined, action])) : undefined,
+          before !== undefined && text("ai_systemTool_previousValue", "当前值") + "  " + format(before),
+          after !== undefined && text("ai_systemTool_nextValue", "目标值") + "  " + format(after), note]
+          .filter(line => line !== false && line !== undefined && line !== "").join("\n"),
+      ])));
+    }
+    const inputs = new Map();
+    for (const field of message.settingInputs ?? []) {
+      const row = document.createElement("label"), label = document.createElement("span"), input = document.createElement("input");
+      row.className = "chat-settings-local-field";
+      label.textContent = field.label;
+      input.type = field.type === "file" ? "file" : "password";
+      if (input.type === "file") input.accept = ".json,application/json";
+      else input.autocomplete = "off";
+      input.required = !field.optional;
+      row.append(label, input);
+      body.append(row);
+      inputs.set(field.id, input);
+    }
+    if (message.settingOrigins?.length)
+      body.append(approvalList(message.settingOrigins.map(origin => [text("workflow_site_permissions", "域名授权"), origin])));
+    const inputError = document.createElement("p");
+    inputError.setAttribute("role", "alert");
+    inputError.hidden = true;
+    if (inputs.size || message.settingOrigins?.length) body.append(inputError);
     function updateBodyFocus() {
       if (body.scrollHeight > body.clientHeight) body.tabIndex = 0;
       else body.removeAttribute("tabindex");
     }
-    function decide(approved) {
+    let confirming = false;
+    async function decide(approved) {
       if (toolApproval?.card !== card) return;
+      let settingValues;
+      if (approved && (inputs.size || message.settingOrigins?.length)) {
+        if (confirming) return;
+        for (const input of inputs.values()) if (!input.reportValidity()) return;
+        confirming = true;
+        try {
+          if (message.settingOrigins?.length &&
+              !await chrome.permissions.request({ origins: message.settingOrigins })) {
+            approved = false;
+          }
+          if (approved) settingValues = Object.fromEntries(await Promise.all([...inputs].map(async ([id, input]) =>
+            [id, input.type === "file" ? await input.files[0]?.text() ?? "" : input.value])));
+        } catch (error) {
+          inputError.hidden = false;
+          inputError.textContent = error.message;
+          return;
+        } finally { confirming = false; }
+        if (toolApproval?.card !== card) return;
+      }
       clearApproval();
       notice.dataset.phase = "active";
       notice.textContent = approved ? text("ai_chat_approval_executing", "正在执行…") : text("ai_chat_approval_declined", "已拒绝本次操作");
       stop.focus({ preventScroll: true });
-      sendDecision(approved);
+      sendDecision(approved, settingValues);
     }
     for (const [approved, label, shortcut] of [
       [false, text("ai_chat_approval_reject", "拒绝"), "Esc"],
@@ -280,7 +338,7 @@
       key.textContent = shortcut;
       key.setAttribute("aria-hidden", "true");
       button.append(label, key);
-      button.addEventListener("click", () => decide(approved));
+      button.addEventListener("click", () => { void decide(approved); });
       actions.append(button);
     }
     const follow = atTranscriptEnd();
@@ -311,9 +369,21 @@
       // 连接保活消息不带请求序号，也不更新审批卡。
       if (!pending || message.sequence !== pending.sequence) return;
       const { progress, resolve, reject } = pending;
-      if (message.type === "tool-approval") return progress?.(message, approved => {
+      if (message.type === "settings-file") {
+        const { filename, data } = message.file ?? {};
+        if (typeof filename !== "string" || !/^[a-zA-Z0-9._-]+\.json$/.test(filename) || typeof data !== "string") return;
+        const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+      if (message.type === "tool-approval") return progress?.(message, (approved, settingValues) => {
         if (port === opened && pending?.sequence === message.sequence) opened.postMessage({
           action: "decide-tool", sequence: message.sequence, id: message.id, approved,
+          ...(settingValues && { settingValues }),
         });
       });
       if (["delta", "tools", "thinking", "reasoning", "usage", "compaction"].includes(message.type)) return progress?.(message);
@@ -591,6 +661,13 @@
     };
     field("AppID", step.appId);
     field(text("ai_chat_tool_started", "开始时间"), localeTime(step.startedAt));
+    for (const item of step.facts?.settings ?? []) {
+      const status = { saved: "已保存", "restart-required": "已保存，待重启", completed: "已完成", unchanged: "已是目标值",
+        stopped: "已停止", skipped: "已取消", failed: "失败", partial: "部分完成", opened: "已打开",
+        waiting: text("ai_systemTool_pending", "待处理") }[item.status] ?? item.status;
+      field(item.target ? item.label + " · " + item.target : item.label,
+        [status, item.reason, typeof item.warning === "string" && item.warning].filter(Boolean).join(" · "));
+    }
     if (step.search) {
       field(text("settings.ai.provider", "供应商"), searchProviderName(step.search.provider));
       field(text("ai_chat_approval_keyword", "搜索词"), step.search.query);
@@ -682,6 +759,8 @@
 
   function toolName(id) {
     if (id === STAI.WEB_SEARCH_TOOL_ID) return text("ai_chat_web_search", "联网搜索");
+    const system = globalThis.STSystemTools?.find(id);
+    if (system) return globalThis.STSystemTools.name(system);
     const definition = STAI.CHAT_TOOLS.find(item => item.id === id);
     return definition ? text(definition.label, definition.name) : text("ai_chat_tool_call", "工具调用");
   }
@@ -1634,7 +1713,7 @@
     liveUsage = undefined;
     const request = { id: thread.id, revision: thread.revision, serviceId, serviceRevision, approvalMode,
       ...(!continuing && { text: message, appId }),
-      approvalVersion: STAI.CHAT_APPROVAL_VERSION, supportsWishlistApproval: true, supportsCommerceApproval: true, supportsCheckoutApproval: true,
+      approvalVersion: STAI.CHAT_APPROVAL_VERSION, supportsWishlistApproval: true, supportsCommerceApproval: true, supportsCheckoutApproval: true, supportsSettingsApproval: true,
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
       ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),

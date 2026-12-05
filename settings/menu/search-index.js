@@ -42,16 +42,6 @@
     return (text, target, options = {}) => add(text, target, { ...options, path: [title] });
   }
 
-  const automationTabs = [
-    ["workflows", "workflow_ui_workflows", "工作流"],
-    ["prompts", "workflow_ui_prompts", "提示词"],
-    ["tools", "workflow_ai_tools_tab", "AI 工具"],
-    ["libraries", "workflow_libraries_tab", "自定义库"],
-    ["triggers", "workflow_ui_triggers", "触发器"],
-    ["site-permissions", "workflow_site_permissions", "域名授权"],
-    ["history", "workflow_ui_run_history", "运行记录"],
-  ];
-
   const taskScenes = {
     "game-name": ["seed_prompt_P_1_name", "手动游戏改名"],
     achievement: ["seed_prompt_P_3_name", "手动成就翻译"],
@@ -86,7 +76,7 @@
 
   function panelFields(add, item, catalog) {
     if (item.panel === "search-suggestion") {
-      fields(add, catalog.searchSuggestionFields(), "data-search-suggestion");
+      fields(add, root.STSettingsDirectory.panel("search"), "data-search-suggestion");
     }
     if (item.panel === "game-links") {
       add(tr("gameLinks.layout", "排版"), ".game-links-layout", { fallback: "[data-game-links-panel]" });
@@ -141,7 +131,7 @@
       rules(tr("settings.reviewFilter.rule.content", "屏蔽内容"), "[data-review-rule-value]", { aliases: ["关键词 正则"], fallback: "[data-review-reload]" });
       const conditions = tr("settings.reviewFilter.conditions.title", "附加条件");
       fields((label, selector, options) => add(label, selector, { ...options, path: [conditions], fallback: "[data-review-reload]" }),
-        catalog.reviewFilterFields(), "data-review-filter");
+        root.STSettingsDirectory.panel("review"), "data-review-filter");
     },
     translate(add, catalog) {
       const selection = new Set(["selection", "selectionTrigger", "selectionAction", "selectionClose", "selectionService"]);
@@ -151,7 +141,7 @@
         selection: tr("settings.translate.selection", "划词翻译"),
         news: tr("settings.translate.newsPopup", "Steam 新闻弹窗翻译"),
       };
-      for (const field of catalog.translateFields()) {
+      for (const field of root.STSettingsDirectory.panel("translate")) {
         const path = [titles[selection.has(field.key) ? "selection" : news.has(field.key) ? "news" : "page"]];
         fields((label, selector, options) => add(label, selector, { ...options, path }), [field], "data-translate-row", {
           fallback: (entry) => entry.showWhen?.key ? attr("data-translate-row", entry.showWhen.key)
@@ -188,7 +178,7 @@
     },
     "third-party-services"(add, catalog) {
       const title = tr("settings.feature.third-party-services.name", "数据服务配置");
-      const all = catalog.thirdPartyServicesFields();
+      const all = root.STSettingsDirectory.panel("third-party");
       fields((label, selector, options) => add(label, selector, { ...options, path: [title] }),
         all.filter(field => field.key !== "steamWebApiKey"), "data-third-party-services");
       const steam = section(add, "settings.thirdParty.steamSection", "Steam 相关", "[data-steam-key-frame-host]");
@@ -196,7 +186,7 @@
         "[data-steam-key-frame-host]", { aliases: ["Steam API Key", "Steam 密钥"] });
     },
     automation(add) {
-      for (const [tab, key, label] of automationTabs) add(tr(key, label), `#aw-tab-${tab}`, { tab });
+      for (const [tab, key, label] of root.STSettingsDirectory.automationTabs()) add(tr(key, label), `#aw-tab-${tab}`, { tab });
     },
     about(add) {
       add(tr("about.update.checkTitle", "检查更新"), ".about-check");

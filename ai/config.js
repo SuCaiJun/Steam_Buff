@@ -235,6 +235,26 @@
   const isPromptId = (id) => typeof id === "string" && /^P-[1-9][0-9]{0,19}$/.test(id);
   const CHAT_ENTRY_FEATURES = Object.freeze(["ai-chat-web", "ai-chat-main", "ai-chat-friends"]);
 
+  const connectionOrigin = host => URL.canParse(host) ? new URL(host).origin : "";
+
+  function requiresConnectionTest(connection) {
+    return !connection?.host || !connection.models.some(row => row.model);
+  }
+
+  function validateConnection({ host, model }) {
+    if (!host?.trim() || !model?.trim()) throw new TypeError(globalThis.STI18n?.text(
+      "settings.ai.gatewayRequired", "请填写 AI 网关地址和模型") ?? "请填写 AI 网关地址和模型");
+    endpoint({ host });
+  }
+
+  function normalizeDefaultModelId(registry) {
+    if (registry.defaultModelId === DEFAULT_SERVICE_ID) return registry;
+    const previous = registry.connections.find(row => row.models.some(model => model.id === DEFAULT_SERVICE_ID));
+    if (previous) previous.models = previous.models.flatMap(model => model.id !== DEFAULT_SERVICE_ID
+      ? [model] : model.model ? [{ ...model, id: "AI-" + newNumber() }] : []);
+    return registry;
+  }
+
   /** 随机编号避免按现有最大值编号时复用已删除的引用。低位编号保留给预置方案 */
   function newNumber() {
     return 100n + crypto.getRandomValues(new BigUint64Array(1))[0];
@@ -1154,6 +1174,10 @@
     ONBOARDING_CONNECTION_KEY,
     DEFAULT_SERVICE_ID,
     MANUAL_TASKS,
+    connectionOrigin,
+    requiresConnectionTest,
+    validateConnection,
+    normalizeDefaultModelId,
     PRESET_PROMPTS,
     CHAT_ENTRY_FEATURES,
     SERVICE_FIELDS,

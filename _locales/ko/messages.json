@@ -16177,6 +16177,51 @@
   "workflow_ai_tools_tab": {
     "message": "AI 도구"
   },
+  "workflow_system_tool_badge": {
+    "message": "시스템"
+  },
+  "workflow_system_tool_readonly": {
+    "message": "시스템 도구는 수정할 수 없습니다"
+  },
+  "workflow_user_tools": {
+    "message": "사용자 AI 도구"
+  },
+  "workflow_tool_factory": {
+    "message": "기본 프리셋"
+  },
+  "ai_systemTool_settingsName": {
+    "message": "설정 관리"
+  },
+  "ai_systemTool_settingsDescription": {
+    "message": "설정을 조회하고 변경합니다."
+  },
+  "ai_systemTool_approval": {
+    "message": "확장 프로그램 설정 관리"
+  },
+  "ai_systemTool_pause": {
+    "message": "일시 중지"
+  },
+  "ai_systemTool_enabled": {
+    "message": "사용 중"
+  },
+  "ai_systemTool_paused": {
+    "message": "일시 중지됨"
+  },
+  "ai_systemTool_localInput": {
+    "message": "사용자가 이 기기에서 입력"
+  },
+  "ai_systemTool_previousValue": {
+    "message": "현재 값"
+  },
+  "ai_systemTool_nextValue": {
+    "message": "새 값"
+  },
+  "ai_systemTool_pending": {
+    "message": "대기 중"
+  },
+  "ai_systemTool_disableAiImpact": {
+    "message": "AI 서비스에 의존하는 실행 중 자동화 작업이 만료됩니다"
+  },
   "workflow_libraries_tab": {
     "message": "사용자 지정 라이브러리"
   },

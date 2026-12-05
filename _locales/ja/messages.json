@@ -16177,6 +16177,51 @@
   "workflow_ai_tools_tab": {
     "message": "AI ツール"
   },
+  "workflow_system_tool_badge": {
+    "message": "システム"
+  },
+  "workflow_system_tool_readonly": {
+    "message": "システムツールは変更できません"
+  },
+  "workflow_user_tools": {
+    "message": "ユーザー AI ツール"
+  },
+  "workflow_tool_factory": {
+    "message": "出荷時のプリセット"
+  },
+  "ai_systemTool_settingsName": {
+    "message": "設定の管理"
+  },
+  "ai_systemTool_settingsDescription": {
+    "message": "設定を確認・変更します。"
+  },
+  "ai_systemTool_approval": {
+    "message": "拡張機能の設定を管理"
+  },
+  "ai_systemTool_pause": {
+    "message": "一時停止"
+  },
+  "ai_systemTool_enabled": {
+    "message": "有効"
+  },
+  "ai_systemTool_paused": {
+    "message": "一時停止中"
+  },
+  "ai_systemTool_localInput": {
+    "message": "ユーザーがこの端末で入力"
+  },
+  "ai_systemTool_previousValue": {
+    "message": "現在の値"
+  },
+  "ai_systemTool_nextValue": {
+    "message": "変更後の値"
+  },
+  "ai_systemTool_pending": {
+    "message": "保留中"
+  },
+  "ai_systemTool_disableAiImpact": {
+    "message": "AI サービスに依存する実行中の自動化が失効します"
+  },
   "workflow_libraries_tab": {
     "message": "カスタムライブラリ"
   },
