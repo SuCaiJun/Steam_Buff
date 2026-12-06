@@ -321,7 +321,8 @@
   }
   const hint = id => tr("workflow.command." + id + ".hint", flow.instruction(id).hint || name(id));
   const key = row => ["", "else-if"].includes(row.marker || "") && row.node.kind === "if" ? (row.marker ? "else-if" : "if") + (flow.multiple(row.node.branches[row.branch || 0].condition) ? "-many" : "") : row.marker || (row.node.action === "notify" && row.node.messageType === "interactive" ? "interactive" : flow.type(row.node));
-  const iconAsset = name => root.chrome.runtime.getURL("images/tabler/" + name + ".svg");
+  const iconAsset = name => root.chrome.runtime.getURL(name === "text-mode"
+    ? "images/ui/text-mode.svg" : "images/tabler/" + name + ".svg");
   function iconName(id) {
     const name = flow.instruction(id)?.icon;
     if (!name) throw new Error("自动化指令缺少图标：" + id);
