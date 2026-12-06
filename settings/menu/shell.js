@@ -87,7 +87,8 @@
         version: options.version || (() => ""),
         homepage: options.homepage || (() => ""),
         deviceName: options.deviceName || (() => "Steam Buff"),
-      timeText: options.timeText || (() => tr("common.none", "暂无")),
+        timeText: options.timeText || (() => tr("common.none", "暂无")),
+        openChatThread: options.openChatThread,
         dialog,
         refresh: (id) => refreshCat(shadow, id),
       };

@@ -293,7 +293,8 @@
       sync();
     }
     function escape(event) {
-      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || !bubble.hasAttribute("data-content")) return;
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || !bubble.hasAttribute("data-content") ||
+          shadow.host.hasAttribute("data-launcher-hidden")) return;
       event.preventDefault();
       event.stopPropagation();
       if (card.contains(shadow.activeElement)) button.focus({ preventScroll: true });
@@ -490,6 +491,7 @@
       :host([data-dragging]) button.avatar{cursor:grabbing}
       button.avatar:focus-visible{outline-offset:-2px}
       :host([data-ready]) button.avatar{visibility:hidden}
+      :host([data-launcher-hidden]) :is(.dock,button.avatar){display:none}
       :host(.st-ai-chat-docked){--bubble-gap:11px;--bubble-lift:14px;--bubble-viewport-inset:18px;
         right:0;top:var(--bubble-viewport-inset);pointer-events:none}
       /* 保持商店头像的可点击区域，推荐异步载入时也避开靠上的设置栏。 */
@@ -553,6 +555,7 @@
       .recommendation-preview{display:block;margin-block-start:3px;white-space:pre-wrap}
       iframe.recommendation-frame{display:block;height:min(var(--suggestions-height, 55px), max(55px, calc(100dvh - 170px)))}
       section{pointer-events:auto;position:fixed;inset:0 0 0 auto;width:min(480px,100vw);box-sizing:border-box;display:flex;border-inline-start:1px solid var(--st-dialog-border);background:var(--st-dialog-surface);box-shadow:var(--st-dialog-shadow);overflow:hidden}
+      :host(.st-ai-chat-settings) section{width:var(--st-settings-chat-width,min(480px,100vw));inset-block-start:var(--st-settings-chat-top,0px)}
       iframe{width:100%;min-width:0;border:0}
       @media (prefers-reduced-motion:no-preference){
         button.avatar::after{transition:opacity var(--st-motion-fast)}
@@ -592,6 +595,7 @@
       }
     }
     let panel, view, feed, unbind, nickname, disposeSuggestions;
+    let threadFocus, queuedThread, switchingView, canSelectThread = false;
     function setNickname(value) {
       nickname = chatNickname.normalize(value);
       if (nicknameLabel) {
@@ -607,13 +611,17 @@
     setNickname(options.nickname);
     function close() {
       if (!panel) return;
+      const target = threadFocus?.();
       unbind?.();
       panel.remove();
       panel = view = feed = unbind = null;
+      threadFocus = queuedThread = switchingView = null;
+      canSelectThread = false;
       host.removeAttribute("data-open");
       host.removeAttribute("data-ready");
       button.setAttribute("aria-expanded", "false");
-      button.focus({ preventScroll: true });
+      (target?.isConnected ? target : button).focus({ preventScroll: true });
+      options.onClose?.();
     }
     shadow.append(css);
     if (friend) {
@@ -649,13 +657,22 @@
         else close();
         return;
       }
+      showPanel(suggestion);
+    }
+    function showPanel(suggestion, threadId) {
       panel = doc.createElement("section");
       panel.setAttribute("role", "dialog");
       panel.setAttribute("aria-label", nickname);
       panel.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
       const target = new URL(url());
       if (recommendations) target.searchParams.set("recommendationSurface", recommendationSurface);
+      if (threadId) target.searchParams.set("thread", threadId);
       view = frame(doc, target, appId?.(), nickname);
+      if (variant === "settings") view.addEventListener("load", event => {
+        if (event.currentTarget !== view) return;
+        canSelectThread = true;
+        selectQueuedThread();
+      }, { once: true });
       const unbindClose = bindClose(view, close, () => host.setAttribute("data-ready", ""));
       const unbindAvatar = bindAvatar(view, () => {
         const avatar = doc.querySelector("#global_actions > a.user_avatar img:not(.profile_avatar_frame img)");
@@ -670,12 +687,55 @@
       button.setAttribute("aria-expanded", "true");
       view.focus();
     }
+    function selectQueuedThread() {
+      if (!canSelectThread || switchingView || !queuedThread) return;
+      const current = switchingView = view;
+      const { id, focusTarget } = queuedThread;
+      queuedThread = null;
+      void (async () => {
+        const selected = await current.contentWindow.STSettingsChat.openThread(id);
+        if (!selected || view !== current) return;
+        threadFocus = focusTarget;
+        if (!queuedThread) current.focus({ preventScroll: true });
+      })().catch(error => {
+        if (view === current) options.reportThreadFailure(error);
+      }).finally(() => {
+        if (view !== current) return;
+        switchingView = null;
+        selectQueuedThread();
+      });
+    }
+    function openThread(id, focusTarget) {
+      if (!panel) {
+        threadFocus = focusTarget;
+        showPanel(undefined, id);
+        return;
+      }
+      queuedThread = { id, focusTarget };
+      selectQueuedThread();
+    }
     button.addEventListener("click", event => {
       if (!event.isTrusted || position?.ignoreClick(event)) return;
       activate();
     });
     parent.insertBefore(host, before);
-    return Object.freeze({ host, button, setNickname, dispose() { disposeSuggestions?.(); position?.dispose(); unbind?.(); host.remove(); } });
+    return Object.freeze({
+      host, button, setNickname,
+      ...(variant === "settings" && {
+        openThread,
+        isOpen: () => Boolean(panel),
+        setLauncherVisible: visible => host.toggleAttribute("data-launcher-hidden", !visible),
+      }),
+      dispose() {
+        disposeSuggestions?.();
+        position?.dispose();
+        unbind?.();
+        panel = view = feed = unbind = null;
+        threadFocus = queuedThread = switchingView = null;
+        canSelectThread = false;
+        host.remove();
+      },
+    });
   }
 
   let webActive = false;

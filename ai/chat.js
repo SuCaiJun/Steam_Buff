@@ -36,6 +36,9 @@
   const suggestions = byId("suggestions"), suggestionFailures = byId("suggestion-failures");
   const welcomeStatus = byId("welcome-status");
   const recommendationSurface = welcomeSurface();
+  const settingsPanel = recommendationSurface === "settings-center" && window.parent.location.pathname === "/settings/center.html";
+  const retainsDrafts = desktop || settingsPanel;
+  const historySwitchStatus = settingsPanel ? byId("history-switch-status") : null;
   const heading = document.querySelector("header > h1"), welcomeTitle = welcome.querySelector("h2");
   const drafts = new Map();
   let name = STConfig.aiChatName;
@@ -1096,7 +1099,7 @@
 
   function renderHistory() {
     const titles = new Map(records.map(record => [record.id, record.title]));
-    if (desktop) {
+    if (retainsDrafts) {
       const untitled = text("ai_chat_untitled", "新会话");
       for (const [id, draft] of drafts) {
         if (!titles.has(id) && draft.unsaved)
@@ -1163,7 +1166,7 @@
   }
 
   function renderControls() {
-    const draft = desktop ? drafts.get(thread.id) : undefined;
+    const draft = drafts.get(thread.id);
     renderHistory();
     renderServices();
     composerView?.setDraft(thread.id, draft?.files);
@@ -1211,6 +1214,7 @@
   }
 
   function syncComposer() {
+    if (!composerBusy && !pending && !savingTool && historySwitchStatus?.textContent) historySwitchStatus.textContent = "";
     input.required = !composerView?.imageCount();
     send.disabled = !canSend();
     resumeButton?.setAttribute("aria-disabled", String(!canRequest()));
@@ -1313,7 +1317,7 @@
   }
 
   function stashDraft() {
-    if (!desktop) return;
+    if (!retainsDrafts) return;
     const files = composerView?.draftFiles() ?? [];
     if (!input.value && !files.length && thread.revision !== 0) {
       drafts.delete(thread.id);
@@ -1460,16 +1464,20 @@
       thread = next;
       const record = records.find(item => item.id === id);
       if (record && next.title) record.title = next.title;
+      if (settingsPanel && !record && next.revision > 0) {
+        records.unshift({ id: next.id, title: next.title, serviceId: next.serviceId });
+      }
       input.value = draft?.text || "";
       status.textContent = "";
     } catch (error) {
       renderHistory();
       busy(false);
       failed(error);
-      return;
+      return false;
     }
     render();
     if (focused) history.focus({ preventScroll: true });
+    return true;
   }
 
   function iconControl(control, label) {
@@ -2007,7 +2015,7 @@
     const searchEnabled = thread.searchEnabled === true;
     const provider = enabledSearchProvider();
     const serviceRevision = model.revision;
-    if (desktop) stashDraft();
+    stashDraft();
     let images = [];
     if (!direct && !continuing && composerView?.imageCount()) {
       busy(true);
@@ -2054,7 +2062,7 @@
       if (!direct && !continuing) composerView?.clearImages();
       finishCompaction();
       records = [thread, ...records.filter(item => item.id !== thread.id)];
-      if (desktop && !continuing && !direct) drafts.delete(thread.id);
+      if (retainsDrafts && !continuing && !direct) drafts.delete(thread.id);
       needsSettings = false;
       resumeButton?.remove();
       resumeButton = null;
@@ -2103,7 +2111,12 @@
       const target = requestedThread;
       requestedThread = null;
       const chosen = target ? records.find(item => item.id === target) : records[0];
-      const saved = chosen && await call("read", { id: chosen.id });
+      let saved;
+      try {
+        if (chosen) saved = await call("read", { id: chosen.id });
+      } catch (error) {
+        if (!settingsPanel || !target || error.code !== "CHAT_HISTORY_GONE") throw error;
+      }
       thread = saved || newThread();
       render();
       if (target && !saved) failed({ code: "CHAT_HISTORY_GONE" });
@@ -2193,7 +2206,21 @@
   }, { once: true });
   if (pane) connectAvatar();
   busy(true);
-  void init().catch(error => { failed(error); settings.hidden = desktop; }).then(connectSuggestions).catch(error => {
+  const initialized = init().catch(error => { failed(error); settings.hidden = desktop; });
+  // 设置中心和聊天框同源，沿用当前聊天连接读取所选记录。
+  if (settingsPanel) window.STSettingsChat = Object.freeze({
+    async openThread(id) {
+      await initialized;
+      if (!thread) return false;
+      if (id === thread.id) return true;
+      if (composerBusy || pending || savingTool) {
+        historySwitchStatus.textContent = text("ai_chat_suggestion_busy", "对话正在处理其他操作，请稍后重试。");
+        return false;
+      }
+      return switchSession(id);
+    },
+  });
+  void initialized.then(connectSuggestions).catch(error => {
     log.error("chat-suggestion-bridge-failed", "推荐问题接入对话失败", { error });
     failed(error);
   });

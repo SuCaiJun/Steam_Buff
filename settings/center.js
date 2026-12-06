@@ -64,6 +64,10 @@
     deviceName: () => "Steam Buff " + manifest.version,
     parseJson: value => JSON.parse(value || "{}"),
     timeText: value => value ? new Date(value).toLocaleString(root.STI18n.intlLocale(), { hour12: false }) : t("common.none", "暂无"),
+    openChatThread(id, focusTarget) {
+      syncChatEntry(true);
+      chatEntry.openThread(id, focusTarget);
+    },
   });
 
   function applyLocale() {
@@ -71,18 +75,15 @@
     document.title = t("steamRootMenu.settingsCenter", "Steam Buff 设置中心");
   }
 
-  function syncChatEntry() {
-    if (states.ai !== true) {
+  function syncChatEntry(fromHistory = false) {
+    const enabled = states.ai === true;
+    if (!enabled && !fromHistory && !chatEntry?.isOpen()) {
       chatEntry?.dispose();
       chatEntry = undefined;
       return;
     }
     const nickname = states[root.STConfig.aiChatNickname.id];
-    if (chatEntry) {
-      chatEntry.setNickname(nickname);
-      return;
-    }
-    chatEntry = root.STAIChatLauncher.mount({
+    chatEntry ??= root.STAIChatLauncher.mount({
       doc: document, parent: document.body, variant: "settings", nickname,
       avatarSrc: chrome.runtime.getURL("images/ai/launcher.png"),
       recommendations: true, recommendationSurface: "settings-center",
@@ -95,7 +96,13 @@
       reportSuggestionFailure(error) {
         showError(error, "settings-chat-recommendation-failed", t("ai_chat_suggestion_delivery_failed", "无法确认推荐问题是否送达，请查看聊天窗口。"));
       },
+      reportThreadFailure(error) {
+        showError(error, "settings-chat-thread-open-failed", t("settings.myData.readFailed", "读取记录失败"));
+      },
+      onClose: syncChatEntry,
     });
+    chatEntry.setNickname(nickname);
+    chatEntry.setLauncherVisible(enabled);
   }
 
   function applyTheme(id) {

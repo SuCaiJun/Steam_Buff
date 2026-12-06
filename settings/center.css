@@ -2,10 +2,24 @@
   color-scheme: light;
   font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
   background: #fbfcfd;
+  --st-settings-chat-width: min(480px, 42vw);
 }
 
 :root[data-settings-theme] { background: var(--st-color-bg-body); }
 html, body, #st-settings-root { width: 100%; height: 100%; margin: 0; }
+#st-settings-root { container: settings-center / inline-size; }
+
+body:has(> .st-ai-chat-settings[data-open]) > #st-settings-root {
+  width: calc(100% - var(--st-settings-chat-width));
+}
+
+@media (max-width: 600px) {
+  :root { --st-settings-chat-width: 100%; --st-settings-chat-top: 38%; }
+  body:has(> .st-ai-chat-settings[data-open]) > #st-settings-root {
+    width: 100%;
+    height: var(--st-settings-chat-top);
+  }
+}
 
 .settings-page-state {
   padding: 32px;

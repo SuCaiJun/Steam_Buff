@@ -355,8 +355,8 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
 .sources a { text-decoration: none; }
 .sources a:is(:hover, :focus-visible) { text-decoration: underline; }
 a { color: var(--st-color-primary-soft-text); }
-#status { margin: 0; color: var(--st-color-text-secondary); }
-#status:empty { display: none; }
+:is(#status, #history-switch-status) { margin: 0; color: var(--st-color-text-secondary); }
+:is(#status, #history-switch-status):empty { display: none; }
 footer { position: relative; justify-content: flex-end; }
 details { margin-inline-end: auto; }
 summary { cursor: pointer; padding: 4px 2px; }
@@ -454,7 +454,7 @@ summary { cursor: pointer; padding: 4px 2px; }
   border-radius: 7px;
 }
 :is(.desktop-chat, .web-chat) .message-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-:is(.desktop-chat, .web-chat) #status { padding: 6px 12px; overflow-wrap: anywhere; }
+:is(.desktop-chat, .web-chat) :is(#status, #history-switch-status) { padding: 6px 12px; overflow-wrap: anywhere; }
 :root.web-chat {
   --chat-toolbar: color-mix(in srgb, var(--st-color-steam-property-button) 68%, var(--chat-surface));
 }

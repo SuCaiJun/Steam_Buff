@@ -178,12 +178,12 @@
       name.append(node("div", row.title, "my-data-title"));
       if (row.expiresAt) name.append(node("p", t("expires", "到期时间 $date$", { date: ctx.timeText(row.expiresAt) }), "my-data-meta"));
       const actions = node("div", "", "my-data-chat-actions");
-      const open = node("a", t("openChat", "打开会话"), "btn btn-secondary");
-      const url = new URL(chrome.runtime.getURL("ai/chat.html"));
-      url.searchParams.set("thread", row.id);
-      open.href = url.href;
-      open.target = "_blank";
-      open.rel = "noopener";
+      const open = node("button", t("openChat", "打开会话"), "btn btn-secondary");
+      open.type = "button";
+      open.setAttribute("aria-haspopup", "dialog");
+      open.addEventListener("click", () => {
+        ctx.openChatThread(row.id, () => open.isConnected ? open : searchField);
+      }, { signal: rowEvents.signal });
       const remove = node("button", common("delete", "删除"), "btn btn-secondary");
       remove.type = "button";
       remove.addEventListener("click", () => { void deleteChat(row); }, { signal: rowEvents.signal });
