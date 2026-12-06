@@ -12488,33 +12488,6 @@
   "ai_chat_suggestions_title": {
     "message": "猜你想問"
   },
-  "ai_chat_suggest_settings_names": {
-    "message": "如何設定遊戲的自訂名稱？"
-  },
-  "ai_chat_suggest_settings_ai": {
-    "message": "如何設定 AI 服務？"
-  },
-  "ai_chat_suggest_settings_backup": {
-    "message": "如何備份設定？"
-  },
-  "ai_chat_suggest_client_family": {
-    "message": "如何查看家庭收藏庫的遊戲副本？"
-  },
-  "ai_chat_suggest_client_achievements": {
-    "message": "如何查看遊戲的成就進度？"
-  },
-  "ai_chat_suggest_client_collections": {
-    "message": "如何將遊戲加入收藏群組？"
-  },
-  "ai_chat_recommendation_fill": {
-    "message": "填入輸入框"
-  },
-  "ai_chat_recommendation_open": {
-    "message": "開啟網頁"
-  },
-  "ai_chat_recommendation_send": {
-    "message": "直接傳送"
-  },
   "ai_chat_recommendation_unavailable": {
     "message": "推薦暫時無法使用"
   },
@@ -12523,21 +12496,6 @@
   },
   "ai_chat_suggestion_busy": {
     "message": "對話正在處理其他操作，請稍後重試。"
-  },
-  "ai_chat_suggest_coop": {
-    "message": "推薦幾款雙人連線遊戲"
-  },
-  "ai_chat_suggest_price": {
-    "message": "怎麼查遊戲史低？"
-  },
-  "ai_chat_suggest_players": {
-    "message": "怎麼看遊戲線上人數？"
-  },
-  "ai_chat_suggest_wishlist": {
-    "message": "願望單裡哪些遊戲在特價？"
-  },
-  "ai_chat_suggest_language": {
-    "message": "怎麼找支援中文的遊戲？"
   },
   "ai_chat_untitled": {
     "message": "新對話"

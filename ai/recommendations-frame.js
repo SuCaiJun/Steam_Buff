@@ -16,15 +16,18 @@
   const status = document.getElementById("status");
   const list = document.getElementById("items");
   const log = STLoggerFactory.createLogger("steam", "chat-recommendations");
+  const pick = STAIRecommendations.fixedSample();
   let request = 0;
   let localeLoaded = "";
+  let loadingLocale;
   let expires = 0;
   const post = data => window.parent.postMessage(data, origin);
-  const reportSize = () => post({ type: "st-ai-recommendations-size", height: document.body.scrollHeight });
+  const reportSize = () => post({ type: "st-ai-recommendations-size", height: document.body.scrollHeight,
+    hasItems: list.childElementCount > 0, hasStatus: !status.hidden });
 
   function errorMessage(error) {
     log.error("chat-recommendations-failed", "Steam 客户端推荐操作失败", { error });
-    status.textContent = STI18n.text("ai_chat_recommendation_unavailable", "推荐暂不可用");
+    status.textContent = STAIRecommendations.unavailable(error);
     status.hidden = false;
     reportSize();
   }
@@ -45,22 +48,30 @@
   }
 
   async function refresh() {
-    const sequence = ++request;
     await STI18n.ready();
     const locale = STI18n.locale();
     document.documentElement.lang = STI18n.intlLocale();
-    if (localeLoaded === locale && Date.now() < expires) return;
+    if ((localeLoaded === locale && Date.now() < expires) || loadingLocale === locale) return;
+    const sequence = ++request;
+    localeLoaded = "";
+    loadingLocale = locale;
     status.hidden = false;
     status.textContent = STI18n.text("common_loading", "正在加载…");
     list.replaceChildren();
     reportSize();
-    const result = await STAIRecommendations.load("steam-client", locale);
-    if (sequence !== request) return;
-    STAIRecommendations.render(list, result.items, select, () => post({ type: "st-ai-recommendations-dismiss" }));
-    status.hidden = true;
-    localeLoaded = locale;
-    expires = result.expires;
-    reportSize();
+    try {
+      const result = await STAIRecommendations.load("steam-client", locale);
+      if (sequence !== request) return;
+      STAIRecommendations.render(list, pick(result.items, locale), select, () => post({ type: "st-ai-recommendations-dismiss" }));
+      status.hidden = true;
+      localeLoaded = locale;
+      expires = result.expires;
+      reportSize();
+    } catch (error) {
+      if (sequence === request) errorMessage(error);
+    } finally {
+      if (sequence === request) loadingLocale = undefined;
+    }
   }
 
   STTheme.applyCssVariables(document.documentElement);

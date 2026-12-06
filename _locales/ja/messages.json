@@ -12488,33 +12488,6 @@
   "ai_chat_suggestions_title": {
     "message": "おすすめの質問"
   },
-  "ai_chat_suggest_settings_names": {
-    "message": "ゲームのカスタム名を設定するには？"
-  },
-  "ai_chat_suggest_settings_ai": {
-    "message": "AI サービスを設定するには？"
-  },
-  "ai_chat_suggest_settings_backup": {
-    "message": "設定をバックアップするには？"
-  },
-  "ai_chat_suggest_client_family": {
-    "message": "ファミリーライブラリのゲームを誰が所有しているか確認するには？"
-  },
-  "ai_chat_suggest_client_achievements": {
-    "message": "ゲームの実績の進捗を確認するには？"
-  },
-  "ai_chat_suggest_client_collections": {
-    "message": "ゲームをコレクションに追加するには？"
-  },
-  "ai_chat_recommendation_fill": {
-    "message": "入力欄に挿入"
-  },
-  "ai_chat_recommendation_open": {
-    "message": "ページを開く"
-  },
-  "ai_chat_recommendation_send": {
-    "message": "すぐに送信"
-  },
   "ai_chat_recommendation_unavailable": {
     "message": "おすすめを利用できません"
   },
@@ -12523,21 +12496,6 @@
   },
   "ai_chat_suggestion_busy": {
     "message": "チャットで別の操作を処理中です。完了後に再試行してください。"
-  },
-  "ai_chat_suggest_coop": {
-    "message": "2人で遊べる協力ゲームを教えて"
-  },
-  "ai_chat_suggest_price": {
-    "message": "ゲームの最安値はどう調べる？"
-  },
-  "ai_chat_suggest_players": {
-    "message": "ゲームの同時接続数はどう見る？"
-  },
-  "ai_chat_suggest_wishlist": {
-    "message": "ウィッシュリストでセール中のゲームは？"
-  },
-  "ai_chat_suggest_language": {
-    "message": "中国語対応のゲームはどう探す？"
   },
   "ai_chat_untitled": {
     "message": "新しい会話"

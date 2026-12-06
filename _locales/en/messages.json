@@ -12488,33 +12488,6 @@
   "ai_chat_suggestions_title": {
     "message": "Suggested questions"
   },
-  "ai_chat_suggest_settings_names": {
-    "message": "How do I customize game titles?"
-  },
-  "ai_chat_suggest_settings_ai": {
-    "message": "How do I configure an AI service?"
-  },
-  "ai_chat_suggest_settings_backup": {
-    "message": "How do I back up my settings?"
-  },
-  "ai_chat_suggest_client_family": {
-    "message": "How can I see who owns each copy in my family library?"
-  },
-  "ai_chat_suggest_client_achievements": {
-    "message": "How do I see a game's achievement progress?"
-  },
-  "ai_chat_suggest_client_collections": {
-    "message": "How do I add a game to a collection?"
-  },
-  "ai_chat_recommendation_fill": {
-    "message": "Fill in message"
-  },
-  "ai_chat_recommendation_open": {
-    "message": "Open page"
-  },
-  "ai_chat_recommendation_send": {
-    "message": "Send now"
-  },
   "ai_chat_recommendation_unavailable": {
     "message": "Suggestions are temporarily unavailable"
   },
@@ -12523,21 +12496,6 @@
   },
   "ai_chat_suggestion_busy": {
     "message": "Chat is handling another action. Try again when it finishes."
-  },
-  "ai_chat_suggest_coop": {
-    "message": "Recommend two-player co-op games"
-  },
-  "ai_chat_suggest_price": {
-    "message": "How do I check a game's lowest price?"
-  },
-  "ai_chat_suggest_players": {
-    "message": "How do I see a game's player count?"
-  },
-  "ai_chat_suggest_wishlist": {
-    "message": "Which wishlist games are on sale?"
-  },
-  "ai_chat_suggest_language": {
-    "message": "How do I find games that support Chinese?"
   },
   "ai_chat_untitled": {
     "message": "New conversation"

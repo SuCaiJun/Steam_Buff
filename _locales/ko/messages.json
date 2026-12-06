@@ -12488,33 +12488,6 @@
   "ai_chat_suggestions_title": {
     "message": "추천 질문"
   },
-  "ai_chat_suggest_settings_names": {
-    "message": "게임 이름을 사용자 지정하려면 어떻게 하나요?"
-  },
-  "ai_chat_suggest_settings_ai": {
-    "message": "AI 서비스를 어떻게 설정하나요?"
-  },
-  "ai_chat_suggest_settings_backup": {
-    "message": "설정을 어떻게 백업하나요?"
-  },
-  "ai_chat_suggest_client_family": {
-    "message": "가족 라이브러리에서 각 게임을 누가 보유하는지 어떻게 확인하나요?"
-  },
-  "ai_chat_suggest_client_achievements": {
-    "message": "게임 도전 과제 진행도를 어떻게 확인하나요?"
-  },
-  "ai_chat_suggest_client_collections": {
-    "message": "게임을 컬렉션에 어떻게 추가하나요?"
-  },
-  "ai_chat_recommendation_fill": {
-    "message": "입력창에 채우기"
-  },
-  "ai_chat_recommendation_open": {
-    "message": "페이지 열기"
-  },
-  "ai_chat_recommendation_send": {
-    "message": "바로 보내기"
-  },
   "ai_chat_recommendation_unavailable": {
     "message": "현재 추천을 사용할 수 없습니다"
   },
@@ -12523,21 +12496,6 @@
   },
   "ai_chat_suggestion_busy": {
     "message": "채팅에서 다른 작업을 처리 중입니다. 완료된 후 다시 시도하세요."
-  },
-  "ai_chat_suggest_coop": {
-    "message": "2인 협동 게임을 추천해 줘"
-  },
-  "ai_chat_suggest_price": {
-    "message": "게임 역대 최저가는 어떻게 확인해?"
-  },
-  "ai_chat_suggest_players": {
-    "message": "게임 동시 접속자 수는 어떻게 확인해?"
-  },
-  "ai_chat_suggest_wishlist": {
-    "message": "찜한 게임 중 어떤 게임이 할인 중이야?"
-  },
-  "ai_chat_suggest_language": {
-    "message": "중국어 지원 게임은 어떻게 찾아?"
   },
   "ai_chat_untitled": {
     "message": "새 대화"

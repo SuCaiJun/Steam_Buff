@@ -34,13 +34,15 @@
   const pane = desktop || web;
   const welcome = byId("welcome");
   const suggestions = byId("suggestions"), suggestionFailures = byId("suggestion-failures");
-  const suggestionTexts = STConfig.aiChatSuggestions;
+  const welcomeStatus = byId("welcome-status");
+  const recommendationSurface = welcomeSurface();
   const heading = document.querySelector("header > h1"), welcomeTitle = welcome.querySelector("h2");
   const drafts = new Map();
   let name = STConfig.aiChatName;
   let nicknameChanged = false;
   let userAvatar, avatarPort;
   let suggestionPort, suggestionListener;
+  let guidance;
   document.documentElement.classList.toggle("desktop-chat", desktop);
   document.documentElement.classList.toggle("web-chat", web);
   const rawApp = Number(params.get("appId"));
@@ -1181,6 +1183,7 @@
     for (const message of thread.messages) addMessage(message);
     transcript.scrollTop = transcript.scrollHeight;
     renderControls();
+    if (pane) void refreshGuidance();
   }
 
   function updateSettingsLink() {
@@ -1203,7 +1206,7 @@
     stop.hidden = !generating;
     stop.disabled = !generating;
     stop.removeAttribute("aria-busy");
-    if (pane) for (const button of suggestions.children) button.disabled = value;
+    if (pane) for (const button of suggestions.children) if (button.tagName === "BUTTON") button.disabled = value;
     if (!value) void refreshServices();
   }
 
@@ -1527,17 +1530,35 @@
     if (window.parent !== window) window.parent.postMessage({ type: "st-ai-chat-ready" }, "*");
   }
 
-  function mountGuidance() {
-    for (const [id, fallback] of Object.entries(suggestionTexts)) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = text(id, fallback);
-      button.addEventListener("click", () => {
-        input.value = button.textContent;
-        syncComposer();
-        input.focus();
-      });
-      suggestions.append(button);
+  function welcomeSurface() {
+    const origin = location.ancestorOrigins?.[0];
+    const { steamLoopback, steamStore } = STConfig.hosts;
+    if (desktop && params.get("titlebar") === "hosted" && origin === STConfig.origin(steamLoopback)) return "steam-client";
+    if (!web || !origin || origin !== params.get("parentOrigin")) return;
+    if (origin === location.origin) return "settings-center";
+    if (origin === STConfig.origin(steamStore)) return STClientEnvironment.isSteamClientPage() ? "steam-client" : "steam-web";
+  }
+
+  async function refreshGuidance() {
+    const locale = STI18n.locale();
+    const key = recommendationSurface && thread && !welcome.hidden ? `${thread.id}:${locale}` : "";
+    if (guidance?.key === key) return;
+    const request = guidance = { key };
+    suggestions.replaceChildren();
+    suggestions.hidden = welcomeStatus.hidden = true;
+    if (!key) return;
+    try {
+      const result = await STAIRecommendations.load(recommendationSurface, locale, "welcome");
+      if (guidance !== request || welcome.hidden) return;
+      const visible = STAIRecommendations.sample(result.items);
+      STAIRecommendations.render(suggestions, visible, receiveSuggestion);
+      for (const button of suggestions.children) if (button.tagName === "BUTTON") button.disabled = composerBusy;
+      suggestions.hidden = visible.length === 0;
+    } catch (error) {
+      if (guidance !== request || welcome.hidden) return;
+      log.error("chat-welcome-recommendations-failed", "读取欢迎区推荐失败", { error });
+      welcomeStatus.textContent = STAIRecommendations.unavailable(error);
+      welcomeStatus.hidden = false;
     }
   }
 
@@ -1611,23 +1632,13 @@
   }
 
   function receiveSuggestion(suggestion) {
-    if (suggestion?.action === "send" || suggestion?.action === "fill") {
-      const item = STAIRecommendations.item(suggestion);
-      if (item.action === "fill") {
-        input.value = input.value ? input.value + "\n\n" + item.text : item.text;
-        syncComposer();
-        input.focus();
-      } else void sendSuggestion(item.text);
-      return true;
-    }
-    const { id, locale } = suggestion ?? {};
-    if (typeof id !== "string" || !Object.hasOwn(suggestionTexts, id) || !STI18n.SUPPORTED.includes(locale)) return false;
-    void STI18n.load(locale).then(() => {
-      return sendSuggestion(STI18n.forLocale(locale)(id, suggestionTexts[id]));
-    }).catch(error => {
-      log.error("chat-suggestion-load-failed", "读取推荐问题失败", { error });
-      failed(error);
-    });
+    if (suggestion?.action !== "send" && suggestion?.action !== "fill") return false;
+    const item = STAIRecommendations.item(suggestion);
+    if (item.action === "fill") {
+      input.value = input.value ? input.value + "\n\n" + item.text : item.text;
+      syncComposer();
+      input.focus();
+    } else void sendSuggestion(item.text);
     return true;
   }
 
@@ -2107,7 +2118,7 @@
     iconControl(toolsTrigger, toolsTrigger.textContent);
     if (pane) {
       mountPane();
-      mountGuidance();
+      window.addEventListener(STI18n.CHANGE_EVENT, refreshGuidance);
     } else stop.title = stop.textContent;
     if (web) mountWeb();
     chrome.storage.onChanged.addListener(onPreferenceChanged);
@@ -2172,6 +2183,8 @@
   window.addEventListener("pagehide", () => {
     clearApproval();
     composerView?.dispose();
+    guidance = undefined;
+    window.removeEventListener(STI18n.CHANGE_EVENT, refreshGuidance);
     chrome.storage.onChanged.removeListener(onPreferenceChanged);
     avatarPort?.close();
     suggestionPort?.close();

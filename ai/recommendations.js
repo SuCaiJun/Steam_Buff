@@ -11,21 +11,10 @@
 ((root) => {
   "use strict";
 
-  const FALLBACKS = Object.freeze({
-    "settings-center": {
-      ai_chat_suggest_settings_names: "怎么设置游戏的自定义名称？",
-      ai_chat_suggest_settings_ai: "怎么配置 AI 服务？",
-      ai_chat_suggest_settings_backup: "怎么备份设置？",
-    },
-    "steam-web": root.STConfig.aiChatSuggestions,
-    "steam-client": {
-      ai_chat_suggest_client_family: "怎么查看家庭库的游戏副本？",
-      ai_chat_suggest_client_achievements: "怎么查看游戏的成就进度？",
-      ai_chat_suggest_client_collections: "怎么把游戏加入收藏分组？",
-    },
-  });
-  const t = (key, fallback) => root.STI18n.text(key, fallback);
-  const supports = surface => Object.hasOwn(FALLBACKS, surface);
+  const surfaces = new Set(["settings-center", "steam-web", "steam-client"]);
+  const placements = new Set(["hover", "welcome"]);
+  const visibleCount = 5;
+  const supports = (surface, placement) => surfaces.has(surface) && placements.has(placement);
 
   /** 校验公开推荐的固定动作，返回仅包含对应业务字段的对象。 */
   function item(value) {
@@ -46,23 +35,48 @@
     return { id, label, action, text: value.text };
   }
 
-  function localItems(surface, locale) {
-    const translate = root.STI18n.forLocale(locale);
-    return Object.entries(FALLBACKS[surface]).map(([id, fallback]) => {
-      const label = translate(id, fallback);
-      return { id, action: "send", label, text: label };
-    });
-  }
-
-  /** 拉取当前入口语言的发布版本。仅在服务明确不可用时使用该入口的本地文案。 */
-  async function load(surface, locale) {
-    const reply = await root.chrome.runtime.sendMessage({ type: "AI_RECOMMENDATIONS_GET", surface, locale });
+  /** 拉取指定入口、位置及语言的发布版本。 */
+  async function load(surface, locale, placement = "hover") {
+    const reply = await root.chrome.runtime.sendMessage({ type: "AI_RECOMMENDATIONS_GET", surface, locale, placement });
     if (reply?.success !== true) throw new Error(reply?.error || "未能读取聊天推荐");
-    if (!Number.isFinite(reply.expires) || (reply.local !== true && !Array.isArray(reply.items))) {
+    if (!Number.isFinite(reply.expires) || !Array.isArray(reply.items)) {
       throw new TypeError("推荐内容格式无效");
     }
-    const items = reply.local === true ? localItems(surface, locale) : reply.items.map(item);
-    return { items, expires: reply.expires };
+    return { items: reply.items.map(item), expires: reply.expires };
+  }
+
+  function sample(items) {
+    if (items.length <= visibleCount) return items;
+    const pool = [...items];
+    for (let index = 0; index < visibleCount; index++) {
+      const pick = index + Math.floor(Math.random() * (pool.length - index));
+      [pool[index], pool[pick]] = [pool[pick], pool[index]];
+    }
+    return pool.slice(0, visibleCount);
+  }
+
+  /** 悬浮卡在发布条目未变化期间固定选中的条目，显示顺序跟随发布列表。 */
+  function fixedSample() {
+    const choices = new Map();
+    return (items, locale) => {
+      if (items.length <= visibleCount) {
+        choices.delete(locale);
+        return items;
+      }
+      const ids = new Set(items.map(entry => entry.id));
+      let choice = choices.get(locale);
+      if (!choice || choice.ids.size !== ids.size || items.some(entry => !choice.ids.has(entry.id))) {
+        choice = { ids, selected: new Set(sample(items).map(entry => entry.id)) };
+        choices.set(locale, choice);
+      }
+      return items.filter(entry => choice.selected.has(entry.id));
+    };
+  }
+
+  function unavailable(error) {
+    const title = root.STI18n.text("ai_chat_recommendation_unavailable", "推荐暂不可用");
+    const detail = root.STLoggerSchema.redactText(error.message);
+    return detail ? title + " · " + detail : title;
   }
 
   /** 真实点击触发固定行为。网址交给共有导航，文字使用纯文本 DOM。 */
@@ -84,14 +98,6 @@
         preview.textContent = entry.text;
         row.append(preview);
       }
-      const hint = doc.createElement("small");
-      hint.className = "recommendation-action";
-      hint.textContent = entry.action === "fill" ? t("ai_chat_recommendation_fill", "填入输入框")
-        : isLink ? t("ai_chat_recommendation_open", "打开网页")
-          : t("ai_chat_recommendation_send", "直接发送");
-      hint.setAttribute("aria-hidden", "true");
-      row.title = hint.textContent;
-      row.append(hint);
       row.addEventListener("click", event => {
         if (!event.isTrusted) {
           event.preventDefault();
@@ -105,5 +111,5 @@
     container.replaceChildren(...rows);
   }
 
-  root.STAIRecommendations = Object.freeze({ supports, item, load, render });
+  root.STAIRecommendations = Object.freeze({ supports, item, load, sample, fixedSample, unavailable, render });
 })(globalThis);

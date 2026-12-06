@@ -11,13 +11,10 @@
 ((root) => {
   "use strict";
   const chatNickname = root.STConfig.aiChatNickname;
-  const suggestions = root.STConfig.aiChatSuggestions;
 
   /** 显示点击的问题和可向用户披露的投递错误 */
   function suggestionIssue(suggestion, error) {
-    const question = suggestion.label || (suggestion.id
-      ? root.STI18n.forLocale(suggestion.locale)(suggestion.id, suggestions[suggestion.id]) : "");
-    return [question, root.STLoggerSchema.redactText(error.message)].filter(Boolean).join("\n");
+    return [suggestion.label, root.STLoggerSchema.redactText(error.message)].filter(Boolean).join("\n");
   }
 
   /** 创建独立扩展页面，Steam 文档只持有 AppID 和 iframe 元素 */
@@ -136,28 +133,45 @@
     title.id = "st-ai-chat-suggestions-title";
     title.textContent = root.STI18n.text("ai_chat_suggestions_title", "猜你想问");
     title.style.setProperty("--recommendation-icon", 'url("' + iconSrc + '")');
+    const status = doc.createElement("p");
+    status.className = "recommendation-status";
+    status.setAttribute("role", "status");
+    status.hidden = true;
     const items = doc.createElement("div");
-    card.append(title, items);
+    card.append(title, status, items);
 
     const avatar = button.firstElementChild;
     const owner = doc.defaultView;
     const log = root.STLoggerFactory.createLogger("settings", "chat-recommendations");
+    const pick = frameUrl ? null : root.STAIRecommendations.fixedSample();
     let hovered = false, dismissed = false, expanded = false, disposed = false;
     let avatarPoint, passage;
     let isolated, loadedLocale, expires = 0, generation = 0, loadingLocale;
 
+    function show(hasItems, hasStatus) {
+      title.hidden = !hasItems;
+      bubble.toggleAttribute("data-content", hasItems || hasStatus);
+    }
+
     function report(error) {
       if (disposed) return;
       log.error("chat-recommendations-load-failed", "读取聊天推荐失败", { error });
-      items.textContent = root.STI18n.text("ai_chat_recommendation_unavailable", "推荐暂不可用");
+      items.replaceChildren();
+      const detail = root.STLoggerSchema.redactText(error.message);
+      const label = root.STI18n.text("ai_chat_recommendation_unavailable", "推荐暂不可用");
+      status.textContent = detail ? label + " · " + detail : label;
+      status.hidden = false;
+      show(false, true);
     }
 
     function fromFrame(event) {
       if (!isolated || !event.isTrusted || event.source !== isolated.contentWindow ||
           event.origin !== new URL(isolated.src).origin) return;
       const message = event.data;
-      if (message?.type === "st-ai-recommendations-size" && Number.isFinite(message.height)) {
+      if (message?.type === "st-ai-recommendations-size" && Number.isFinite(message.height) &&
+          typeof message.hasItems === "boolean" && typeof message.hasStatus === "boolean") {
         isolated.style.setProperty("--suggestions-height", Math.max(0, message.height) + "px");
+        show(message.hasItems, message.hasStatus);
       } else if (message?.type === "st-ai-recommendations-dismiss") {
         if (shadow.activeElement === isolated) button.focus({ preventScroll: true });
         dismiss();
@@ -188,11 +202,18 @@
       if ((loadedLocale === locale && Date.now() < expires) || loadingLocale === locale) return;
       const sequence = ++generation;
       loadingLocale = locale;
-      items.textContent = root.STI18n.text("common_loading", "正在加载…");
+      loadedLocale = undefined;
+      items.replaceChildren();
+      status.textContent = root.STI18n.text("common_loading", "正在加载…");
+      status.hidden = false;
+      show(false, true);
       try {
         const result = await root.STAIRecommendations.load(surface, locale);
         if (!disposed && sequence === generation) {
-          root.STAIRecommendations.render(items, result.items, item => { dismiss(); activate(item); }, dismiss);
+          const visible = pick(result.items, locale);
+          root.STAIRecommendations.render(items, visible, item => { dismiss(); activate(item); }, dismiss);
+          status.hidden = true;
+          show(visible.length > 0, false);
           loadedLocale = locale;
           expires = result.expires;
         }
@@ -229,6 +250,7 @@
       passage = undefined;
     }
     function followPassage(event) {
+      if (!bubble.hasAttribute("data-content")) return;
       const { pointerId } = event;
       const image = avatar.getBoundingClientRect();
       const fromAvatar = avatarPoint?.pointerId === pointerId &&
@@ -271,7 +293,7 @@
       sync();
     }
     function escape(event) {
-      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || !bubble.hasAttribute("data-content")) return;
       event.preventDefault();
       event.stopPropagation();
       if (card.contains(shadow.activeElement)) button.focus({ preventScroll: true });
@@ -414,7 +436,7 @@
     const friend = variant === "friends";
     const topInset = variant === "main" ? 80 : 0;
     const bottomInset = variant === "main" ? 52 : 0;
-    const defaultBottom = variant === "main" ? bottomInset : variant === "settings" ? 20 : 6;
+    const defaultBottom = variant === "main" ? bottomInset : 6;
     const host = doc.createElement("div");
     host.className = "st-ai-chat-" + variant;
     host.classList.toggle("st-ai-chat-docked", recommendations);
@@ -472,7 +494,6 @@
         right:0;top:var(--bubble-viewport-inset);pointer-events:none}
       /* 保持商店头像的可点击区域，推荐异步载入时也避开靠上的设置栏。 */
       :host(.st-ai-chat-web.st-ai-chat-docked){--chat-dock-min-height:min(12em,calc(100dvh - var(--bubble-lift) - var(--bubble-viewport-inset)))}
-      :host(.st-ai-chat-settings.st-ai-chat-docked){right:12px}
       /* 前卡撑开 dock，头像随卡片一起停在最高可完整显示的位置。 */
       .dock{--dock-inset:12px;position:relative;display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-end;
         inline-size:var(--chat-avatar-size);min-block-size:min-content;
@@ -488,7 +509,6 @@
       button.dock-avatar img{transform:translateX(50%);pointer-events:auto}
       .dock[data-preview] button.dock-avatar,:host([data-dragging]) button.dock-avatar{pointer-events:auto}
       .dock[data-preview] button.dock-avatar img,:host([data-dragging]) button.dock-avatar img{transform:translateX(calc(-1 * var(--dock-inset)))}
-      :host(.st-ai-chat-settings) button.dock-avatar,:host(.st-ai-chat-settings) button.dock-avatar img{transform:none;pointer-events:auto}
       .recommendations{--bubble-background:color-mix(in srgb,var(--st-color-white) 96%,var(--st-color-primary-light));
         --bubble-text:color-mix(in srgb,var(--st-color-black) 76%,var(--st-color-primary));
         --bubble-accent:color-mix(in srgb,var(--st-color-primary-accent) 76%,var(--bubble-text));
@@ -498,7 +518,8 @@
         position:relative;flex:none;margin-inline-end:calc(var(--chat-avatar-size) + var(--dock-inset) + var(--bubble-gap));
         inline-size:clamp(0px,calc(100dvw - var(--chat-avatar-size) - var(--dock-inset) - var(--bubble-gap) - var(--bubble-viewport-inset)),calc(230px - var(--bubble-gap)));
         pointer-events:none;visibility:hidden;opacity:0}
-      .dock[data-preview] .recommendations{visibility:visible;opacity:1}
+      .recommendations:not([data-content]){position:absolute;inset-inline-end:0;inset-block-end:0}
+      .dock[data-preview] .recommendations:where([data-content]){visibility:visible;opacity:1}
       :host([data-dragging]) .recommendations,:host([data-open]) .recommendations{visibility:hidden;opacity:0}
       .recommendation-stack{position:relative}
       .recommendation-stack::before{content:"";position:absolute;inset:0;border-radius:14px;
@@ -519,17 +540,17 @@
       .recommendation-title{display:flex;align-items:center;gap:6px;padding:8px 12px;
         background:color-mix(in srgb,var(--st-color-primary-light) 21%,var(--bubble-background));
         color:var(--bubble-accent);font-weight:var(--st-font-weight-semibold)}
+      .recommendation-title[hidden]{display:none}
+      .recommendation-status{margin:0;padding:8px 12px;overflow-wrap:anywhere}
       .recommendation-title::before{content:"";flex:0 0 16px;block-size:16px;background:currentColor;
         mask:var(--recommendation-icon) center / contain no-repeat}
-      .recommendation-question{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:baseline;column-gap:6px;
+      .recommendation-question{display:block;
         box-sizing:border-box;width:calc(100% - 20px);margin-inline:10px;padding:8px 2px;
         border:0;border-radius:0;background:none;color:inherit;font-size:13px;text-align:start;overflow-wrap:anywhere;text-decoration:none}
       .recommendation-question + .recommendation-question{border-block-start:1px solid var(--bubble-line)}
       .recommendation-question:hover,.recommendation-question:focus-visible{background:color-mix(in srgb,var(--st-color-primary-light) 12%,var(--bubble-background));color:var(--bubble-accent)}
       .recommendation-question:focus-visible{outline-offset:-2px}
-      .recommendation-action,.recommendation-preview{display:block;margin-block-start:3px;white-space:pre-wrap}
-      .recommendation-preview{grid-column:1/-1;grid-row:2}
-      .recommendation-action{color:var(--bubble-accent);grid-column:2;grid-row:1}
+      .recommendation-preview{display:block;margin-block-start:3px;white-space:pre-wrap}
       iframe.recommendation-frame{display:block;height:min(var(--suggestions-height, 55px), max(55px, calc(100dvh - 170px)))}
       section{pointer-events:auto;position:fixed;inset:0 0 0 auto;width:min(480px,100vw);box-sizing:border-box;display:flex;border-inline-start:1px solid var(--st-dialog-border);background:var(--st-dialog-surface);box-shadow:var(--st-dialog-shadow);overflow:hidden}
       iframe{width:100%;min-width:0;border:0}
@@ -632,7 +653,9 @@
       panel.setAttribute("role", "dialog");
       panel.setAttribute("aria-label", nickname);
       panel.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-      view = frame(doc, url(), appId?.(), nickname);
+      const target = new URL(url());
+      if (recommendations) target.searchParams.set("recommendationSurface", recommendationSurface);
+      view = frame(doc, target, appId?.(), nickname);
       const unbindClose = bindClose(view, close, () => host.setAttribute("data-ready", ""));
       const unbindAvatar = bindAvatar(view, () => {
         const avatar = doc.querySelector("#global_actions > a.user_avatar img:not(.profile_avatar_frame img)");

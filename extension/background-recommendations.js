@@ -18,17 +18,18 @@
   let ticketWrites = Promise.resolve();
 
   async function get(request, sender, fetchText) {
-    const { surface, locale } = request;
-    if (sender.id !== chrome.runtime.id || !root.STAIRecommendations.supports(surface) || !root.STI18n.SUPPORTED.includes(locale)) {
+    const { surface, locale, placement = "hover" } = request;
+    if (sender.id !== chrome.runtime.id || !root.STAIRecommendations.supports(surface, placement) || !root.STI18n.SUPPORTED.includes(locale)) {
       throw new Error("推荐读取参数或来源无效");
     }
-    const key = surface + ":" + locale;
+    const key = surface + ":" + placement + ":" + locale;
     const existing = cache.get(key);
     if (existing?.expires > Date.now()) return existing;
     if (inFlight.has(key)) return inFlight.get(key);
     const url = new URL(root.STConfig.steamBuff("/ai-chat/suggestions/" + surface));
     url.searchParams.set("locale", locale);
-    const task = read(url.href, surface, locale, fetchText).then(data => {
+    if (placement !== "hover") url.searchParams.set("placement", placement);
+    const task = read(url.href, surface, locale, placement, fetchText).then(data => {
       const record = { ...data, expires: Date.now() + TTL };
       cache.set(key, record);
       return record;
@@ -37,21 +38,22 @@
     return task;
   }
 
-  async function read(url, surface, locale, fetchText) {
-    let result;
-    try {
-      result = await fetchText(url, { credentials: "omit", redirect: "error", cache: "no-store" }, 15_000);
-    } catch (error) {
-      if (error.name === "TimeoutError" || error instanceof TypeError) return { local: true };
-      throw error;
+  async function read(url, surface, locale, placement, fetchText) {
+    const { response, data } = await fetchText(url, { credentials: "omit", redirect: "error", cache: "no-store" }, 15_000);
+    if (response.status === 404 && response.headers.get("content-type")?.includes("application/json")) {
+      const failure = JSON.parse(data);
+      if (failure?.code === 404 && (placement === "hover" ||
+          (failure.surface === surface && failure.locale === locale && failure.placement === placement))) return { items: [] };
     }
-    if (result.response.status === 404) return { local: true };
-    if (!result.response.ok) throw new Error("推荐接口返回 HTTP " + result.response.status);
-    const value = JSON.parse(result.data);
-    if (value?.code !== 200 || value.surface !== surface || value.locale !== locale || !Array.isArray(value.items)) {
-      throw new Error("推荐响应与当前入口或语言不匹配");
+    if (!response.ok) throw new Error("推荐接口返回 HTTP " + response.status);
+    const value = JSON.parse(data);
+    if (value?.code !== 200 || value.surface !== surface || value.locale !== locale ||
+        (value.placement ?? "hover") !== placement || !Array.isArray(value.items)) {
+      throw new Error("推荐响应与当前入口、位置或语言不匹配");
     }
-    return { items: value.items.map(root.STAIRecommendations.item) };
+    const items = value.items.map(root.STAIRecommendations.item);
+    if (new Set(items.map(entry => entry.id)).size !== items.length) throw new TypeError("推荐响应包含重复条目");
+    return { items };
   }
 
   function fromPage(sender, name) {

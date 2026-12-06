@@ -679,14 +679,6 @@
     aiOpenRouterBase: "https://openrouter.ai/api/v1",
     aiChatName: DEFAULT_AI_CHAT_NAME,
     aiChatNickname,
-    // 悬浮推荐和空白对话引导共用同一套本地问题
-    aiChatSuggestions: Object.freeze({
-      ai_chat_suggest_coop: "推荐几款双人联机游戏",
-      ai_chat_suggest_price: "怎么查游戏史低？",
-      ai_chat_suggest_players: "怎么看游戏在线人数？",
-      ai_chat_suggest_wishlist: "愿望单里哪些游戏在打折？",
-      ai_chat_suggest_language: "怎么找支持中文的游戏？",
-    }),
     // Steam Popup 的拖动区域与隔离页的会话控件必须共享同一组尺寸。
     aiChatWindowLayout: Object.freeze({ titleHeight: 44, brandWidth: 94, controlsWidth: 112, toolSlotWidth: 44, minDragWidth: 44, sessionWidth: 284 }),
     automationConfigKey: "st.settings.workflow.v1",

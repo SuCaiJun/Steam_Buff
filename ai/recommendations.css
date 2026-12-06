@@ -18,10 +18,7 @@ body {
 #status { margin: 0; padding: 8px 12px; }
 #items { padding-inline: 10px; }
 .recommendation-question {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: baseline;
-  column-gap: 6px;
+  display: block;
   width: 100%;
   box-sizing: border-box;
   border: 0;
@@ -43,11 +40,8 @@ body {
   outline: 2px solid var(--st-color-primary);
   outline-offset: -2px;
 }
-.recommendation-preview,
-.recommendation-action {
+.recommendation-preview {
   display: block;
   white-space: pre-wrap;
   margin-block-start: 3px;
 }
-.recommendation-preview { grid-column: 1 / -1; grid-row: 2; }
-.recommendation-action { color: var(--st-color-primary-accent); grid-column: 2; grid-row: 1; }

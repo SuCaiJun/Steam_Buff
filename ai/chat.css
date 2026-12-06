@@ -566,24 +566,33 @@ summary { cursor: pointer; padding: 4px 2px; }
 .desktop-chat #welcome { margin-block-start: clamp(8px, 3dvh, 32px); }
 #welcome img { display: block; margin: auto; border-radius: 16px; border: 1px solid var(--st-dialog-border-hover); }
 #welcome h2 { margin: 10px 0 16px; color: var(--st-dialog-title-color); font-size: 20px; font-weight: 650; }
+#welcome-status { margin: 0; color: var(--st-dialog-muted-color); overflow-wrap: anywhere; }
 #suggestions { display: grid; gap: 8px; }
-#suggestions button {
-  display: flex;
+#suggestions .recommendation-question {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 4px 10px;
   padding: 10px 12px;
+  background: var(--st-dialog-surface-inset);
+  border: 1px solid var(--st-dialog-border);
+  border-radius: var(--st-control-radius);
+  color: inherit;
   text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
-#suggestions button:hover:not(:disabled) { border-color: var(--st-dialog-border-hover); background: var(--chat-reply); }
-#suggestions button::after {
+#suggestions .recommendation-question:hover:not(:disabled) { border-color: var(--st-dialog-border-hover); background: var(--chat-reply); }
+#suggestions .recommendation-question::after {
   content: "";
-  flex: 0 0 14px;
+  grid-area: 1 / 2;
+  width: 14px;
   height: 14px;
   background: var(--st-dialog-muted-color);
   mask: url("../images/tabler/chevron-down.svg") center / contain no-repeat;
   transform: rotate(-90deg);
 }
+#suggestions .recommendation-preview { grid-column: 1 / -1; color: var(--st-dialog-muted-color); white-space: pre-wrap; }
 
 #suggestion-failures {
   inline-size: min(768px, calc(100% - 24px));
