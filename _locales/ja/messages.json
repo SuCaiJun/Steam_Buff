@@ -12321,6 +12321,36 @@
   "ai_chat_suggestions_title": {
     "message": "おすすめの質問"
   },
+  "ai_chat_suggest_settings_names": {
+    "message": "ゲームのカスタム名を設定するには？"
+  },
+  "ai_chat_suggest_settings_ai": {
+    "message": "AI サービスを設定するには？"
+  },
+  "ai_chat_suggest_settings_backup": {
+    "message": "設定をバックアップするには？"
+  },
+  "ai_chat_suggest_client_family": {
+    "message": "ファミリーライブラリのゲームを誰が所有しているか確認するには？"
+  },
+  "ai_chat_suggest_client_achievements": {
+    "message": "ゲームの実績の進捗を確認するには？"
+  },
+  "ai_chat_suggest_client_collections": {
+    "message": "ゲームをコレクションに追加するには？"
+  },
+  "ai_chat_recommendation_fill": {
+    "message": "入力欄に挿入"
+  },
+  "ai_chat_recommendation_open": {
+    "message": "ページを開く"
+  },
+  "ai_chat_recommendation_send": {
+    "message": "すぐに送信"
+  },
+  "ai_chat_recommendation_unavailable": {
+    "message": "おすすめを利用できません"
+  },
   "ai_chat_suggestion_delivery_failed": {
     "message": "質問の送信を確認できませんでした。チャットウィンドウをご確認ください。"
   },

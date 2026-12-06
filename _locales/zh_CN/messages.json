@@ -12321,6 +12321,36 @@
   "ai_chat_suggestions_title": {
     "message": "猜你想问"
   },
+  "ai_chat_suggest_settings_names": {
+    "message": "怎么设置游戏的自定义名称？"
+  },
+  "ai_chat_suggest_settings_ai": {
+    "message": "怎么配置 AI 服务？"
+  },
+  "ai_chat_suggest_settings_backup": {
+    "message": "怎么备份设置？"
+  },
+  "ai_chat_suggest_client_family": {
+    "message": "怎么查看家庭库的游戏副本？"
+  },
+  "ai_chat_suggest_client_achievements": {
+    "message": "怎么查看游戏的成就进度？"
+  },
+  "ai_chat_suggest_client_collections": {
+    "message": "怎么把游戏加入收藏分组？"
+  },
+  "ai_chat_recommendation_fill": {
+    "message": "填入输入框"
+  },
+  "ai_chat_recommendation_open": {
+    "message": "打开网页"
+  },
+  "ai_chat_recommendation_send": {
+    "message": "直接发送"
+  },
+  "ai_chat_recommendation_unavailable": {
+    "message": "推荐暂不可用"
+  },
   "ai_chat_suggestion_delivery_failed": {
     "message": "无法确认推荐问题是否送达，请查看聊天窗口。"
   },

@@ -46,6 +46,8 @@
   importScripts(chrome.runtime.getURL("extension/steam-store-search.js"));
   importScripts(chrome.runtime.getURL("extension/background-ai-search.js"));
   importScripts(chrome.runtime.getURL("extension/background-ai-chat.js"));
+  importScripts(chrome.runtime.getURL("ai/recommendations.js"));
+  importScripts(chrome.runtime.getURL("extension/background-recommendations.js"));
   importScripts(chrome.runtime.getURL("shared/price-comparison-catalog.js"));
   importScripts(chrome.runtime.getURL("shared/review-regex.js"));
   importScripts(chrome.runtime.getURL("shared/game-links.js"));
@@ -227,6 +229,7 @@
     "settings/ui/filtered-reviews.js",
     "settings/ui/scroll-targets.js",
     "settings/ui/page-translate.js",
+    "ai/recommendations.js",
     "ai/chat-launcher.js",
     "settings/floating-rail.js",
     "settings/api/request.js",
@@ -4237,6 +4240,15 @@
     [STEAM_ROOT_MENU_OPEN_CHROMIUM]: openSteamRootMenuChromiumRequest,
     [AI_GATEWAY_PERMISSION_COMPLETE]: completeAiGatewayPermission,
     AI_CHAT_COMPLETIONS: networkRoute(aiChat),
+    async AI_RECOMMENDATIONS_GET(request, sender, respond) {
+      respond({ success: true, ...await globalThis.STBackgroundRecommendations.get(request, sender, fetchDiagnosticText) });
+    },
+    async AI_RECOMMENDATION_SELECT(request, sender, respond) {
+      respond({ success: true, reference: await globalThis.STBackgroundRecommendations.select(request, sender) });
+    },
+    async AI_RECOMMENDATION_TAKE(request, sender, respond) {
+      respond({ success: true, item: await globalThis.STBackgroundRecommendations.take(request, sender) });
+    },
     AI_SEARCH_TEST: networkRoute(testAiSearch),
     async STEAM_WEB_API_KEY_TEST(request, sender, respond) {
       if (!isSteamKeySettingsSender(sender)) {

@@ -1610,6 +1610,15 @@
   }
 
   function receiveSuggestion(suggestion) {
+    if (suggestion?.action === "send" || suggestion?.action === "fill") {
+      const item = STAIRecommendations.item(suggestion);
+      if (item.action === "fill") {
+        input.value = input.value ? input.value + "\n\n" + item.text : item.text;
+        syncComposer();
+        input.focus();
+      } else void sendSuggestion(item.text);
+      return true;
+    }
     const { id, locale } = suggestion ?? {};
     if (typeof id !== "string" || !Object.hasOwn(suggestionTexts, id) || !STI18n.SUPPORTED.includes(locale)) return false;
     void STI18n.load(locale).then(() => {
@@ -1621,29 +1630,49 @@
     return true;
   }
 
+  async function receiveNativeRecommendation(reference) {
+    const reply = await chrome.runtime.sendMessage({ type: "AI_RECOMMENDATION_TAKE", reference });
+    if (reply?.success !== true || !receiveSuggestion(reply.item)) {
+      throw new Error(reply?.error || "聊天未接收推荐选择");
+    }
+  }
+
   function connectSuggestions() {
     if (window.parent === window) return;
     const { steamLoopback, steamStore } = STConfig.hosts;
     const ready = { type: "st-ai-chat-suggestions-ready" };
     if (desktop && params.get("titlebar") === "hosted") {
-      // 客户端入口在 Steam 原生页面，问题仅从该宿主拿到的专用端口接收
+      // Steam 宿主只转交引用，正文由扩展后台验证并一次性交付。
       const channel = new MessageChannel();
       suggestionPort = channel.port1;
-      suggestionPort.onmessage = event => { if (event.isTrusted) receiveSuggestion(event.data); };
+      suggestionPort.onmessage = event => {
+        if (!event.isTrusted || typeof event.data?.reference !== "string") return;
+        void receiveNativeRecommendation(event.data.reference).catch(error => {
+          log.error("chat-recommendation-take-failed", "接收 Steam 推荐失败", { error });
+          failed(error);
+        });
+      };
       window.parent.postMessage(ready, STConfig.origin(steamLoopback), [channel.port2]);
       return;
     }
     const store = STConfig.origin(steamStore);
-    if (!web || params.get("parentOrigin") !== store) return;
+    const parentOrigin = params.get("parentOrigin");
+    const settingsHost = parentOrigin === location.origin;
+    if (!web || (!settingsHost && parentOrigin !== store)) return;
     // 同 URL 的其他聊天文档也会收到运行时消息，只让发出这次 ready 的文档消费
     const instance = crypto.randomUUID();
     suggestionListener = (message, sender, respond) => {
       if (message?.type !== "st-ai-chat-suggestion" || message.instance !== instance ||
-          sender.id !== chrome.runtime.id || sender.origin !== store) return;
-      respond(receiveSuggestion(message.suggestion));
+          sender.id !== chrome.runtime.id || sender.origin !== parentOrigin ||
+          (settingsHost && sender.url?.split("?")[0] !== chrome.runtime.getURL("settings/center.html"))) return;
+      try { respond(receiveSuggestion(message.suggestion)); }
+      catch (error) {
+        log.error("chat-recommendation-invalid", "聊天推荐参数无效", { error });
+        respond(false);
+      }
     };
     chrome.runtime.onMessage.addListener(suggestionListener);
-    window.parent.postMessage({ ...ready, instance }, store);
+    window.parent.postMessage({ ...ready, instance }, parentOrigin);
   }
 
   function failureText(code, parameter, detail) {

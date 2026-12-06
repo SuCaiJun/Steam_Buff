@@ -15,7 +15,8 @@
 
   /** 显示点击的问题和可向用户披露的投递错误 */
   function suggestionIssue(suggestion, error) {
-    const question = root.STI18n.forLocale(suggestion.locale)(suggestion.id, suggestions[suggestion.id]);
+    const question = suggestion.label || (suggestion.id
+      ? root.STI18n.forLocale(suggestion.locale)(suggestion.id, suggestions[suggestion.id]) : "");
     return [question, root.STLoggerSchema.redactText(error.message)].filter(Boolean).join("\n");
   }
 
@@ -116,7 +117,7 @@
     } };
   }
 
-  function mountSuggestions(doc, shadow, button, iconSrc, activate) {
+  function mountSuggestions(doc, shadow, button, iconSrc, activate, surface, frameUrl) {
     const dock = doc.createElement("div");
     dock.className = "dock";
     button.classList.add("dock-avatar");
@@ -135,12 +136,78 @@
     title.id = "st-ai-chat-suggestions-title";
     title.textContent = root.STI18n.text("ai_chat_suggestions_title", "猜你想问");
     title.style.setProperty("--recommendation-icon", 'url("' + iconSrc + '")');
-    card.append(title);
+    const items = doc.createElement("div");
+    card.append(title, items);
 
     const avatar = button.firstElementChild;
     const owner = doc.defaultView;
+    const log = root.STLoggerFactory.createLogger("settings", "chat-recommendations");
     let hovered = false, dismissed = false, expanded = false, disposed = false;
     let avatarPoint, passage;
+    let isolated, loadedLocale, expires = 0, generation = 0, loadingLocale;
+
+    function report(error) {
+      if (disposed) return;
+      log.error("chat-recommendations-load-failed", "读取聊天推荐失败", { error });
+      items.textContent = root.STI18n.text("ai_chat_recommendation_unavailable", "推荐暂不可用");
+    }
+
+    function fromFrame(event) {
+      if (!isolated || !event.isTrusted || event.source !== isolated.contentWindow ||
+          event.origin !== new URL(isolated.src).origin) return;
+      const message = event.data;
+      if (message?.type === "st-ai-recommendations-size" && Number.isFinite(message.height)) {
+        isolated.style.setProperty("--suggestions-height", Math.max(0, message.height) + "px");
+      } else if (message?.type === "st-ai-recommendations-dismiss") {
+        if (shadow.activeElement === isolated) button.focus({ preventScroll: true });
+        dismiss();
+      } else if (message?.type === "st-ai-recommendations-selected" && typeof message.reference === "string") {
+        dismiss();
+        activate({ reference: message.reference });
+      }
+    }
+
+    async function load() {
+      if (frameUrl) {
+        if (isolated) {
+          isolated.contentWindow?.postMessage({ type: "st-ai-recommendations-refresh" }, new URL(isolated.src).origin);
+        } else {
+          isolated = doc.createElement("iframe");
+          isolated.className = "recommendation-frame";
+          isolated.title = title.textContent;
+          isolated.referrerPolicy = "origin";
+          isolated.src = frameUrl;
+          owner.addEventListener("message", fromFrame);
+          items.replaceChildren(isolated);
+        }
+        return;
+      }
+      await root.STI18n.ready();
+      if (disposed) return;
+      const locale = root.STI18n.locale();
+      if ((loadedLocale === locale && Date.now() < expires) || loadingLocale === locale) return;
+      const sequence = ++generation;
+      loadingLocale = locale;
+      items.textContent = root.STI18n.text("common_loading", "正在加载…");
+      try {
+        const result = await root.STAIRecommendations.load(surface, locale);
+        if (!disposed && sequence === generation) {
+          root.STAIRecommendations.render(items, result.items, item => { dismiss(); activate(item); }, dismiss);
+          loadedLocale = locale;
+          expires = result.expires;
+        }
+      } catch (error) {
+        if (sequence === generation) report(error);
+      } finally {
+        if (sequence === generation) loadingLocale = undefined;
+      }
+    }
+
+    function localeChanged() {
+      title.textContent = root.STI18n.text("ai_chat_suggestions_title", "猜你想问");
+      if (expanded) void load().catch(report);
+    }
+
     function sync() {
       if (disposed) return;
       const focus = shadow.activeElement;
@@ -148,7 +215,10 @@
       if (expanded === Boolean(next)) return;
       expanded = Boolean(next);
       dock.toggleAttribute("data-preview", expanded);
-      if (expanded) doc.addEventListener("keydown", escape, true);
+      if (expanded) {
+        doc.addEventListener("keydown", escape, true);
+        void load().catch(report);
+      }
       else {
         avatarPoint = undefined;
         doc.removeEventListener("keydown", escape, true);
@@ -238,20 +308,7 @@
       // focusout 发生在新 activeElement 写入前
       queueMicrotask(sync);
     });
-    const locale = root.STI18n.locale();
-    const label = root.STI18n.forLocale(locale);
-    for (const [id, fallback] of Object.entries(suggestions)) {
-      const item = doc.createElement("button");
-      item.type = "button";
-      item.className = "recommendation-question";
-      item.textContent = label(id, fallback);
-      item.addEventListener("click", event => {
-        if (!event.isTrusted) return;
-        dismiss();
-        activate({ id, locale });
-      });
-      card.append(item);
-    }
+    owner.addEventListener(root.STI18n.CHANGE_EVENT, localeChanged);
     face.append(card);
     stack.append(face);
     bubble.append(stack);
@@ -261,6 +318,8 @@
       disposed = true;
       stopPassage();
       doc.removeEventListener("keydown", escape, true);
+      owner.removeEventListener(root.STI18n.CHANGE_EVENT, localeChanged);
+      owner.removeEventListener("message", fromFrame);
     };
   }
 
@@ -350,11 +409,12 @@
   /** 挂载一个入口。提供 open 时由调用方拥有窗口，否则入口拥有网页面板 */
   function mount(options) {
     const { doc, parent, before = null, variant, url, appId, open, avatarSrc, initialTop, saveTop,
-      initialGroupOpen = true, saveGroupOpen, recommendations = false, recommendationIconSrc, reportSuggestionFailure } = options;
+      initialGroupOpen = true, saveGroupOpen, recommendations = false, recommendationIconSrc, reportSuggestionFailure,
+      recommendationSurface = "steam-web", recommendationFrameUrl } = options;
     const friend = variant === "friends";
     const topInset = variant === "main" ? 80 : 0;
     const bottomInset = variant === "main" ? 52 : 0;
-    const defaultBottom = variant === "main" ? bottomInset : 6;
+    const defaultBottom = variant === "main" ? bottomInset : variant === "settings" ? 20 : 6;
     const host = doc.createElement("div");
     host.className = "st-ai-chat-" + variant;
     host.classList.toggle("st-ai-chat-docked", recommendations);
@@ -362,7 +422,7 @@
     const css = doc.createElement("style");
     css.textContent = `
       :host{--chat-avatar-size:52px;font:14px/1.4 system-ui,sans-serif;display:block}
-      :host(.st-ai-chat-web),:host(.st-ai-chat-main){
+      :host(.st-ai-chat-web),:host(.st-ai-chat-main),:host(.st-ai-chat-settings){
         position:fixed;
         right:12px;
         z-index:var(--st-z-index-sticky);
@@ -410,10 +470,13 @@
       :host([data-ready]) button.avatar{visibility:hidden}
       :host(.st-ai-chat-docked){--bubble-gap:11px;--bubble-lift:14px;--bubble-viewport-inset:18px;
         right:0;top:var(--bubble-viewport-inset);pointer-events:none}
+      /* 保持商店头像的可点击区域，推荐异步载入时也避开靠上的设置栏。 */
+      :host(.st-ai-chat-web.st-ai-chat-docked){--chat-dock-min-height:min(12em,calc(100dvh - var(--bubble-lift) - var(--bubble-viewport-inset)))}
+      :host(.st-ai-chat-settings.st-ai-chat-docked){right:12px}
       /* 前卡撑开 dock，头像随卡片一起停在最高可完整显示的位置。 */
       .dock{--dock-inset:12px;position:relative;display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-end;
         inline-size:var(--chat-avatar-size);min-block-size:min-content;
-        block-size:max(0px,calc(var(--chat-anchor-top) + var(--chat-avatar-size) - var(--bubble-lift) - var(--bubble-viewport-inset)))}
+        block-size:max(0px,var(--chat-dock-min-height,0px),calc(var(--chat-anchor-top) + var(--chat-avatar-size) - var(--bubble-lift) - var(--bubble-viewport-inset)))}
       button.avatar.dock-avatar{position:absolute;inset-inline-end:0;inset-block-end:calc(-1 * var(--bubble-lift));
         display:block;overflow:visible;border-radius:0;background:none;box-shadow:none;pointer-events:none;
         clip-path:inset(0 0 0 calc(-1 * var(--dock-inset)))}
@@ -425,6 +488,7 @@
       button.dock-avatar img{transform:translateX(50%);pointer-events:auto}
       .dock[data-preview] button.dock-avatar,:host([data-dragging]) button.dock-avatar{pointer-events:auto}
       .dock[data-preview] button.dock-avatar img,:host([data-dragging]) button.dock-avatar img{transform:translateX(calc(-1 * var(--dock-inset)))}
+      :host(.st-ai-chat-settings) button.dock-avatar,:host(.st-ai-chat-settings) button.dock-avatar img{transform:none;pointer-events:auto}
       .recommendations{--bubble-background:color-mix(in srgb,var(--st-color-white) 96%,var(--st-color-primary-light));
         --bubble-text:color-mix(in srgb,var(--st-color-black) 76%,var(--st-color-primary));
         --bubble-accent:color-mix(in srgb,var(--st-color-primary-accent) 76%,var(--bubble-text));
@@ -450,16 +514,23 @@
         box-sizing:border-box;border:1px solid transparent;border-radius:12px;background:var(--bubble-background);
         border-end-end-radius:min(12px,calc(var(--bubble-tail-inset) - var(--bubble-lift)));
         color:var(--bubble-text);pointer-events:auto}
+      :host(.st-ai-chat-settings) .recommendations{--bubble-background:var(--st-dialog-surface);
+        --bubble-text:var(--st-color-text-primary);--bubble-accent:var(--st-color-primary)}
       .recommendation-title{display:flex;align-items:center;gap:6px;padding:8px 12px;
         background:color-mix(in srgb,var(--st-color-primary-light) 21%,var(--bubble-background));
         color:var(--bubble-accent);font-weight:var(--st-font-weight-semibold)}
       .recommendation-title::before{content:"";flex:0 0 16px;block-size:16px;background:currentColor;
         mask:var(--recommendation-icon) center / contain no-repeat}
-      button.recommendation-question{display:block;width:calc(100% - 20px);margin-inline:10px;padding:8px 2px;
-        border:0;border-radius:0;background:none;color:inherit;font-size:13px;text-align:start;overflow-wrap:anywhere}
-      button.recommendation-question + button{border-block-start:1px solid var(--bubble-line)}
-      button.recommendation-question:hover,button.recommendation-question:focus-visible{background:color-mix(in srgb,var(--st-color-primary-light) 12%,var(--bubble-background));color:var(--bubble-accent)}
-      button.recommendation-question:focus-visible{outline-offset:-2px}
+      .recommendation-question{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:baseline;column-gap:6px;
+        box-sizing:border-box;width:calc(100% - 20px);margin-inline:10px;padding:8px 2px;
+        border:0;border-radius:0;background:none;color:inherit;font-size:13px;text-align:start;overflow-wrap:anywhere;text-decoration:none}
+      .recommendation-question + .recommendation-question{border-block-start:1px solid var(--bubble-line)}
+      .recommendation-question:hover,.recommendation-question:focus-visible{background:color-mix(in srgb,var(--st-color-primary-light) 12%,var(--bubble-background));color:var(--bubble-accent)}
+      .recommendation-question:focus-visible{outline-offset:-2px}
+      .recommendation-action,.recommendation-preview{display:block;margin-block-start:3px;white-space:pre-wrap}
+      .recommendation-preview{grid-column:1/-1;grid-row:2}
+      .recommendation-action{color:var(--bubble-accent);grid-column:2;grid-row:1}
+      iframe.recommendation-frame{display:block;height:min(var(--suggestions-height, 55px), max(55px, calc(100dvh - 170px)))}
       section{pointer-events:auto;position:fixed;inset:0 0 0 auto;width:min(480px,100vw);box-sizing:border-box;display:flex;border-inline-start:1px solid var(--st-dialog-border);background:var(--st-dialog-surface);box-shadow:var(--st-dialog-shadow);overflow:hidden}
       iframe{width:100%;min-width:0;border:0}
       @media (prefers-reduced-motion:no-preference){
@@ -499,7 +570,7 @@
         button.append(caption);
       }
     }
-    let panel, view, unbind, nickname, disposeSuggestions;
+    let panel, view, feed, unbind, nickname, disposeSuggestions;
     function setNickname(value) {
       nickname = chatNickname.normalize(value);
       if (nicknameLabel) {
@@ -517,7 +588,7 @@
       if (!panel) return;
       unbind?.();
       panel.remove();
-      panel = view = unbind = null;
+      panel = view = feed = unbind = null;
       host.removeAttribute("data-open");
       host.removeAttribute("data-ready");
       button.setAttribute("aria-expanded", "false");
@@ -544,24 +615,30 @@
       });
       group.append(summary, button);
       shadow.append(group);
-    } else if (recommendations) disposeSuggestions = mountSuggestions(doc, shadow, button, recommendationIconSrc, activate);
+    } else if (recommendations) disposeSuggestions = mountSuggestions(
+      doc, shadow, button, recommendationIconSrc, activate, recommendationSurface, recommendationFrameUrl,
+    );
     else shadow.append(button);
     if (!open) button.setAttribute("aria-expanded", "false");
     const position = saveTop ? bindPosition(host, button, initialTop, saveTop) : null;
     function activate(suggestion) {
       if (open) { open(button, suggestion); return; }
-      if (panel) { close(); return; }
+      if (panel) {
+        if (suggestion) { view.focus(); feed.send(suggestion); }
+        else close();
+        return;
+      }
       panel = doc.createElement("section");
       panel.setAttribute("role", "dialog");
       panel.setAttribute("aria-label", nickname);
       panel.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-      view = frame(doc, url(), appId(), nickname);
+      view = frame(doc, url(), appId?.(), nickname);
       const unbindClose = bindClose(view, close, () => host.setAttribute("data-ready", ""));
       const unbindAvatar = bindAvatar(view, () => {
         const avatar = doc.querySelector("#global_actions > a.user_avatar img:not(.profile_avatar_frame img)");
         return avatar?.currentSrc || avatar?.src;
       });
-      const feed = recommendations ? bindSuggestions(view, (error, item) => reportSuggestionFailure(error, button, item), true) : null;
+      feed = recommendations ? bindSuggestions(view, (error, item) => reportSuggestionFailure(error, button, item), true) : null;
       if (suggestion) feed.send(suggestion);
       unbind = () => { unbindClose(); unbindAvatar(); feed?.dispose(); };
       panel.append(view);
@@ -609,6 +686,7 @@
             doc: document, parent: document.body, variant: "web",
             avatarSrc: chrome.runtime.getURL(recommendations ? "images/ai/launcher.png" : "images/ai/avatar.png"),
             recommendations,
+            recommendationSurface: root.STClientEnvironment.isSteamClientPage() ? "steam-client" : "steam-web",
             recommendationIconSrc: recommendations ? chrome.runtime.getURL("images/tabler/message-question.svg") : undefined,
             reportSuggestionFailure(error, button, item) {
               log.error("chat-suggestion-delivery-failed", "推荐问题未送达聊天窗口", { error });

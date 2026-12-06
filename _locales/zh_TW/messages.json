@@ -12321,6 +12321,36 @@
   "ai_chat_suggestions_title": {
     "message": "猜你想問"
   },
+  "ai_chat_suggest_settings_names": {
+    "message": "如何設定遊戲的自訂名稱？"
+  },
+  "ai_chat_suggest_settings_ai": {
+    "message": "如何設定 AI 服務？"
+  },
+  "ai_chat_suggest_settings_backup": {
+    "message": "如何備份設定？"
+  },
+  "ai_chat_suggest_client_family": {
+    "message": "如何查看家庭收藏庫的遊戲副本？"
+  },
+  "ai_chat_suggest_client_achievements": {
+    "message": "如何查看遊戲的成就進度？"
+  },
+  "ai_chat_suggest_client_collections": {
+    "message": "如何將遊戲加入收藏群組？"
+  },
+  "ai_chat_recommendation_fill": {
+    "message": "填入輸入框"
+  },
+  "ai_chat_recommendation_open": {
+    "message": "開啟網頁"
+  },
+  "ai_chat_recommendation_send": {
+    "message": "直接傳送"
+  },
+  "ai_chat_recommendation_unavailable": {
+    "message": "推薦暫時無法使用"
+  },
   "ai_chat_suggestion_delivery_failed": {
     "message": "無法確認推薦問題是否送達，請查看聊天視窗。"
   },

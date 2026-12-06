@@ -25,6 +25,9 @@
 
   function isSteamClientPage() {
     if (isSteamBuffChromiumSettingsPage()) return false;
+    // 隔离推荐卡在扩展来源中运行，Steam 宿主身份来自真实的嵌入来源。
+    if (root.location?.protocol === "chrome-extension:" && root.location.pathname === "/ai/recommendations.html" &&
+        root.location.ancestorOrigins?.[0] === root.STConfig.origin(root.STConfig.hosts.steamLoopback)) return true;
     return isSteamClientRuntime();
   }
 

@@ -241,6 +241,10 @@
       "matches": ["https://store.steampowered.com/*", "https://steamcommunity.com/*", "https://steamloopback.host/*"]
     },
     {
+      "resources": ["ai/recommendations.html"],
+      "matches": ["https://steamloopback.host/*"]
+    },
+    {
       "resources": ["images/ai/launcher.png", "images/tabler/message-question.svg"],
       "matches": ["https://store.steampowered.com/*", "https://steamloopback.host/*"]
     },

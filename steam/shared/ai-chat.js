@@ -124,6 +124,7 @@
     const url = new URL(api.path.url("ai/chat.html"));
     url.searchParams.set("layout", "desktop");
     url.searchParams.set("titlebar", "hosted");
+    url.searchParams.set("recommendationScope", recommendationScope);
     const view = window.STAIChatLauncher.frame(document, url, appId, readNickname());
     const close = () => popup.close();
     const { bar, heading } = titleBar(document, close);
@@ -184,12 +185,16 @@
     });
   }
 
+  const recommendationScope = crypto.randomUUID();
+
   function launch(doc, parent, variant, before) {
     const preferences = variant === "friends" ? friendsGroupState(doc) : mainAvatar(doc);
     const entry = window.STAIChatLauncher.mount({
       doc, parent, before, variant,
       avatarSrc: api.path.url(variant === "main" ? "images/ai/launcher.png" : "images/ai/avatar.png"),
       recommendations: variant === "main",
+      recommendationFrameUrl: variant === "main"
+        ? api.path.url("ai/recommendations.html") + "?recommendationScope=" + recommendationScope : undefined,
       recommendationIconSrc: variant === "main" ? api.path.url("images/tabler/message-question.svg") : undefined,
       nickname: readNickname(),
       ...preferences,

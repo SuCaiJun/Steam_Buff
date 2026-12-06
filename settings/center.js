@@ -27,6 +27,7 @@
   const pendingPanelReads = new Map();
   let pendingPaneRedraw = false;
   let membership = root.STSettingsMembership.empty();
+  let chatEntry;
 
   const { esc, escAttr } = root.STSettingsHtml;
   const dialog = root.STSettingsDialogs.dialog;
@@ -68,6 +69,33 @@
   function applyLocale() {
     document.documentElement.lang = root.STI18n.intlLocale();
     document.title = t("steamRootMenu.settingsCenter", "Steam Buff 设置中心");
+  }
+
+  function syncChatEntry() {
+    if (states.ai !== true) {
+      chatEntry?.dispose();
+      chatEntry = undefined;
+      return;
+    }
+    const nickname = states[root.STConfig.aiChatNickname.id];
+    if (chatEntry) {
+      chatEntry.setNickname(nickname);
+      return;
+    }
+    chatEntry = root.STAIChatLauncher.mount({
+      doc: document, parent: document.body, variant: "settings", nickname,
+      avatarSrc: chrome.runtime.getURL("images/ai/launcher.png"),
+      recommendations: true, recommendationSurface: "settings-center",
+      recommendationIconSrc: chrome.runtime.getURL("images/tabler/message-question.svg"),
+      url: () => {
+        const target = new URL(chrome.runtime.getURL("ai/chat.html?layout=web"));
+        target.searchParams.set("parentOrigin", location.origin);
+        return target.href;
+      },
+      reportSuggestionFailure(error) {
+        showError(error, "settings-chat-recommendation-failed", t("ai_chat_suggestion_delivery_failed", "无法确认推荐问题是否送达，请查看聊天窗口。"));
+      },
+    });
   }
 
   function applyTheme(id) {
@@ -150,6 +178,7 @@
     await root.STSettingsPages.load(shell.pageCtx(shadow));
     status = "";
     shell.render(shadow);
+    syncChatEntry();
     shell.callPageOpen(shadow);
     events.refreshSearch();
     void root.STSettingsCloudUi.notifyOpen(shadow);
@@ -262,7 +291,10 @@
     if (status === "setup" && changes[storage.SETUP_KEY]?.newValue) void start();
     if (status) return;
     if (featureKeys.some(key => Object.hasOwn(changes, key))) {
-      void refreshConfig("features", () => storage.getAll({ strict: true }), events.syncSavedFeatures);
+      void refreshConfig("features", () => storage.getAll({ strict: true }), next => {
+        events.syncSavedFeatures(next);
+        syncChatEntry();
+      });
     }
     if (Object.keys(changes).some(key => key.startsWith(storage.REVIEW_FILTER_PREFIX))) void refreshReviewFilter();
     if (Object.hasOwn(changes, storage.GAME_LINKS_KEY)) void refreshGameLinks();
@@ -274,7 +306,10 @@
   host.replaceChildren();
   const events = root.STSettingsMenuEvents.bind({
     api, shadow, shell, deps, panels, setupPending: () => Boolean(status), saveTheme,
-    getStates: () => states, setState: (id, value) => { states[id] = value; },
+    getStates: () => states, setState: (id, value) => {
+      states[id] = value;
+      if (id === "ai" || id === root.STConfig.aiChatNickname.id) syncChatEntry();
+    },
   });
   root.STSettingsCloudUi.bind(shadow);
   const probe = root.STMessageBus.listen("SETTINGS_CENTER_PROBE", (_message, sender, respond) => {
@@ -304,6 +339,7 @@
   root.addEventListener(root.STI18n.CHANGE_EVENT, applyLocale);
   root.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
+    chatEntry?.dispose();
     chrome.storage.onChanged.removeListener(changeSettings);
     root.removeEventListener(root.STI18n.CHANGE_EVENT, applyLocale);
     membershipSubscription?.dispose();
