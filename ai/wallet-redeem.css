@@ -38,11 +38,10 @@ dl > div {
 }
 dt, p { color: var(--st-dialog-muted-color); }
 dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-#enter-code, #review-code { display: grid; gap: .75rem; }
-#wallet-code { inline-size: 100%; }
+#review-code { display: grid; gap: .75rem; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .actions > * { min-block-size: 2.5rem; font: inherit; }
 #wallet-status:empty { display: none; }
 @media (pointer: coarse) {
-  #wallet-code, .actions > * { min-block-size: 3rem; }
+  .actions > * { min-block-size: 3rem; }
 }

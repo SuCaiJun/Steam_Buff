@@ -158,7 +158,7 @@
       order: 120, write: true, fields: [],
     }],
     ["steam-wallet-redeem", "wallet_redeem", "兑换 Steam 钱包充值码", "核对收款账号并确认兑换", "商店与价格", {
-      order: 130, write: true, fields: [{ ...optionalField("code", "Steam 钱包充值码", "text"),
+      order: 130, write: true, fields: [{ ...data.field("code", "Steam 钱包充值码", "text", ""),
         labelKey: "ai_chat_wallet_code", allowMissing: true, variableOnly: true }],
     }],
     ["steam-wishlist-change", "wishlist_change", "修改 Steam 愿望单", "在 AI 对话确认后添加或移出愿望单", "游戏库与愿望单", {
@@ -605,10 +605,14 @@
           if (!Object.hasOwn(names, type(node)) || markers.has(type(node)))
             throw configurationError(`「${workflow.name}」的指令 ${node.id} 使用了无效或已移除的类型：${type(node)}`,
               "workflow_error_unknown_action", { name: workflow.name, step: node.id, action: String(type(node)) });
+          if (node.factoryToolReferences !== undefined &&
+              (!Array.isArray(node.factoryToolReferences) || new Set(node.factoryToolReferences).size !== node.factoryToolReferences.length ||
+                node.factoryToolReferences.some(id => !isToolId(id) || Number(id.slice(5)) >= 100 || !toolIds(node).includes(id))))
+            throw configurationError("出厂工具引用无效", "workflow_tool_reselect_preset");
           if (!target && (node.draftMissingStart || node.draftMissingEnd))
             throw configurationError("流程块起止指令不完整", "workflow_draft_incomplete_block");
-          if (!instructionAvailable(type(node), context, workflow.id)) {
-            const issue = directSteamInstructionIssue(node, workflow.id);
+          if (!instructionAvailable(type(node), context, workflow)) {
+            const issue = directSteamInstructionIssue(node, workflow);
             // 读取旧定义时保留原步骤，严格校验会定位需要修正的指令
             if (!issue || !structureOnly) throw issue ?? configurationError("此处不能使用该指令", "workflow_error_tool_instruction");
           }
@@ -732,11 +736,11 @@
               if (Object.hasOwn(node, "provider") || ["appId", "filters", "taskArgs"].some(key =>
                 !query.fields.some(field => field.key === key) && Object.hasOwn(node, key)))
                 throw configurationError("查询指令包含无效字段", "workflow_error_action_input");
-              if (!structureOnly && node.action === "steam-wallet-redeem" && Object.hasOwn(node, "code")) {
+              if (!structureOnly && node.action === "steam-wallet-redeem") {
                 const code = activeValue(node.code);
-                const parameter = workflow.parameters?.find(item => item.name === "code" && item.type === "string");
-                if (code?.literal !== "" && (code?.source !== "variable" || code.path?.length !== 0 || code.id !== parameter?.variableId))
-                  throw Object.assign(configurationError("请绑定充值码参数，或选择在确认窗口填写", "workflow_error_wallet_binding"), { field: "code" });
+                const parameter = workflow.parameters?.find(item => item.name === "code" && item.type === "string" && item.required);
+                if (!parameter || code?.source !== "variable" || code.path?.length !== 0 || code.id !== parameter.variableId)
+                  throw Object.assign(configurationError("请绑定 AI 传入的充值码参数", "workflow_error_wallet_binding"), { field: "code" });
               }
               if (!["any", query.outputType].includes(workflow.variables.find(item => item.id === node.output)?.type))
                 throw configurationError(query.filter ? "筛选结果需要保存到列表或动态变量" : "查询结果需要保存到字典或动态变量",
@@ -745,6 +749,19 @@
                 const value = activeValue(node.conditions);
                 if (value && Object.hasOwn(value, "literal"))
                   validateQueryConfiguration(() => rules.validate(query.filter, { conditions: value.literal }), "conditions");
+              }
+              if (node.filterBindings !== undefined) {
+                if (!query.filter || !node.filterBindings || typeof node.filterBindings !== "object" || Array.isArray(node.filterBindings))
+                  throw configurationError("筛选输入绑定无效", "workflow_error_action_input");
+                for (const [field, source] of Object.entries(node.filterBindings)) {
+                  if (!Object.hasOwn(rules.fields[query.filter], field))
+                    throw configurationError("筛选输入字段无效", "workflow_error_action_input");
+                  validateValue(source, vars);
+                  const binding = activeValue(source);
+                  if (binding.source !== "variable" || binding.path.length ||
+                      !workflow.variables.some(variable => variable.id === binding.id && ["list", "any"].includes(variable.type)))
+                    throw configurationError("请为筛选字段绑定列表变量", "workflow_query_binding_invalid");
+                }
               }
               if (node.filterRows !== undefined) {
                 if (!query.filter || !node.filterRows || typeof node.filterRows !== "object" || Array.isArray(node.filterRows))
@@ -1043,6 +1060,15 @@
   const isLibraryId = id => typeof id === "string" && /^lib-[1-9][0-9]{0,19}$/.test(id);
   const toolIds = node => node.action === "ai-call" ? node.toolIds || []
     : node.action === "tool-call" && node.toolMode === "registered" ? [node.toolId] : [];
+  const staleToolId = (node, id) => root.STAI.isReplacedFactoryTool(id) && !node.factoryToolReferences?.includes(id);
+  const staleToolIds = node => toolIds(node).filter(id => staleToolId(node, id));
+  const availableToolIds = node => toolIds(node).filter(id => !staleToolId(node, id));
+  function requireCurrentToolReferences(node) {
+    const stale = staleToolIds(node);
+    if (stale.length) throw Object.assign(configurationError("出厂工具已更新，请重新选择", "workflow_tool_reselect_preset"), {
+      code: "WORKFLOW_TOOL_RESELECT_REQUIRED", nodeId: node.id, field: node.action === "ai-call" ? "toolIds" : "toolId",
+    });
+  }
   const instructionContext = workflow => isLibraryId(workflow.id) ? "library" : isToolId(workflow.id) ? "tool" : "workflow";
   function directSteamToolId(key) {
     const provider = providerQueries[key]?.provider;
@@ -1050,17 +1076,22 @@
     const ai = root.STAI, id = ai.PROVIDER_TOOL_IDS[provider];
     return ai.isDirectSteamTool(id) ? id : null;
   }
-  function directSteamInstructionIssue(node, workflowId) {
+  function ownsSteamProvider(workflow, providerId) {
+    const operations = root.STAI.factoryTool(workflow?.presetToolId)?.operations;
+    return (typeof operations === "string" ? [operations] : Object.values(operations ?? {}))
+      .some(provider => root.STAI.PROVIDER_TOOL_IDS[provider] === providerId);
+  }
+  function directSteamInstructionIssue(node, workflow) {
     const ownerId = directSteamToolId(type(node));
-    if (ownerId && ownerId !== workflowId)
+    if (ownerId && !ownsSteamProvider(workflow, ownerId))
       return Object.assign(configurationError("请在 AI 对话中直接调用对应的 Steam 工具", "workflow_error_direct_steam_tool"), { nodeId: node.id });
     return null;
   }
-  function instructionAvailable(key, context, workflowId) {
+  function instructionAvailable(key, context, workflow) {
     const definition = instruction(key);
     if (!definition || definition.context && definition.context !== context) return false;
     const ownerId = directSteamToolId(key);
-    return !ownerId || context === "tool" && workflowId === ownerId;
+    return !ownerId || context === "tool" && ownsSteamProvider(workflow, ownerId);
   }
   /** 输入值用于定位引用；求值时提供运行状态，以跳过明确配置为省略的未赋值项。 */
   function inputs(node, state) {
@@ -1079,6 +1110,8 @@
     if (node.action === "library-call") for (const [key, value] of Object.entries(node.libraryInputs || {})) result.push(["libraryInputs." + key, value]);
     if (providerQueries[node.action]?.filter && node.filterRows) for (const [field, row] of Object.entries(node.filterRows))
       if (row.op && !root.STWorkflowFields.query.unaryOps.includes(row.op)) result.push(["filterRows." + field + ".value", row.value]);
+    if (providerQueries[node.action]?.filter && node.filterBindings) for (const [field, value] of Object.entries(node.filterBindings))
+      result.push(["filterBindings." + field, value]);
     return result;
   }
   function* conditionInputs(node) {
@@ -1508,7 +1541,8 @@
   const previewable = node => node.kind === "if" || !directSteamToolId(node.action) &&
     !!(data.byId[node.action] || effects[node.action]?.gameField || Object.hasOwn(providerQueries, node.action) || ["script", "ai-call", http.id].includes(node.action));
   root.STWorkflow = Object.freeze({ catalog: Object.freeze(catalog), definitions, actionFields, effects, providerQueries, outdatedQuery, queryDefaults, failable, previewable, names: Object.freeze(names), loops, markers, operations, clone, literal, constant, reference, isToolId, isProviderToolId, isLibraryId, instructionAvailable, toolIds,
-    instructions, instruction, entryInstruction, instructionContext, directSteamInstructionIssue, migrateToolArgumentSources,
+    instructions, instruction, entryInstruction, instructionContext, directSteamInstructionIssue, directSteamToolId, migrateToolArgumentSources,
+    staleToolIds, availableToolIds, requireCurrentToolReferences,
     httpMethods, httpMaxTimeout, hasHttpBody, httpUrl, staticHttpOrigin, instructionPermission, permissionNotice, permissionDenial,
     numericId, variable, condition, comparison, multiple, unary, inputs, conditionInputs, inputValue, activeValue, references, nodeReferences, implicitToolInput, optionalRecordVariables, scopes, outputFields, evaluateValues, type, walk, createNode, validate, validateValue, validateCondition, read, write, matches, state, next, local, failed,
     complete, currentNode, raise, transfer, rows, insertionIndex, endMarker, foldPairs, foldLayout, entryRowLayout, entryPositionError, validateEntryPosition, validateLibraryOutputPosition, visitSequences, pathGet, errorData, errorObject, parameterVariableType, entryParameters, gameAppId });

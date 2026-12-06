@@ -424,9 +424,6 @@
   "ai_chat_wallet_amount_notice": {
     "message": "위 계정의 지갑에 코드 금액이 추가됩니다. 충전 금액은 Steam에서 확인합니다."
   },
-  "ai_chat_wallet_edit": {
-    "message": "코드 수정"
-  },
   "ai_chat_wallet_confirm": {
     "message": "코드 사용 확인"
   },
@@ -469,9 +466,6 @@
   "ai_chat_wallet_cancelled": {
     "message": "코드 사용을 취소했습니다"
   },
-  "ai_chat_wallet_code_required": {
-    "message": "Steam 지갑 코드 하나를 입력하세요"
-  },
   "ai_chat_wallet_submitting": {
     "message": "Steam에서 코드 사용을 처리 중…"
   },
@@ -487,9 +481,6 @@
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam에서 별도 통화 코드를 제공하지 않았습니다"
   },
-  "ai_wallet_input_in_confirmation": {
-    "message": "확인 창에서 입력"
-  },
   "ai_wallet_code_binding": {
     "message": "교환 도구를 활성화하고 교환 단계의 지갑 코드 연결을 확인하세요."
   },
@@ -498,6 +489,47 @@
   },
   "ai_wallet_result_mismatch": {
     "message": "설정한 반환 값이 Steam 교환 결과와 다릅니다. 도구 결과 반환 단계의 연결을 확인하세요."
+  },
+  "workflow_tool_reselect_preset": {
+    "message": "기본 도구가 업데이트되었습니다. 다시 선택하세요."
+  },
+  "workflow_tool_preset_forked": {
+    "message": "기본 도구는 수정할 수 없습니다. 새 AI 도구를 만들고 기존 도구를 일시 중지했습니다. 기존 도구를 삭제할 수 있습니다."
+  },
+  "workflow_tool_factory_copy_required": {
+    "message": "기본 도구를 복사본으로 저장하세요."
+  },
+  "workflow_tool_operation_binding": {
+    "message": "작업 매개변수와 해당 IF 분기의 연결을 확인하세요."
+  },
+  "workflow_query_extra_condition": {
+    "message": "추가 조건"
+  },
+  "workflow_query_no_extra_condition": {
+    "message": "추가 조건 없음"
+  },
+  "workflow_query_no_binding": {
+    "message": "목록 연결 없음"
+  },
+  "workflow_query_ai_input": {
+    "message": "AI 매개변수 $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_binding_invalid": {
+    "message": "필터 항목에 목록 변수를 연결하세요."
+  },
+  "ai_chat_approval_revision": {
+    "message": "리비전"
+  },
+  "workflow_sample_empty_translation": {
+    "message": "단일 번역을 저장할 때 비워 두면 빈 텍스트를 보냅니다"
+  },
+  "workflow_query_extra_condition_list": {
+    "message": "추가 조건 목록"
   },
   "workflow_tool_chat_only": {
     "message": "Steam Buff 채팅에서만 호출 가능"
@@ -530,7 +562,7 @@
     "message": "AI 입력 · 지갑 코드 (code)"
   },
   "workflow_error_wallet_binding": {
-    "message": "지갑 코드 매개변수를 연결하거나 확인 창에서 입력을 선택하세요."
+    "message": "AI가 전달한 충전 코드를 연결하세요."
   },
   "workflow_query_default_value": {
     "message": "기본값 $value$",

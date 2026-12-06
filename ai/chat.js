@@ -222,17 +222,30 @@
     } else {
       detail = text("ai_chat_tool_approval_achievements", "保存 $count$ 条成就译文", { count: item.count }) + " · " + item.language;
     }
-    return ["AppID " + item.appId, detail];
+    return ["AppID " + item.appId, detail, undefined, item.translations];
   }
   function approvalList(rows) {
     const list = document.createElement("ul");
-    for (const [label, detail, code] of rows) {
+    for (const [label, detail, code, translations] of rows) {
       const row = document.createElement("li");
       for (const [tag, content] of [["strong", label], ["span", detail], ["code", code]]) {
         if (!content) continue;
         const element = document.createElement(tag);
         element.textContent = content;
         row.append(element);
+      }
+      if (translations?.length) {
+        const disclosure = document.createElement("details"), summary = document.createElement("summary");
+        summary.textContent = text("ai_chat_approval_write_details", "查看写入明细");
+        disclosure.className = "chat-approval-translations";
+        const source = text("achievementManager_source", "原文"), translated = text("achievementManager_translation", "译文");
+        const empty = text("workflow_ui_empty_text", "空文本");
+        disclosure.append(summary, approvalList(translations.map(entry => [
+          entry.id + " · " + text("ai_chat_approval_revision", "修订号") + " " + entry.revision,
+          [source, entry.title || empty, entry.description || empty, "", translated, entry.translatedTitle || empty,
+            entry.translatedDescription || empty].join("\n"),
+        ])));
+        row.append(disclosure);
       }
       list.append(row);
     }
@@ -797,7 +810,8 @@
       else if (count > 0 && STAI.searchProvider(step.search.provider)?.transientSources)
         field(text("ai_chat_references", "参考资料"), text("ai_chat_search_transient_sources", "Brave 来源仅在本次回复中展示。"));
     }
-    if (step.id === STAI.PROVIDER_TOOL_IDS.game) field(text("ai_chat_tool_result", "结果"), data.found ? data.name : text("common_none", "暂无"));
+    if (step.id === STAI.PROVIDER_TOOL_IDS.game && typeof data.found === "boolean")
+      field(text("ai_chat_tool_result", "结果"), data.found ? data.name : text("common_none", "暂无"));
     if (step.id === STAI.PROVIDER_TOOL_IDS.players)
       field(text("ai_chat_tool_players", "Steam 在线人数"), data.players.toLocaleString(STI18n.intlLocale()));
     if (step.id === STAI.STORE_SEARCH_TOOL_ID) {
@@ -854,7 +868,7 @@
     if (id === STAI.WEB_SEARCH_TOOL_ID) return text("ai_chat_web_search", "联网搜索");
     const system = globalThis.STSystemTools?.find(id);
     if (system) return globalThis.STSystemTools.name(system);
-    const definition = STAI.CHAT_TOOLS.find(item => item.id === id);
+    const definition = STAI.steamProvider(id);
     return definition ? text(definition.label, definition.name) : text("ai_chat_tool_call", "工具调用");
   }
 

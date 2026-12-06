@@ -1,17 +1,7 @@
 {
-  ".name": "Steam 찜 목록 필터링",
-  ".note": "현재 Steam 찜 목록을 필드별로 필터링합니다. 현재 가격 순위는 sortBy=currentPrice와 direction=asc 또는 desc를 사용합니다.",
-  ".description": "현재 Steam 찜 목록을 필드별로 필터링합니다. 현재 가격 순위는 sortBy=currentPrice와 direction=asc 또는 desc를 사용합니다.",
-  ".variables.result": "AppID 목록",
-  ".parameters.1.description": "정렬 필드입니다. 기본값은 이름 또는 찜 목록의 순서입니다.",
-  ".parameters.2.description": "asc는 오름차순(기본값), desc는 내림차순입니다.",
-  ".parameters.3.description": "전체 결과를 정렬한 후 선택할 상위 개수입니다. 생략하면 일치하는 모든 AppID를 반환합니다.",
-  ".variables.filterParameters": "필터 조건",
-  ".parameters.appid": "AppID. 조건마다 op와 value를 전달하거나 생략합니다.",
-  ".parameters.name": "게임 이름. 조건마다 op와 value를 전달하거나 생략합니다.",
-  ".parameters.addedAt": "추가 날짜. 조건마다 op와 value를 전달하거나 생략합니다.",
-  ".parameters.originalPrice": "정상 가격. 조건마다 op와 value를 전달하거나 생략합니다.",
-  ".parameters.currentPrice": "현재 가격. 조건마다 op와 value를 전달하거나 생략합니다.",
-  ".parameters.discounted": "할인 중. 조건마다 op와 value를 전달하거나 생략합니다.",
-  ".parameters.discountPercent": "할인율. 조건마다 op와 value를 전달하거나 생략합니다."
+  ".name": "Steam 프로필 조회",
+  ".note": "Steam Web API에서 SteamID64로 이름, 아바타, 프로필 링크와 공개된 접속 상태를 조회합니다.",
+  ".description": "Steam Web API에서 SteamID64로 이름, 아바타, 프로필 링크와 공개된 접속 상태를 조회합니다.",
+  ".parameters.steamId": "SteamID64 문자열입니다. 생략하면 로그인한 Steam 계정을 사용합니다.",
+  ".variables.result": "조회 결과"
 }

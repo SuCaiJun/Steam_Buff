@@ -1,6 +1,0 @@
-{
-  ".name": "Preview Steam Checkout",
-  ".note": "Preview the cart, estimated subtotal, held items and verified wallet balance from a signed-in Steam Store page. The cart page can stay closed.",
-  ".description": "Preview the cart, estimated subtotal, held items and verified wallet balance from a signed-in Steam Store page. The cart page can stay closed.",
-  ".variables.result": "Result"
-}

@@ -3,10 +3,31 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
+    {
+      "name": "operation",
+      "type": "string",
+      "required": true,
+      "description": "$text:.parameters.operation",
+      "variableId": "var-operation"
+    },
+    {
+      "name": "collectionId",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.collectionId",
+      "variableId": "var-collectionId"
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.name",
+      "variableId": "var-name"
+    },
     {
       "name": "appIds",
       "type": "array",
@@ -38,6 +59,31 @@
   ],
   "variables": [
     {
+      "id": "var-operation",
+      "name": "$text:.variables.operation",
+      "type": "text"
+    },
+    {
+      "id": "var-collectionId",
+      "name": "collectionId",
+      "type": "text"
+    },
+    {
+      "id": "var-name",
+      "name": "name",
+      "type": "text"
+    },
+    {
+      "id": "var-groups-list",
+      "name": "$text:.list.variables.groups",
+      "type": "list"
+    },
+    {
+      "id": "var-args-list",
+      "name": "$text:.list.variables.filterParameters",
+      "type": "object"
+    },
+    {
       "id": "var-appIds",
       "name": "appIds",
       "type": "list"
@@ -58,264 +104,214 @@
       "type": "list"
     },
     {
-      "id": "var-items",
-      "name": "$text:.variables.items",
+      "id": "var-items-add",
+      "name": "$text:.add.variables.items",
       "type": "list"
     },
     {
-      "id": "var-item",
-      "name": "$text:.variables.item",
+      "id": "var-item-add",
+      "name": "$text:.add.variables.item",
       "type": "object"
     },
     {
-      "id": "var-index",
-      "name": "$text:.variables.index",
+      "id": "var-index-add",
+      "name": "$text:.add.variables.index",
       "type": "number"
     },
     {
-      "id": "var-error",
-      "name": "$text:.variables.error",
+      "id": "var-error-add",
+      "name": "$text:.add.variables.error",
       "type": "object"
     },
     {
-      "id": "var-args",
-      "name": "$text:.variables.args",
+      "id": "var-args-add",
+      "name": "$text:.add.variables.preparedInput",
       "type": "object"
     },
     {
-      "id": "var-groups",
-      "name": "$text:.variables.groups",
+      "id": "var-groups-add",
+      "name": "$text:.add.variables.groups",
       "type": "list"
     },
     {
-      "id": "var-rows",
-      "name": "$text:.variables.rows",
+      "id": "var-rows-add",
+      "name": "$text:.add.variables.rows",
       "type": "list"
     },
     {
-      "id": "var-prepared",
-      "name": "$text:.variables.prepared",
+      "id": "var-prepared-add",
+      "name": "$text:.add.variables.prepared",
+      "type": "object"
+    },
+    {
+      "id": "var-write-input-add",
+      "name": "$text:.add.variables.writeInput",
       "type": "object"
     }
   ],
   "steps": [
     {
-      "id": "step-args",
-      "kind": "action",
-      "action": "record",
-      "entries": [
-        {
-          "key": "appIds",
-          "value": {
-            "source": "variable",
-            "id": "var-appIds",
-            "path": []
-          },
-          "omitIfUnset": true
-        },
-        {
-          "key": "collectionName",
-          "value": {
-            "source": "variable",
-            "id": "var-collectionName",
-            "path": []
-          },
-          "omitIfUnset": true
-        },
-        {
-          "key": "changes",
-          "value": {
-            "source": "variable",
-            "id": "var-changes",
-            "path": []
-          },
-          "omitIfUnset": true
-        }
-      ],
-      "output": "var-args"
-    },
-    {
-      "id": "step-validate",
+      "id": "step-operation-dispatch",
       "kind": "if",
       "branches": [
         {
           "condition": {
-            "op": "isFalse",
-            "left": {
-              "expression": [
-                "((a) => a.changes !== undefined ? a.changes.length > 0 && a.changes.every(row => row && (id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(row.appId) && Array.isArray(row.collectionIds) && row.collectionIds.length > 0 && row.collectionIds.every(id => typeof id === 'string' && id.trim())) : a.appIds?.length > 0 && a.appIds.every((id => Number.isInteger(id) && id >= 1 && id <= 4294967295)) && !!a.collectionName?.trim())(",
-                {
-                  "source": "variable",
-                  "id": "var-args",
-                  "path": []
-                },
-                ")"
-              ]
-            }
-          },
-          "steps": [
-            {
-              "id": "step-invalid",
-              "kind": "action",
-              "action": "raise",
-              "value": {
-                "literal": {
-                  "code": "CHAT_TOOL_INVALID",
-                  "message": "$text:.error.badCollection"
-                }
-              }
-            }
-          ]
-        }
-      ],
-      "otherwise": null
-    },
-    {
-      "id": "step-groups",
-      "kind": "action",
-      "action": "steam-collections",
-      "output": "var-groups"
-    },
-    {
-      "id": "step-prepare",
-      "kind": "action",
-      "action": "list",
-      "value": {
-        "expression": [
-          "((a,groups) => { if (a.changes) { const ids = new Map(); for (const row of a.changes) { const list = ids.get(row.appId) ?? new Set(); for (const id of row.collectionIds) list.add(id.trim()); ids.set(row.appId,list); } return Array.from(ids, ([appId, list]) => ({appId, collectionIds:[...list]})); } const name = a.collectionName.trim(); const writable = groups.filter(group => group.writable); const matches = writable.filter(group => group.name === name); return matches.length === 1 ? Array.from(new Set(a.appIds),appId => ({appId,collectionIds:[matches[0].id]})) : []; })(",
-          {
-            "source": "variable",
-            "id": "var-args",
-            "path": []
-          },
-          ",",
-          {
-            "source": "variable",
-            "id": "var-groups",
-            "path": []
-          },
-          ")"
-        ]
-      },
-      "output": "var-rows"
-    },
-    {
-      "id": "step-match",
-      "kind": "if",
-      "branches": [
-        {
-          "condition": {
-            "op": "empty",
+            "op": "equals",
             "left": {
               "source": "variable",
-              "id": "var-rows",
+              "id": "var-operation",
               "path": []
+            },
+            "right": {
+              "literal": "list"
             }
           },
           "steps": [
             {
-              "id": "step-group-missing",
+              "id": "step-arguments-list",
               "kind": "action",
-              "action": "raise",
-              "value": {
-                "literal": {
-                  "code": "ACTION_NOT_WRITTEN",
-                  "message": "$text:.error.noCollection"
+              "action": "record",
+              "entries": [
+                {
+                  "key": "collectionId",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-collectionId",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "name",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-name",
+                    "path": []
+                  },
+                  "omitIfUnset": true
                 }
+              ],
+              "output": "var-args-list"
+            },
+            {
+              "id": "step-groups-list",
+              "kind": "action",
+              "action": "steam-collections",
+              "output": "var-groups-list"
+            },
+            {
+              "id": "step-return-list",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "expression": [
+                  "((groups,args) => ({items:groups.filter(group => group.writable && (!args.collectionId || group.id === args.collectionId.trim()) && (!args.name || group.name.toLocaleLowerCase().includes(args.name.trim().toLocaleLowerCase()))).map(({id,name}) => ({id,name}))}))(",
+                  {
+                    "source": "variable",
+                    "id": "var-groups-list",
+                    "path": []
+                  },
+                  ",",
+                  {
+                    "source": "variable",
+                    "id": "var-args-list",
+                    "path": []
+                  },
+                  ")"
+                ]
               }
             }
           ]
-        }
-      ],
-      "otherwise": null
-    },
-    {
-      "id": "step-items",
-      "kind": "action",
-      "action": "list",
-      "value": {
-        "literal": []
-      },
-      "output": "var-items"
-    },
-    {
-      "id": "step-loop",
-      "kind": "foreach",
-      "value": {
-        "source": "variable",
-        "id": "var-rows",
-        "path": []
-      },
-      "item": "var-item",
-      "index": "var-index",
-      "body": [
+        },
         {
-          "id": "step-write",
-          "kind": "try",
-          "error": "var-error",
-          "body": [
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "add"
+            }
+          },
+          "steps": [
             {
-              "id": "step-steam",
+              "id": "step-write-input-add",
               "kind": "action",
-              "action": "steam-add-collections",
-              "game": {
-                "source": "variable",
-                "id": "var-item",
-                "path": [
-                  "appId"
-                ]
-              },
-              "value": {
-                "source": "variable",
-                "id": "var-item",
-                "path": [
-                  "collectionIds"
-                ]
-              },
-              "output": "var-prepared"
+              "action": "record",
+              "output": "var-write-input-add",
+              "entries": [
+                {
+                  "key": "appIds",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-appIds",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "collectionIds",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-collectionIds",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "collectionName",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-collectionName",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "changes",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-changes",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                }
+              ]
             },
             {
-              "id": "step-result-staged",
+              "id": "step-prepare-write-add",
               "kind": "action",
-              "action": "append",
+              "action": "set",
+              "valueType": "object",
+              "output": "var-args-add",
               "value": {
-                "source": "variable",
-                "id": "var-items",
-                "path": []
-              },
-              "item": {
                 "expression": [
-                  "({appId:",
+                  "((a) => { const fail = () => { throw new TypeError('Provide valid single-item inputs or batch changes.'); }; if (a.changes !== undefined) { if (Object.keys(a).length !== 1 || !a.changes.length) fail(); return a; } if (!Array.isArray(a.appIds) || !a.appIds.length || !a.appIds.every((id => Number.isInteger(id) && id >= 1 && id <= 4294967295)) || (a.collectionIds !== undefined) === (a.collectionName !== undefined)) fail(); return a.collectionIds ? {changes:[...new Set(a.appIds)].map(appId => ({appId,collectionIds:a.collectionIds}))} : {appIds:a.appIds,collectionName:a.collectionName}; })(",
                   {
                     "source": "variable",
-                    "id": "var-item",
-                    "path": [
-                      "appId"
-                    ]
+                    "id": "var-write-input-add",
+                    "path": []
                   },
-                  ",status:'proposed'})"
+                  ")"
                 ]
-              },
-              "output": "var-items"
-            }
-          ],
-          "catch": [
+              }
+            },
             {
-              "id": "step-catch",
+              "id": "step-validate-add",
               "kind": "if",
               "branches": [
                 {
                   "condition": {
-                    "op": "isTrue",
+                    "op": "isFalse",
                     "left": {
                       "expression": [
-                        "['ACTION_NOT_WRITTEN','ACTION_INPUT_INVALID','ACTION_WRITE_CONFLICT','ACTION_SOURCE_CHANGED','STEAM_ACHIEVEMENTS_UNAVAILABLE','ACHIEVEMENT_VALUE_INVALID'].includes(",
+                        "((a) => a.changes !== undefined ? a.changes.length > 0 && a.changes.every(row => row && (id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(row.appId) && Array.isArray(row.collectionIds) && row.collectionIds.length > 0 && row.collectionIds.every(id => typeof id === 'string' && id.trim())) : a.appIds?.length > 0 && a.appIds.every((id => Number.isInteger(id) && id >= 1 && id <= 4294967295)) && !!a.collectionName?.trim())(",
                         {
                           "source": "variable",
-                          "id": "var-error",
-                          "path": [
-                            "code"
-                          ]
+                          "id": "var-args-add",
+                          "path": []
                         },
                         ")"
                       ]
@@ -323,12 +319,132 @@
                   },
                   "steps": [
                     {
-                      "id": "step-result-failed",
+                      "id": "step-invalid-add",
+                      "kind": "action",
+                      "action": "raise",
+                      "value": {
+                        "literal": {
+                          "code": "CHAT_TOOL_INVALID",
+                          "message": "$text:.add.error.badCollection"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "otherwise": null
+            },
+            {
+              "id": "step-groups-add",
+              "kind": "action",
+              "action": "steam-collections",
+              "output": "var-groups-add"
+            },
+            {
+              "id": "step-prepare-add",
+              "kind": "action",
+              "action": "list",
+              "value": {
+                "expression": [
+                  "((a,groups) => { if (a.changes) { const ids = new Map(); for (const row of a.changes) { const list = ids.get(row.appId) ?? new Set(); for (const id of row.collectionIds) list.add(id.trim()); ids.set(row.appId,list); } return Array.from(ids, ([appId, list]) => ({appId, collectionIds:[...list]})); } const name = a.collectionName.trim(); const writable = groups.filter(group => group.writable); const matches = writable.filter(group => group.name === name); return matches.length === 1 ? Array.from(new Set(a.appIds),appId => ({appId,collectionIds:[matches[0].id]})) : []; })(",
+                  {
+                    "source": "variable",
+                    "id": "var-args-add",
+                    "path": []
+                  },
+                  ",",
+                  {
+                    "source": "variable",
+                    "id": "var-groups-add",
+                    "path": []
+                  },
+                  ")"
+                ]
+              },
+              "output": "var-rows-add"
+            },
+            {
+              "id": "step-match-add",
+              "kind": "if",
+              "branches": [
+                {
+                  "condition": {
+                    "op": "empty",
+                    "left": {
+                      "source": "variable",
+                      "id": "var-rows-add",
+                      "path": []
+                    }
+                  },
+                  "steps": [
+                    {
+                      "id": "step-group-missing-add",
+                      "kind": "action",
+                      "action": "raise",
+                      "value": {
+                        "literal": {
+                          "code": "ACTION_NOT_WRITTEN",
+                          "message": "$text:.add.error.noCollection"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "otherwise": null
+            },
+            {
+              "id": "step-items-add",
+              "kind": "action",
+              "action": "list",
+              "value": {
+                "literal": []
+              },
+              "output": "var-items-add"
+            },
+            {
+              "id": "step-loop-add",
+              "kind": "foreach",
+              "value": {
+                "source": "variable",
+                "id": "var-rows-add",
+                "path": []
+              },
+              "item": "var-item-add",
+              "index": "var-index-add",
+              "body": [
+                {
+                  "id": "step-write-add",
+                  "kind": "try",
+                  "error": "var-error-add",
+                  "body": [
+                    {
+                      "id": "step-steam-add",
+                      "kind": "action",
+                      "action": "steam-add-collections",
+                      "game": {
+                        "source": "variable",
+                        "id": "var-item-add",
+                        "path": [
+                          "appId"
+                        ]
+                      },
+                      "value": {
+                        "source": "variable",
+                        "id": "var-item-add",
+                        "path": [
+                          "collectionIds"
+                        ]
+                      },
+                      "output": "var-prepared-add"
+                    },
+                    {
+                      "id": "step-result-staged-add",
                       "kind": "action",
                       "action": "append",
                       "value": {
                         "source": "variable",
-                        "id": "var-items",
+                        "id": "var-items-add",
                         "path": []
                       },
                       "item": {
@@ -336,69 +452,135 @@
                           "({appId:",
                           {
                             "source": "variable",
-                            "id": "var-item",
+                            "id": "var-item-add",
                             "path": [
                               "appId"
                             ]
                           },
-                          ",status:'failed',code:",
-                          {
-                            "source": "variable",
-                            "id": "var-error",
-                            "path": [
-                              "code"
-                            ]
-                          },
-                          ",reason:",
-                          {
-                            "source": "variable",
-                            "id": "var-error",
-                            "path": [
-                              "message"
-                            ]
-                          },
-                          "})"
+                          ",status:'proposed'})"
                         ]
                       },
-                      "output": "var-items"
+                      "output": "var-items-add"
                     }
-                  ]
-                }
-              ],
-              "otherwise": [
-                {
-                  "id": "step-rethrow",
-                  "kind": "action",
-                  "action": "raise",
-                  "value": {
-                    "source": "variable",
-                    "id": "var-error",
-                    "path": []
-                  }
+                  ],
+                  "catch": [
+                    {
+                      "id": "step-catch-add",
+                      "kind": "if",
+                      "branches": [
+                        {
+                          "condition": {
+                            "op": "isTrue",
+                            "left": {
+                              "expression": [
+                                "['ACTION_NOT_WRITTEN','ACTION_INPUT_INVALID','ACTION_WRITE_CONFLICT','ACTION_SOURCE_CHANGED','STEAM_ACHIEVEMENTS_UNAVAILABLE','ACHIEVEMENT_VALUE_INVALID'].includes(",
+                                {
+                                  "source": "variable",
+                                  "id": "var-error-add",
+                                  "path": [
+                                    "code"
+                                  ]
+                                },
+                                ")"
+                              ]
+                            }
+                          },
+                          "steps": [
+                            {
+                              "id": "step-result-failed-add",
+                              "kind": "action",
+                              "action": "append",
+                              "value": {
+                                "source": "variable",
+                                "id": "var-items-add",
+                                "path": []
+                              },
+                              "item": {
+                                "expression": [
+                                  "({appId:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-item-add",
+                                    "path": [
+                                      "appId"
+                                    ]
+                                  },
+                                  ",status:'failed',code:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-add",
+                                    "path": [
+                                      "code"
+                                    ]
+                                  },
+                                  ",reason:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-add",
+                                    "path": [
+                                      "message"
+                                    ]
+                                  },
+                                  "})"
+                                ]
+                              },
+                              "output": "var-items-add"
+                            }
+                          ]
+                        }
+                      ],
+                      "otherwise": [
+                        {
+                          "id": "step-rethrow-add",
+                          "kind": "action",
+                          "action": "raise",
+                          "value": {
+                            "source": "variable",
+                            "id": "var-error-add",
+                            "path": []
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "finally": null
                 }
               ]
+            },
+            {
+              "id": "step-return-add",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "expression": [
+                  "((items) => ({items, changed:0, skipped:0, failed:items.filter(item => item.status === 'failed').length, ...(items.some(item => item.status === 'proposed') ? {confirmationRequired:true} : {})}))(",
+                  {
+                    "source": "variable",
+                    "id": "var-items-add",
+                    "path": []
+                  },
+                  ")"
+                ]
+              }
             }
-          ],
-          "finally": null
+          ]
+        }
+      ],
+      "otherwise": [
+        {
+          "id": "step-invalid-operation",
+          "kind": "action",
+          "action": "raise",
+          "value": {
+            "literal": {
+              "code": "CHAT_TOOL_INVALID",
+              "message": "$text:.error.operation"
+            }
+          }
         }
       ]
-    },
-    {
-      "id": "step-return",
-      "kind": "action",
-      "action": "tool-return",
-      "value": {
-        "expression": [
-          "((items) => ({items, changed:0, skipped:0, failed:items.filter(item => item.status === 'failed').length, ...(items.some(item => item.status === 'proposed') ? {confirmationRequired:true} : {})}))(",
-          {
-            "source": "variable",
-            "id": "var-items",
-            "path": []
-          },
-          ")"
-        ]
-      }
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-6",
+  "presetVersion": 1
 }

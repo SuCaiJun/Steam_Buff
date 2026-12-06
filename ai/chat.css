@@ -277,6 +277,7 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
 .chat-tool-approval li + li { border-block-start: 1px solid var(--st-dialog-divider); }
 .chat-tool-approval li strong { font-weight: 600; }
 .chat-tool-approval li span { color: var(--st-color-text-secondary); }
+.chat-approval-translations li span { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-tool-approval[data-kind="settings"] li span {
   flex-basis: 100%;
   white-space: pre-wrap;

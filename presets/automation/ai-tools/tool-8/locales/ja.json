@@ -1,12 +1,8 @@
 {
-  ".name": "Steam ライブラリを絞り込む",
-  ".note": "現在の Steam ライブラリを項目別に絞り込みます。未起動は status=[{op:\"equals\",value:\"unplayed\"}]、プレイ時間順は sortBy=playtime_minutes と direction=desc を指定します。",
-  ".description": "現在の Steam ライブラリを項目別に絞り込みます。未起動は status=[{op:\"equals\",value:\"unplayed\"}]、プレイ時間順は sortBy=playtime_minutes と direction=desc を指定します。",
-  ".variables.result": "AppID リスト",
-  ".parameters.1.description": "並べ替え項目。既定はゲーム名またはウィッシュリスト順です。",
-  ".parameters.2.description": "asc が昇順（既定）、desc が降順です。",
-  ".parameters.3.description": "並べ替え後に取得する上位件数。省略時は一致する全 AppID を返します。",
-  ".variables.filterParameters": "絞り込み条件",
+  ".name": "自分の Steam ライブラリ",
+  ".note": "filter — Steam ライブラリを絞り込む · details — ライブラリのゲーム詳細を取得",
+  ".description": "filter — Steam ライブラリを絞り込む. 現在の Steam ライブラリを項目別に絞り込みます。未起動は status=[{op:\"equals\",value:\"unplayed\"}]、プレイ時間順は sortBy=playtime_minutes と direction=desc を指定します。\ndetails — ライブラリのゲーム詳細を取得. 単一の AppID でライブラリ内の名前、プレイ時間、実績進捗を取得します。found が false の場合はライブラリにありません。",
+  ".parameters.operation": "filter / details",
   ".parameters.official": "Steamの元の名前。各条件に op と value を指定します。省略できます。",
   ".parameters.current": "現在の名前。各条件に op と value を指定します。省略できます。",
   ".parameters.custom_name": "カスタム名。各条件に op と value を指定します。省略できます。",
@@ -34,5 +30,13 @@
   ".parameters.date_added": "追加日。各条件に op と value を指定します。省略できます。",
   ".parameters.date_release": "発売日。各条件に op と value を指定します。省略できます。",
   ".parameters.date_last_played": "最終プレイ日。各条件に op と value を指定します。省略できます。",
-  ".parameters.playtime_minutes": "プレイ時間。各条件に op と value を指定します。省略できます。"
+  ".parameters.playtime_minutes": "プレイ時間。各条件に op と value を指定します。省略できます。",
+  ".parameters.1.description": "並べ替え項目。既定はゲーム名またはウィッシュリスト順です。",
+  ".parameters.2.description": "asc が昇順（既定）、desc が降順です。",
+  ".parameters.3.description": "並べ替え後に取得する上位件数。省略時は一致する全 AppID を返します。",
+  ".parameters.0.description": "有効な Steam AppID 1 件。",
+  ".variables.operation": "操作",
+  ".filter.variables.result": "AppID リスト · filter",
+  ".details.variables.result": "検索結果 · details",
+  ".error.operation": "有効な操作を選択してください。"
 }

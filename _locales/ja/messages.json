@@ -424,9 +424,6 @@
   "ai_chat_wallet_amount_notice": {
     "message": "上記のアカウントにコードの金額が追加されます。追加額は Steam で確定します。"
   },
-  "ai_chat_wallet_edit": {
-    "message": "コードを編集"
-  },
   "ai_chat_wallet_confirm": {
     "message": "引き換えを確定"
   },
@@ -469,9 +466,6 @@
   "ai_chat_wallet_cancelled": {
     "message": "引き換えをキャンセルしました"
   },
-  "ai_chat_wallet_code_required": {
-    "message": "Steam ウォレットコードを 1 件入力してください"
-  },
   "ai_chat_wallet_submitting": {
     "message": "Steam が引き換えを処理中…"
   },
@@ -487,9 +481,6 @@
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam は通貨コードを個別に表示しませんでした"
   },
-  "ai_wallet_input_in_confirmation": {
-    "message": "確認ウィンドウで入力"
-  },
   "ai_wallet_code_binding": {
     "message": "引き換えツールを有効にして、引き換え手順のウォレットコードの設定を確認してください。"
   },
@@ -498,6 +489,47 @@
   },
   "ai_wallet_result_mismatch": {
     "message": "設定された戻り値は Steam の引き換え結果と一致しません。ツールの結果を返す手順の設定を確認してください。"
+  },
+  "workflow_tool_reselect_preset": {
+    "message": "出荷時のツールが更新されました。選び直してください。"
+  },
+  "workflow_tool_preset_forked": {
+    "message": "組み込みツールは編集できません。新しい AI ツールを作成し、元のツールを停止しました。元のツールは削除できます。"
+  },
+  "workflow_tool_factory_copy_required": {
+    "message": "組み込みツールのコピーを保存してください。"
+  },
+  "workflow_tool_operation_binding": {
+    "message": "操作パラメーターと対応する IF 分岐の割り当てを確認してください。"
+  },
+  "workflow_query_extra_condition": {
+    "message": "追加条件"
+  },
+  "workflow_query_no_extra_condition": {
+    "message": "追加条件なし"
+  },
+  "workflow_query_no_binding": {
+    "message": "リスト未設定"
+  },
+  "workflow_query_ai_input": {
+    "message": "AI パラメーター $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_binding_invalid": {
+    "message": "フィルター項目にリスト変数を割り当ててください。"
+  },
+  "ai_chat_approval_revision": {
+    "message": "リビジョン"
+  },
+  "workflow_sample_empty_translation": {
+    "message": "1 件を保存する場合は、空欄で空のテキストを送信します"
+  },
+  "workflow_query_extra_condition_list": {
+    "message": "追加条件のリスト"
   },
   "workflow_tool_chat_only": {
     "message": "Steam Buff のチャットからのみ利用可能"
@@ -530,7 +562,7 @@
     "message": "AI 入力 · ウォレットコード (code)"
   },
   "workflow_error_wallet_binding": {
-    "message": "ウォレットコードのパラメーターを指定するか、確認ウィンドウで入力してください。"
+    "message": "AI から受け取ったチャージコードを割り当ててください。"
   },
   "workflow_query_default_value": {
     "message": "既定値 $value$",

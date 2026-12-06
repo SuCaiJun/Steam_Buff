@@ -279,19 +279,17 @@
         entry.cancelLocal = () => post({ type: "cancelled" });
         if (message?.type === "open" && !ready) {
           ready = true;
-          const characters = entry.code === undefined ? undefined : Array.from(entry.code);
+          const characters = Array.from(entry.code);
           post({ type: "ready", steamId: entry.session.steamId, country: entry.session.country,
             balance: entry.details.balance, currency: entry.details.currency,
-            ...(characters && { codeEnding: characters.length > 4 ? characters.slice(-4).join("") : "" }) });
+            codeEnding: characters.length > 4 ? characters.slice(-4).join("") : "" });
         } else if (message?.type === "cancel" && ready && !handled) {
           handled = true;
           entry.reject(fault("CHAT_TOOL_DECLINED", "已取消 Steam 充值码兑换"));
           post({ type: "cancelled" });
-        } else if (["confirm", "submit"].includes(message?.type) && ready && !handled) {
-          const prefetched = entry.code !== undefined;
-          if (prefetched !== (message.type === "confirm")) throw fault("CHAT_TOOL_INVALID", "充值码来源与当前确认窗口不一致");
+        } else if (message?.type === "confirm" && ready && !handled) {
           handled = true;
-          const value = prefetched ? entry.code : message.code;
+          const value = entry.code;
           entry.code = undefined;
           const result = await submit(entry, value, signal);
           entry.resolve(result);
@@ -314,6 +312,7 @@
   }
 
   async function redeem(session, signal, approval, execScript, code) {
+    code = validateCode(code);
     const details = await read(session, signal, execScript);
     if (details.status !== "ok") return resultFor(session, details);
     if (!details.currency) return resultFor(session, { status: "currency_unverified" });

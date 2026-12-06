@@ -1,9 +1,8 @@
 {
-  ".name": "查询可写收藏分组",
-  ".note": "读取当前 Steam 账号可写收藏分组的 ID 和名称。",
-  ".variables.groups": "可写收藏分组",
-  ".description": "读取当前 Steam 账号可写收藏分组的 ID 和名称。",
-  ".parameters.collectionId": "可写收藏分组的精确 ID。",
-  ".parameters.name": "按分组名称关键词筛选。",
-  ".variables.filterParameters": "筛选条件"
+  ".name": "查询我的许可证记录",
+  ".note": "读取当前 Steam 商店账号的许可证日期、名称和取得方式。使用 nextStart 翻页。",
+  ".description": "读取当前 Steam 商店账号的许可证日期、名称和取得方式。使用 nextStart 翻页。",
+  ".parameters.start": "从 0 开始。继续查询时传上次返回的 nextStart。",
+  ".parameters.limit": "每页返回 1 到 100 条，默认 25 条。",
+  ".variables.result": "查询结果"
 }

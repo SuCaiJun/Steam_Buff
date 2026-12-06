@@ -476,7 +476,7 @@
   }
 
   async function execute(deps, name, args, signal, options) {
-    root.STAI.validateChatToolIds([name]);
+    if (!root.STAI.steamProvider(name)) throw fault("CHAT_TOOL_NOT_ALLOWED", "Steam 指令不存在");
     return executeTool(deps, name, toolArgs(name, args), signal, options);
   }
 
@@ -801,7 +801,7 @@
     const record = { execution };
     if (turn.transientSearchUsed) record.unavailable = "transient-search";
     else {
-      const wallet = id === root.STAI.PROVIDER_TOOL_IDS.wallet_redeem;
+      const wallet = current.wallet;
       const maskWallet = args => wallet && args && typeof args === "object" && Object.hasOwn(args, "code")
         ? { ...args, code: hiddenValue } : args;
       const input = detailArguments(current.raw);
@@ -873,16 +873,17 @@
     const ai = root.STAI;
     const definitions = new Map([...(bundle?.tools ?? []).filter(tool => tool.enabled), ...(bundle?.libraries ?? [])]
       .map(definition => [definition.id, definition]));
-    const writeTools = new Set(Object.values(ai.ACCOUNT_TOOLS).filter(tool => tool.writes).map(tool => tool.id));
     const pending = toolIds.map(id => ({ id, batch: false }));
     const visited = new Set(), revisions = new Map(), prompts = new Set(), services = new Set();
     for (const entry of pending) {
       const { id } = entry;
-      const batch = entry.batch || writeTools.has(id);
+      const definition = definitions.get(id);
+      const operations = root.STAutomation.toolOperations(definition);
+      const batch = entry.batch || Object.values(typeof operations === "string" ? { read: operations } : operations ?? {})
+        .some(key => ai.ACCOUNT_TOOLS[key]?.writes);
       const key = JSON.stringify([id, batch]);
       if (visited.has(key)) continue;
       visited.add(key);
-      const definition = definitions.get(id);
       revisions.set(id, [definition?.revision, definition?.executionId]);
       if (!definition) continue;
       for (const node of flow.walk(definition.steps, true, true)) {
@@ -891,7 +892,7 @@
           if (node.serviceId) services.add(batch && node.serviceId === ai.DEFAULT_SERVICE_ID ? service.id : node.serviceId);
         }
         if (node.action === "library-call" && node.libraryId) pending.push({ id: node.libraryId, batch });
-        for (const toolId of flow.toolIds(node)) {
+        for (const toolId of flow.availableToolIds(node)) {
           if (toolId) pending.push({ id: toolId, batch });
         }
       }
@@ -933,18 +934,15 @@
     if (entry.system) return entry.system.schema();
     const model = root.STAutomation;
     if (entry.source === "web-search") return model.toolSchema(root.STBackgroundAiSearch.definition);
-    const { definition } = entry;
-    const store = root.STAI.storeTool(definition.id);
-    const liveDescription = store?.kind === "cart_read" || store?.kind === "checkout_preview";
-    return model.toolSchema(liveDescription && model.isOriginalProviderTool(definition)
-      ? { ...definition, description: store.description } : definition);
+    return model.toolSchema(entry.definition);
   }
 
   async function generate(deps, service, messages, toolIds, mode, signal, emit, approve, reasoning, owner, search, turn, config, compactHistory) {
     const storage = root.STSettings.storage, model = root.STAutomation, directory = root.STChatToolDirectory;
+    await root.STBackgroundAutomation.ready();
+    signal.throwIfAborted();
     const discovery = service.directoryModel?.supportsTools === false ? [] : directory.schemas;
     const selected = new Map();
-    const walletId = root.STAI.PROVIDER_TOOL_IDS.wallet_redeem;
     const { wishlist_change } = root.STAI.PROVIDER_TOOL_IDS;
     const tutorialTool = root.STBackgroundTutorialTool;
     const systemTools = new Map([root.STBackgroundSettingsTool, tutorialTool].filter(Boolean).map(tool => [tool.id, tool]));
@@ -1065,9 +1063,8 @@
             originalSearchArguments.set(call, call.function.arguments);
             call.function.arguments = JSON.stringify(webSearchArguments(call.function.arguments, search, service.key));
           }
-          if (call.function.name !== walletId) return call;
-          const definition = selected.get(walletId)?.definition;
-          if (!definition) throw fault("CHAT_TOOL_NOT_ALLOWED", "AI 请求了未启用的充值码工具");
+          const definition = selected.get(call.function.name)?.definition;
+          if (!model.isWalletTool(definition)) return call;
           // 完整码由当前后台操作持有，工具调用回传只带遮罩
           const args = walletArguments(turn, definition, call.function.arguments);
           call.function.arguments = JSON.stringify(args);
@@ -1100,6 +1097,8 @@
         pending = calls;
         round++;
       }
+      turn.pendingNativeWrites = new Set(pending.filter(call => accountSpec(model.providerId(
+        selected.get(call.function.name)?.definition, detailArguments(call.function.arguments)?.operation))?.writes).map(call => call.id));
       let catalog, catalogWorkflow;
       for (const call of pending) {
         signal.throwIfAborted();
@@ -1146,9 +1145,9 @@
         const webSearch = id === root.STAI.WEB_SEARCH_TOOL_ID;
         const system = systemTools.get(id);
         const tutorial = system && system === tutorialTool;
-        const storeSearch = id === root.STAI.STORE_SEARCH_TOOL_ID;
         const entry = selected.get(id);
-        const tool = { type: "tool", id, ...(entry?.source === "custom" && { name: entry.name }) };
+        const storeSearch = model.providerId(entry?.definition) === root.STAI.STORE_SEARCH_TOOL_ID;
+        const tool = { type: "tool", id, ...(entry && { name: entry.name }) };
         const detailId = crypto.randomUUID();
         const current = { index, callId: call.id, detailId, step: tool, name: id,
           raw: originalSearchArguments.get(call) ?? call.function.arguments, started: false, startedAt: Date.now(),
@@ -1158,8 +1157,9 @@
         const report = (step, webSources) => emit({ type: "tools", tools: tool.id ? [tool.id] : [], index,
           step: { ...step, detailId, ...(turn.toolDetails.has(detailId) && { detailAvailable: true }) },
           ...(webSources?.length && { webSources }) });
-        const account = accountSpec(id), definition = entry?.definition;
-        let args;
+        const definition = entry?.definition, wallet = model.isWalletTool(definition);
+        current.wallet = wallet;
+        let args, provider;
         try {
           if (!offered.has(id) || (webSearch ? !search : system ? !await root.STSystemTools.enabled(id)
             : !definition || !(await storage.getChatTools()).some(tool => tool.id === id && tool.enabled)))
@@ -1170,7 +1170,8 @@
             throw fault("CHAT_SEARCH_SENSITIVE_QUERY", "教程关键词不能包含访问密钥或充值码");
           current.args = args;
           if (webSearch) tool.search = { provider: search.provider.id, query: args.query };
-          if (!account && root.STAI.isPresetChatTool(id) && Object.hasOwn(args, "appId") && !root.STAI.isToolAppId(args.appId))
+          provider = model.providerId(definition, args.operation);
+          if (provider && Object.hasOwn(args, "appId") && !root.STAI.isToolAppId(args.appId))
             throw fault("CHAT_TOOL_INVALID", "AI 返回的 Steam AppID 无效");
           if (root.STAI.isToolAppId(args.appId)) tool.appId = args.appId;
         } catch (error) {
@@ -1204,11 +1205,12 @@
         }
         tool.startedAt = Date.now();
         current.phase = "execution";
-        const original = definition && model.isOriginalProviderTool(definition);
+        const original = model.isPackagedProviderTool(definition);
+        const account = accountSpec(provider);
         current.replayRead = system && args.operation !== "apply" || webSearch || original && !account?.writes &&
-          id !== wishlist_change && root.STAI.storeTool(id)?.commerce !== "write";
-        current.direct = original && root.STAI.isDirectSteamTool(id);
-        current.nativeWrite = original && account?.writes;
+          provider !== wishlist_change && root.STAI.storeTool(provider)?.commerce !== "write";
+        current.direct = root.STAI.isDirectSteamTool(provider);
+        current.nativeWrite = account?.writes;
         const onStart = () => {
           current.started = true;
           report({ ...tool, state: "running" });
@@ -1244,7 +1246,7 @@
           else {
             const permission = {
               mode, serviceId: service.id, onStart, steamSession,
-              ...(id === walletId && {
+              ...(wallet && {
                 resolveWalletCode(reference) {
                   if (reference !== args.code) throw fault("CHAT_WALLET_CODE_BINDING", "兑换指令未使用本次传入的充值码，请检查参数绑定");
                   if (reference === undefined) return undefined;
@@ -1270,9 +1272,9 @@
                 }
                 return requestApproval({ ...scope, toolId: id, toolName: definition.name });
               },
-              receipt(items, { batchId = index, toolId = id } = {}) {
+              receipt(items, { batchId = index, toolId = id, toolName = definition.name, operation } = {}) {
                 current.hasReceipt = true;
-                receipts.set(batchId, { index, key, toolId, items });
+                receipts.set(batchId, { index, key, toolId, toolName, operation, items });
               },
               async checkTool() {
                 const bundle = await storage.getWorkflow();
@@ -1284,7 +1286,7 @@
             };
             const bundle = await permission.checkTool();
             value = await root.STBackgroundAutomation.runAccountChatTool(definition, args, signal, permission, bundle);
-            if (id === walletId) value = walletToolResult(walletResult, value);
+            if (wallet) value = walletToolResult(walletResult, value);
             if (queryResult) value = queryResult;
           }
           output = value;
@@ -1309,9 +1311,9 @@
             if (current.hasReceipt) throw error;
             const approvalFailure = ["CHAT_APPROVAL_STALE", "CHAT_APPROVAL_SCOPE", "CHAT_TOOL_NOT_ALLOWED", "WORKFLOW_TOOL_UNAVAILABLE", "WORKFLOW_LIBRARY_UNAVAILABLE"].includes(error.code);
             const oldQuery = error.messageKey === "workflow_query_reconfigure";
-            const walletFailure = id === walletId && ["CHAT_WALLET_CODE_BINDING", "CHAT_WALLET_RESULT_MISSING"].includes(error.code);
+            const walletFailure = wallet && ["CHAT_WALLET_CODE_BINDING", "CHAT_WALLET_RESULT_MISSING"].includes(error.code);
             const storeFilterFailure = storeSearch && error.code === "CHAT_TOOL_INVALID";
-            if (!system && !oldQuery && !approvalFailure && !walletFailure && !storeFilterFailure && (!(account || root.STAI.storeTool(id)) || !error.aiToolFailure && !Number.isInteger(error.status) && error.name !== "TimeoutError" &&
+            if (!system && !oldQuery && !approvalFailure && !walletFailure && !storeFilterFailure && (!(account || root.STAI.storeTool(provider)) || !error.aiToolFailure && !Number.isInteger(error.status) && error.name !== "TimeoutError" &&
               !["ACCOUNT_CHANGED", "AI_TOOL_RESPONSE_INVALID", "STEAM_LOGIN_REQUIRED", "STEAM_DATA_UNAVAILABLE", "CHAT_TOOL_INVALID",
                 "WORKFLOW_CONFIG_INVALID", "WORKFLOW_SCRIPT_TIMEOUT", "AUTOMATION_NAME_ACCESS"].includes(error.code))) throw error;
             value = { status: "failed", code: oldQuery ? "WORKFLOW_QUERY_RECONFIGURE"
@@ -1363,13 +1365,13 @@
           continue;
         }
         // 商店搜索的 URL 和 term 会包含模型传入的搜索词，可能引用了仅当轮使用的摘录。
-        const transientStoreSearch = turn.transientSearchUsed && id === root.STAI.STORE_SEARCH_TOOL_ID;
+        const transientStoreSearch = turn.transientSearchUsed && storeSearch;
         const source = value?.source ? { name: value.source, url: value.url, checkedAt: value.checkedAt,
           ...(search && { reference: sources.get(value.url)?.reference ?? sources.size + 1 }),
           ...(transientStoreSearch && { transient: true }) } : null;
         if (source?.url && !sources.has(source.url)) sources.set(source.url, source);
         const failed = value?.status === "failed"
-          || value?.status === "partial" && (system || id === wishlist_change || root.STAI.storeTool(id)?.commerce === "write");
+          || value?.status === "partial" && (system || provider === wishlist_change || root.STAI.storeTool(provider)?.commerce === "write");
         const errorParameter = value?.code === "STEAM_CART_READ_HTTP" ? value.httpStatus
           : value?.code === "STEAM_CART_READ_RESULT" ? value.steamResult : undefined;
         if ((failed || value?.declined) && !current.error) current.error = { phase: current.phase, code: value.code,
@@ -1377,12 +1379,12 @@
         const step = { ...tool, state: failed ? "failed" : value?.declined ? "blocked" : "done",
           ...(source && { source }), ...(value?.code && { errorCode: value.code }),
            ...(failed && typeof value.reason === "string" && { errorDetail: detailText(turn, value.reason) }),
-          ...(Number.isInteger(errorParameter) && { errorParameter }), facts: toolFacts(id, value, queryResult) };
+          ...(Number.isInteger(errorParameter) && { errorParameter }), facts: toolFacts(provider ?? id, value, queryResult) };
         if (transientStoreSearch) remember({ ...step, source: undefined, errorDetail: undefined, facts: { ...step.facts, term: undefined } });
         else remember(step);
         const response = queryResult ? queryToolMessage(queryResult, call.id, messages, toolSize)
           : { role: "tool", tool_call_id: call.id, content: JSON.stringify(value) };
-        if (id === walletId) response.content = hideWalletReferences(turn, response.content);
+        if (wallet) response.content = hideWalletReferences(turn, response.content);
         recordResult(response, step, output, output === undefined || Boolean(queryResult));
         report(step);
       }
@@ -1584,8 +1586,8 @@
   }
 
   function savedReceipts(previous, receipts) {
-    return [...(previous?.receipts ?? []), ...[...receipts.values()].map(({ toolId, items }) => ({
-      toolId, items: items.map(({ appId, status, savedCount, achievementResults, wishlistAction, inWishlist, commerceAction, kind, itemId, lineId,
+    return [...(previous?.receipts ?? []), ...[...receipts.values()].map(({ toolId, toolName, operation, items }) => ({
+      toolId, ...(toolName && { toolName }), ...(operation && { operation }), items: items.map(({ appId, status, savedCount, achievementResults, wishlistAction, inWishlist, commerceAction, kind, itemId, lineId,
         settingId, label, target, reason }) => settingId ? { settingId, label, target, status, reason } :
         ({ appId, status, savedCount, ...(achievementResults && { achievementResults }),
           ...(wishlistAction && { wishlistAction, ...(typeof inWishlist === "boolean" && { inWishlist }) }),
@@ -1596,8 +1598,9 @@
   function receiptRows(receipts) {
     const labels = { proposed: "尚未执行", saved: "已保存", partial: "部分已保存", skipped: "已跳过", failed: "失败", uncertain: "结果待核实",
       "restart-required": "已保存，待重启", waiting: "待处理", opened: "已打开", completed: "已完成", unchanged: "已是目标值", stopped: "已停止" };
-    return receipts.flatMap(({ toolId, items }) => {
-      const tool = root.STAI.CHAT_TOOLS.find(entry => entry.id === toolId);
+    return receipts.flatMap(({ toolId, toolName, operation, items }) => {
+      const nameAction = operation === "sort" ? "修改 Steam 排序名称" :
+        operation === "custom_name" ? "修改 Steam Buff 独立名称" : undefined;
       return items.map(item => {
         if (item.settingId) return `- ${item.label} · ${labels[item.status] ?? item.status}${item.reason ? " · " + item.reason : ""}`;
         if (item.commerceAction === "redeem") return "- Steam 钱包充值码兑换 · " +
@@ -1609,8 +1612,9 @@
           const app = item.appId ? ` · AppID ${item.appId}` : "";
           return `- ${actions[item.commerceAction]} · ${target} ${item.itemId}${line}${app} · ${labels[item.status]}`;
         }
-        const operation = item.wishlistAction === "add" ? "添加到愿望单" : item.wishlistAction === "remove" ? "移出愿望单" : tool?.name ?? toolId;
-        const summary = `- ${operation} · AppID ${item.appId} · ${labels[item.status]}${item.savedCount ? `（已保存 ${item.savedCount} 项）` : ""}`;
+        const label = item.wishlistAction === "add" ? "添加到愿望单" : item.wishlistAction === "remove" ? "移出愿望单" :
+          nameAction ?? toolName ?? root.STAI.steamProvider(toolId)?.name ?? toolId;
+        const summary = `- ${label} · AppID ${item.appId} · ${labels[item.status]}${item.savedCount ? `（已保存 ${item.savedCount} 项）` : ""}`;
         if (!item.achievementResults) return summary;
         const { saved, conflicts, pending, unconfirmed } = item.achievementResults;
         return [summary, ...[["已保存成就", saved], ["有冲突", conflicts], ["尚未提交", pending], ["待核实", unconfirmed]]
@@ -1803,7 +1807,7 @@
         const { nativeOwners, storeOwners } = turn.steamSession;
         const owners = new Set([...nativeOwners, ...storeOwners]);
         const unboundWrite = turn.steamSession.unboundNativeWrite ||
-          (!owners.size && pending.some(call => accountSpec(call.function.name)?.writes));
+          (!owners.size && pending.some(call => turn.pendingNativeWrites?.has(call.id)));
         const canRetry = signal.aborted && !unboundWrite && pending.length > 0;
         if (!previous && !hasToolResults && !receipts.size && !uncertain && !canRetry) {
           // 未接受的请求仍把原输入留在编辑框。当前工具卡保留本次尝试的脱敏明细。
@@ -1819,12 +1823,10 @@
         const answer = { content, ...displayProgress(turn), interrupted: code,
           ...(parameter !== undefined && { interruptedParameter: parameter }), ...(detail && { interruptedDetail: detail }) };
         // 附件、按次使用的搜索资料和充值码不进入持久化续跑数据
-        const walletCall = turn.messages.some(message => message.tool_calls?.some(call =>
-          root.STAI.storeTool(call.function.name)?.kind === "wallet_redeem"));
         const sameAccount = !unboundWrite && owners.size <= 1;
         const summary = turn.compaction?.summary ?? thread?.summary;
         const afterCompaction = turn.contextFull ? summary?.through ?? 0 : undefined;
-        if (!images.length && !turn.transientSearchUsed && !walletCall && sameAccount && turn.messages.length &&
+        if (!images.length && !turn.transientSearchUsed && !turn.walletUsed && sameAccount && turn.messages.length &&
             textPayloadSize(turn.messages) <= CONTEXT_LIMIT && !turn.contextCannotResume &&
             (!turn.contextFull || remainingMessages({ ...earlierThread, summary }).length) &&
             !hasPrivatePendingTools(turn, pending)) {

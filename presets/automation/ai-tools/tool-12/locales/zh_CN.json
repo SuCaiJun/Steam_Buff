@@ -1,14 +1,10 @@
 {
-  ".name": "读取游戏名称",
-  ".note": "读取游戏的官方名和当前排序名或独立自定义名。",
-  ".parameters.appIds": "Steam 游戏 AppID 列表。",
-  ".parameters.field": "指定 sort 读取排序名，或 custom 读取 Steam Buff 独立自定义名称。",
-  ".variables.items": "逐项结果",
-  ".variables.item": "本项",
-  ".variables.index": "序号",
-  ".variables.original": "Steam 原名称",
-  ".variables.current": "当前名称",
-  ".variables.error": "本项错误",
-  ".description": "读取游戏的官方名和当前排序名或独立自定义名。",
-  ".error.badApp": "请提供有效的 Steam AppID。"
+  ".name": "查询徽章与卡牌进度",
+  ".note": "分页读取徽章与等级。省略 SteamID 或指定本人卡牌页码时，同时查询当前账号的卡牌进度。",
+  ".description": "分页读取徽章与等级。省略 SteamID 或指定本人卡牌页码时，同时查询当前账号的卡牌进度。",
+  ".parameters.steamId": "SteamID64 字符串，省略时使用当前登录的 Steam 账号。",
+  ".parameters.start": "从 0 开始。继续查询时传上次返回的 nextStart。",
+  ".parameters.limit": "每页返回 1 到 100 条，默认 25 条。",
+  ".parameters.cardPage": "当前 Steam 账号的卡牌页码，从 1 开始，用 cards.nextPage 继续。",
+  ".variables.result": "查询结果"
 }

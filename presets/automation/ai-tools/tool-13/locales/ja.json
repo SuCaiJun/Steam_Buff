@@ -1,9 +1,8 @@
 {
-  ".name": "書き込み可能なコレクションを取得",
-  ".note": "現在の Steam アカウントで編集できるコレクションの ID と名前を取得します。",
-  ".variables.groups": "書き込み可能なコレクション",
-  ".description": "現在の Steam アカウントで編集できるコレクションの ID と名前を取得します。",
-  ".parameters.collectionId": "書き込み可能なコレクションの正確な ID。",
-  ".parameters.name": "コレクション名のキーワードで絞り込みます。",
-  ".variables.filterParameters": "絞り込み条件"
+  ".name": "自分の Steam ライセンス履歴を調べる",
+  ".note": "ログイン中の Steam ストアアカウントのライセンス取得日、名前と取得方法を取得します。次のページには nextStart を使用します。",
+  ".description": "ログイン中の Steam ストアアカウントのライセンス取得日、名前と取得方法を取得します。次のページには nextStart を使用します。",
+  ".parameters.start": "0 始まりの取得位置。次のページには前回の nextStart を指定します。",
+  ".parameters.limit": "1 ページあたり 1～100 件。既定は 25 件です。",
+  ".variables.result": "検索結果"
 }

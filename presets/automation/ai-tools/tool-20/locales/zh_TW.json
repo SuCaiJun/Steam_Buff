@@ -1,11 +1,10 @@
 {
-  ".name": "查詢好友遊戲庫",
-  ".note": "按 SteamID64 讀取好友可見的遊戲，可按遊戲名稱搜尋或按累計遊玩時間排序。",
-  ".description": "按好友 SteamID64 查詢可見的遊戲庫，回傳 AppID、遊戲名稱和 Steam 提供的累計遊玩分鐘數。只有暱稱時先查詢 Steam 好友，有多筆符合時請使用者確認。使用 term 搜尋遊戲名稱，使用 sortBy=playtime 按時長遞減排序。未提供的時長為 null，Steam 回傳的 0 也可能表示時長已隱藏。unavailableNames 是 Steam 未提供遊戲名稱、無法納入搜尋的項目數。使用 nextStart 查下一頁。",
-  ".variables.result": "查詢結果",
-  ".parameters.steamId": "目標好友的 SteamID64 字串。",
-  ".parameters.term": "按遊戲名稱做不區分大小寫的部分比對。",
-  ".parameters.sortBy": "傳入 playtime 按累計遊玩分鐘數遞減排序，未提供時長的項目排在最後。",
-  ".parameters.start": "從 0 開始。繼續查詢時傳入上次回傳的 nextStart。",
-  ".parameters.limit": "每頁 1 到 100 筆，預設 25 筆。"
+  ".name": "Steam 結帳",
+  ".note": "preview — 預覽 Steam 結帳 · open — 前往 Steam 結帳",
+  ".description": "preview — 預覽 Steam 結帳. 透過目前已登入的 Steam 商店頁面核對購物車、預計小計、暫存商品與可核對的錢包餘額，無需開啟購物車。\nopen — 前往 Steam 結帳. 核對目前購物車後前往 Steam 原生結帳，由 Steam 確認最終金額及付款。",
+  ".parameters.operation": "preview / open",
+  ".variables.operation": "操作",
+  ".preview.variables.result": "結果 · preview",
+  ".open.variables.result": "結果 · open",
+  ".error.operation": "請選擇有效操作。"
 }

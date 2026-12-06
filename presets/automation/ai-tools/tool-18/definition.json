@@ -3,103 +3,313 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
     {
-      "name": "steamId",
+      "name": "operation",
+      "type": "string",
+      "required": true,
+      "description": "$text:.parameters.operation",
+      "variableId": "var-operation"
+    },
+    {
+      "name": "appId",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.appId",
+      "variableId": "var-appId"
+    },
+    {
+      "name": "packageId",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.packageId",
+      "variableId": "var-packageId"
+    },
+    {
+      "name": "bundleId",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.bundleId",
+      "variableId": "var-bundleId"
+    },
+    {
+      "name": "lineId",
       "type": "string",
       "required": false,
-      "description": "$text:.parameters.steamId",
-      "variableId": "var-steamId"
-    },
-    {
-      "name": "start",
-      "type": "integer",
-      "required": false,
-      "description": "$text:.parameters.start",
-      "variableId": "var-start"
-    },
-    {
-      "name": "limit",
-      "type": "integer",
-      "required": false,
-      "description": "$text:.parameters.limit",
-      "variableId": "var-limit"
-    },
-    {
-      "name": "cardPage",
-      "type": "integer",
-      "required": false,
-      "description": "$text:.parameters.cardPage",
-      "variableId": "var-cardPage"
+      "description": "$text:.parameters.lineId",
+      "variableId": "var-lineId"
     }
   ],
   "variables": [
     {
-      "id": "var-steamId",
-      "name": "steamId",
+      "id": "var-operation",
+      "name": "$text:.variables.operation",
       "type": "text"
     },
     {
-      "id": "var-start",
-      "name": "start",
+      "id": "var-result-read",
+      "name": "$text:.read.variables.result",
+      "type": "object"
+    },
+    {
+      "id": "var-appId",
+      "name": "appId",
       "type": "number"
     },
     {
-      "id": "var-limit",
-      "name": "limit",
+      "id": "var-packageId",
+      "name": "packageId",
       "type": "number"
     },
     {
-      "id": "var-cardPage",
-      "name": "cardPage",
+      "id": "var-bundleId",
+      "name": "bundleId",
       "type": "number"
     },
     {
-      "id": "var-result",
-      "name": "$text:.variables.result",
+      "id": "var-lineId",
+      "name": "lineId",
+      "type": "text"
+    },
+    {
+      "id": "var-result-add",
+      "name": "$text:.add.variables.result",
+      "type": "object"
+    },
+    {
+      "id": "var-result-remove",
+      "name": "$text:.remove.variables.result",
+      "type": "object"
+    },
+    {
+      "id": "var-result-clear",
+      "name": "$text:.clear.variables.result",
       "type": "object"
     }
   ],
   "steps": [
     {
-      "id": "step-query",
-      "kind": "action",
-      "action": "steam-player-badges",
-      "steamId": {
-        "source": "variable",
-        "id": "var-steamId",
-        "path": []
-      },
-      "start": {
-        "source": "variable",
-        "id": "var-start",
-        "path": []
-      },
-      "limit": {
-        "source": "variable",
-        "id": "var-limit",
-        "path": []
-      },
-      "cardPage": {
-        "source": "variable",
-        "id": "var-cardPage",
-        "path": []
-      },
-      "output": "var-result"
-    },
-    {
-      "id": "step-return",
-      "kind": "action",
-      "action": "tool-return",
-      "value": {
-        "source": "variable",
-        "id": "var-result",
-        "path": []
-      }
+      "id": "step-operation-dispatch",
+      "kind": "if",
+      "branches": [
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "read"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-read",
+              "kind": "action",
+              "action": "steam-cart-read",
+              "output": "var-result-read"
+            },
+            {
+              "id": "step-return-read",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-read",
+                "path": []
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "add"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-add",
+              "kind": "action",
+              "action": "steam-cart-change",
+              "operation": {
+                "source": "variable",
+                "id": "var-operation",
+                "path": []
+              },
+              "appId": {
+                "source": "variable",
+                "id": "var-appId",
+                "path": []
+              },
+              "packageId": {
+                "source": "variable",
+                "id": "var-packageId",
+                "path": []
+              },
+              "bundleId": {
+                "source": "variable",
+                "id": "var-bundleId",
+                "path": []
+              },
+              "lineId": {
+                "source": "variable",
+                "id": "var-lineId",
+                "path": []
+              },
+              "output": "var-result-add"
+            },
+            {
+              "id": "step-return-add",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-add",
+                "path": []
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "remove"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-remove",
+              "kind": "action",
+              "action": "steam-cart-change",
+              "operation": {
+                "source": "variable",
+                "id": "var-operation",
+                "path": []
+              },
+              "appId": {
+                "source": "variable",
+                "id": "var-appId",
+                "path": []
+              },
+              "packageId": {
+                "source": "variable",
+                "id": "var-packageId",
+                "path": []
+              },
+              "bundleId": {
+                "source": "variable",
+                "id": "var-bundleId",
+                "path": []
+              },
+              "lineId": {
+                "source": "variable",
+                "id": "var-lineId",
+                "path": []
+              },
+              "output": "var-result-remove"
+            },
+            {
+              "id": "step-return-remove",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-remove",
+                "path": []
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "clear"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-clear",
+              "kind": "action",
+              "action": "steam-cart-change",
+              "operation": {
+                "source": "variable",
+                "id": "var-operation",
+                "path": []
+              },
+              "appId": {
+                "source": "variable",
+                "id": "var-appId",
+                "path": []
+              },
+              "packageId": {
+                "source": "variable",
+                "id": "var-packageId",
+                "path": []
+              },
+              "bundleId": {
+                "source": "variable",
+                "id": "var-bundleId",
+                "path": []
+              },
+              "lineId": {
+                "source": "variable",
+                "id": "var-lineId",
+                "path": []
+              },
+              "output": "var-result-clear"
+            },
+            {
+              "id": "step-return-clear",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-clear",
+                "path": []
+              }
+            }
+          ]
+        }
+      ],
+      "otherwise": [
+        {
+          "id": "step-invalid-operation",
+          "kind": "action",
+          "action": "raise",
+          "value": {
+            "literal": {
+              "code": "CHAT_TOOL_INVALID",
+              "message": "$text:.error.operation"
+            }
+          }
+        }
+      ]
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-18",
+  "presetVersion": 1
 }

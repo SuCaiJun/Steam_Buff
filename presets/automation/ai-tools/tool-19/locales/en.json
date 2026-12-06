@@ -1,8 +1,13 @@
 {
-  ".name": "Look up my Steam licenses",
-  ".note": "Read the date, name, and acquisition method of licenses on the signed-in Steam Store account. Continue with nextStart.",
-  ".description": "Read the date, name, and acquisition method of licenses on the signed-in Steam Store account. Continue with nextStart.",
-  ".variables.result": "Query result",
-  ".parameters.start": "Zero-based offset. Continue with the previous result's nextStart.",
-  ".parameters.limit": "1 to 100 entries per page. The default is 25."
+  ".name": "Steam Free Licenses",
+  ".note": "eligibility — Check Steam Free Claim Eligibility · claim — Claim a Free Steam License",
+  ".description": "eligibility — Check Steam Free Claim Eligibility. Check which free license the current Steam account can claim. Open a signed-in Steam game page first.\nclaim — Claim a Free Steam License. Submit a verified free package with your approval, then check package ownership.",
+  ".parameters.operation": "eligibility / claim",
+  ".parameters.appId": "The numeric AppID. For a free license, provide the AppID or URL.",
+  ".parameters.url": "The official Steam Store app page URL.",
+  ".parameters.packageId": "A specific Steam package ID.",
+  ".variables.operation": "Operation",
+  ".eligibility.variables.result": "Result · eligibility",
+  ".claim.variables.result": "Result · claim",
+  ".error.operation": "Choose a supported operation."
 }

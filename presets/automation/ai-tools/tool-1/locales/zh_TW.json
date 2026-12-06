@@ -1,9 +1,7 @@
 {
   ".name": "Steam 遊戲資料",
-  ".note": "依 AppID 查詢 Steam 商店的公開遊戲資料。",
-  ".variables.var-96.name": "appId",
-  ".variables.var-100.name": "查詢結果",
-  ".steps.step-97.branches.0.steps.step-98.value.literal": "AppID 超出範圍。請傳入介於 1 和 4294967295 的整數後重新呼叫。",
-  ".description": "按 AppID 查詢 Steam 商店公開遊戲資料。",
-  ".parameters.0.description": "Steam 遊戲的 AppID。請傳入介於 1 和 4294967295 的整數。"
+  ".note": "按 AppID 清單逐款查詢遊戲資料、DLC、平台、評分和目前 Steam 報價。每款遊戲分別回傳結果或失敗。",
+  ".description": "按 AppID 清單逐款查詢遊戲資料、DLC、平台、評分和目前 Steam 報價。每款遊戲分別回傳結果或失敗。",
+  ".parameters.appIds": "輸入要查詢的整數 AppID 清單。",
+  ".variables.result": "查詢結果"
 }

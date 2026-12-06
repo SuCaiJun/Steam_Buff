@@ -1012,7 +1012,7 @@
   const collectionChanges = changeList({ appId: appIdProperty,
     collectionIds });
   const achievementFields = { id: nonemptyText, title: { type: "string" }, description: { type: "string" },
-    revision: { type: "integer", minimum: 0, description: "Use the revision returned for this achievement by the read-achievements tool." },
+    revision: { type: "integer", minimum: 0, description: "Use the revision returned by the read operation for this achievement and language." },
     translatedTitle: nonemptyText, translatedDescription: { type: "string" } };
   const achievementChanges = changeList({ appId: appIdProperty, translations: changeList(achievementFields) });
   const ACCOUNT_TOOLS = Object.freeze(Object.fromEntries([
@@ -1087,44 +1087,52 @@
     ["wallet_checkout", "前往 Steam 结账", "核对当前 Steam 购物车，确认后回到 Steam 原生结账，最终金额和扣款在 Steam 付款页确认。", {}, [], "write", true],
     ["wallet_redeem", "兑换 Steam 钱包充值码", "将用户在聊天中提供的完整充值码传给 code，弹窗核对收款账号后确认兑换。缺少充值码时在聊天中询问用户。", {
       code: { type: "string", minLength: 1 },
-    }, [], "write", true],
+    }, ["code"], "write", true],
   ].map(([kind, name, description, properties, required, commerce, checkout]) => [PROVIDER_TOOL_IDS[kind], Object.freeze({
     id: PROVIDER_TOOL_IDS[kind], kind, label: "ai_chat_tool_" + kind, name, description, properties, required, commerce, ...(checkout && { checkout }),
   })])));
   const storeTool = id => Object.hasOwn(STORE_TOOLS, id) ? STORE_TOOLS[id] : undefined;
   const isDirectSteamTool = id => id === PROVIDER_TOOL_IDS.wishlist_change || Boolean(storeTool(id)?.commerce);
-  const CHAT_TOOLS = Object.freeze([
-    Object.freeze({ id: PROVIDER_TOOL_IDS.game, label: "ai_chat_tool_game", name: "Steam 游戏资料", description: "按 AppID 查询 Steam 商店公开资料及可用的 DLC、平台、评分和当前报价。" }),
-    Object.freeze({ id: PROVIDER_TOOL_IDS.players, label: "ai_chat_tool_players", name: "Steam 在线人数", description: "按 AppID 查询当前在线人数。" }),
-    Object.freeze({ id: PROVIDER_TOOL_IDS.prices, label: "ai_chat_tool_prices", name: "ITAD 价格与史低", description: "按 AppID 查询配置地区的当前报价和历史最低价。" }),
-    Object.freeze({ id: STORE_SEARCH_TOOL_ID, label: "ai_chat_tool_search", name: "Steam 商店搜索",
+  // Provider IDs identify internal Steam instruction handlers. Factory tool IDs identify editable chat definitions.
+  const STEAM_PROVIDER_TOOLS = Object.freeze([
+    { id: PROVIDER_TOOL_IDS.game, label: "ai_chat_tool_game", name: "Steam 游戏资料", description: "按 AppID 查询 Steam 商店公开资料及可用的 DLC、平台、评分和当前报价。" },
+    { id: PROVIDER_TOOL_IDS.players, label: "ai_chat_tool_players", name: "Steam 在线人数", description: "按 AppID 查询当前在线人数。" },
+    { id: PROVIDER_TOOL_IDS.prices, label: "ai_chat_tool_prices", name: "ITAD 价格与史低", description: "按 AppID 查询配置地区的当前报价和历史最低价。" },
+    { id: STORE_SEARCH_TOOL_ID, label: "ai_chat_tool_search", name: "Steam 商店搜索",
       description: '搜索 Steam 国区商店的游戏和商品，返回当前价、折扣、评测摘要及链接。全部参数可省略，无需 AppID。查 50 元以下、支持简中且正打折的游戏：{"types":["游戏"],"discountsOnly":true,"priceBelow":50,"languages":["schinese"]}。价格结果以分计，items 是本页命中，candidateTotal 是 Steam 候选总数，未扣除本页价格筛除的商品。nextStart 非空时可用原条件继续翻页。' +
-        "\n\n按游戏名查 AppID 时，用 term 传游戏名，查本体可传 types 为 [\"游戏\"]。从 items 中选名称明确匹配且 type 为 app 的条目，将它的 id 作为后续工具的 appId。sub 和 bundle 的 id 不能用作 AppID。" }),
+        "\n\n按游戏名查 AppID 时，用 term 传游戏名，查本体可传 types 为 [\"游戏\"]。从 items 中选名称明确匹配且 type 为 app 的条目，将它的 id 作为后续工具的 appId。sub 和 bundle 的 id 不能用作 AppID。" },
     ...Object.values(ACCOUNT_TOOLS),
     ...Object.values(STORE_TOOLS),
   ]);
-  const presetChatToolIds = new Set(CHAT_TOOLS.map(tool => tool.id));
-  const isPresetChatTool = id => presetChatToolIds.has(id);
+  const steamProviders = new Map(STEAM_PROVIDER_TOOLS.map(tool => [tool.id, tool]));
+  const steamProvider = id => steamProviders.get(id);
+  const FACTORY_TOOL_CATALOG_VERSION = 1;
+  const CHAT_TOOLS = Object.freeze([
+    "game_batch", "players", "prices", "search",
+    { read: "game_names", set_sort: "rename", set_custom: "custom_name" },
+    { list: "writable_collections", add: "collections" },
+    { read: "achievement_sources", save: "achievements" },
+    { filter: "library", details: "library_game" },
+    { filter: "wishlist", details: "wishlist_game", add: "wishlist_change", remove: "wishlist_change" },
+    "profile", "friends", "badges", "licenses", "friend_library", "friend_achievements", "reviews", "news",
+    { read: "cart_read", add: "cart_change", remove: "cart_change", clear: "cart_change" },
+    { eligibility: "free_eligibility", claim: "free_claim" },
+    { preview: "checkout_preview", open: "wallet_checkout" },
+    "wallet_redeem", "family_library",
+  ].map((operations, index) => Object.freeze({ id: "tool-" + (index + 1), operations: typeof operations === "string"
+    ? operations : Object.freeze(operations) })));
+  const factoryTools = new Map(CHAT_TOOLS.map(tool => [tool.id, tool]));
+  const factoryTool = id => factoryTools.get(id);
+  const factoryToolForProvider = key => CHAT_TOOLS.find(tool => tool.operations === key ||
+    typeof tool.operations === "object" && Object.values(tool.operations).includes(key));
+  const isPresetChatTool = id => factoryTools.has(id);
+  const isReplacedFactoryTool = id => /^tool-(?:[1-9]|[12][0-9]|3[0-3])$/.test(id);
   const isChatTool = tool => Boolean(tool && (isPresetChatTool(tool.id) || tool.chatEnabled === true));
 
-  function toolSchema(tool) {
-    const search = tool.id === STORE_SEARCH_TOOL_ID;
-    return { type: "function", function: {
-      name: tool.id,
-      description: tool.description,
-      parameters: {
-        type: "object",
-        properties: tool.properties ?? (search ? storeSearchProperties() : { appId: { type: "integer", minimum: 1, maximum: TOOL_APP_ID_MAX } }),
-        required: tool.required ?? (search ? [] : ["appId"]),
-        additionalProperties: false,
-      },
-    } };
-  }
-
-  /** 只接受登记的工具 ID。旧提示词省略这个字段 */
+  /** 读取旧提示词的目录字段。选用的工具由聊天目录决定。 */
   function validateChatToolIds(ids) {
     if (!Array.isArray(ids) || new Set(ids).size !== ids.length ||
-        ids.some(id => !isPresetChatTool(id)))
+        ids.some(id => !isPresetChatTool(id) && !isReplacedFactoryTool(id)))
       throw new TypeError("AI 工具选择无效");
     return [...ids];
   }
@@ -1217,7 +1225,8 @@
     modelListIssue,
     hostPermissionPattern,
     chatRequest,
-    CHAT_TOOLS, CHAT_APPROVAL_MODES, CHAT_APPROVAL_VERSION, ACCOUNT_TOOLS, PROVIDER_TOOL_IDS, STEAM_QUERY_DEFAULTS, TOOL_APP_ID_MAX, isToolAppId, STORE_SEARCH_TOOL_ID, toolSchema, storeTool, isDirectSteamTool,
+    CHAT_TOOLS, CHAT_APPROVAL_MODES, CHAT_APPROVAL_VERSION, ACCOUNT_TOOLS, PROVIDER_TOOL_IDS, STEAM_QUERY_DEFAULTS, TOOL_APP_ID_MAX, isToolAppId, STORE_SEARCH_TOOL_ID, storeTool, steamProvider, isDirectSteamTool,
+    FACTORY_TOOL_CATALOG_VERSION, factoryTool, factoryToolForProvider, isReplacedFactoryTool,
     WEB_SEARCH_TOOL_ID, searchProvider, isSearchKey, searchSettingsState, normalizeSearchSettings,
     validateChatToolIds, isPresetChatTool, isChatTool, chatToolsFromWorkflow,
     chatBody,

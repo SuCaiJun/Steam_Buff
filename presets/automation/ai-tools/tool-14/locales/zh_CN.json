@@ -1,11 +1,11 @@
 {
-  ".name": "读取游戏成就",
-  ".note": "分页读取成就原文、译文状态与修订号。使用 nextStart 继续翻页。",
-  ".parameters.appId": "Steam 游戏 AppID。",
-  ".parameters.language": "目标语言标识，例如 chinese_simplified。",
-  ".parameters.start": "起始位置。首次可省略，默认 0；翻页传上一页的 nextStart。",
-  ".variables.source": "成就原文",
-  ".variables.records": "已有译文",
-  ".description": "分页读取成就原文、译文状态与修订号。使用 nextStart 继续翻页。",
-  ".error.badAchievementQuery": "请传入有效的 AppID、目标语言和分页起点。"
+  ".name": "查询好友游戏库",
+  ".note": "按 SteamID64 读取好友可见的游戏，可按游戏名搜索或按累计游玩时长排序。",
+  ".description": "按好友 SteamID64 查询可见的游戏库，返回 AppID、游戏名和 Steam 提供的累计游玩分钟数。只有昵称时，先查 Steam 好友，有多个匹配时请用户确认。用 term 搜索游戏名，用 sortBy=playtime 按时长降序。未提供的时长为 null，Steam 返回的 0 也可能表示时长被隐藏。unavailableNames 是 Steam 未提供游戏名、无法纳入搜索的条目数。用 nextStart 继续翻页。",
+  ".parameters.steamId": "目标好友的 SteamID64 字符串。",
+  ".parameters.term": "按游戏名做不区分大小写的部分匹配。",
+  ".parameters.sortBy": "传 playtime 按累计游玩分钟数降序，未提供时长的条目排在最后。",
+  ".parameters.start": "从 0 开始。继续查询时传上次返回的 nextStart。",
+  ".parameters.limit": "每页返回 1 到 100 条，默认 25 条。",
+  ".variables.result": "查询结果"
 }

@@ -1,17 +1,7 @@
 {
-  ".name": "筛选 Steam 愿望单",
-  ".note": "当前 Steam 账号的愿望单。按字段提供筛选条件。现价排行用 sortBy=currentPrice、direction=desc 或 asc。",
-  ".description": "当前 Steam 账号的愿望单。按字段提供筛选条件。现价排行用 sortBy=currentPrice、direction=desc 或 asc。",
-  ".variables.result": "AppID 列表",
-  ".parameters.1.description": "排序字段。省略时游戏库按名称，愿望单按愿望单顺序。",
-  ".parameters.2.description": "asc 升序（默认）；desc 降序。",
-  ".parameters.3.description": "在全部命中结果排序后取前几项。不填返回全部 AppID。",
-  ".variables.filterParameters": "筛选条件",
-  ".parameters.appid": "AppID。每项传 op 和 value，可省略整行。",
-  ".parameters.name": "游戏名称。每项传 op 和 value，可省略整行。",
-  ".parameters.addedAt": "添加日期。每项传 op 和 value，可省略整行。",
-  ".parameters.originalPrice": "原价。每项传 op 和 value，可省略整行。",
-  ".parameters.currentPrice": "现价。每项传 op 和 value，可省略整行。",
-  ".parameters.discounted": "是否打折。每项传 op 和 value，可省略整行。",
-  ".parameters.discountPercent": "折扣幅度。每项传 op 和 value，可省略整行。"
+  ".name": "查询 Steam 档案",
+  ".note": "用 Steam Web API 按 SteamID64 读取昵称、头像、主页和可见的在线状态。",
+  ".description": "用 Steam Web API 按 SteamID64 读取昵称、头像、主页和可见的在线状态。",
+  ".parameters.steamId": "SteamID64 字符串，省略时使用当前登录的 Steam 账号。",
+  ".variables.result": "查询结果"
 }

@@ -1,10 +1,16 @@
 {
-  ".name": "バッジとカード進捗を調べる",
-  ".note": "バッジとレベルを取得します。SteamID を省略するか自分のカードページを指定すると、カード進捗も取得します。",
-  ".description": "バッジとレベルを取得します。SteamID を省略するか自分のカードページを指定すると、カード進捗も取得します。",
-  ".variables.result": "検索結果",
-  ".parameters.steamId": "SteamID64 の文字列。省略するとログイン中の Steam アカウントを使用します。",
-  ".parameters.start": "0 始まりの取得位置。次のページには前回の nextStart を指定します。",
-  ".parameters.limit": "1 ページあたり 1～100 件。既定は 25 件です。",
-  ".parameters.cardPage": "ログイン中のアカウントのカード一覧ページ。1 から始まり、次のページは cards.nextPage で指定します。"
+  ".name": "Steam カート",
+  ".note": "read — Steam カートを確認 · add — Steam カートを変更 · remove — Steam カートを変更 · clear — Steam カートを変更",
+  ".description": "read — Steam カートを確認. ログイン済みの Steam ストアページから、カートと一時保留の商品を確認します。カートページを開く必要はありません。\nadd — Steam カートを変更. 承認後にパッケージやバンドルを追加し、指定行を削除するかカートを空にします。\nremove — Steam カートを変更. 承認後にパッケージやバンドルを追加し、指定行を削除するかカートを空にします。\nclear — Steam カートを変更. 承認後にパッケージやバンドルを追加し、指定行を削除するかカートを空にします。",
+  ".parameters.operation": "read / add / remove / clear",
+  ".parameters.appId": "ゲームをカートに追加する際の整数 AppID。パッケージ ID またはバンドル ID を指定した場合は省略できます。",
+  ".parameters.packageId": "Steam のパッケージ ID。",
+  ".parameters.bundleId": "Steam のバンドル ID。",
+  ".parameters.lineId": "カート照会で返された行 ID を文字列で指定します。",
+  ".variables.operation": "操作",
+  ".read.variables.result": "結果 · read",
+  ".add.variables.result": "結果 · add",
+  ".remove.variables.result": "結果 · remove",
+  ".clear.variables.result": "結果 · clear",
+  ".error.operation": "有効な操作を選択してください。"
 }

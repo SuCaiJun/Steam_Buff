@@ -1336,14 +1336,19 @@
     };
   }
 
-  async function initializeWorkflow({ complete = false, previousVersion } = {}) {
+  async function initializeWorkflow({ complete = false, previousVersion, reconcilePresets } = {}) {
     const model = globalThis.STAutomation, aiConfig = globalThis.STAI, family = globalThis.STFamilyLibrary;
     const defaults = aiConfig.translationDefaults(), familyFeatureKey = key("family-library-owned-marker");
     const installedVersionKey = globalThis.STLifecyclePromptContract.installedVersionKey;
     const legacyKeys = aiConfig.V222_CONNECTION_FIELDS.map(aiKey);
     const stored = await get([SETUP_KEY, UI_LOCALE_KEY, GAME_LINKS_KEY, transKey("aiTarget"), transKey("to"), model.KEY, familyFeatureKey, installedVersionKey, ...Object.values(family.SETTINGS_KEYS),
       ...aiConfig.SETTINGS_KEYS, ...legacyKeys, ...Object.keys(defaults).map(transKey)], { strict: true });
-    if (stored[SETUP_KEY]) return true;
+    const storedWorkflow = stored[model.KEY];
+    const checkPresets = () => storedWorkflow && reconcilePresets?.(storedWorkflow, previousVersion || stored[installedVersionKey]);
+    if (stored[SETUP_KEY]) {
+      await checkPresets();
+      return true;
+    }
     const hasRegistry = Object.hasOwn(stored, aiConfig.SERVICES_KEY);
     const flags = aiConfig.flagsFromStorage(stored);
     const pending = stored[aiConfig.ONBOARDING_CONNECTION_KEY];
@@ -1384,12 +1389,14 @@
     if (complete && workflow && !alreadyInstalled && !legacy && !familySettings && !Object.hasOwn(stored, transKey("to")) && !Object.hasOwn(stored, transKey("aiTarget")))
       translate.aiTarget = "display";
     await writeAiSettings({ workflow, ai, translate, gameLinks, setupLocale: locale, finishPendingConnection: pendingConnection }, { reason: "initialize-workflow" });
+    await checkPresets();
     if (legacy) log.info("ai-v222-config-migrated", "2.2.2 AI 连接已迁移到默认服务");
     return true;
   }
 
   async function setWorkflow(values, diagnostics = {}) {
-    const next = globalThis.STAutomation.normalize(values, { structureOnly: diagnostics.replaceWorkflow !== true });
+    const model = globalThis.STAutomation;
+    const next = diagnostics.replaceWorkflow === true ? model.normalizeBackup(values) : model.normalize(values, { structureOnly: true });
     const { promptDeletion, creation } = diagnostics;
     if (globalThis.STBackgroundAutomation)
       return globalThis.STBackgroundAutomation.saveConfig(next, {

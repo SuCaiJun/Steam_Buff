@@ -94,7 +94,7 @@
     try {
       if (tool.kind === "wallet_redeem") {
         const value = approval.resolveWalletCode ? approval.resolveWalletCode(args.code) : args.code;
-        const code = value === undefined ? undefined : wallet.validateCode(value);
+        const code = wallet.validateCode(value);
         const session = await wallet.open(approval.expectedSteamId, signal, execScript);
         let result;
         if (session) {

@@ -424,9 +424,6 @@
   "ai_chat_wallet_amount_notice": {
     "message": "The code value will be added to the account shown here. Steam determines the credited amount."
   },
-  "ai_chat_wallet_edit": {
-    "message": "Edit code"
-  },
   "ai_chat_wallet_confirm": {
     "message": "Confirm redemption"
   },
@@ -469,9 +466,6 @@
   "ai_chat_wallet_cancelled": {
     "message": "Redemption canceled"
   },
-  "ai_chat_wallet_code_required": {
-    "message": "Enter one Steam Wallet code"
-  },
   "ai_chat_wallet_submitting": {
     "message": "Steam is processing the redemption…"
   },
@@ -487,9 +481,6 @@
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam did not provide a separate currency code"
   },
-  "ai_wallet_input_in_confirmation": {
-    "message": "Enter in the confirmation window"
-  },
   "ai_wallet_code_binding": {
     "message": "Enable the redemption tool and check the wallet code binding in its redemption step."
   },
@@ -498,6 +489,47 @@
   },
   "ai_wallet_result_mismatch": {
     "message": "The configured return value differs from the Steam redemption result. Check the Return Tool Result binding."
+  },
+  "workflow_tool_reselect_preset": {
+    "message": "Factory tools have changed. Select the tool again."
+  },
+  "workflow_tool_preset_forked": {
+    "message": "Built-in tools are read-only. A new AI tool was created and the original was paused. You can delete the original."
+  },
+  "workflow_tool_factory_copy_required": {
+    "message": "Save the built-in tool as a copy."
+  },
+  "workflow_tool_operation_binding": {
+    "message": "Check the binding between the operation parameter and its IF branch."
+  },
+  "workflow_query_extra_condition": {
+    "message": "Additional condition"
+  },
+  "workflow_query_no_extra_condition": {
+    "message": "No additional condition"
+  },
+  "workflow_query_no_binding": {
+    "message": "No list bound"
+  },
+  "workflow_query_ai_input": {
+    "message": "AI parameter $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_binding_invalid": {
+    "message": "Bind a list variable to the filter field."
+  },
+  "ai_chat_approval_revision": {
+    "message": "Revision"
+  },
+  "workflow_sample_empty_translation": {
+    "message": "Leave blank to send empty text for one translation"
+  },
+  "workflow_query_extra_condition_list": {
+    "message": "Additional condition list"
   },
   "workflow_tool_chat_only": {
     "message": "Steam Buff chat only"
@@ -530,7 +562,7 @@
     "message": "AI input · Wallet code (code)"
   },
   "workflow_error_wallet_binding": {
-    "message": "Bind the wallet code parameter or choose to enter it in the confirmation window."
+    "message": "Bind the redemption code received from the AI."
   },
   "workflow_query_default_value": {
     "message": "Default $value$",

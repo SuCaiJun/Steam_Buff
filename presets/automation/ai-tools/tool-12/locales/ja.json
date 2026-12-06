@@ -1,14 +1,10 @@
 {
-  ".name": "ゲーム名を取得",
-  ".note": "ゲームの公式名と現在の並び替え名またはカスタム名を取得します。",
-  ".parameters.appIds": "Steam ゲームの AppID の一覧。",
-  ".parameters.field": "並び替え名には sort、Steam Buff のカスタム名には custom を指定します。",
-  ".variables.items": "項目別結果",
-  ".variables.item": "現在の項目",
-  ".variables.index": "行番号",
-  ".variables.original": "Steam の元の名前",
-  ".variables.current": "現在の名前",
-  ".variables.error": "項目のエラー",
-  ".description": "ゲームの公式名と現在の並び替え名またはカスタム名を取得します。",
-  ".error.badApp": "有効な Steam AppID を指定してください。"
+  ".name": "バッジとカード進捗を調べる",
+  ".note": "バッジとレベルを取得します。SteamID を省略するか自分のカードページを指定すると、カード進捗も取得します。",
+  ".description": "バッジとレベルを取得します。SteamID を省略するか自分のカードページを指定すると、カード進捗も取得します。",
+  ".parameters.steamId": "SteamID64 の文字列。省略するとログイン中の Steam アカウントを使用します。",
+  ".parameters.start": "0 始まりの取得位置。次のページには前回の nextStart を指定します。",
+  ".parameters.limit": "1 ページあたり 1～100 件。既定は 25 件です。",
+  ".parameters.cardPage": "ログイン中のアカウントのカード一覧ページ。1 から始まり、次のページは cards.nextPage で指定します。",
+  ".variables.result": "検索結果"
 }

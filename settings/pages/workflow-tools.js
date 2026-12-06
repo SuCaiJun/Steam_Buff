@@ -175,8 +175,8 @@
     const context = flow.instructionContext(workflow);
     for (const node of nodes) {
       const id = node.kind === "fold" ? "fold-" + node.edge : flow.type(node);
-      if (flow.instructionAvailable(id, context, workflow.id)) continue;
-      if (flow.directSteamInstructionIssue(node, workflow.id))
+      if (flow.instructionAvailable(id, context, workflow)) continue;
+      if (flow.directSteamInstructionIssue(node, workflow))
         throw Object.assign(new Error(tr("workflow_error_direct_steam_tool", "请在 AI 对话中直接调用对应的 Steam 工具")), {
           code: "WORKFLOW_CONFIG_INVALID",
         });

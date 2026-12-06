@@ -1,11 +1,10 @@
 {
-  ".name": "查询好友游戏库",
-  ".note": "按 SteamID64 读取好友可见的游戏，可按游戏名搜索或按累计游玩时长排序。",
-  ".description": "按好友 SteamID64 查询可见的游戏库，返回 AppID、游戏名和 Steam 提供的累计游玩分钟数。只有昵称时，先查 Steam 好友，有多个匹配时请用户确认。用 term 搜索游戏名，用 sortBy=playtime 按时长降序。未提供的时长为 null，Steam 返回的 0 也可能表示时长被隐藏。unavailableNames 是 Steam 未提供游戏名、无法纳入搜索的条目数。用 nextStart 继续翻页。",
-  ".variables.result": "查询结果",
-  ".parameters.steamId": "目标好友的 SteamID64 字符串。",
-  ".parameters.term": "按游戏名做不区分大小写的部分匹配。",
-  ".parameters.sortBy": "传 playtime 按累计游玩分钟数降序，未提供时长的条目排在最后。",
-  ".parameters.start": "从 0 开始。继续查询时传上次返回的 nextStart。",
-  ".parameters.limit": "每页返回 1 到 100 条，默认 25 条。"
+  ".name": "Steam 结账",
+  ".note": "preview — 预览 Steam 结账 · open — 前往 Steam 结账",
+  ".description": "preview — 预览 Steam 结账. 通过当前已登录的 Steam 商店页面核对购物车、预计小计、暂存商品和可核实的钱包余额，无需打开购物车。\nopen — 前往 Steam 结账. 核对当前 Steam 购物车并前往原生结账，通过 Steam 核实最终金额和确认付款。",
+  ".parameters.operation": "preview / open",
+  ".variables.operation": "操作",
+  ".preview.variables.result": "结果 · preview",
+  ".open.variables.result": "结果 · open",
+  ".error.operation": "请选择有效操作。"
 }

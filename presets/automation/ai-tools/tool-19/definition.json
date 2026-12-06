@@ -3,69 +3,184 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
     {
-      "name": "start",
-      "type": "integer",
-      "required": false,
-      "description": "$text:.parameters.start",
-      "variableId": "var-start"
+      "name": "operation",
+      "type": "string",
+      "required": true,
+      "description": "$text:.parameters.operation",
+      "variableId": "var-operation"
     },
     {
-      "name": "limit",
+      "name": "appId",
       "type": "integer",
       "required": false,
-      "description": "$text:.parameters.limit",
-      "variableId": "var-limit"
+      "description": "$text:.parameters.appId",
+      "variableId": "var-appId"
+    },
+    {
+      "name": "url",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.url",
+      "variableId": "var-url"
+    },
+    {
+      "name": "packageId",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.packageId",
+      "variableId": "var-packageId"
     }
   ],
   "variables": [
     {
-      "id": "var-start",
-      "name": "start",
+      "id": "var-operation",
+      "name": "$text:.variables.operation",
+      "type": "text"
+    },
+    {
+      "id": "var-appId",
+      "name": "appId",
       "type": "number"
     },
     {
-      "id": "var-limit",
-      "name": "limit",
+      "id": "var-url",
+      "name": "url",
+      "type": "text"
+    },
+    {
+      "id": "var-packageId",
+      "name": "packageId",
       "type": "number"
     },
     {
-      "id": "var-result",
-      "name": "$text:.variables.result",
+      "id": "var-result-eligibility",
+      "name": "$text:.eligibility.variables.result",
+      "type": "object"
+    },
+    {
+      "id": "var-result-claim",
+      "name": "$text:.claim.variables.result",
       "type": "object"
     }
   ],
   "steps": [
     {
-      "id": "step-query",
-      "kind": "action",
-      "action": "steam-account-licenses",
-      "start": {
-        "source": "variable",
-        "id": "var-start",
-        "path": []
-      },
-      "limit": {
-        "source": "variable",
-        "id": "var-limit",
-        "path": []
-      },
-      "output": "var-result"
-    },
-    {
-      "id": "step-return",
-      "kind": "action",
-      "action": "tool-return",
-      "value": {
-        "source": "variable",
-        "id": "var-result",
-        "path": []
-      }
+      "id": "step-operation-dispatch",
+      "kind": "if",
+      "branches": [
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "eligibility"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-eligibility",
+              "kind": "action",
+              "action": "steam-free-eligibility",
+              "appId": {
+                "source": "variable",
+                "id": "var-appId",
+                "path": []
+              },
+              "url": {
+                "source": "variable",
+                "id": "var-url",
+                "path": []
+              },
+              "packageId": {
+                "source": "variable",
+                "id": "var-packageId",
+                "path": []
+              },
+              "output": "var-result-eligibility"
+            },
+            {
+              "id": "step-return-eligibility",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-eligibility",
+                "path": []
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "claim"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-claim",
+              "kind": "action",
+              "action": "steam-free-claim",
+              "appId": {
+                "source": "variable",
+                "id": "var-appId",
+                "path": []
+              },
+              "url": {
+                "source": "variable",
+                "id": "var-url",
+                "path": []
+              },
+              "packageId": {
+                "source": "variable",
+                "id": "var-packageId",
+                "path": []
+              },
+              "output": "var-result-claim"
+            },
+            {
+              "id": "step-return-claim",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-claim",
+                "path": []
+              }
+            }
+          ]
+        }
+      ],
+      "otherwise": [
+        {
+          "id": "step-invalid-operation",
+          "kind": "action",
+          "action": "raise",
+          "value": {
+            "literal": {
+              "code": "CHAT_TOOL_INVALID",
+              "message": "$text:.error.operation"
+            }
+          }
+        }
+      ]
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-19",
+  "presetVersion": 1
 }

@@ -1,14 +1,10 @@
 {
-  ".name": "批次修改遊戲自訂名稱",
-  ".note": "儲存 Steam Buff 獨立自訂名稱，用於譯名或指定名稱。",
-  ".parameters.changes": "每項傳 Steam AppID 和確定的名稱。",
-  ".variables.items": "逐項結果",
-  ".variables.item": "本項",
-  ".variables.index": "序號",
-  ".variables.error": "本項錯誤",
-  ".description": "儲存 Steam Buff 獨立自訂名稱，用於譯名或指定名稱。",
-  ".error.badName": "請為每個有效的 AppID 提供一個明確的名稱。",
-  ".variables.prepared": "準備的修改",
-  ".parameters.appId": "Steam 遊戲 AppID（整數）。",
-  ".parameters.name": "該 AppID 對應的目標名稱。"
+  ".name": "查詢 Steam 好友",
+  ".note": "分頁讀取 Steam 好友及可見狀態，也可按 Steam 顯示暱稱搜尋。",
+  ".description": "讀取 Steam 好友清單。按暱稱找人請傳入 nickname。從完整清單按 Steam 顯示暱稱搜尋，回傳 SteamID64 和可見狀態。有多筆符合時請使用者確認。unavailableNames 是 Steam 未提供暱稱的好友數。使用 nextStart 查下一頁。",
+  ".parameters.steamId": "SteamID64 字串。省略時使用目前登入的 Steam 帳號。",
+  ".parameters.nickname": "按 Steam 顯示暱稱做不區分大小寫的部分比對。省略時列出好友。",
+  ".parameters.start": "從 0 開始。繼續查詢時傳入上次回傳的 nextStart。",
+  ".parameters.limit": "每頁 1 到 100 筆，預設 25 筆。",
+  ".variables.result": "查詢結果"
 }

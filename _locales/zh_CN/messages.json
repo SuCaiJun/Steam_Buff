@@ -424,9 +424,6 @@
   "ai_chat_wallet_amount_notice": {
     "message": "此操作会把充值码充入上述账号。实际到账金额由 Steam 确认。"
   },
-  "ai_chat_wallet_edit": {
-    "message": "返回修改"
-  },
   "ai_chat_wallet_confirm": {
     "message": "确认兑换"
   },
@@ -469,9 +466,6 @@
   "ai_chat_wallet_cancelled": {
     "message": "已取消兑换"
   },
-  "ai_chat_wallet_code_required": {
-    "message": "请输入一个 Steam 钱包充值码"
-  },
   "ai_chat_wallet_submitting": {
     "message": "Steam 正在处理兑换…"
   },
@@ -487,9 +481,6 @@
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam 未单独显示币种"
   },
-  "ai_wallet_input_in_confirmation": {
-    "message": "在确认窗口填写"
-  },
   "ai_wallet_code_binding": {
     "message": "请启用兑换工具，并核对兑换指令中绑定的充值码参数。"
   },
@@ -498,6 +489,47 @@
   },
   "ai_wallet_result_mismatch": {
     "message": "配置的返回值与 Steam 兑换结果不一致，请核对「返回工具结果」的绑定。"
+  },
+  "workflow_tool_reselect_preset": {
+    "message": "出厂工具已更新，请重新选择"
+  },
+  "workflow_tool_preset_forked": {
+    "message": "内置工具禁止修改。已为你创建新的 AI 工具，旧工具已自动停用（可手动删除）。"
+  },
+  "workflow_tool_factory_copy_required": {
+    "message": "内置工具请另存为副本。"
+  },
+  "workflow_tool_operation_binding": {
+    "message": "请检查「操作」参数与对应 IF 分支的绑定"
+  },
+  "workflow_query_extra_condition": {
+    "message": "附加条件"
+  },
+  "workflow_query_no_extra_condition": {
+    "message": "不添加条件"
+  },
+  "workflow_query_no_binding": {
+    "message": "未绑定列表"
+  },
+  "workflow_query_ai_input": {
+    "message": "AI 参数 $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_binding_invalid": {
+    "message": "请为筛选字段绑定列表变量"
+  },
+  "ai_chat_approval_revision": {
+    "message": "修订号"
+  },
+  "workflow_sample_empty_translation": {
+    "message": "保存单条时，留空传入空文本"
+  },
+  "workflow_query_extra_condition_list": {
+    "message": "附加条件列表"
   },
   "workflow_tool_chat_only": {
     "message": "仅可在蒸汽机对话中调用"
@@ -530,7 +562,7 @@
     "message": "AI 传参 · 充值码 (code)"
   },
   "workflow_error_wallet_binding": {
-    "message": "请绑定充值码参数，或选择在确认窗口填写"
+    "message": "请绑定 AI 传入的充值码参数"
   },
   "workflow_query_default_value": {
     "message": "默认 $value$",

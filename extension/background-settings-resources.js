@@ -478,10 +478,14 @@
         }, { confirm: true });
       }
       const input = action === "create" || action === "update" ? patch(value, editFields(section, old)) : {};
+      const model = root.STAutomation;
+      const fork = action === "update" && section === "tools" && model.isPackagedProviderTool(old) &&
+        Object.entries(input).some(([field, next]) => field !== "enabled" && !same(old[field], next));
       const nextValue = action === "update" ? { ...old, ...input } : action === "create" ? input : undefined;
       const references = action === "delete" && section === "prompts"
         ? await runAutomation({ action: "prompt-references", id: target, includeIds: true }) : undefined;
-      return plan(change, old, references?.length ? { references: references.map(item => item.label) } : nextValue, async (_local, diagnostics) => {
+      const proposed = fork ? { ...nextValue, message: t("workflow_tool_preset_forked", "已另存为新 AI 工具，旧工具自动停用") } : nextValue;
+      return plan(change, old, references?.length ? { references: references.map(item => item.label) } : proposed, async (_local, diagnostics) => {
         const current = await storage().getWorkflow();
         if (previous.epoch !== current.epoch) throw changed();
         if (old) recheck(old, record(current[section], target));
@@ -495,6 +499,7 @@
           touched = { ...base, ...(action === "copy" && old), ...input, id, revision: 1 };
           if (action === "copy") touched.name = name;
           if (section === "tools" || section === "libraries") touched.executionId = crypto.randomUUID();
+          delete touched.presetVersion;
           if (action === "copy" && section === "tools") {
             touched.enabled = false;
             delete touched.chatEnabled;
@@ -502,7 +507,12 @@
           items.push(touched);
           creation = { section, id };
         }
-        if (action === "update") Object.assign(record(items, target), input);
+        if (fork) {
+          touched = model.forkFactoryTool(record(items, target), nextValue);
+          record(items, target).enabled = false;
+          items.push(touched);
+          creation = { section, id: touched.id };
+        } else if (action === "update") Object.assign(record(items, target), input);
         if (action === "delete") {
           if (section === "prompts") {
             const refs = await runAutomation({ action: "prompt-references", id: target, includeIds: true });
@@ -517,14 +527,16 @@
         const oldIds = new Set(current[section].map(item => item.id));
         const result = creation ? saved[section].find(item => !oldIds.has(item.id))
           : saved[section].find(item => item.id === target);
-        return { ...publishResult(result ?? { id: target, deleted: action === "delete" }), ...(steamPending && { steamPending }) };
+        return { ...publishResult(result ?? { id: target, deleted: action === "delete" }),
+          ...(fork && { pausedToolId: target, message: t("workflow_tool_preset_forked", "已另存为新 AI 工具，旧工具自动停用") }),
+          ...(steamPending && { steamPending }) };
       }, { confirm: true });
     },
   };
 
   function editFields(section, existing) {
     return [...new Set([...automationFields[section], ...Object.keys(existing ?? {})
-      .filter(key => !["id", "executionId", "revision"].includes(key))])];
+      .filter(key => !["id", "executionId", "revision", "presetVersion", "presetToolId"].includes(key))])];
   }
 
   function prepareImport(change, context, before) {
@@ -539,7 +551,9 @@
       const current = await storage().getWorkflow();
       if (current.epoch !== before.epoch) throw changed();
       const existing = section !== "workflows" && current[section].find(item => item.id === definition.id);
-      if (existing && !change.target) throw invalid("编号已存在，请指定另存副本或更新同编号定义");
+      const factory = section === "tools" && model.isPresetId("tools", definition.id);
+      if (factory && change.target === "update") throw invalid(t("workflow_tool_factory_copy_required", "内置工具请另存为副本。"));
+      if (existing && !change.target && !factory) throw invalid("编号已存在，请指定另存副本或更新同编号定义");
       if (!existing && change.target === "update") throw invalid("不存在可更新的同编号定义");
       const decision = await context.requestApproval({ operations: [], parameters: {}, items: [],
         settings: [{ label: label(change.entry), action: "import", before: existing?.name, after: definition }] });
@@ -548,15 +562,19 @@
       const updating = change.target === "update";
       if (updating) rows[rows.findIndex(item => item.id === definition.id)] = definition;
       else {
-        if (section === "workflows" || change.target === "copy") {
+        if (section === "workflows" || change.target === "copy" || factory) {
           definition.id = root.STWorkflow.numericId(model.presetSections[section][1], rows);
           definition.revision = 1;
           if (section === "tools" || section === "libraries") definition.executionId = crypto.randomUUID();
         }
         rows.push(definition);
       }
-      if (section === "tools") definition.enabled = false;
-      const creation = !updating && { section, id: definition.id, retainId: section !== "workflows" && change.target !== "copy" };
+      if (section === "tools") {
+        definition.enabled = false;
+        delete definition.chatEnabled;
+      }
+      if (!updating) delete definition.presetVersion;
+      const creation = !updating && { section, id: definition.id, retainId: section !== "workflows" && change.target !== "copy" && !factory };
       const saved = verifySaved(await storage().setWorkflow(next, { ...diagnostics, ...(creation && { creation }) }));
       return publishResult({ section, revision: saved.revision });
     }, { confirm: true, inputs: [localFile("file", label(change.entry))] });

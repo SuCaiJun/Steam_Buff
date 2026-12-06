@@ -3,287 +3,104 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
     {
-      "name": "appId",
-      "type": "integer",
-      "required": false,
-      "description": "$text:.parameters.appId",
-      "variableId": "var-appId"
-    },
-    {
-      "name": "name",
+      "name": "steamId",
       "type": "string",
       "required": false,
-      "description": "$text:.parameters.name",
-      "variableId": "var-name"
+      "description": "$text:.parameters.steamId",
+      "variableId": "var-steamId"
     },
     {
-      "name": "changes",
-      "type": "array",
+      "name": "nickname",
+      "type": "string",
       "required": false,
-      "description": "$text:.parameters.changes",
-      "variableId": "var-changes"
+      "description": "$text:.parameters.nickname",
+      "variableId": "var-nickname"
+    },
+    {
+      "name": "start",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.start",
+      "variableId": "var-start"
+    },
+    {
+      "name": "limit",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.limit",
+      "variableId": "var-limit"
     }
   ],
   "variables": [
     {
-      "id": "var-appId",
-      "name": "appId",
-      "type": "number"
-    },
-    {
-      "id": "var-name",
-      "name": "name",
+      "id": "var-steamId",
+      "name": "steamId",
       "type": "text"
     },
     {
-      "id": "var-changes",
-      "name": "changes",
-      "type": "list"
+      "id": "var-nickname",
+      "name": "nickname",
+      "type": "text"
     },
     {
-      "id": "var-items",
-      "name": "$text:.variables.items",
-      "type": "list"
-    },
-    {
-      "id": "var-item",
-      "name": "$text:.variables.item",
-      "type": "object"
-    },
-    {
-      "id": "var-index",
-      "name": "$text:.variables.index",
+      "id": "var-start",
+      "name": "start",
       "type": "number"
     },
     {
-      "id": "var-error",
-      "name": "$text:.variables.error",
-      "type": "object"
+      "id": "var-limit",
+      "name": "limit",
+      "type": "number"
     },
     {
-      "id": "var-prepared",
-      "name": "$text:.variables.prepared",
-      "type": "text"
+      "id": "var-result",
+      "name": "$text:.variables.result",
+      "type": "object"
     }
   ],
   "steps": [
     {
-      "id": "step-validate",
-      "kind": "if",
-      "branches": [
-        {
-          "condition": {
-            "op": "isFalse",
-            "left": {
-              "expression": [
-                "((rows) => rows.length > 0 && rows.every(x => x && (id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(x.appId) && typeof x.name === 'string' && x.name.trim() && rows.every(y => !y || y.appId !== x.appId || x.name.trim() === y.name?.trim())))(",
-                {
-                  "source": "variable",
-                  "id": "var-changes",
-                  "path": []
-                },
-                ")"
-              ]
-            }
-          },
-          "steps": [
-            {
-              "id": "step-invalid",
-              "kind": "action",
-              "action": "raise",
-              "value": {
-                "literal": {
-                  "code": "CHAT_TOOL_INVALID",
-                  "message": "$text:.error.badName"
-                }
-              }
-            }
-          ]
-        }
-      ],
-      "otherwise": null
-    },
-    {
-      "id": "step-items",
+      "id": "step-query",
       "kind": "action",
-      "action": "list",
-      "value": {
-        "literal": []
+      "action": "steam-player-friends",
+      "steamId": {
+        "source": "variable",
+        "id": "var-steamId",
+        "path": []
       },
-      "output": "var-items"
-    },
-    {
-      "id": "step-loop",
-      "kind": "foreach",
-      "value": {
-        "expression": [
-          "Array.from(new Map(",
-          {
-            "source": "variable",
-            "id": "var-changes",
-            "path": []
-          },
-          ".map(row => [row.appId, row])).values())"
-        ]
+      "nickname": {
+        "source": "variable",
+        "id": "var-nickname",
+        "path": []
       },
-      "item": "var-item",
-      "index": "var-index",
-      "body": [
-        {
-          "id": "step-write",
-          "kind": "try",
-          "error": "var-error",
-          "body": [
-            {
-              "id": "step-steam",
-              "kind": "action",
-              "action": "steam-set-custom-name",
-              "game": {
-                "source": "variable",
-                "id": "var-item",
-                "path": [
-                  "appId"
-                ]
-              },
-              "value": {
-                "source": "variable",
-                "id": "var-item",
-                "path": [
-                  "name"
-                ]
-              },
-              "output": "var-prepared"
-            },
-            {
-              "id": "step-result-staged",
-              "kind": "action",
-              "action": "append",
-              "value": {
-                "source": "variable",
-                "id": "var-items",
-                "path": []
-              },
-              "item": {
-                "expression": [
-                  "({appId:",
-                  {
-                    "source": "variable",
-                    "id": "var-item",
-                    "path": [
-                      "appId"
-                    ]
-                  },
-                  ",status:'proposed'})"
-                ]
-              },
-              "output": "var-items"
-            }
-          ],
-          "catch": [
-            {
-              "id": "step-catch",
-              "kind": "if",
-              "branches": [
-                {
-                  "condition": {
-                    "op": "isTrue",
-                    "left": {
-                      "expression": [
-                        "['ACTION_NOT_WRITTEN','ACTION_INPUT_INVALID','ACTION_WRITE_CONFLICT','ACTION_SOURCE_CHANGED','STEAM_ACHIEVEMENTS_UNAVAILABLE','ACHIEVEMENT_VALUE_INVALID'].includes(",
-                        {
-                          "source": "variable",
-                          "id": "var-error",
-                          "path": [
-                            "code"
-                          ]
-                        },
-                        ")"
-                      ]
-                    }
-                  },
-                  "steps": [
-                    {
-                      "id": "step-result-failed",
-                      "kind": "action",
-                      "action": "append",
-                      "value": {
-                        "source": "variable",
-                        "id": "var-items",
-                        "path": []
-                      },
-                      "item": {
-                        "expression": [
-                          "({appId:",
-                          {
-                            "source": "variable",
-                            "id": "var-item",
-                            "path": [
-                              "appId"
-                            ]
-                          },
-                          ",status:'failed',code:",
-                          {
-                            "source": "variable",
-                            "id": "var-error",
-                            "path": [
-                              "code"
-                            ]
-                          },
-                          ",reason:",
-                          {
-                            "source": "variable",
-                            "id": "var-error",
-                            "path": [
-                              "message"
-                            ]
-                          },
-                          "})"
-                        ]
-                      },
-                      "output": "var-items"
-                    }
-                  ]
-                }
-              ],
-              "otherwise": [
-                {
-                  "id": "step-rethrow",
-                  "kind": "action",
-                  "action": "raise",
-                  "value": {
-                    "source": "variable",
-                    "id": "var-error",
-                    "path": []
-                  }
-                }
-              ]
-            }
-          ],
-          "finally": null
-        }
-      ]
+      "start": {
+        "source": "variable",
+        "id": "var-start",
+        "path": []
+      },
+      "limit": {
+        "source": "variable",
+        "id": "var-limit",
+        "path": []
+      },
+      "output": "var-result"
     },
     {
       "id": "step-return",
       "kind": "action",
       "action": "tool-return",
       "value": {
-        "expression": [
-          "((items) => ({items, changed:0, skipped:0, failed:items.filter(item => item.status === 'failed').length, ...(items.some(item => item.status === 'proposed') ? {confirmationRequired:true} : {})}))(",
-          {
-            "source": "variable",
-            "id": "var-items",
-            "path": []
-          },
-          ")"
-        ]
+        "source": "variable",
+        "id": "var-result",
+        "path": []
       }
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-11",
+  "presetVersion": 1
 }

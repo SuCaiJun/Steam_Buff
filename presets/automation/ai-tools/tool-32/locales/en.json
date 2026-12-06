@@ -1,8 +1,0 @@
-{
-  ".name": "Redeem a Steam Wallet Code",
-  ".note": "Send a wallet code in chat, then review the receiving account and confirm redemption.",
-  ".description": "Pass the complete wallet code from the user's chat message as code. Ask for it in chat if it is missing. The user reviews the receiving Steam account and confirms before submission.",
-  ".variables.result": "Result",
-  ".variables.code": "Wallet code",
-  ".parameters.code": "The complete Steam Wallet code provided by the user in chat."
-}

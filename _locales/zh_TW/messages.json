@@ -424,9 +424,6 @@
   "ai_chat_wallet_amount_notice": {
     "message": "此操作會將儲值碼充入上述帳號。實際入帳金額由 Steam 確認。"
   },
-  "ai_chat_wallet_edit": {
-    "message": "返回修改"
-  },
   "ai_chat_wallet_confirm": {
     "message": "確認兌換"
   },
@@ -469,9 +466,6 @@
   "ai_chat_wallet_cancelled": {
     "message": "已取消兌換"
   },
-  "ai_chat_wallet_code_required": {
-    "message": "請輸入一組 Steam 錢包儲值碼"
-  },
   "ai_chat_wallet_submitting": {
     "message": "Steam 正在處理兌換…"
   },
@@ -487,9 +481,6 @@
   "ai_chat_wallet_currency_unverified": {
     "message": "Steam 未單獨標示幣別"
   },
-  "ai_wallet_input_in_confirmation": {
-    "message": "在確認視窗填寫"
-  },
   "ai_wallet_code_binding": {
     "message": "請啟用兌換工具，並核對兌換指令中綁定的儲值碼參數。"
   },
@@ -498,6 +489,47 @@
   },
   "ai_wallet_result_mismatch": {
     "message": "設定的傳回值與 Steam 兌換結果不一致，請核對「傳回工具結果」的綁定。"
+  },
+  "workflow_tool_reselect_preset": {
+    "message": "出廠工具已更新，請重新選擇"
+  },
+  "workflow_tool_preset_forked": {
+    "message": "內建工具禁止修改。已為你建立新的 AI 工具，舊工具已自動停用（可手動刪除）。"
+  },
+  "workflow_tool_factory_copy_required": {
+    "message": "請將內建工具另存為副本。"
+  },
+  "workflow_tool_operation_binding": {
+    "message": "請檢查「操作」參數與對應 IF 分支的繫結"
+  },
+  "workflow_query_extra_condition": {
+    "message": "附加條件"
+  },
+  "workflow_query_no_extra_condition": {
+    "message": "不新增條件"
+  },
+  "workflow_query_no_binding": {
+    "message": "未繫結清單"
+  },
+  "workflow_query_ai_input": {
+    "message": "AI 參數 $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_binding_invalid": {
+    "message": "請為篩選欄位繫結清單變數"
+  },
+  "ai_chat_approval_revision": {
+    "message": "修訂號"
+  },
+  "workflow_sample_empty_translation": {
+    "message": "儲存單筆時，留空會傳入空文字"
+  },
+  "workflow_query_extra_condition_list": {
+    "message": "附加條件清單"
   },
   "workflow_tool_chat_only": {
     "message": "僅可在蒸汽姬對話中呼叫"
@@ -530,7 +562,7 @@
     "message": "AI 傳參 · 儲值碼 (code)"
   },
   "workflow_error_wallet_binding": {
-    "message": "請繫結儲值碼參數，或選擇在確認視窗填寫"
+    "message": "請繫結 AI 傳入的儲值碼參數"
   },
   "workflow_query_default_value": {
     "message": "預設 $value$",

@@ -24,15 +24,6 @@
       <div><dt data-text="ai_chat_wallet_currency">钱包币种</dt><dd id="wallet-currency"></dd></div>
       <div id="wallet-before" hidden><dt data-text="ai_chat_wallet_balance">Steam 钱包余额</dt><dd id="wallet-balance"></dd></div>
     </dl>
-    <form id="enter-code" method="post" hidden>
-      <label for="wallet-code" data-text="ai_chat_wallet_code">Steam 钱包充值码</label>
-      <input id="wallet-code" type="password" autocomplete="off" autocorrect="off" autocapitalize="none"
-        spellcheck="false" enterkeyhint="next" maxlength="256" required disabled>
-      <div class="actions">
-        <button type="button" data-cancel data-text="common_cancel">取消</button>
-        <button type="submit" class="primary" data-text="ai_chat_wallet_review">核对兑换</button>
-      </div>
-    </form>
     <section id="review-code" aria-labelledby="review-title" hidden>
       <h2 id="review-title" tabindex="-1" data-text="ai_chat_wallet_review">核对兑换</h2>
       <dl>
@@ -40,7 +31,6 @@
       </dl>
       <p data-text="ai_chat_wallet_amount_notice">此操作会把充值码充入上述账号。实际到账金额由 Steam 确认。</p>
       <div class="actions">
-        <button type="button" id="wallet-back" data-text="ai_chat_wallet_edit">返回修改</button>
         <button type="button" data-cancel data-text="common_cancel">取消</button>
         <button type="button" id="wallet-confirm" class="danger" data-text="ai_chat_wallet_confirm">确认兑换</button>
       </div>

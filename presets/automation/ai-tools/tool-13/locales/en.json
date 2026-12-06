@@ -1,9 +1,8 @@
 {
-  ".name": "List writable collections",
-  ".note": "List IDs and names of collections the current Steam account can edit.",
-  ".variables.groups": "Writable collections",
-  ".description": "List IDs and names of collections the current Steam account can edit.",
-  ".parameters.collectionId": "Exact writable collection ID.",
-  ".parameters.name": "Filter by a keyword in the collection name.",
-  ".variables.filterParameters": "Filter conditions"
+  ".name": "Look up my Steam licenses",
+  ".note": "Read the date, name, and acquisition method of licenses on the signed-in Steam Store account. Continue with nextStart.",
+  ".description": "Read the date, name, and acquisition method of licenses on the signed-in Steam Store account. Continue with nextStart.",
+  ".parameters.start": "Zero-based offset. Continue with the previous result's nextStart.",
+  ".parameters.limit": "1 to 100 entries per page. The default is 25.",
+  ".variables.result": "Query result"
 }

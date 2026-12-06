@@ -3,117 +3,104 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
     {
-      "name": "appIds",
-      "type": "array",
+      "name": "steamId",
+      "type": "string",
       "required": true,
-      "description": "$text:.parameters.appIds",
-      "variableId": "var-appIds"
+      "description": "$text:.parameters.steamId",
+      "variableId": "var-steamId"
+    },
+    {
+      "name": "appId",
+      "type": "integer",
+      "required": true,
+      "description": "$text:.parameters.appId",
+      "variableId": "var-appId"
+    },
+    {
+      "name": "start",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.start",
+      "variableId": "var-start"
+    },
+    {
+      "name": "limit",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.limit",
+      "variableId": "var-limit"
     }
   ],
   "variables": [
     {
-      "id": "var-appIds",
-      "name": "appIds",
-      "type": "list"
-    },
-    {
-      "id": "var-items",
-      "name": "$text:.variables.result",
-      "type": "list"
+      "id": "var-steamId",
+      "name": "steamId",
+      "type": "text"
     },
     {
       "id": "var-appId",
-      "name": "$text:.variables.appId",
+      "name": "appId",
       "type": "number"
     },
     {
-      "id": "var-index",
-      "name": "$text:.variables.index",
+      "id": "var-start",
+      "name": "start",
       "type": "number"
     },
     {
-      "id": "var-detail",
-      "name": "$text:.variables.detail",
+      "id": "var-limit",
+      "name": "limit",
+      "type": "number"
+    },
+    {
+      "id": "var-result",
+      "name": "$text:.variables.result",
       "type": "object"
     }
   ],
   "steps": [
     {
-      "id": "step-items",
+      "id": "step-query",
       "kind": "action",
-      "action": "list",
-      "value": {
-        "literal": []
+      "action": "steam-friend-achievements",
+      "steamId": {
+        "source": "variable",
+        "id": "var-steamId",
+        "path": []
       },
-      "output": "var-items"
+      "appId": {
+        "source": "variable",
+        "id": "var-appId",
+        "path": []
+      },
+      "start": {
+        "source": "variable",
+        "id": "var-start",
+        "path": []
+      },
+      "limit": {
+        "source": "variable",
+        "id": "var-limit",
+        "path": []
+      },
+      "output": "var-result"
     },
     {
-      "id": "step-loop",
-      "kind": "foreach",
-      "item": "var-appId",
-      "index": "var-index",
-      "value": {
-        "expression": [
-          "[...new Set(",
-          {
-            "source": "variable",
-            "id": "var-appIds",
-            "path": []
-          },
-          ")]"
-        ]
-      },
-      "body": [
-        {
-          "id": "step-operation",
-          "kind": "action",
-          "action": "steam-account-wishlist-game",
-          "appId": {
-            "source": "variable",
-            "id": "var-appId",
-            "path": []
-          },
-          "output": "var-detail"
-        },
-        {
-          "id": "step-append",
-          "kind": "action",
-          "action": "append",
-          "value": {
-            "source": "variable",
-            "id": "var-items",
-            "path": []
-          },
-          "item": {
-            "source": "variable",
-            "id": "var-detail",
-            "path": []
-          },
-          "output": "var-items"
-        }
-      ]
-    },
-    {
-      "id": "step-result",
+      "id": "step-return",
       "kind": "action",
       "action": "tool-return",
       "value": {
-        "expression": [
-          "({items:",
-          {
-            "source": "variable",
-            "id": "var-items",
-            "path": []
-          },
-          "})"
-        ]
+        "source": "variable",
+        "id": "var-result",
+        "path": []
       }
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-15",
+  "presetVersion": 1
 }

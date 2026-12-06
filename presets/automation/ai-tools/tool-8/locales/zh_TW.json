@@ -1,12 +1,8 @@
 {
-  ".name": "篩選我的 Steam 遊戲庫",
-  ".note": "目前 Steam 帳號的遊戲庫。按欄位傳入條件。查從未開啟的遊戲用 status=[{op:\"equals\",value:\"unplayed\"}]；查遊玩最久用 sortBy=playtime_minutes、direction=desc。",
-  ".description": "目前 Steam 帳號的遊戲庫。按欄位傳入條件。查從未開啟的遊戲用 status=[{op:\"equals\",value:\"unplayed\"}]；查遊玩最久用 sortBy=playtime_minutes、direction=desc。",
-  ".variables.result": "AppID 清單",
-  ".parameters.1.description": "排序欄位。預設依名稱或願望清單順序。",
-  ".parameters.2.description": "asc 升冪（預設），desc 降冪。",
-  ".parameters.3.description": "排序後取前幾項。留空會回傳全部 AppID。",
-  ".variables.filterParameters": "篩選條件",
+  ".name": "我的 Steam 遊戲庫",
+  ".note": "filter — 篩選我的 Steam 遊戲庫 · details — 查詢我的遊戲詳情",
+  ".description": "filter — 篩選我的 Steam 遊戲庫. 目前 Steam 帳號的遊戲庫。按欄位傳入條件。查從未開啟的遊戲用 status=[{op:\"equals\",value:\"unplayed\"}]；查遊玩最久用 sortBy=playtime_minutes、direction=desc。\ndetails — 查詢我的遊戲詳情. 依單一 AppID 讀取庫內名稱、遊玩時間與成就進度。found 為 false 表示該 AppID 未在遊戲庫中。",
+  ".parameters.operation": "filter / details",
   ".parameters.official": "Steam 原名。每項傳 op 和 value，可省略整列。",
   ".parameters.current": "目前名稱。每項傳 op 和 value，可省略整列。",
   ".parameters.custom_name": "自訂名稱。每項傳 op 和 value，可省略整列。",
@@ -34,5 +30,13 @@
   ".parameters.date_added": "添加到庫日期。每項傳 op 和 value，可省略整列。",
   ".parameters.date_release": "發行日期。每項傳 op 和 value，可省略整列。",
   ".parameters.date_last_played": "最後運行日期。每項傳 op 和 value，可省略整列。",
-  ".parameters.playtime_minutes": "遊戲時間。每項傳 op 和 value，可省略整列。"
+  ".parameters.playtime_minutes": "遊戲時間。每項傳 op 和 value，可省略整列。",
+  ".parameters.1.description": "排序欄位。預設依名稱或願望清單順序。",
+  ".parameters.2.description": "asc 升冪（預設），desc 降冪。",
+  ".parameters.3.description": "排序後取前幾項。留空會回傳全部 AppID。",
+  ".parameters.0.description": "一個有效的 Steam AppID。",
+  ".variables.operation": "操作",
+  ".filter.variables.result": "AppID 清單 · filter",
+  ".details.variables.result": "查詢結果 · details",
+  ".error.operation": "請選擇有效操作。"
 }

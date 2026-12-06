@@ -1,6 +1,0 @@
-{
-  ".name": "View Steam Cart",
-  ".note": "Read the cart and any held items from a signed-in Steam Store page. The cart page can stay closed.",
-  ".description": "Read the cart and any held items from a signed-in Steam Store page. The cart page can stay closed.",
-  ".variables.result": "Result"
-}

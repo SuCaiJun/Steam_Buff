@@ -1,9 +1,7 @@
 {
   ".name": "Steam 게임 정보",
-  ".note": "AppID로 Steam 상점의 공개 게임 정보를 조회합니다.",
-  ".variables.var-96.name": "appId",
-  ".variables.var-100.name": "조회 결과",
-  ".steps.step-97.branches.0.steps.step-98.value.literal": "AppID가 범위를 벗어났습니다. 1부터 4294967295까지의 정수로 다시 호출하세요.",
-  ".description": "AppID로 Steam 상점의 공개 게임 정보를 조회합니다.",
-  ".parameters.0.description": "Steam 게임의 AppID입니다. 1부터 4294967295까지의 정수를 입력합니다."
+  ".note": "AppID 목록으로 상점 정보, DLC, 플랫폼, 평점, 현재 Steam 가격을 조회합니다. 게임마다 결과 또는 오류를 반환합니다.",
+  ".description": "AppID 목록으로 상점 정보, DLC, 플랫폼, 평점, 현재 Steam 가격을 조회합니다. 게임마다 결과 또는 오류를 반환합니다.",
+  ".parameters.appIds": "조회할 Steam AppID의 정수 목록입니다.",
+  ".variables.result": "조회 결과"
 }
