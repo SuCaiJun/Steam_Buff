@@ -145,10 +145,13 @@
   }
   function approvalRows(message, category) {
     const rows = [];
-    const { appIds, term, nickname, searchProvider, steamId, steamAccountId, country, estimatedSubtotal, walletBalance, query } = message.parameters;
+    const { appIds, term, nickname, searchProvider, steamId, steamAccountId, country, estimatedSubtotal, walletBalance, query,
+      tutorialPostId, tutorialPage } = message.parameters;
     if (searchProvider) rows.push([text("settings.ai.provider", "供应商"), searchProviderName(searchProvider)]);
     if (appIds?.length && !message.items.length) rows.push([text("ai_chat_approval_app_id", "当前查询 AppID"), appIds.join(", ")]);
     if (term) rows.push([text("ai_chat_approval_keyword", "搜索词"), term]);
+    if (tutorialPostId) rows.push([text("ai_chat_tutorial_post_id", "文章 ID"), String(tutorialPostId)]);
+    if (tutorialPage) rows.push([text("ai_chat_tutorial_page", "页码"), String(tutorialPage)]);
     if (nickname) rows.push([text("ai_chat_approval_friend_nickname", "好友昵称"), nickname]);
     if (steamId) rows.push(["SteamID64", steamId]);
     if (steamAccountId && steamAccountId !== steamId)
@@ -490,10 +493,49 @@
       !url.username && !url.password ? url.href : null;
   }
 
-  /** 根据解析 token 更新允许的节点，保留仍匹配的文本、链接和滚动容器。 */
-  function renderMarkdown(root, tokens) {
+  function tutorialImage(entry) {
+    if (!entry) return null;
+    const href = markdownLink(entry.url);
+    if (!href) return null;
+    const { origin, pathname } = new URL(href);
+    if (![STConfig.urls.siteOrigin, STConfig.urls.siteMediaOrigin].includes(origin) ||
+        !/\.(?:png|jpe?g|webp|gif|avif)$/i.test(pathname)) return null;
+    return { ...entry, href };
+  }
+
+  function showTutorialImage(figure, entry, description) {
+    if (figure.dataset.imageId === entry.id && figure.firstElementChild?.getAttribute("src") === entry.href) return;
+    const image = document.createElement("img");
+    const note = document.createElement("span");
+    note.className = "tutorial-image-error";
+    note.hidden = true;
+    note.textContent = text("ai_chat_tutorial_image_failed", "教程截图加载失败。");
+    image.alt = entry.alt || description || entry.caption || text("ai_chat_tutorial_image", "教程截图");
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("error", () => {
+      image.classList.add("tutorial-image-unavailable");
+      note.hidden = false;
+    }, { once: true });
+    figure.className = "tutorial-image";
+    figure.dataset.imageId = entry.id;
+    figure.setAttribute("role", "figure");
+    figure.replaceChildren(image, note);
+    if (entry.caption) {
+      const caption = document.createElement("span");
+      caption.className = "tutorial-image-caption";
+      caption.textContent = entry.caption;
+      figure.append(caption);
+    }
+    image.src = entry.href;
+  }
+
+  /** 根据解析 token 更新允许的节点，只有当前回复真实引用的教程图片可加载 */
+  function renderMarkdown(root, tokens, images = []) {
     let parent = root;
     let next = parent.firstChild;
+    const media = images.length ? new Map(images.map(item => [item.id, item])) : null;
 
     function place(tag) {
       const current = next;
@@ -519,6 +561,14 @@
         if (token.type === "inline") {
           render(token.children);
         } else if (["text", "text_special", "image"].includes(token.type)) {
+          if (token.type === "image" && media) {
+            const reference = /^tutorial-image:([1-9]\d*-[1-9]\d*)$/.exec(token.attrGet("src"))?.[1];
+            const entry = tutorialImage(media.get(reference));
+            if (entry) {
+              showTutorialImage(place("span"), entry, token.content);
+              continue;
+            }
+          }
           const node = place();
           if (node.data !== token.content) node.data = token.content;
         } else if (token.type === "softbreak" || token.type === "hardbreak") {
@@ -582,10 +632,10 @@
     return value != null && Number.isFinite(date.getTime()) ? date.toLocaleString(STI18n.intlLocale()) : "";
   };
 
-  function replyText(parent, value, before = null) {
+  function replyText(parent, value, before = null, images) {
     const prose = document.createElement("div");
     prose.className = "message-markdown";
-    renderMarkdown(prose, markdown.parse(value, {}));
+    renderMarkdown(prose, markdown.parse(value, {}), images);
     parent.insertBefore(prose, before);
   }
 
@@ -639,7 +689,9 @@
     const href = markdownLink(source.url);
     if (!href) return null;
     const url = new URL(href);
-    if (source.kind !== "web-search" && (url.protocol !== "https:" || !["store.steampowered.com", "isthereanydeal.com"].includes(url.hostname)))
+    if (source.kind === "tutorial") {
+      if (url.origin !== STConfig.urls.siteOrigin) return null;
+    } else if (source.kind !== "web-search" && (url.protocol !== "https:" || !["store.steampowered.com", "isthereanydeal.com"].includes(url.hostname)))
       return null;
     const link = document.createElement("a");
     STConfig.externalNavigation.applyToLink(link, href);
@@ -1082,7 +1134,7 @@
         const { body } = replyProcess(content, null, message.elapsedMs, Boolean(message.interrupted));
         appendSavedSteps(body, message);
       }
-      if (message.content?.trim()) replyText(content, message.content);
+      if (message.content?.trim()) replyText(content, message.content, null, message.tutorialImages);
       if (!message.interrupted) appendReceipts(content, message);
       appendToolIssues(content, message.steps ?? [], message.interrupted);
       if (message.interrupted) {
@@ -1716,6 +1768,14 @@
       CHAT_HISTORY_LIMIT: ["ai_chat_history_limit", "此会话已达到存储上限，请新建会话。"],
       CHAT_SERVICE_CHANGED: ["ai_chat_service_changed", "AI 模型设置已更新，请重新选择后再试。"],
       CHAT_MODEL_LIST_READ_FAILED: ["ai_chat_model_list_read_failed", "读取模型列表失败。"],
+      CHAT_TUTORIAL_NOT_FOUND: ["ai_chat_tutorial_not_found", "找不到可公开读取的素材君教程。"],
+      CHAT_TUTORIAL_UNAVAILABLE: ["ai_chat_tutorial_unavailable", "素材君教程服务暂不可用。"],
+      CHAT_TUTORIAL_RESPONSE_INVALID: ["ai_chat_tutorial_response_invalid", "素材君教程接口返回格式异常。"],
+      CHAT_TUTORIAL_PAGE_INVALID: ["ai_chat_tutorial_page_invalid", "教程页码无效。"],
+      CHAT_TUTORIAL_PAGE_OUT_OF_RANGE: ["ai_chat_tutorial_page_out_of_range", "教程没有这一页。"],
+      CHAT_TUTORIAL_SUPPORT_UNAVAILABLE: ["ai_chat_tutorial_support_unavailable", "站点的 QQ Bot 支持库尚未就绪。"],
+      CHAT_TUTORIAL_CATEGORIES_UNAVAILABLE: ["ai_chat_tutorial_categories_unavailable", "站点尚未配置公开的教程分类。"],
+      CHAT_TUTORIAL_SEARCH_UNAVAILABLE: ["ai_chat_tutorial_search_unavailable", "站点的 Meilisearch 教程搜索暂不可用。"],
       CHAT_COMPACTION_UNAVAILABLE: ["ai_chat_compaction_unavailable", "当前没有可压缩的完整旧对话。"],
       CHAT_COMPACTION_TOO_LARGE: ["ai_chat_compaction_too_large", "旧对话超出单次摘要请求的长度限制。原记录已保留。"],
       CHAT_IMAGE_INVALID: ["ai_chat_image_invalid", "无法发送图片，请检查文件类型和大小。"],
@@ -1857,18 +1917,18 @@
       previewSource = liveSource;
     }
 
-    function finishText(value = liveSource, parent = content) {
+    function finishText(value = liveSource, parent = content, images) {
       const prose = liveText;
       liveText = null;
       liveSource = previewSource = "";
       if (!value?.trim()) {
         prose?.remove();
       } else if (prose) {
-        renderMarkdown(prose, markdown.parse(value, {}));
+        renderMarkdown(prose, markdown.parse(value, {}), images);
         prose.classList.remove("reply-stream");
         if (parent !== content) parent.append(prose);
       } else {
-        replyText(parent, value, parent === content ? notice : null);
+        replyText(parent, value, parent === content ? notice : null, images);
       }
     }
 
@@ -1910,7 +1970,7 @@
           notice.textContent = text(...toolStates.running);
           continue;
         }
-        if (step.source?.url && !sources.some(source => !source.kind && source.url === step.source.url)) sources.push(step.source);
+        if (step.source?.url && !sources.some(source => source.kind === step.source.kind && source.url === step.source.url)) sources.push(step.source);
         for (const source of update.webSources ?? [])
           if (!sources.some(item => item.kind === "web-search" && item.reference === source.reference)) sources.push(source);
         const existing = tools.get(index)?.activity;
@@ -1953,8 +2013,8 @@
         notice.removeAttribute("data-phase");
         if (interrupted) {
           finishText(undefined, timeline.childElementCount ? timeline : content);
-          if (answer?.content?.trim()) replyText(content, answer.content, notice);
-        } else finishText(answer?.content);
+          if (answer?.content?.trim()) replyText(content, answer.content, notice, answer.tutorialImages);
+        } else finishText(answer?.content, content, answer?.tutorialImages);
         const references = answer ? [...(answer.sources ?? []), ...sources.filter(source => source.transient)] : sources;
         if (references.some(source => source.transient)) references.sort((a, b) => a.reference - b.reference);
         const resumed = error ? undefined : previous;

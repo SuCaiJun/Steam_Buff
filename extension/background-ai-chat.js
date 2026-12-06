@@ -657,6 +657,46 @@
     return { status: "ok", results };
   }
 
+  async function runTutorial(tool, args, mode, signal, requestApproval, onStart) {
+    if (mode === "ask" && !await requestApproval({
+      toolId: tool.id, items: [],
+      operations: [{ kind: "network", method: "GET", origin: root.STConfig.urls.siteOrigin }],
+      parameters: { term: args.keyword, tutorialPostId: args.postId, tutorialPage: args.page },
+    })) return declinedTool();
+    signal.throwIfAborted();
+    if (!await root.STSystemTools.enabled(tool.id)) throw fault("CHAT_TOOL_NOT_ALLOWED", "素材君教程工具已暂停");
+    signal.throwIfAborted();
+    onStart();
+    return tool.run(args, signal);
+  }
+
+  /** 教程正文只供当轮模型整理。历史保留文章定位、分页和已经引用的截图 */
+  function tutorialResult(turn, value) {
+    const { blocks, items, ...retained } = value;
+    const sources = [];
+    const checkedAt = new Date().toISOString();
+    for (const article of items ?? [value.article]) {
+      const { url, title: name } = article;
+      if (!turn.sources.has(url)) turn.sources.set(url, { url, name, checkedAt, kind: "tutorial", reference: turn.sources.size + 1 });
+      sources.push(turn.sources.get(url));
+    }
+    if (items) {
+      retained.items = items.map(({ postId, title, url }) => ({ postId, title, url }));
+      return { model: value, retained, sources };
+    }
+    const publicBlocks = blocks.map(block => {
+      if (block.type !== "image") return block;
+      const { url, ...reference } = block;
+      turn.tutorialImages.set(reference.id, { ...reference, url });
+      return reference;
+    });
+    return {
+      model: { ...retained, blocks: publicBlocks },
+      retained: { ...retained, note: "教程正文按文章 ID 重新读取。" },
+      sources,
+    };
+  }
+
   const sourceKey = source => source.kind === "web-search" ? JSON.stringify([root.STAI.WEB_SEARCH_TOOL_ID, source.url]) : source.url;
 
   function webSearchArguments(raw, search, modelKey) {
@@ -678,7 +718,7 @@
 
   function safeToolHistory(turn) {
     return turn.messages.map(message => {
-      const retained = turn.webToolContext.get(message) ?? message;
+      const retained = turn.retainedToolMessages.get(message) ?? message;
       if (turn.retainReasoning) return retained;
       const { role, content, tool_calls, tool_call_id } = retained;
       return { role, content, ...(tool_calls && { tool_calls }), ...(tool_call_id && { tool_call_id }) };
@@ -879,14 +919,19 @@
     });
     const { wishlist_change } = root.STAI.PROVIDER_TOOL_IDS;
     if (search) definitions.push(model.toolSchema(root.STBackgroundAiSearch.definition));
-    const settingsTool = root.STBackgroundSettingsTool;
-    const settingsEnabled = settingsTool && await root.STSystemTools.enabled(settingsTool.id);
-    if (settingsEnabled) definitions.push(settingsTool.schema());
+    const tutorialTool = root.STBackgroundTutorialTool;
+    const systemTools = new Map([root.STBackgroundSettingsTool, tutorialTool].filter(Boolean).map(tool => [tool.id, tool]));
+    const enabledSystems = new Set();
+    for (const tool of systemTools.values()) {
+      if (!await root.STSystemTools.enabled(tool.id)) continue;
+      enabledSystems.add(tool.id);
+      definitions.push(tool.schema());
+    }
     const toolSize = JSON.stringify(definitions).length;
     const deepSeekBase = root.STConfig.aiProviders.find(provider => provider.id === "deepseek").base;
     const deepSeek = root.STAI.reasoningGateway(service) === "deepseek" ||
       root.STAI.endpoint(service) === new URL("/v1/chat/completions", deepSeekBase).href;
-    const { sources, steps, reasoningSteps, declined, steamSession, requests, receipts, webToolContext } = turn;
+    const { sources, steps, reasoningSteps, declined, steamSession, requests, receipts, retainedToolMessages } = turn;
     turn.detailSecrets = new Set([service.key, search?.apiKey].filter(key => typeof key === "string" && key.length).flatMap(secret => {
       const encoded = new URLSearchParams({ value: secret }).toString().slice("value=".length);
       return [secret, encoded, encoded.replaceAll("+", "%20")];
@@ -973,6 +1018,11 @@
         turn.hasReasoning ||= Object.keys(metadata).length > 0 || calls.some(call => call.extra_content);
         if (!calls.length) {
           const answer = { content, ...displayProgress(turn) };
+          if (turn.tutorialImages.size) {
+            const cited = new Set(Array.from(content.matchAll(/\btutorial-image:([1-9]\d*-[1-9]\d*)\b/g), match => match[1]));
+            const media = [...turn.tutorialImages.values()].filter(image => cited.has(image.id));
+            if (media.length) answer.tutorialImages = media;
+          }
           if (!turn.transientSearchUsed && !turn.walletUsed && !turn.privateToolData && (turn.count || reasoning.retain && turn.hasReasoning)) {
             const continuation = [...safeToolHistory(turn), { role: "assistant", content, ...(reasoning.retain && metadata) }];
             if (JSON.stringify(continuation).length > CONTEXT_LIMIT)
@@ -995,7 +1045,8 @@
         const id = call.function.name;
         const index = turn.count++;
         const webSearch = id === root.STAI.WEB_SEARCH_TOOL_ID;
-        const system = id === settingsTool?.id;
+        const system = systemTools.get(id);
+        const tutorial = system && system === tutorialTool;
         const storeSearch = id === root.STAI.STORE_SEARCH_TOOL_ID;
         const tool = { type: "tool", id: webSearch || system || root.STAI.CHAT_TOOLS.some(item => item.id === id) ? id : null };
         const detailId = crypto.randomUUID();
@@ -1010,11 +1061,13 @@
         const account = accountSpec(id), definition = selected.get(id);
         let args;
         try {
-          if (webSearch ? !search : system ? !settingsEnabled || !await root.STSystemTools.enabled(id)
+          if (webSearch ? !search : system ? !enabledSystems.has(id) || !await root.STSystemTools.enabled(id)
             : !definition || !(await storage.getChatTools()).some(tool => tool.id === id && tool.enabled))
             throw fault("CHAT_TOOL_NOT_ALLOWED", "AI 请求了未启用的工具");
-          args = system ? settingsTool.parse(call.function.arguments) : webSearch
+          args = system ? system.parse(call.function.arguments) : webSearch
             ? webSearchArguments(call.function.arguments, search, service.key) : model.toolArguments(definition, call.function.arguments);
+          if (tutorial && args.keyword && [...turn.detailSecrets, ...turn.walletCodes.values()].some(secret => args.keyword.includes(secret)))
+            throw fault("CHAT_SEARCH_SENSITIVE_QUERY", "教程关键词不能包含访问密钥或充值码");
           current.args = args;
           if (webSearch) tool.search = { provider: search.provider.id, query: args.query };
           if (!account && Object.hasOwn(args, "appId") && !root.STAI.isToolAppId(args.appId))
@@ -1074,7 +1127,8 @@
           return allowed;
         };
         try {
-          if (system) value = await settingsTool.run(args, {
+          if (tutorial) value = await runTutorial(system, args, mode, signal, requestApproval, onStart);
+          else if (system) value = await system.run(args, {
             ...deps.systemSettings, mode, signal, onStart,
             testAi: service => deps.systemSettings.testAi(service, signal),
             discoverAi: service => deps.systemSettings.discoverAi(service, signal),
@@ -1133,6 +1187,8 @@
         } catch (error) {
           signal.throwIfAborted();
           current.error = toolDetailError(error, error.storeFilter ? "steam-store-filter" : current.phase);
+          if (tutorial && error.code !== "CHAT_TUTORIAL_NOT_FOUND")
+            log().warn("tutorial-tool-failed", "素材君教程工具调用失败", { error, phase: current.phase });
           if (webSearch) {
             report({ ...tool, state: "failed", errorCode: error.code });
             throw error;
@@ -1155,7 +1211,8 @@
               !["ACCOUNT_CHANGED", "AI_TOOL_RESPONSE_INVALID", "STEAM_LOGIN_REQUIRED", "STEAM_DATA_UNAVAILABLE", "CHAT_TOOL_INVALID",
                 "WORKFLOW_CONFIG_INVALID", "WORKFLOW_SCRIPT_TIMEOUT", "AUTOMATION_NAME_ACCESS"].includes(error.code))) throw error;
             value = { status: "failed", code: oldQuery ? "WORKFLOW_QUERY_RECONFIGURE"
-              : error.code || (system ? "SYSTEM_SETTING_FAILED" : "STEAM_DATA_UNAVAILABLE"), reason: detailText(turn, error.message) };
+              : error.code || (tutorial ? "CHAT_TUTORIAL_UNAVAILABLE" : system ? "SYSTEM_SETTING_FAILED" : "STEAM_DATA_UNAVAILABLE"),
+            reason: detailText(turn, error.message) };
             if (error.code === "STEAM_CART_READ_HTTP" && Number.isInteger(error.status)) value.httpStatus = error.status;
             if (error.code === "STEAM_CART_READ_RESULT" && Number.isInteger(error.steamResult)) value.steamResult = error.steamResult;
           }
@@ -1183,12 +1240,22 @@
           const message = { role: "tool", tool_call_id: call.id, content: JSON.stringify({
             ...state, ...(results && { results: searchResults }),
           }) };
-          if (results) webToolContext.set(message, { ...message, content: JSON.stringify({
+          if (results) retainedToolMessages.set(message, { ...message, content: JSON.stringify({
             status: "ok", resultCount: results.length, note: "Earlier web search. Results are available only during that turn.",
           }) });
           if (state.code && !current.error) current.error = { phase: current.phase, code: state.code, message: state.reason };
           recordResult(message, step, output, Boolean(results));
           report(step, webSources);
+          continue;
+        }
+        if (tutorial && (value.status === "ok" || value.status === "empty")) {
+          const result = tutorialResult(turn, value);
+          const step = { ...tool, state: "done", ...(value.article && { source: result.sources[0] }) };
+          const message = { role: "tool", tool_call_id: call.id, content: JSON.stringify(result.model) };
+          retainedToolMessages.set(message, { ...message, content: JSON.stringify(result.retained) });
+          remember(step);
+          recordResult(message, step, result.retained);
+          report(step);
           continue;
         }
         // 商店搜索的 URL 和 term 会包含模型传入的搜索词，可能引用了仅当轮使用的摘录。
@@ -1355,7 +1422,8 @@
       steps: [...(previous?.steps ?? [])],
       reasoningSteps: [...(previous?.reasoningSteps ?? [])],
       sources: new Map((previous?.sources ?? []).map(source => [sourceKey(source), source])),
-      webToolContext: new Map(),
+      retainedToolMessages: new Map(),
+      tutorialImages: new Map((resume?.tutorialImages ?? []).map(image => [image.id, image])),
       walletCodes: new Map(),
       walletUsed: false,
       toolDetails: new Map(),
@@ -1653,6 +1721,7 @@
           }
           answer.resume = { ...identity, displayLanguage, messages: safeToolHistory(turn), count: turn.count,
             requests, declined: [...turn.declined], writeKeys: [...turn.writeKeys],
+            ...(turn.tutorialImages.size && { tutorialImages: [...turn.tutorialImages.values()] }),
             toolRevision: turn.toolRevision, hasReasoning: turn.hasReasoning, afterCompaction,
             ...(turn.nearContextLimit && { nearContextLimitAt: summary?.through ?? 0 }),
             steamOwner: [...nativeOwners][0], storeOwner: [...storeOwners][0],

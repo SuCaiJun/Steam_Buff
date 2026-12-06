@@ -13,12 +13,19 @@
   "use strict";
 
   const SETTINGS_ID = "system-settings";
+  const TUTORIALS_ID = "system-tutorials";
   const definitions = Object.freeze([Object.freeze({
     id: SETTINGS_ID,
     nameKey: "ai_systemTool_settingsName",
     name: "设置中心管理",
     descriptionKey: "ai_systemTool_settingsDescription",
     description: "查询和修改设置中心的设置。",
+  }), Object.freeze({
+    id: TUTORIALS_ID,
+    nameKey: "ai_systemTool_tutorialsName",
+    name: "搜索素材君教程",
+    descriptionKey: "ai_systemTool_tutorialsDescription",
+    description: "按关键词或文章 ID 查询素材君的公开教程与操作截图。",
   })]);
   const keyOf = id => "steam_buff_system_tool_enabled:" + id;
   const find = id => definitions.find(item => item.id === id);
@@ -57,5 +64,5 @@
     return value;
   }
 
-  root.STSystemTools = Object.freeze({ SETTINGS_ID, find, name, list, enabled, setEnabled });
+  root.STSystemTools = Object.freeze({ SETTINGS_ID, TUTORIALS_ID, find, name, list, enabled, setEnabled });
 })(globalThis);

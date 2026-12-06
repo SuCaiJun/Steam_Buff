@@ -16389,6 +16389,48 @@
   "workflow_tool_factory": {
     "message": "原廠預設"
   },
+  "ai_systemTool_tutorialsName": {
+    "message": "搜尋素材君教學"
+  },
+  "ai_systemTool_tutorialsDescription": {
+    "message": "依關鍵字或文章 ID 查詢素材君的公開教學與操作截圖。"
+  },
+  "ai_chat_tutorial_post_id": {
+    "message": "文章 ID"
+  },
+  "ai_chat_tutorial_page": {
+    "message": "頁碼"
+  },
+  "ai_chat_tutorial_image": {
+    "message": "教學截圖"
+  },
+  "ai_chat_tutorial_not_found": {
+    "message": "找不到可公開閱讀的素材君教學。"
+  },
+  "ai_chat_tutorial_unavailable": {
+    "message": "素材君教學服務暫時無法使用。"
+  },
+  "ai_chat_tutorial_response_invalid": {
+    "message": "素材君教學服務傳回的格式有誤。"
+  },
+  "ai_chat_tutorial_page_invalid": {
+    "message": "教學頁碼有誤。"
+  },
+  "ai_chat_tutorial_page_out_of_range": {
+    "message": "教學沒有這一頁。"
+  },
+  "ai_chat_tutorial_support_unavailable": {
+    "message": "網站的 QQ Bot 支援庫尚未就緒。"
+  },
+  "ai_chat_tutorial_categories_unavailable": {
+    "message": "網站尚未設定公開的教學分類。"
+  },
+  "ai_chat_tutorial_search_unavailable": {
+    "message": "網站的 Meilisearch 教學搜尋暫時無法使用。"
+  },
+  "ai_chat_tutorial_image_failed": {
+    "message": "教學截圖載入失敗。"
+  },
   "ai_systemTool_settingsName": {
     "message": "設定中心管理"
   },

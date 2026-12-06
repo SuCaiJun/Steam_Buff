@@ -437,6 +437,10 @@ summary { cursor: pointer; padding: 4px 2px; }
 .message-markdown table { display: block; max-inline-size: 100%; overflow-x: auto; border-collapse: collapse; }
 .message-markdown :is(td, th) { padding: 4px 8px; border: 1px solid var(--st-dialog-border); text-align: start; }
 .message-markdown hr { border: 0; border-block-start: 1px solid var(--st-dialog-border); }
+.message-markdown .tutorial-image { display: block; margin-block: 0.6em; }
+.tutorial-image > img { display: block; max-inline-size: 100%; block-size: auto; border-radius: var(--st-control-radius); }
+.tutorial-image-error, .tutorial-image-caption { display: block; margin-block-start: 4px; color: var(--st-color-text-secondary); }
+.tutorial-image-error[hidden], .tutorial-image > .tutorial-image-unavailable { display: none; }
 .message-markdown > :first-child { margin-block-start: 0; }
 .message-markdown > :last-child { margin-block-end: 0; }
 :is(.desktop-chat, .web-chat) .message-avatar {

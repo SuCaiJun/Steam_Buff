@@ -18,6 +18,7 @@
   const PROTOCOL = "https:";
   const HOSTS = Object.freeze({
     site: "www.sucaijun.com",
+    siteMedia: "img.sucaijun.com",
     api: "api.sucaijun.com",
     subscriptionInfo: "aligueler.com",
     isthereanydeal: "api.isthereanydeal.com",
@@ -63,6 +64,7 @@
 
   const ORIGINS = Object.freeze({
     site: origin(HOSTS.site),
+    siteMedia: origin(HOSTS.siteMedia),
     api: origin(HOSTS.api),
     subscriptionInfo: origin(HOSTS.subscriptionInfo),
     isthereanydeal: origin(HOSTS.isthereanydeal),
@@ -403,11 +405,13 @@
   const onboardingWizard = join(ORIGINS.onboarding, onboardingPath);
   const urls = Object.freeze({
     siteOrigin: ORIGINS.site,
+    siteMediaOrigin: ORIGINS.siteMedia,
     apiOrigin: ORIGINS.api,
     steamStoreOrigin: ORIGINS.steamStore,
     steamCommunityOrigin: ORIGINS.steamCommunity,
     steamApiOrigin: ORIGINS.steamApi,
     steamBuffBase: STEAM_BUFF_BASE,
+    tutorials: (postId) => join(STEAM_BUFF_BASE, postId === undefined ? "/tutorials" : "/tutorials/" + encoded(postId)),
     steamFestivalsBase: STEAM_FESTIVALS_BASE,
     supporterBase: SUPPORTER_BASE,
     loginAuthBase: LOGIN_AUTH_BASE,

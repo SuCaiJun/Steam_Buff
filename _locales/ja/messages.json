@@ -16389,6 +16389,48 @@
   "workflow_tool_factory": {
     "message": "出荷時のプリセット"
   },
+  "ai_systemTool_tutorialsName": {
+    "message": "素材君のガイドを検索"
+  },
+  "ai_systemTool_tutorialsDescription": {
+    "message": "キーワードまたは記事 ID で素材君の公開ガイドと操作画像を検索します。"
+  },
+  "ai_chat_tutorial_post_id": {
+    "message": "記事 ID"
+  },
+  "ai_chat_tutorial_page": {
+    "message": "ページ"
+  },
+  "ai_chat_tutorial_image": {
+    "message": "ガイドのスクリーンショット"
+  },
+  "ai_chat_tutorial_not_found": {
+    "message": "公開されている素材君のガイドが見つかりません。"
+  },
+  "ai_chat_tutorial_unavailable": {
+    "message": "素材君のガイドサービスは一時的に利用できません。"
+  },
+  "ai_chat_tutorial_response_invalid": {
+    "message": "素材君のガイドサービスから不正な応答が返されました。"
+  },
+  "ai_chat_tutorial_page_invalid": {
+    "message": "ガイドのページ番号が無効です。"
+  },
+  "ai_chat_tutorial_page_out_of_range": {
+    "message": "ガイドにそのページはありません。"
+  },
+  "ai_chat_tutorial_support_unavailable": {
+    "message": "サイトの QQ Bot サポートライブラリは現在利用できません。"
+  },
+  "ai_chat_tutorial_categories_unavailable": {
+    "message": "サイトに公開ガイドのカテゴリーが設定されていません。"
+  },
+  "ai_chat_tutorial_search_unavailable": {
+    "message": "サイトの Meilisearch ガイド検索は一時的に利用できません。"
+  },
+  "ai_chat_tutorial_image_failed": {
+    "message": "ガイドの画像を読み込めませんでした。"
+  },
   "ai_systemTool_settingsName": {
     "message": "設定の管理"
   },

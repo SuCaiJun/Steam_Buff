@@ -16389,6 +16389,48 @@
   "workflow_tool_factory": {
     "message": "Factory preset"
   },
+  "ai_systemTool_tutorialsName": {
+    "message": "Search Sucaijun guides"
+  },
+  "ai_systemTool_tutorialsDescription": {
+    "message": "Find public guides and screenshots on Sucaijun by keyword or article ID."
+  },
+  "ai_chat_tutorial_post_id": {
+    "message": "Article ID"
+  },
+  "ai_chat_tutorial_page": {
+    "message": "Page"
+  },
+  "ai_chat_tutorial_image": {
+    "message": "Guide screenshot"
+  },
+  "ai_chat_tutorial_not_found": {
+    "message": "This Sucaijun guide is unavailable to the public."
+  },
+  "ai_chat_tutorial_unavailable": {
+    "message": "The Sucaijun guide service is temporarily unavailable."
+  },
+  "ai_chat_tutorial_response_invalid": {
+    "message": "The Sucaijun guide service returned an invalid response."
+  },
+  "ai_chat_tutorial_page_invalid": {
+    "message": "The guide page number is invalid."
+  },
+  "ai_chat_tutorial_page_out_of_range": {
+    "message": "The guide has no such page."
+  },
+  "ai_chat_tutorial_support_unavailable": {
+    "message": "The site’s QQ Bot support library is unavailable."
+  },
+  "ai_chat_tutorial_categories_unavailable": {
+    "message": "The site has no public guide categories configured."
+  },
+  "ai_chat_tutorial_search_unavailable": {
+    "message": "The site’s Meilisearch guide search is temporarily unavailable."
+  },
+  "ai_chat_tutorial_image_failed": {
+    "message": "The guide screenshot could not be loaded."
+  },
   "ai_systemTool_settingsName": {
     "message": "Manage Settings"
   },
