@@ -129,8 +129,11 @@
     }
 
     let thirdPartyVisible = false;
+    let disposeMyData;
 
     function callPanelClose() {
+      disposeMyData?.();
+      disposeMyData = undefined;
       if (thirdPartyVisible) panels.thirdPartyServices().unmountSteamForm();
       thirdPartyVisible = false;
     }
@@ -288,6 +291,7 @@
 
     function afterRender(shadow) {
       const active = getActiveCat();
+      if (root.STSettingsMyData.has(active)) disposeMyData = root.STSettingsMyData.mount(shadow, active, pageCtx(shadow));
       if (active === "automation") automationReady = root.STWorkflowView.mount(shadow, pageCtx(shadow));
       if (active === "custom-names" || active === "translate") {
         void root.STWorkflowView.mountTaskBindings(shadow, pageCtx(shadow));

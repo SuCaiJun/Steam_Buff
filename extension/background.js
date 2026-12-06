@@ -3137,6 +3137,23 @@
     });
   }
 
+  const CHAT_HISTORY_ALARM = "steam-buff-chat-history-cleanup";
+
+  async function cleanChatHistory() {
+    try {
+      const removed = await globalThis.STBackgroundAiChat.cleanupExpired();
+      if (removed) backgroundLogger("ai-chat").info("chat-history-expired", "已清理过期 AI 会话", { removedCount: removed });
+    } catch (error) {
+      logError("ai-chat", "chat-history-cleanup-failed", "清理过期 AI 会话失败", error);
+    }
+  }
+
+  async function ensureChatHistoryAlarm() {
+    if (await getAlarm(CHAT_HISTORY_ALARM)) return;
+    await chrome.alarms.create(CHAT_HISTORY_ALARM, { delayInMinutes: 24 * 60, periodInMinutes: 24 * 60 });
+    await cleanChatHistory();
+  }
+
   function translateTarget(sender) {
     const tabId = sender?.tab?.id;
     const frameId = sender?.frameId;
@@ -4286,6 +4303,25 @@
     [ONBOARDING_OPEN_SETTINGS_MESSAGE]: openOnboardingSettings,
     [SETTINGS_OPEN_MESSAGE]: openSettingsFromWeb,
     SETTINGS_CENTER_READY: settingsCenterReady,
+    async SETTINGS_LOCAL_DATA(request, sender, respond) {
+      if (!isSettingsSender(sender)) throw new Error("我的数据请求来源无效");
+      const { action, page, search, appId } = request;
+      try {
+        let value;
+        if (action === "chat-remove") await globalThis.STBackgroundAiChat.remove(request.id);
+        else {
+          if (!Number.isSafeInteger(page) || page < 1 || typeof search !== "string") throw new TypeError("数据列表参数无效");
+          if (action === "chat-list") value = await globalThis.STBackgroundAiChat.historyList(page, search);
+          else if (action === "achievements" && (appId === undefined || (Number.isSafeInteger(appId) && appId > 0)))
+            value = await globalThis.STAchievementTranslationStore.listPage(page, search, appId);
+          else throw new TypeError("数据列表请求无效");
+        }
+        respond({ success: true, value });
+      } catch (error) {
+        logError("settings", "my-data-local-failed", "本机数据操作失败", error);
+        respond({ success: false, code: error.code, error: error.message });
+      }
+    },
     async SYSTEM_SETTINGS_ACCOUNT(request, sender, respond) {
       if (!isSettingsSender(sender)) throw new Error("账号操作来源无效");
       respond({ success: true, value: await globalThis.STBackgroundSettingsManagement.accountMessage(request, sender) });
@@ -4576,8 +4612,12 @@
   });
   chrome.runtime.onStartup.addListener(() => {
     injectSoon();
+    void cleanChatHistory();
   });
   chrome.alarms?.onAlarm?.addListener(handleAiForecastSessionCleanupAlarm);
+  chrome.alarms?.onAlarm?.addListener(alarm => {
+    if (alarm.name === CHAT_HISTORY_ALARM) void cleanChatHistory();
+  });
   chrome.tabs?.onCreated?.addListener(injectTabSoon);
   chrome.tabs?.onUpdated?.addListener((_tabId, _changeInfo, tab) => injectTabSoon(tab));
   chrome.tabs?.onRemoved?.addListener(handleAiPermissionTabRemoved);
@@ -4586,6 +4626,9 @@
   bindGlobalLoggers();
   ensureAiForecastSessionCleanupAlarm().catch((error) => {
     logError("ai", "ai-forecast-session-cleanup-alarm-failed", "AI 预测会话清理任务创建失败", error);
+  });
+  ensureChatHistoryAlarm().catch(error => {
+    logError("ai-chat", "chat-history-alarm-failed", "AI 会话清理任务创建失败", error);
   });
   // 日志初始化只影响诊断能力，原有启动注入仍继续执行
   globalThis.STBackgroundLogger.initialize()

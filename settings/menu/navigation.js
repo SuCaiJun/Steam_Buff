@@ -62,6 +62,11 @@
     ]]]],
     ["automation", "自动化", "sitemap"],
     ["third-party-services", "第三方服务", "link", [["data-services", "", ["third-party-services"]]]],
+    ["my-names", "云端自定义名称", "tag"],
+    ["my-achievements", "成就翻译", "trophy"],
+    ["my-chats", "AI 聊天记录", "messages"],
+    ["my-notes", "游戏备注", "notebook"],
+    ["my-price-monitors", "价格监控", "bell"],
     ["sync-backup", "同步与备份", "database"],
     ["about", "关于", "article"],
   ];
@@ -69,6 +74,7 @@
     { key: "common", name: "常用", ids: ["general", "account"] },
     { key: "games", name: "游戏", ids: ["custom-names", "game-info", "prices", "purchases", "review-filter", "downloads"] },
     { key: "tools", name: "工具与服务", ids: ["translate", "ai-services", "automation", "third-party-services"] },
+    { key: "my-data", name: "我的数据", ids: ["my-names", "my-achievements", "my-chats", "my-notes", "my-price-monitors"] },
     { key: "data", name: "数据与支持", ids: ["sync-backup", "about"] },
   ];
   const panelKinds = new Set(["review-filter", "translate", "ai-services", "third-party-services"]);

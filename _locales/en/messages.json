@@ -8,6 +8,173 @@
   "settings_nav_group_tools": {
     "message": "Tools and services"
   },
+  "settings_nav_group_my_data": {
+    "message": "My data"
+  },
+  "settings_nav_page_my_names": {
+    "message": "Cloud custom names"
+  },
+  "settings_nav_page_my_achievements": {
+    "message": "Achievement translations"
+  },
+  "settings_nav_page_my_chats": {
+    "message": "AI chat history"
+  },
+  "settings_nav_page_my_notes": {
+    "message": "Game notes"
+  },
+  "settings_nav_page_my_price_monitors": {
+    "message": "Price monitors"
+  },
+  "settings_myData_search": {
+    "message": "Search records"
+  },
+  "settings_myData_pagination": {
+    "message": "Pagination"
+  },
+  "settings_myData_previous": {
+    "message": "Previous"
+  },
+  "settings_myData_next": {
+    "message": "Next"
+  },
+  "settings_myData_steamName": {
+    "message": "Steam name"
+  },
+  "settings_myData_aliases": {
+    "message": "Aliases"
+  },
+  "settings_myData_mnemonic": {
+    "message": "Initials"
+  },
+  "settings_myData_pinyin": {
+    "message": "Pinyin"
+  },
+  "settings_myData_updated": {
+    "message": "Updated"
+  },
+  "settings_myData_note": {
+    "message": "Note"
+  },
+  "settings_myData_discount": {
+    "message": "$value$% off",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_game": {
+    "message": "Game"
+  },
+  "settings_myData_package": {
+    "message": "Package"
+  },
+  "settings_myData_bundle": {
+    "message": "Bundle"
+  },
+  "settings_myData_item": {
+    "message": "Item"
+  },
+  "settings_myData_email": {
+    "message": "Email"
+  },
+  "settings_myData_reminder": {
+    "message": "Notifications"
+  },
+  "settings_myData_reminderTime": {
+    "message": "Notification time"
+  },
+  "settings_myData_original": {
+    "message": "Original achievement"
+  },
+  "settings_myData_translation": {
+    "message": "Saved translation"
+  },
+  "settings_myData_language": {
+    "message": "Target language"
+  },
+  "settings_myData_source": {
+    "message": "Translation source"
+  },
+  "settings_myData_manual": {
+    "message": "Manual"
+  },
+  "settings_myData_readFailed": {
+    "message": "Could not load records"
+  },
+  "settings_myData_login": {
+    "message": "Sign in to Steam Buff first."
+  },
+  "settings_myData_accountChanged": {
+    "message": "The account changed. Try again."
+  },
+  "settings_myData_retention": {
+    "message": "Chats are permanently deleted after 7 days without sending a message or resuming a reply."
+  },
+  "settings_myData_expires": {
+    "message": "Expires $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_openChat": {
+    "message": "Open chat"
+  },
+  "settings_myData_deleteChat": {
+    "message": "Permanently delete chat"
+  },
+  "settings_myData_deleteNotice": {
+    "message": "The chat and its tool details will be permanently deleted."
+  },
+  "settings_myData_busy": {
+    "message": "Wait until this chat finishes responding before deleting it."
+  },
+  "settings_myData_achievementCount": {
+    "message": "$achievements$ achievements · $groups$ groups",
+    "placeholders": {
+      "achievements": {
+        "content": "$1"
+      },
+      "groups": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_myData_invalid": {
+    "message": "The list response has an invalid format."
+  },
+  "settings_myData_pageCount": {
+    "message": "Page $page$ of $last$ · $total$ records",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "last": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "settings_myData_empty": {
+    "message": "No records yet."
+  },
+  "settings_myData_noMatch": {
+    "message": "No matching records."
+  },
+  "settings_myData_forbidden": {
+    "message": "This account does not have permission to view these records."
+  },
+  "ai_chat_history_gone": {
+    "message": "This chat has been cleared or deleted."
+  },
+  "ai_chat_history_limit": {
+    "message": "This chat has reached its storage limit. Start a new chat."
+  },
   "settings_nav_group_data": {
     "message": "Data and support"
   },

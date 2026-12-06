@@ -8,6 +8,173 @@
   "settings_nav_group_tools": {
     "message": "工具与服务"
   },
+  "settings_nav_group_my_data": {
+    "message": "我的数据"
+  },
+  "settings_nav_page_my_names": {
+    "message": "云端自定义名称"
+  },
+  "settings_nav_page_my_achievements": {
+    "message": "成就翻译"
+  },
+  "settings_nav_page_my_chats": {
+    "message": "AI 聊天记录"
+  },
+  "settings_nav_page_my_notes": {
+    "message": "游戏备注"
+  },
+  "settings_nav_page_my_price_monitors": {
+    "message": "价格监控"
+  },
+  "settings_myData_search": {
+    "message": "搜索记录"
+  },
+  "settings_myData_pagination": {
+    "message": "分页"
+  },
+  "settings_myData_previous": {
+    "message": "上一页"
+  },
+  "settings_myData_next": {
+    "message": "下一页"
+  },
+  "settings_myData_steamName": {
+    "message": "Steam 名称"
+  },
+  "settings_myData_aliases": {
+    "message": "别名"
+  },
+  "settings_myData_mnemonic": {
+    "message": "助记符"
+  },
+  "settings_myData_pinyin": {
+    "message": "拼音"
+  },
+  "settings_myData_updated": {
+    "message": "更新时间"
+  },
+  "settings_myData_note": {
+    "message": "备注"
+  },
+  "settings_myData_discount": {
+    "message": "降价 $value$%",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_game": {
+    "message": "游戏"
+  },
+  "settings_myData_package": {
+    "message": "购买包"
+  },
+  "settings_myData_bundle": {
+    "message": "捆绑包"
+  },
+  "settings_myData_item": {
+    "message": "商品"
+  },
+  "settings_myData_email": {
+    "message": "邮件"
+  },
+  "settings_myData_reminder": {
+    "message": "提醒"
+  },
+  "settings_myData_reminderTime": {
+    "message": "提醒时间"
+  },
+  "settings_myData_original": {
+    "message": "成就原文"
+  },
+  "settings_myData_translation": {
+    "message": "已保存译文"
+  },
+  "settings_myData_language": {
+    "message": "目标语言"
+  },
+  "settings_myData_source": {
+    "message": "翻译来源"
+  },
+  "settings_myData_manual": {
+    "message": "手动"
+  },
+  "settings_myData_readFailed": {
+    "message": "读取记录失败"
+  },
+  "settings_myData_login": {
+    "message": "请先登录 Steam Buff。"
+  },
+  "settings_myData_accountChanged": {
+    "message": "账号已切换，请重试。"
+  },
+  "settings_myData_retention": {
+    "message": "超过 7 天没有发送消息或继续生成的会话会永久清理。"
+  },
+  "settings_myData_expires": {
+    "message": "到期时间 $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_openChat": {
+    "message": "打开会话"
+  },
+  "settings_myData_deleteChat": {
+    "message": "永久删除会话"
+  },
+  "settings_myData_deleteNotice": {
+    "message": "会话内容和工具明细将永久删除。"
+  },
+  "settings_myData_busy": {
+    "message": "会话正在生成回复，请结束后再删除。"
+  },
+  "settings_myData_achievementCount": {
+    "message": "$achievements$ 项成就 · $groups$ 个分组",
+    "placeholders": {
+      "achievements": {
+        "content": "$1"
+      },
+      "groups": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_myData_invalid": {
+    "message": "列表响应格式异常。"
+  },
+  "settings_myData_pageCount": {
+    "message": "第 $page$ / $last$ 页，共 $total$ 条",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "last": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "settings_myData_empty": {
+    "message": "暂无记录。"
+  },
+  "settings_myData_noMatch": {
+    "message": "没有符合搜索条件的记录。"
+  },
+  "settings_myData_forbidden": {
+    "message": "当前账号没有读取这类数据的权限。"
+  },
+  "ai_chat_history_gone": {
+    "message": "这条会话已清理或删除。"
+  },
+  "ai_chat_history_limit": {
+    "message": "此会话已达到存储上限，请新建会话。"
+  },
   "settings_nav_group_data": {
     "message": "数据与支持"
   },

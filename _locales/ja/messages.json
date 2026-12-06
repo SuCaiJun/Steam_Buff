@@ -8,6 +8,173 @@
   "settings_nav_group_tools": {
     "message": "ツールとサービス"
   },
+  "settings_nav_group_my_data": {
+    "message": "マイデータ"
+  },
+  "settings_nav_page_my_names": {
+    "message": "クラウドのカスタム名"
+  },
+  "settings_nav_page_my_achievements": {
+    "message": "実績の翻訳"
+  },
+  "settings_nav_page_my_chats": {
+    "message": "AI チャット履歴"
+  },
+  "settings_nav_page_my_notes": {
+    "message": "ゲームメモ"
+  },
+  "settings_nav_page_my_price_monitors": {
+    "message": "価格監視"
+  },
+  "settings_myData_search": {
+    "message": "記録を検索"
+  },
+  "settings_myData_pagination": {
+    "message": "ページ切り替え"
+  },
+  "settings_myData_previous": {
+    "message": "前へ"
+  },
+  "settings_myData_next": {
+    "message": "次へ"
+  },
+  "settings_myData_steamName": {
+    "message": "Steam の名前"
+  },
+  "settings_myData_aliases": {
+    "message": "別名"
+  },
+  "settings_myData_mnemonic": {
+    "message": "頭文字"
+  },
+  "settings_myData_pinyin": {
+    "message": "ピンイン"
+  },
+  "settings_myData_updated": {
+    "message": "更新日時"
+  },
+  "settings_myData_note": {
+    "message": "メモ"
+  },
+  "settings_myData_discount": {
+    "message": "$value$% オフ",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_game": {
+    "message": "ゲーム"
+  },
+  "settings_myData_package": {
+    "message": "パッケージ"
+  },
+  "settings_myData_bundle": {
+    "message": "バンドル"
+  },
+  "settings_myData_item": {
+    "message": "商品"
+  },
+  "settings_myData_email": {
+    "message": "メール"
+  },
+  "settings_myData_reminder": {
+    "message": "通知"
+  },
+  "settings_myData_reminderTime": {
+    "message": "通知時刻"
+  },
+  "settings_myData_original": {
+    "message": "実績の原文"
+  },
+  "settings_myData_translation": {
+    "message": "保存済みの翻訳"
+  },
+  "settings_myData_language": {
+    "message": "翻訳先の言語"
+  },
+  "settings_myData_source": {
+    "message": "翻訳方法"
+  },
+  "settings_myData_manual": {
+    "message": "手動"
+  },
+  "settings_myData_readFailed": {
+    "message": "記録を読み込めませんでした"
+  },
+  "settings_myData_login": {
+    "message": "Steam Buff にログインしてください。"
+  },
+  "settings_myData_accountChanged": {
+    "message": "アカウントが切り替わりました。もう一度お試しください。"
+  },
+  "settings_myData_retention": {
+    "message": "送信や応答の再開が 7 日間ないチャットは完全に削除されます。"
+  },
+  "settings_myData_expires": {
+    "message": "有効期限 $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_openChat": {
+    "message": "チャットを開く"
+  },
+  "settings_myData_deleteChat": {
+    "message": "チャットを完全に削除"
+  },
+  "settings_myData_deleteNotice": {
+    "message": "チャットの内容とツールの詳細が完全に削除されます。"
+  },
+  "settings_myData_busy": {
+    "message": "応答の生成が終わってから削除してください。"
+  },
+  "settings_myData_achievementCount": {
+    "message": "実績 $achievements$ 件 · グループ $groups$ 件",
+    "placeholders": {
+      "achievements": {
+        "content": "$1"
+      },
+      "groups": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_myData_invalid": {
+    "message": "一覧の応答形式が正しくありません。"
+  },
+  "settings_myData_pageCount": {
+    "message": "$page$ / $last$ ページ · 全 $total$ 件",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "last": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "settings_myData_empty": {
+    "message": "記録がありません。"
+  },
+  "settings_myData_noMatch": {
+    "message": "条件に一致する記録がありません。"
+  },
+  "settings_myData_forbidden": {
+    "message": "このアカウントには記録の閲覧権限がありません。"
+  },
+  "ai_chat_history_gone": {
+    "message": "このチャットは削除されました。"
+  },
+  "ai_chat_history_limit": {
+    "message": "このチャットは保存容量の上限に達しました。新しいチャットを開始してください。"
+  },
   "settings_nav_group_data": {
     "message": "データとサポート"
   },

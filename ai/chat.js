@@ -28,6 +28,7 @@
   ]);
   const log = STLoggerFactory.createLogger("settings", "ai-chat");
   const params = new URL(location.href).searchParams;
+  let requestedThread = params.get("thread");
   const desktop = params.get("layout") === "desktop";
   const web = params.get("layout") === "web";
   const pane = desktop || web;
@@ -1692,6 +1693,8 @@
       PROMPT_INVALID: ["ai_chat_prompt_invalid", "所选提示词的请求格式无效，请在「自动化 → 提示词」中修改。"],
       CHAT_BUSY: ["ai_chat_busy", "此对话正在另一个窗口生成。"],
       CHAT_CHANGED: ["ai_chat_changed", "此对话已更新，请查看最新记录后重新发送。"],
+      CHAT_HISTORY_GONE: ["ai_chat_history_gone", "这条会话已清理或删除。"],
+      CHAT_HISTORY_LIMIT: ["ai_chat_history_limit", "此会话已达到存储上限，请新建会话。"],
       CHAT_SERVICE_CHANGED: ["ai_chat_service_changed", "AI 模型设置已更新，请重新选择后再试。"],
       CHAT_MODEL_LIST_READ_FAILED: ["ai_chat_model_list_read_failed", "读取模型列表失败。"],
       CHAT_COMPACTION_UNAVAILABLE: ["ai_chat_compaction_unavailable", "当前没有可压缩的完整旧对话。"],
@@ -2086,8 +2089,13 @@
       if (!searchSettingsChanged && state.search) searchSettings = state.search;
       ({ threads: records, services } = state);
       servicesReadFailed = state.servicesError === "CHAT_MODEL_LIST_READ_FAILED";
-      thread = records.length ? await call("read", { id: records[0].id }) : newThread();
+      const target = requestedThread;
+      requestedThread = null;
+      const chosen = target ? records.find(item => item.id === target) : records[0];
+      const saved = chosen && await call("read", { id: chosen.id });
+      thread = saved || newThread();
       render();
+      if (target && !saved) failed({ code: "CHAT_HISTORY_GONE" });
     })().finally(() => { conversationLoad = null; });
     return conversationLoad;
   }

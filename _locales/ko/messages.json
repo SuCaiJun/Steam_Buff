@@ -8,6 +8,173 @@
   "settings_nav_group_tools": {
     "message": "도구 및 서비스"
   },
+  "settings_nav_group_my_data": {
+    "message": "내 데이터"
+  },
+  "settings_nav_page_my_names": {
+    "message": "클라우드 사용자 지정 이름"
+  },
+  "settings_nav_page_my_achievements": {
+    "message": "도전 과제 번역"
+  },
+  "settings_nav_page_my_chats": {
+    "message": "AI 채팅 기록"
+  },
+  "settings_nav_page_my_notes": {
+    "message": "게임 메모"
+  },
+  "settings_nav_page_my_price_monitors": {
+    "message": "가격 모니터링"
+  },
+  "settings_myData_search": {
+    "message": "기록 검색"
+  },
+  "settings_myData_pagination": {
+    "message": "페이지 이동"
+  },
+  "settings_myData_previous": {
+    "message": "이전"
+  },
+  "settings_myData_next": {
+    "message": "다음"
+  },
+  "settings_myData_steamName": {
+    "message": "Steam 이름"
+  },
+  "settings_myData_aliases": {
+    "message": "별칭"
+  },
+  "settings_myData_mnemonic": {
+    "message": "첫 글자"
+  },
+  "settings_myData_pinyin": {
+    "message": "병음"
+  },
+  "settings_myData_updated": {
+    "message": "수정 시간"
+  },
+  "settings_myData_note": {
+    "message": "메모"
+  },
+  "settings_myData_discount": {
+    "message": "$value$% 할인",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_game": {
+    "message": "게임"
+  },
+  "settings_myData_package": {
+    "message": "패키지"
+  },
+  "settings_myData_bundle": {
+    "message": "번들"
+  },
+  "settings_myData_item": {
+    "message": "상품"
+  },
+  "settings_myData_email": {
+    "message": "이메일"
+  },
+  "settings_myData_reminder": {
+    "message": "알림"
+  },
+  "settings_myData_reminderTime": {
+    "message": "알림 시간"
+  },
+  "settings_myData_original": {
+    "message": "도전 과제 원문"
+  },
+  "settings_myData_translation": {
+    "message": "저장된 번역"
+  },
+  "settings_myData_language": {
+    "message": "대상 언어"
+  },
+  "settings_myData_source": {
+    "message": "번역 방식"
+  },
+  "settings_myData_manual": {
+    "message": "수동"
+  },
+  "settings_myData_readFailed": {
+    "message": "기록을 불러오지 못했습니다"
+  },
+  "settings_myData_login": {
+    "message": "Steam Buff에 먼저 로그인하세요."
+  },
+  "settings_myData_accountChanged": {
+    "message": "계정이 변경되었습니다. 다시 시도하세요."
+  },
+  "settings_myData_retention": {
+    "message": "7일 동안 메시지를 보내거나 응답 생성을 계속하지 않으면 채팅이 영구 삭제됩니다."
+  },
+  "settings_myData_expires": {
+    "message": "만료 $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_openChat": {
+    "message": "채팅 열기"
+  },
+  "settings_myData_deleteChat": {
+    "message": "채팅 영구 삭제"
+  },
+  "settings_myData_deleteNotice": {
+    "message": "채팅 내용과 도구 세부 정보가 영구 삭제됩니다."
+  },
+  "settings_myData_busy": {
+    "message": "채팅 응답이 끝난 후 삭제하세요."
+  },
+  "settings_myData_achievementCount": {
+    "message": "도전 과제 $achievements$개 · 그룹 $groups$개",
+    "placeholders": {
+      "achievements": {
+        "content": "$1"
+      },
+      "groups": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_myData_invalid": {
+    "message": "목록 응답 형식이 올바르지 않습니다."
+  },
+  "settings_myData_pageCount": {
+    "message": "$last$페이지 중 $page$페이지 · 총 $total$개",
+    "placeholders": {
+      "last": {
+        "content": "$1"
+      },
+      "page": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "settings_myData_empty": {
+    "message": "기록이 없습니다."
+  },
+  "settings_myData_noMatch": {
+    "message": "검색 조건에 맞는 기록이 없습니다."
+  },
+  "settings_myData_forbidden": {
+    "message": "이 계정에는 해당 기록을 볼 권한이 없습니다."
+  },
+  "ai_chat_history_gone": {
+    "message": "이 채팅은 삭제되었습니다."
+  },
+  "ai_chat_history_limit": {
+    "message": "채팅 저장 한도에 도달했습니다. 새 채팅을 시작하세요."
+  },
   "settings_nav_group_data": {
     "message": "데이터 및 지원"
   },

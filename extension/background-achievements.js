@@ -18,6 +18,9 @@
   const CLOUD_PENDING = "cloud_pending";
   const openings = new Map();
   let boundOwner;
+  const account = identity => root.STAuthSession.authKey(identity.auth) && /^[1-9]\d{0,19}$/.test(identity.userId) ? identity.userId : "";
+
+  const databaseOwner = meta => cloudRequest(meta.get("owner"));
   function groupItems(rows) {
     for (const row of rows) if (!/^(0|[1-9]\d*)$/.test(row.id) || !Number.isSafeInteger(Number(row.id)) || row.description !== "") throw new TypeError("分组 ID 或名称记录格式无效");
     return rows;
@@ -53,15 +56,70 @@
     return opening;
   }
 
-  async function localDatabase() {
+  async function localDatabase(ownList = false) {
     const [db, identity] = await Promise.all([database(), root.STSettings.storage.getAuthIdentity({ strict: true })]);
-    const owner = root.STAuthSession.authKey(identity.auth) && /^[1-9]\d{0,19}$/.test(identity.userId) ? identity.userId : "";
-    if (!owner) return { db, owner };
-    boundOwner ??= cloudTransaction([CLOUD_META], "readonly", tx => cloudRequest(tx.objectStore(CLOUD_META).get("owner")))
+    const owner = account(identity);
+    if (!owner && !ownList) return { db, owner };
+    boundOwner ??= cloudTransaction([CLOUD_META], "readonly", tx => databaseOwner(tx.objectStore(CLOUD_META)))
       .catch(error => { boundOwner = undefined; throw error; });
     const bound = await boundOwner;
+    if (!owner && bound !== undefined)
+      throw Object.assign(new Error("请登录保存这批成就译文的账号"), { code: "ACHIEVEMENT_ACCOUNT_REQUIRED" });
     // 其他登录账号的编辑保存在独立本地库，避免回到原账号时被携带上传
     return { db: bound !== undefined && bound !== owner ? await database(DATABASE + "-" + owner) : db, owner };
+  }
+
+  async function listPage(page, search, appId) {
+    const { db, owner } = await localDatabase(true);
+    const keyword = search.toLocaleLowerCase();
+    const games = new Map();
+    const matchesPage = [];
+    const size = 50;
+    const offset = (page - 1) * size;
+    const result = await cloudTransaction([STORE, GROUP_STORE, CLOUD_META], "readonly", async tx => {
+      requireOwner(await databaseOwner(tx.objectStore(CLOUD_META)), owner);
+      await Promise.all([STORE, GROUP_STORE].map((name, index) => new Promise((resolve, reject) => {
+        const store = tx.objectStore(name);
+        const request = appId ? store.index("game").openCursor(IDBKeyRange.only(appId)) : store.openCursor();
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) { resolve(); return; }
+          try {
+            const row = cursor.value;
+            if (!row.cleared && (row.translatedTitle || row.translatedDescription)) {
+              const matches = !keyword || [String(row.appId), row.sourceTitle, row.translatedTitle, row.sourceDescription, row.translatedDescription]
+                .some(value => typeof value === "string" && value.toLocaleLowerCase().includes(keyword));
+              if (appId) {
+                if (matches) matchesPage.push({ store: name, id: row.id, updatedAt: row.updatedAt });
+              } else {
+                const game = games.get(row.appId) ?? { appId: row.appId, achievements: 0, groups: 0, updatedAt: 0 };
+                if (index) game.groups++;
+                else game.achievements++;
+                game.updatedAt = Math.max(game.updatedAt, row.updatedAt);
+                game.matches ||= matches;
+                games.set(row.appId, game);
+              }
+            }
+            cursor.continue();
+          } catch (error) { reject(error); }
+        };
+      })));
+      if (appId) {
+        const picked = matchesPage.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id) || a.store.localeCompare(b.store))
+          .slice(offset, offset + size);
+        const rows = await Promise.all(picked.map(row => cloudRequest(tx.objectStore(row.store).get([appId, row.id]))));
+        const data = rows.map(({ id, language, sourceTitle, sourceDescription, translatedTitle, translatedDescription, updatedAt, origin }, index) =>
+          ({ kind: picked[index].store === GROUP_STORE ? "group" : "achievement", id, language, sourceTitle,
+            sourceDescription, translatedTitle, translatedDescription, updatedAt, origin }));
+        return { total: matchesPage.length, data };
+      }
+      const entries = [...games.values()].filter(game => game.matches).sort((a, b) => b.updatedAt - a.updatedAt || a.appId - b.appId);
+      return { total: entries.length, data: entries.slice(offset, offset + size).map(({ matches, ...game }) => game) };
+    }, db);
+    const identity = await root.STSettings.storage.getAuthIdentity({ strict: true });
+    if (owner !== account(identity)) throw Object.assign(new Error("账号已切换，请重新读取成就译文"), { code: "ACHIEVEMENT_ACCOUNT_CHANGED" });
+    return { page, per_page: size, ...result };
   }
   /** 按游戏读取唯一译文；language 只校验请求上下文，不参与存储分区；没有 TTL */
   async function load(appId, language, entityKind = "achievement") {
@@ -105,7 +163,7 @@
     const rows = model.saveEntries(entries), { db, owner } = await localDatabase();
     if (entityKind === "group") groupItems(rows);
     const result = await cloudTransaction([name, CLOUD_PENDING, CLOUD_META], "readwrite", async transaction => {
-      if (owner) requireOwner(await cloudRequest(transaction.objectStore(CLOUD_META).get("owner")), owner);
+      if (owner) requireOwner(await databaseOwner(transaction.objectStore(CLOUD_META)), owner);
       const store = transaction.objectStore(name);
       const saved = [], conflicts = [];
       const previous = await Promise.all(rows.map(row => cloudRequest(store.get([appId, row.id]))));
@@ -166,7 +224,7 @@
   /** 由用户在首次加密同步时确认本机旧译文的归属。切号后禁止把上一账号的记录上传 */
   async function claimCloud(owner, markAll = false) {
     await cloudTransaction([STORE, GROUP_STORE, CLOUD_META, CLOUD_PENDING], "readwrite", async tx => {
-      const existing = await cloudRequest(tx.objectStore(CLOUD_META).get("owner"));
+      const existing = await databaseOwner(tx.objectStore(CLOUD_META));
       requireOwner(existing, owner);
       await seedOwner(tx, owner, existing, markAll);
     });
@@ -182,7 +240,7 @@
   function cloudPending(owner) {
     return cloudTransaction([CLOUD_META, CLOUD_PENDING], "readonly", async tx => {
       const store = tx.objectStore(CLOUD_PENDING);
-      const [existing, keys, versions] = await Promise.all([cloudRequest(tx.objectStore(CLOUD_META).get("owner")),
+      const [existing, keys, versions] = await Promise.all([databaseOwner(tx.objectStore(CLOUD_META)),
         cloudRequest(store.getAllKeys()), cloudRequest(store.getAll())]);
       requireOwner(existing, owner);
       return new Map(keys.map((id, index) => [id, versions[index]]));
@@ -200,7 +258,7 @@
   async function cloudApply(owner, plans, { claim = false } = {}) {
     if (!plans.length && !claim) return;
     await cloudTransaction([STORE, GROUP_STORE, CLOUD_META, CLOUD_PENDING], "readwrite", async tx => {
-      const existing = await cloudRequest(tx.objectStore(CLOUD_META).get("owner"));
+      const existing = await databaseOwner(tx.objectStore(CLOUD_META));
       requireOwner(existing, owner);
       const pending = tx.objectStore(CLOUD_PENDING);
       const stamps = await Promise.all(plans.map(({ appId }) => cloudRequest(pending.get(appId))));
@@ -284,5 +342,5 @@
     if (entityKind === "group" && translated.some(row => row.translatedDescription !== "")) throw new Error("AI 分组名称结果包含了额外说明");
     return { items: translated };
   }
-  root.STAchievementTranslationStore = Object.freeze({ load, save, lookup, execute, claimCloud, cloudPending, cloudGame, cloudApply });
+  root.STAchievementTranslationStore = Object.freeze({ load, save, lookup, execute, claimCloud, cloudPending, cloudGame, cloudApply, listPage });
 })(globalThis);

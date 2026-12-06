@@ -29,6 +29,12 @@
   });
   const idOK = id => typeof id === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
   const TOOL_DETAILS = "toolDetails";
+  const HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+  const HISTORY_LIMIT = 2 * 1024 * 1024;
+  const SUMMARY = "summaries";
+  const HISTORY_STORES = ["threads", SUMMARY, TOOL_DETAILS];
+  let encoder;
+  const historySize = value => (encoder ??= new TextEncoder()).encode(JSON.stringify(value)).byteLength;
   const log = () => root.STLoggerFactory.createLogger("extension", "ai-chat");
   const fault = (code, message) => Object.assign(new Error(message), { code });
   function chatIssue(error) {
@@ -51,14 +57,26 @@
   function database() {
     if (opening) return opening;
     opening = new Promise((resolve, reject) => {
-      const request = indexedDB.open("SteamBuffAiChat", 2);
+      const request = indexedDB.open("SteamBuffAiChat", 3);
       let blocked = false;
       request.onupgradeneeded = event => {
         if (event.oldVersion === 0) {
           request.result.createObjectStore("threads", { keyPath: "id" });
-          request.result.createObjectStore("summaries", { keyPath: "id" });
+          request.result.createObjectStore(SUMMARY, { keyPath: "id" });
         }
-        request.result.createObjectStore(TOOL_DETAILS, { keyPath: ["threadId", "id"] });
+        if (event.oldVersion < 2) request.result.createObjectStore(TOOL_DETAILS, { keyPath: ["threadId", "id"] });
+        if (event.oldVersion < 3) {
+          const summaries = request.transaction.objectStore(SUMMARY);
+          summaries.createIndex("expiresAt", "expiresAt");
+          const expiresAt = Date.now() + HISTORY_RETENTION_MS;
+          const legacy = summaries.openCursor();
+          legacy.onsuccess = () => {
+            const cursor = legacy.result;
+            if (!cursor) return;
+            cursor.update({ ...cursor.value, expiresAt });
+            cursor.continue();
+          };
+        }
       };
       request.onerror = () => reject(request.error);
       request.onblocked = () => {
@@ -78,71 +96,164 @@
   async function read(store, id) {
     const db = await database();
     const objects = db.transaction(store).objectStore(store);
-    const request = id === undefined ? objects.getAll() : objects.get(id);
+    return observe(id === undefined ? objects.getAll() : objects.get(id));
+  }
+
+  function observe(request) {
     return new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
   }
 
-  async function save(thread, signal, { expectedTitle, expectedRevision, firstComposer, firstSearchEnabled, modelFallback, toolDetails } = {}) {
+  async function historyWrite(write, signal) {
     const db = await database();
-    signal.throwIfAborted();
-    // 明细与引用同事务提交，读取列表和对话时不加载明细正文。
-    const stores = ["threads", "summaries"];
-    if (toolDetails?.size) stores.push(TOOL_DETAILS);
-    const tx = db.transaction(stores, "readwrite");
+    signal?.throwIfAborted();
+    const tx = db.transaction(HISTORY_STORES, "readwrite");
     const cancel = () => {
       try { tx.abort(); }
       catch (error) { if (error.name !== "InvalidStateError") log().error("chat-write-cancel-failed", "取消对话写入失败", { error }); }
     };
-    signal.addEventListener("abort", cancel, { once: true });
-    let saved;
+    const done = new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(signal?.aborted ? signal.reason : tx.error || fault("CHAT_HISTORY_WRITE_FAILED", "保存对话失败"));
+    });
+    signal?.addEventListener("abort", cancel, { once: true });
     try {
-      await new Promise((resolve, reject) => {
-        tx.oncomplete = resolve;
-        tx.onabort = () => reject(signal.aborted ? signal.reason : tx.error || fault("CHAT_HISTORY_WRITE_FAILED", "保存对话失败"));
-        const threads = tx.objectStore("threads");
-        const summaries = tx.objectStore("summaries");
-        const write = record => {
-          threads.put(record);
-          if (toolDetails?.size) {
-            const details = tx.objectStore(TOOL_DETAILS);
-            for (const [id, entry] of toolDetails) details.put({ threadId: record.id, id, entry });
-          }
-          // 生成、压缩和拟题可跨过一次独立的档位保存，以事务内的偏好为准
-          const previous = summaries.get(record.id);
-          previous.onsuccess = () => {
-            let composer = previous.result?.composer ?? firstComposer;
-            // 仅替换本轮开始前失效的选择，事务内保留另一窗口新选的模型和档位记录
-            if (modelFallback && composer?.serviceId === modelFallback.previousId)
-              composer = { ...composer, serviceId: record.serviceId, reasoning: modelFallback.reasoning };
-            const searchEnabled = previous.result?.searchEnabled ?? firstSearchEnabled;
-            summaries.put({ id: record.id, title: record.title, serviceId: record.serviceId, updatedAt: record.updatedAt,
-              ...(composer && { composer }), ...(searchEnabled !== undefined && { searchEnabled }) });
-            saved = { record, preferences: { composer, searchEnabled } };
-          };
-        };
-        if (expectedTitle === undefined && expectedRevision === undefined && thread.revision === 1) write(thread);
-        else {
-          const request = threads.get(thread.id);
-          request.onsuccess = () => {
-            const current = request.result;
-            if (expectedRevision !== undefined && current?.revision !== expectedRevision) return;
-            if (expectedTitle === undefined) {
-              // 发起新回复后，标题可能已在另一个事务保存。
-              write(current ? { ...thread, title: current.title } : thread);
-            } else if (current?.revision === thread.revision && current.title === expectedTitle) {
-              write(thread);
-            }
-          };
-        }
+      const value = await write(tx);
+      await done;
+      return value;
+    } catch (error) {
+      cancel();
+      await Promise.allSettled([done]);
+      throw error;
+    } finally { signal?.removeEventListener("abort", cancel); }
+  }
+
+  const detailKeys = id => IDBKeyRange.bound([id], [id, []], false, true);
+
+  function legacyDetailSize(store, id) {
+    return new Promise((resolve, reject) => {
+      let bytes = 0;
+      const request = store.openCursor(detailKeys(id));
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) { resolve(bytes); return; }
+        try {
+          bytes += historySize(cursor.value);
+          cursor.continue();
+        } catch (error) { reject(error); }
+      };
+    });
+  }
+
+  const historyFull = () => fault("CHAT_HISTORY_LIMIT", "此会话已达到存储上限，请新建会话。");
+  const historyGone = () => fault("CHAT_HISTORY_GONE", "这条会话已清理或删除。");
+  const expired = (summary, now = Date.now()) => Number.isFinite(summary?.expiresAt) && summary.expiresAt < now;
+
+  async function markHistoryUsed(id, revision, text, signal) {
+    const used = await historyWrite(async tx => {
+      const summaries = tx.objectStore(SUMMARY);
+      const [thread, summary] = await Promise.all([
+        observe(tx.objectStore("threads").get(id)), observe(summaries.get(id)),
+      ]);
+      if ((thread?.revision ?? 0) !== revision) throw fault("CHAT_CHANGED", "对话已更新或已清理，请查看最新记录");
+      const lastUsedAt = Date.now();
+      if (expired(summary, lastUsedAt)) {
+        removeHistory(tx, id);
+        return null;
+      }
+      const expiresAt = lastUsedAt + HISTORY_RETENTION_MS;
+      if (!thread) return { lastUsedAt, expiresAt };
+      if (summary?.historyFull) throw historyFull();
+      const detailBytes = summary?.detailBytes ?? await legacyDetailSize(tx.objectStore(TOOL_DETAILS), id);
+      const recordBytes = summary?.recordBytes ?? historySize(thread);
+      if (recordBytes + detailBytes + (text ? historySize(text) : 0) >= HISTORY_LIMIT) throw historyFull();
+      summaries.put({ ...summary, id, title: thread.title, serviceId: thread.serviceId, updatedAt: thread.updatedAt,
+        lastUsedAt, expiresAt, recordBytes, detailBytes });
+      return { lastUsedAt, expiresAt };
+    }, signal);
+    if (!used) throw historyGone();
+    return used;
+  }
+
+  function removeHistory(tx, id) {
+    tx.objectStore("threads").delete(id);
+    tx.objectStore(SUMMARY).delete(id);
+    tx.objectStore(TOOL_DETAILS).delete(detailKeys(id));
+  }
+
+  async function remove(id) {
+    if (!idOK(id)) throw fault("CHAT_INPUT_INVALID", "对话编号无效");
+    await historyWrite(tx => {
+      if (active.has(id)) throw fault("CHAT_BUSY", "此对话正在生成回复");
+      removeHistory(tx, id);
+    });
+  }
+
+  async function cleanupExpired(now = Date.now()) {
+    let removed = 0, count;
+    do {
+      count = await historyWrite(async tx => {
+        const index = tx.objectStore(SUMMARY).index("expiresAt");
+        const ids = await observe(index.getAllKeys(IDBKeyRange.upperBound(now, true), 50));
+        for (const id of ids) removeHistory(tx, id);
+        return ids.length;
       });
+      removed += count;
+    } while (count === 50);
+    return removed;
+  }
+
+  async function historyList(page, search) {
+    const keyword = search.toLocaleLowerCase();
+    const now = Date.now();
+    const rows = (await read(SUMMARY)).filter(row => !expired(row, now) && (!keyword || row.title.toLocaleLowerCase().includes(keyword)))
+      .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+    const size = 50;
+    return { page, per_page: size, total: rows.length, data: rows.slice((page - 1) * size, page * size)
+      .map(({ id, title, updatedAt, lastUsedAt, expiresAt }) => ({ id, title, updatedAt, lastUsedAt, expiresAt })) };
+  }
+
+  async function save(thread, signal, { expectedTitle, expectedRevision, firstComposer, firstSearchEnabled,
+    modelFallback, toolDetails, usageTime, receiptOnly = false } = {}) {
+    try {
+      return await historyWrite(async tx => {
+        const threads = tx.objectStore("threads");
+        const summaries = tx.objectStore(SUMMARY);
+        const details = tx.objectStore(TOOL_DETAILS);
+        const [current, previous] = await Promise.all([observe(threads.get(thread.id)), observe(summaries.get(thread.id))]);
+        if (expectedRevision !== undefined && current?.revision !== expectedRevision) return;
+        if (expectedTitle !== undefined && (current?.revision !== thread.revision || current.title !== expectedTitle)) return;
+        if (!current && (thread.revision !== 1 || !usageTime)) return;
+        if (expired(previous)) throw historyGone();
+        const record = expectedTitle === undefined && current ? { ...thread, title: current.title } : thread;
+        let detailBytes = previous?.detailBytes ?? (current ? await legacyDetailSize(details, thread.id) : 0);
+        const rows = Array.from(toolDetails ?? [], ([id, entry]) => ({ threadId: thread.id, id, entry }));
+        const replaced = await Promise.all(rows.map(row => observe(details.get([row.threadId, row.id]))));
+        for (let index = 0; index < rows.length; index++) {
+          detailBytes += historySize(rows[index]) - (replaced[index] ? historySize(replaced[index]) : 0);
+        }
+        const recordBytes = historySize(record);
+        if (!receiptOnly && recordBytes + detailBytes > HISTORY_LIMIT) throw historyFull();
+        let composer = previous?.composer ?? firstComposer;
+        if (modelFallback && composer?.serviceId === modelFallback.previousId)
+          composer = { ...composer, serviceId: record.serviceId, reasoning: modelFallback.reasoning };
+        const searchEnabled = previous?.searchEnabled ?? firstSearchEnabled;
+        threads.put(record);
+        for (const row of rows) details.put(row);
+        summaries.put({ ...previous, ...usageTime, id: record.id, title: record.title, serviceId: record.serviceId,
+          updatedAt: record.updatedAt, recordBytes, detailBytes,
+          ...(receiptOnly && { historyFull: true }), ...(composer && { composer }),
+          ...(searchEnabled !== undefined && { searchEnabled }) });
+        return { record, preferences: { composer, searchEnabled } };
+      }, signal);
     } catch (cause) {
       if (signal.aborted) throw signal.reason;
+      if (cause.code === "CHAT_HISTORY_LIMIT" || cause.code === "CHAT_HISTORY_GONE") throw cause;
       throw Object.assign(new Error("保存 AI 对话失败", { cause }), { code: "CHAT_HISTORY_WRITE_FAILED" });
-    } finally { signal.removeEventListener("abort", cancel); }
-    return saved;
+    }
   }
 
   function validateComposer(value) {
@@ -511,7 +622,9 @@
           if (message.reasoningSteps) message.reasoningSteps = message.reasoningSteps
             .map(item => ({ ...item, beforeStep: stepPositions[item.beforeStep] }));
         }
-        if ((turnProgress || !message.interrupted) && receipts?.length && !message.receiptSummary)
+        if (message.interrupted === "CHAT_HISTORY_LIMIT" && receipts?.length)
+          message.content = receiptRows(receipts).join("\n");
+        else if ((turnProgress || !message.interrupted) && receipts?.length && !message.receiptSummary)
           message.receiptSummary = receiptRows(receipts).join("\n");
         if (resume && index === thread.messages.length - 1 &&
             (resume.afterCompaction === undefined || (summary?.through ?? 0) > resume.afterCompaction))
@@ -1222,7 +1335,8 @@
     if (active.has(id)) throw fault("CHAT_BUSY", "此对话正在生成回复");
     active.set(id, controller);
     try {
-      const [thread, config] = await Promise.all([read("threads", id), root.STSettings.storage.getAi()]);
+      const [thread, summary, config] = await Promise.all([read("threads", id), read(SUMMARY, id), root.STSettings.storage.getAi()]);
+      if (!thread || !summary || expired(summary)) throw historyGone();
       if (thread?.revision !== revision) throw fault("CHAT_CHANGED", "此对话在其他窗口有更新");
       const service = await root.STAI.resolveService(config, serviceId);
       if (service.revision !== serviceRevision) throw fault("CHAT_SERVICE_CHANGED", "AI 模型已更换，请重新选择");
@@ -1402,6 +1516,7 @@
         throw fault("CHAT_RESUME_CHANGED", "原模型、推理档位、提示词或搜索设置已经变化");
       if (resume?.storeOwner) await root.STBackgroundSteamRead.captureAccount(signal, resume.storeOwner, resume.storeFamilySession === true);
       const binding = resume?.steamOwner ? await root.STBackgroundAutomation.resumeChatSteamOwner(resume.steamOwner, signal) : undefined;
+      const usageTime = await markHistoryUsed(id, revision, continuing ? "" : userText, signal);
       const turn = createTurn(previous, sourceTab, binding, reasoning.retain);
       turn.nearContextLimit = resume?.nearContextLimitAt === (thread?.summary?.through ?? 0);
       liveToolDetails.set(id, turn.toolDetails);
@@ -1476,9 +1591,18 @@
           ...(writes.length && { receipts: writes }) }],
       });
       let saved;
-      const newPreferences = { firstComposer, firstSearchEnabled: revision === 0 ? request.searchEnabled : undefined,
+      const newPreferences = { usageTime, firstComposer, firstSearchEnabled: revision === 0 ? request.searchEnabled : undefined,
         toolDetails: turn.toolDetails,
         ...(thread && { expectedRevision: revision }) };
+      const saveReceiptsAtLimit = async writes => {
+        if (!writes.length) throw historyFull();
+        // 已提交的写操作仅补存结果，避免容量不足时丢掉回执或重复执行。
+        const answer = { content: "", interrupted: "CHAT_HISTORY_LIMIT" };
+        const result = await save(updated(answer, writes), AbortSignal.timeout(5000),
+          { ...newPreferences, toolDetails: undefined, receiptOnly: true });
+        if (!result) throw fault("CHAT_CHANGED", "此对话在其他窗口有更新");
+        return result;
+      };
       try {
         const answer = await generate(deps, service, buildMessages(thread?.summary), toolIds, mode, signal, emit, approve, reasoning,
           owner, search, turn, config, compactHistory);
@@ -1489,6 +1613,7 @@
         if (!saved) throw fault("CHAT_CHANGED", "此对话在其他窗口有更新");
       } catch (error) {
         if (["CHAT_CHANGED", "CHAT_RESUME_CHANGED"].includes(error?.code)) throw error;
+        if (error?.code === "CHAT_HISTORY_LIMIT") return saveReceiptsAtLimit(savedReceipts(previous, receipts));
         const { code, parameter, detail: errorDetail } = chatIssue(error);
         const detail = errorDetail && detailText(turn, errorDetail);
         const hasToolResults = turn.messages.some(message => message.role === "tool");
@@ -1533,7 +1658,12 @@
             steamOwner: [...nativeOwners][0], storeOwner: [...storeOwners][0],
             ...(turn.steamSession.storeFamilySession && { storeFamilySession: true }) };
         }
-        saved = await save(updated(answer, writes), AbortSignal.timeout(5000), newPreferences);
+        try {
+          saved = await save(updated(answer, writes), AbortSignal.timeout(5000), newPreferences);
+        } catch (writeError) {
+          if (writeError?.code === "CHAT_HISTORY_LIMIT") return saveReceiptsAtLimit(writes);
+          throw writeError;
+        }
         if (!saved) throw fault("CHAT_CHANGED", "此对话在其他窗口有更新");
         return saved;
       }
@@ -1596,7 +1726,7 @@
       read("summaries"), modelList, storage.getChatTools(), storage.getAiSearchState(),
     ]);
     return {
-      threads: summaries.sort((a, b) => b.updatedAt - a.updatedAt)
+      threads: summaries.filter(row => !expired(row)).sort((a, b) => b.updatedAt - a.updatedAt)
         .map(({ id, title, serviceId }) => ({ id, title, serviceId })),
       ...models, tools, search,
     };
@@ -1696,11 +1826,19 @@
               result = root.STAI.chatToolsFromWorkflow(workflow);
             }
             else if (request.action === "read" && idOK(request.id)) {
-              [result, preferences] = await Promise.all([read("threads", request.id), read("summaries", request.id)]);
+              [result, preferences] = await Promise.all([read("threads", request.id), read(SUMMARY, request.id)]);
+              if (!result || !preferences || expired(preferences)) throw historyGone();
             }
             else if (request.action === "tool-detail" && idOK(request.id) && idOK(request.detailId)) {
-              result = liveToolDetails.get(request.id)?.get(request.detailId) ??
-                (await read(TOOL_DETAILS, [request.id, request.detailId]))?.entry ?? null;
+              const live = liveToolDetails.get(request.id)?.get(request.detailId);
+              if (live) result = live;
+              else {
+                const [summary, details] = await Promise.all([
+                  read(SUMMARY, request.id), read(TOOL_DETAILS, [request.id, request.detailId]),
+                ]);
+                if (expired(summary)) throw historyGone();
+                result = details?.entry ?? null;
+              }
             }
             else if (request.action === "send" || request.action === "resume") {
               if (request.searchProvider) await searchPreferenceWrite;
@@ -1732,5 +1870,5 @@
     }
   }
 
-  root.STBackgroundAiChat = Object.freeze({ connect, collector, execute, cancelTurns });
+  root.STBackgroundAiChat = Object.freeze({ connect, collector, execute, cancelTurns, cleanupExpired, historyList, remove });
 })(globalThis);
