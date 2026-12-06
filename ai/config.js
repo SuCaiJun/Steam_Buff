@@ -1103,6 +1103,9 @@
     ...Object.values(ACCOUNT_TOOLS),
     ...Object.values(STORE_TOOLS),
   ]);
+  const presetChatToolIds = new Set(CHAT_TOOLS.map(tool => tool.id));
+  const isPresetChatTool = id => presetChatToolIds.has(id);
+  const isChatTool = tool => Boolean(tool && (isPresetChatTool(tool.id) || tool.chatEnabled === true));
 
   function toolSchema(tool) {
     const search = tool.id === STORE_SEARCH_TOOL_ID;
@@ -1121,13 +1124,13 @@
   /** 只接受登记的工具 ID。旧提示词省略这个字段 */
   function validateChatToolIds(ids) {
     if (!Array.isArray(ids) || new Set(ids).size !== ids.length ||
-        ids.some(id => !CHAT_TOOLS.some(tool => tool.id === id)))
+        ids.some(id => !isPresetChatTool(id)))
       throw new TypeError("AI 工具选择无效");
     return [...ids];
   }
 
   function chatToolsFromWorkflow(workflow) {
-    return (workflow?.tools ?? []).filter(tool => CHAT_TOOLS.some(provider => provider.id === tool.id))
+    return (workflow?.tools ?? []).filter(isChatTool)
       .map(({ id, name, enabled }) => ({ id, name, enabled: enabled === true }));
   }
 
@@ -1216,7 +1219,7 @@
     chatRequest,
     CHAT_TOOLS, CHAT_APPROVAL_MODES, CHAT_APPROVAL_VERSION, ACCOUNT_TOOLS, PROVIDER_TOOL_IDS, STEAM_QUERY_DEFAULTS, TOOL_APP_ID_MAX, isToolAppId, STORE_SEARCH_TOOL_ID, toolSchema, storeTool, isDirectSteamTool,
     WEB_SEARCH_TOOL_ID, searchProvider, isSearchKey, searchSettingsState, normalizeSearchSettings,
-    validateChatToolIds, chatToolsFromWorkflow,
+    validateChatToolIds, isPresetChatTool, isChatTool, chatToolsFromWorkflow,
     chatBody,
     chatText,
     chatDelta,

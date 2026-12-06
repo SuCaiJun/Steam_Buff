@@ -16386,6 +16386,9 @@
   "workflow_user_tools": {
     "message": "ユーザー AI ツール"
   },
+  "workflow_tool_chat_enabled": {
+    "message": "チャットで使用可能"
+  },
   "workflow_tool_factory": {
     "message": "出荷時のプリセット"
   },

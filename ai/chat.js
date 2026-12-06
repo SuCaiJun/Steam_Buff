@@ -146,7 +146,7 @@
   function approvalRows(message, category) {
     const rows = [];
     const { appIds, term, nickname, searchProvider, steamId, steamAccountId, country, estimatedSubtotal, walletBalance, query,
-      tutorialPostId, tutorialPage } = message.parameters;
+      tutorialPostId, tutorialPage, toolInputs } = message.parameters;
     if (searchProvider) rows.push([text("settings.ai.provider", "供应商"), searchProviderName(searchProvider)]);
     if (appIds?.length && !message.items.length) rows.push([text("ai_chat_approval_app_id", "当前查询 AppID"), appIds.join(", ")]);
     if (term) rows.push([text("ai_chat_approval_keyword", "搜索词"), term]);
@@ -167,6 +167,8 @@
     };
     for (const [key, value] of Object.entries(query ?? {}))
       if (Object.hasOwn(queryLabels, key)) rows.push([text(...queryLabels[key]), String(value)]);
+    for (const [key, value] of Object.entries(toolInputs ?? {}))
+      rows.push([key, typeof value === "string" ? value : JSON.stringify(value)]);
     for (const operation of message.operations) {
       const title = operation.kind === category ? "" : text(...approvalLabels[operation.kind]);
       const detail = operation.kind === "network" ? operation.method + " " + operation.origin
@@ -966,7 +968,7 @@
   function toolRow(container, step) {
     const name = document.createElement("span");
     const state = document.createElement("span");
-    name.textContent = toolName(step.id);
+    name.textContent = step.name || toolName(step.id);
     state.className = "reply-tool-state";
     state.textContent = toolStateText(step);
     container.append(name, state);
@@ -1101,7 +1103,7 @@
       const row = document.createElement("div");
       row.className = "reply-tool-issue";
       if (walletOutcome) row.dataset.outcome = walletOutcome;
-      row.append(toolName(step.id) + (reason ? " · " + reason : ""));
+      row.append((step.name || toolName(step.id)) + (reason ? " · " + reason : ""));
       if (link) row.append(link);
       content.append(row);
     }
@@ -1284,7 +1286,8 @@
 
   function syncSearch() {
     composerView?.setSearchPreference(searchSettings, thread?.searchEnabled === true);
-    composerView?.setToolsEnabled(Boolean(enabledSearchProvider()) || toolOptions.some(tool => tool.enabled));
+    const model = selectedService();
+    composerView?.setToolsEnabled(Boolean(model && model.supportsTools !== false));
   }
 
   function canSend() {

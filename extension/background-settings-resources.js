@@ -495,7 +495,10 @@
           touched = { ...base, ...(action === "copy" && old), ...input, id, revision: 1 };
           if (action === "copy") touched.name = name;
           if (section === "tools" || section === "libraries") touched.executionId = crypto.randomUUID();
-          if (action === "copy" && section === "tools") touched.enabled = false;
+          if (action === "copy" && section === "tools") {
+            touched.enabled = false;
+            delete touched.chatEnabled;
+          }
           items.push(touched);
           creation = { section, id };
         }

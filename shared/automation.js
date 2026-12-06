@@ -347,12 +347,15 @@
   /** 验证工具定义和指令能力，保存、导入和试运行共用 */
   function validateTool(tool, { structureOnly = false } = {}) {
     const parameters = toolDefinition(tool);
-    const { id, name, revision, executionId, enabled, description, note, variables, steps, folds, entryRow, entryGroups, providerInputVersion } = tool;
+    const { id, name, revision, executionId, enabled, chatEnabled, description, note, variables, steps, folds, entryRow, entryGroups, providerInputVersion } = tool;
+    if (chatEnabled !== undefined && typeof chatEnabled !== "boolean")
+      throw toolConfigError("AI 工具的聊天使用状态无效");
     if (providerInputVersion !== undefined && providerInputVersion !== 1)
       throw toolConfigError("工具输入版本无效", "workflow_tool_invalid_parameters");
     const definition = clone({ id, name, revision, executionId, enabled, description, note, parameters, variables, steps,
       ...(providerInputVersion !== undefined && { providerInputVersion }), ...(folds ? { folds } : {}),
-      ...(entryRow !== undefined && { entryRow }), ...(entryGroups !== undefined && { entryGroups }) });
+      ...(entryRow !== undefined && { entryRow }), ...(entryGroups !== undefined && { entryGroups }),
+      ...(chatEnabled === true && !root.STAI.isPresetChatTool(id) && { chatEnabled }) });
     engine.migrateToolArgumentSources(definition);
     engine.validate(definition, { structureOnly });
     requireToolResult(definition);
@@ -602,7 +605,8 @@
     } };
   }
   function workflowDefinitionKey(workflow) {
-    const { entryRow, entryGroups, note, ...definition } = workflow;
+    // 聊天准入仅影响蒸汽姬的工具目录，工作流中的固定引用沿用原执行版本
+    const { entryRow, entryGroups, note, chatEnabled, ...definition } = workflow;
     return JSON.stringify({ ...definition, revision: 0, ...(engine.isToolId(workflow.id) ? { name: "", executionId: "" } : {}) });
   }
   function newTrigger(id = "trigger-1", workflowId = "", name = "未命名触发器") {
@@ -625,6 +629,10 @@
 
   function definitionPackage(section, definition) {
     const { property, type } = definitionFiles[section];
+    if (section === "tools") {
+      const { chatEnabled, ...tool } = definition;
+      return { type, schemaVersion: 1, tool };
+    }
     return { ...(type && { type }), schemaVersion: 1, [property]: definition };
   }
 
@@ -633,7 +641,10 @@
     if (data?.schemaVersion !== 1 || type && data.type !== type)
       throw new TypeError("自动化文件类型或版本无效");
     const definition = data[property];
-    if (section === "tools") return validateTool(definition);
+    if (section === "tools") {
+      const { chatEnabled, ...tool } = validateTool(definition);
+      return tool;
+    }
     if (section === "libraries") return validateLibrary(definition);
     if (!/^wf-\d+$/.test(definition?.id)) throw new TypeError("工作流文件编号无效");
     return definition;

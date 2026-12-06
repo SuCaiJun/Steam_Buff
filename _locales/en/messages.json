@@ -16386,6 +16386,9 @@
   "workflow_user_tools": {
     "message": "User AI tools"
   },
+  "workflow_tool_chat_enabled": {
+    "message": "Available in chat"
+  },
   "workflow_tool_factory": {
     "message": "Factory preset"
   },

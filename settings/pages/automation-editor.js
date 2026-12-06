@@ -56,6 +56,8 @@
     .aw-item-note{flex:0 1 auto}.aw-item-note:focus-visible{outline:1px solid var(--st-color-steam-blue);outline-offset:1px}
     .aw-item-note-tip{position:fixed;inset:auto;margin:0;box-sizing:border-box;inline-size:max-content;max-inline-size:min(400px,calc(100vw - 16px));max-block-size:min(280px,var(--aw-note-space,calc(100vh - 16px)));padding:8px 12px;border:1px solid var(--st-dialog-border);border-radius:var(--st-radius-md);background:var(--st-dialog-surface);color:var(--st-color-text-primary);box-shadow:var(--st-shadow-lg);font:inherit;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;overscroll-behavior:contain}
     .aw-icon[data-has-note]{color:var(--st-color-steam-blue)}
+    .aw .aw-editor-top .aw-chat-tool-option{display:inline-flex;flex:none;align-items:center;gap:var(--st-spacing-sm);min-block-size:var(--st-control-height);white-space:nowrap;cursor:pointer}
+    .aw .aw-editor-top .aw-chat-tool-option input[type=checkbox]{inline-size:1em;block-size:1em;min-block-size:0;margin:0;padding:0;accent-color:var(--st-color-steam-blue)}
     .aw-trigger-name{display:flex;align-items:center;gap:8px;min-width:0}.aw-param-dialog .aw-trigger-name>label{flex:1;grid-template-columns:112px minmax(0,1fr);gap:16px;align-items:center}
     @media(max-width:480px){.aw-trigger-name{align-items:end}.aw-param-dialog .aw-trigger-name>label{grid-template-columns:minmax(0,1fr);gap:8px}}
     .aw-empty{padding:32px 16px;text-align:center;color:var(--st-color-text-secondary);border:1px dashed var(--st-dialog-border);border-radius:var(--st-radius-md)}.aw-error{color:var(--st-color-danger-text);white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}.aw-error:empty{display:none}.aw-note{color:var(--st-color-text-secondary);font-size:var(--st-font-size-caption)}
@@ -1471,8 +1473,11 @@
       to.push(flow.clone(editor.draft));
       if (!Object.hasOwn(previous, "note")) delete editor.draft.note;
       if (!Object.hasOwn(previous, "entryGroups")) delete editor.draft.entryGroups;
+      if (!Object.hasOwn(previous, "chatEnabled")) delete editor.draft.chatEnabled;
       Object.assign(editor.draft, previous); editor.diagnostics = null; editor.cursor = null;
       editor.insertionIssue = null; editor.saveIssue = null;
+      const chatOption = editor.root.querySelector("[data-tool-chat-enabled]");
+      if (chatOption) chatOption.checked = editor.draft.chatEnabled === true;
       editor.root.querySelector("[data-name]").value = editor.draft.name; paintEditor(editor); focusSelection(editor);
     } else if (action === "fold" || action === "unfold") {
       action === "fold" ? editor.collapsed.add(row.node.id) : editor.collapsed.delete(row.node.id); paintEditor(editor); focusSelection(editor);
@@ -2305,6 +2310,8 @@
     const legacy = inTool ? null : openWorkflowParameters(draft);
     tools.ensureEntryRow(draft, inLibrary && !draft.steps.some(tools.isEntryRow) ? { list: draft.steps, index: 0 } : undefined);
     const initial = JSON.stringify(draft), controller = new AbortController(), nameLabel = inLibrary ? tr("workflow_library_name", "自定义库名称") : inTool ? toolNameLabel() : tr("workflow_ui_workflow_name", "工作流名称");
+    const chatOption = context === "tool" && !root.STAI.isPresetChatTool(draft.id)
+      ? `<label class="aw-chat-tool-option"><input type="checkbox" name="chatEnabled" data-tool-chat-enabled${draft.chatEnabled ? " checked" : ""}>${esc(tr("workflow_tool_chat_enabled", "可在聊天中使用"))}</label>` : "";
     let editor;
     const [registry, membership] = await Promise.all([state.ctx.storage.getAi(), state.ctx.storage.getMembership()]);
     try {
@@ -2324,7 +2331,7 @@
         render: node => {
           html(node, `<div class="aw aw-editor"><div class="aw-editor-top"><label class="aw-workflow-name">${icon("binary-tree")}<input data-name aria-label="${esc(nameLabel)}" placeholder="${esc(nameLabel)}" value="${esc(draft.name)}"></label>
             <div class="aw-editor-toolbar" role="toolbar" aria-label="${esc(tr("workflow_ui_workflow_tools", "工作流工具"))}" focusgroup="toolbar wrap">${itemNoteButton(draft.note)}${iconButton("expand-all", tr("workflow_ui_expand_all", "全部展开"), "chevrons-down")}${iconButton("collapse-all", tr("workflow_ui_collapse_all", "全部折叠"), "chevrons-up")}<span class="aw-tool-separator" role="separator" aria-orientation="vertical"></span>${iconButton("undo", tr("workflow_ui_undo", "撤销"), "arrow-back-up")}${iconButton("redo", tr("workflow_ui_redo", "重做"), "arrow-forward-up")}<span class="aw-tool-separator" role="separator" aria-orientation="vertical"></span>${iconButton("variables", tr("workflow_ui_variables", "变量列表"), "variable")}${iconButton("validate", tr("workflow_ui_validate_again", "重新校验"), "list-check", 'aria-controls="aw-inspector-panel"')}</div>
-            ${button("editor-run", runLabel(draft), 'class="aw-primary aw-editor-run"', "player-play")}
+            ${chatOption}${button("editor-run", runLabel(draft), 'class="aw-primary aw-editor-run"', "player-play")}
             </div><div class="aw-editor-main"><aside class="aw-palette" aria-label="${esc(tr("workflow_ui_action_library", "指令库"))}"><input type="search" data-search aria-label="${esc(tr("workflow_ui_search_actions", "搜索指令"))}" placeholder="${esc(tr("workflow_ui_search_actions", "搜索指令"))}">
             ${palette(context, draft.id)}
             </aside><div class="aw-canvas" role="listbox" aria-label="${esc(tr("workflow_ui_workflow_actions", "工作流指令"))}" aria-multiselectable="false"></div></div>
@@ -2465,6 +2472,14 @@
       }, () => closeInsertion(editor));
     }
     node.addEventListener("input", event => {
+      if (event.target.hasAttribute("data-tool-chat-enabled")) {
+        snapshot(editor);
+        if (event.target.checked) editor.draft.chatEnabled = true;
+        else delete editor.draft.chatEnabled;
+        node.querySelector('[data-aw="undo"]').setAttribute("aria-disabled", "false");
+        node.querySelector('[data-aw="redo"]').setAttribute("aria-disabled", "true");
+        return;
+      }
       if (event.target.matches(".aw-inspector-search")) {
         const pane = event.target.closest("[data-inspector-search]").dataset.inspectorSearch;
         editor.searches[pane].query = event.target.value;
@@ -4445,6 +4460,7 @@
       tool.name = tools.copyName(tool.name);
     }
     tool.enabled = false;
+    delete tool.chatEnabled;
     await saveToolDefinition(state, tool, { confirmed: true, imported: answer !== "copy", bundle });
   }
   async function editToolCredential(state, tool) {
@@ -4515,7 +4531,8 @@
         const status = inLibrary ? "" : system
           ? (tool.enabled ? tr("ai_systemTool_enabled", "已启用") : tr("ai_systemTool_paused", "已暂停"))
           : [flow.isProviderToolId(tool.id) && tr("workflow_tool_factory", "出厂预设"),
-            tool.enabled ? tr("common_enable", "启用") : tr("common_disable", "停用")].filter(Boolean).join(" · ");
+            tool.enabled ? tr("common_enable", "启用") : tr("common_disable", "停用"),
+            tool.enabled && tool.chatEnabled && tr("workflow_tool_chat_enabled", "可在聊天中使用")].filter(Boolean).join(" · ");
         const toggleLabel = !tool.enabled ? tr("common_enable", "启用")
           : system ? tr("ai_systemTool_pause", "暂停") : tr("common_disable", "停用");
         const badge = system ? ` <span class="aw-name-badge">${esc(tr("workflow_system_tool_badge", "系统"))}</span>` : "";
@@ -4544,6 +4561,7 @@
     if (action === "tool-copy") {
       tool.id = model.newTool(tool.name).id;
       tool.name = tools.copyName(tool.name); tool.enabled = false; tool.revision = 1;
+      delete tool.chatEnabled;
       return saveToolDefinition(state, tool);
     }
     if (action === "tool-toggle") tool.enabled = !tool.enabled;
@@ -4931,6 +4949,7 @@
     if (before.length === after.length && before.every((tool, i) =>
       tool.id === after[i].id && tool.revision === after[i].revision && tool.executionId === after[i].executionId &&
       tool.name === after[i].name && tool.enabled === after[i].enabled && tool.note === after[i].note &&
+      tool.chatEnabled === after[i].chatEnabled &&
       JSON.stringify(tool.entryRow) === JSON.stringify(after[i].entryRow) &&
       JSON.stringify(tool.entryGroups) === JSON.stringify(after[i].entryGroups))) return;
     state.bundle = model.normalize(bundle, { structureOnly: true });

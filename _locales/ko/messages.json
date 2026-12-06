@@ -16386,6 +16386,9 @@
   "workflow_user_tools": {
     "message": "사용자 AI 도구"
   },
+  "workflow_tool_chat_enabled": {
+    "message": "채팅에서 사용 가능"
+  },
   "workflow_tool_factory": {
     "message": "기본 프리셋"
   },

@@ -46,6 +46,7 @@
   importScripts(chrome.runtime.getURL("extension/steam-store-search.js"));
   importScripts(chrome.runtime.getURL("extension/background-ai-search.js"));
   importScripts(chrome.runtime.getURL("extension/background-tutorial-tool.js"));
+  importScripts(chrome.runtime.getURL("extension/background-chat-tool-directory.js"));
   importScripts(chrome.runtime.getURL("extension/background-ai-chat.js"));
   importScripts(chrome.runtime.getURL("ai/recommendations.js"));
   importScripts(chrome.runtime.getURL("extension/background-recommendations.js"));

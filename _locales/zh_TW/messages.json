@@ -16386,6 +16386,9 @@
   "workflow_user_tools": {
     "message": "使用者 AI 工具"
   },
+  "workflow_tool_chat_enabled": {
+    "message": "可在聊天中使用"
+  },
   "workflow_tool_factory": {
     "message": "原廠預設"
   },

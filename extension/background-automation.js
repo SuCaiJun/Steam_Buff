@@ -2061,6 +2061,7 @@
       const operations = [...chatScope.operations.values()].map(({ key, ...details }) => details);
       const parameters = model.isPackagedProviderTool(workflow) && operations.some(operation => operation.kind === "steam-read")
         ? approvalParameters(input, workflow.id) : {};
+      if (workflow.chatEnabled === true) parameters.toolInputs = input;
       if (webApproval) parameters.steamAccountId = webApproval.steamId;
       if (!await chat.requestApproval({ operations, parameters, items })) {
         check();
@@ -3456,6 +3457,7 @@
       const current = await root.STSettings.storage.getWorkflow();
       const tool = current.tools?.find(item => item.id === id);
       if (!tool) throw actionError("AI 工具已删除", "WORKFLOW_TOOL_UNAVAILABLE");
+      if (!root.STAI.isChatTool(tool)) throw actionError("此工具未授权在聊天中使用", "CHAT_TOOL_NOT_ALLOWED");
       if (tool.enabled === enabled) return current;
       const tools = current.tools.map(item => item === tool ? { ...item, enabled } : item);
       return (await persistSettings({ workflow: { ...current, tools } }, { reason: "set-ai-tool-enabled" })).workflow;

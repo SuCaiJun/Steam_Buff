@@ -1190,6 +1190,14 @@
     return globalThis.STAI.chatToolsFromWorkflow(data[key]);
   }
 
+  /** 目录查询只投影已保存的工具摘要和可用状态，完整指令按命中加载 */
+  async function getChatToolDirectory() {
+    const key = globalThis.STConfig.automationConfigKey;
+    const data = await get([key], { strict: true });
+    return (data[key]?.tools ?? []).map(({ id, name, description, enabled, chatEnabled, revision, executionId }) =>
+      ({ id, name, description, enabled, chatEnabled, revision, executionId }));
+  }
+
   function chatPromptId(data) {
     return normalizeStored("ai-chat-prompt", data[globalThis.STConfig.aiChatPromptKey], api.catalog.featureById("ai-chat-prompt").default);
   }
@@ -1444,6 +1452,7 @@
     getAiFlags,
     waitForAiSettings,
     getChatTools,
+    getChatToolDirectory,
     getChatConfiguration,
     getChatPromptId,
     setChatPreferences,
