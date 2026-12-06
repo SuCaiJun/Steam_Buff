@@ -263,6 +263,7 @@
     .aw .aw-standalone-note .aw-node-icon{flex:none;width:24px;height:24px;color:inherit}
     .aw-instruction-disabled .aw-standalone-note{opacity:.45}.aw-instruction-disabled .aw-standalone-note .aw-node-icon{opacity:1}
     .aw-name-badge{display:inline-block;margin-inline-start:6px;padding-inline:4px;border:1px solid var(--st-dialog-divider);border-radius:var(--st-radius-sm);font-size:var(--st-font-size-caption);color:var(--st-color-text-secondary);white-space:nowrap}
+    .aw-card strong>.aw-name-badge{margin-inline-start:0}
     @media(max-width:600px){.aw-trigger-form .aw-trigger-row{grid-template-columns:1fr;gap:8px}.aw-param-dialog .aw-trigger-form .aw-grid{gap:12px}}
     @media(max-width:600px){.aw-trigger-options{padding:0}.aw-trigger-options legend{position:static;margin-bottom:8px}.aw-trigger-form .aw-note{padding-inline-start:0}}
     @media(min-width:481px) and (max-width:600px){
