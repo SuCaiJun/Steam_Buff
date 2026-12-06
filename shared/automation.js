@@ -260,6 +260,12 @@
   }
   const engine = root.STWorkflow;
   const walkSteps = engine.walk;
+  const definitionStateKey = section => section === "tools" ? "enabled" : "paused";
+  const definitionEnabled = definition => Boolean(definition &&
+    (engine.isToolId(definition.id) ? definition.enabled === true : definition.paused !== true));
+  function setDefinitionEnabled(section, definition, enabled) {
+    definition[definitionStateKey(section)] = section === "tools" ? enabled : !enabled;
+  }
   function newWorkflow(id = "wf-1", name = "未命名工作流") { return { id, name, revision: 1, variables: [], steps: [] }; }
   const TOOL_CREDENTIALS_KEY = "st.automation.tool-credentials.v1";
   const TOOL_LIBRARY_VERSION = 1;
@@ -410,7 +416,8 @@
 
   function forkFactoryTool(current, edited) {
     const { id, executionId } = newTool(edited.name);
-    const fork = { ...edited, id, executionId, revision: 1, presetToolId: current.presetToolId, chatEnabled: true };
+    const fork = { ...edited, id, executionId, revision: 1, presetToolId: current.presetToolId,
+      chatEnabled: edited.chatEnabled ?? root.STAI.isChatTool(current) };
     delete fork.presetVersion;
     return validateTool(fork);
   }
@@ -436,11 +443,13 @@
   function validateLibrary(library, { structureOnly = false } = {}) {
     if (!engine.isLibraryId(library?.id) || typeof library.description !== "string")
       throw libraryDefinitionError();
-    const { id, name, revision, executionId, description, note, variables, steps, folds, entryRow, entryGroups, presetVersion } = library;
+    const { id, name, revision, executionId, paused, description, note, variables, steps, folds, entryRow, entryGroups, presetVersion } = library;
     validatePresetVersion(presetVersion);
+    if (paused !== undefined && typeof paused !== "boolean") throw libraryDefinitionError();
     if (executionId !== undefined && (typeof executionId !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(executionId)))
       throw libraryDefinitionError();
-    const definition = clone({ id, name, revision, description, note, parameters: toolParameters(library.parameters),
+    // 旧库的 enabled 字段曾被忽略，独立的 paused 字段才用于实际停用
+    const definition = clone({ id, name, revision, description, note, ...(paused !== undefined && { paused }), parameters: toolParameters(library.parameters),
       outputs: libraryOutputs(library), variables, steps, ...(executionId !== undefined && { executionId }), ...(presetVersion !== undefined && { presetVersion }),
       ...(folds ? { folds } : {}), ...(entryRow !== undefined && { entryRow }), ...(entryGroups !== undefined && { entryGroups }) });
     engine.migrateToolArgumentSources(definition);
@@ -690,12 +699,47 @@
   const presetLocales = new Set(["zh_CN", "zh_TW", "en", "ja", "ko"]);
   const firstUserId = 100;
   const presetCache = new Map();
+  let presetCatalog;
 
   function isPresetId(section, itemId) {
     const prefix = Object.hasOwn(presetSections, section) ? presetSections[section][1] : undefined;
     if (typeof itemId !== "string" || !prefix || !itemId.startsWith(prefix)) return false;
     return /^(?:[1-9][0-9]?)$/.test(itemId.slice(prefix.length)) ||
       (["workflows", "triggers"].includes(section) && itemId === prefix + "0");
+  }
+
+  function isBuiltinId(section, id, paths) {
+    return Object.hasOwn(definitionFiles, section) && paths.has(`${presetSections[section][0]}/${id}/definition.json`);
+  }
+
+  function isBuiltinDefinition(section, item, paths) {
+    return Boolean(item && isBuiltinId(section, item.id, paths) &&
+      (section === "tools" ? isPackagedProviderTool(item) : section === "workflows" || item.presetVersion !== undefined));
+  }
+
+  /** 把已编辑的内置定义另存到同一份配置草稿，原编号仅更新启停状态 */
+  function forkBuiltinDefinition(bundle, section, index, edited) {
+    const items = bundle[section], original = items[index];
+    const fork = section === "tools" ? forkFactoryTool(original, edited) :
+      { ...edited, id: engine.numericId(presetSections[section][1], items), revision: 1 };
+    delete fork.presetVersion;
+    items[index] = { ...original };
+    setDefinitionEnabled(section, items[index], false);
+    items.push(fork);
+    return fork;
+  }
+
+  function builtinSavedMessage(section, name) {
+    const type = { workflows: "工作流", tools: "工具", libraries: "自定义库" }[section];
+    const message = `已为你创建新的「$name$」，原内置${type}已停用。`;
+    return root.STI18n?.text("workflow_builtin_saved_" + section, message, { name }) ?? message.replace("$name$", () => name);
+  }
+
+  /** 配置通过 Chrome storage 和消息往返时，对象键顺序可能不同 */
+  function canonicalConfig(value) {
+    if (Array.isArray(value)) return value.map(canonicalConfig);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalConfig(value[key])]));
   }
 
   function validatePresetVersion(version) {
@@ -759,7 +803,9 @@
     for (const [path, { section, id }] of presetPaths(manifest)) {
       const { definition, strings } = entries.get(path) ?? {};
       if (definition?.id !== id) throw new TypeError("自动化预设编号与目录不一致：" + path);
-      bundle[section].push(localizedPreset(definition, strings, path));
+      const item = localizedPreset(definition, strings, path);
+      if (Object.hasOwn(definitionFiles, section)) item.presetVersion ??= 1;
+      bundle[section].push(item);
     }
     const normalized = normalize(bundle);
     const missing = (section, itemId) => !normalized[section].some(item => item.id === itemId);
@@ -785,9 +831,21 @@
     return response.json();
   }
 
+  /** 同一运行域复用已校验的本地发布清单，不加载定义或语言包 */
+  async function loadPresetCatalog() {
+    presetCatalog ??= (async () => {
+      const manifest = await presetJson("import.json");
+      return { manifest, paths: presetPaths(manifest) };
+    })().catch(error => {
+      presetCatalog = undefined;
+      throw error;
+    });
+    return presetCatalog;
+  }
+
   async function readPresets(locale) {
-    const manifest = await presetJson("import.json");
-    const entries = await Promise.all([...presetPaths(manifest).keys()].map(async path => {
+    const { manifest, paths } = await loadPresetCatalog();
+    const entries = await Promise.all([...paths.keys()].map(async path => {
       const [definition, strings] = await Promise.all([
         presetJson(path), presetJson(path.replace("definition.json", "locales/" + locale + ".json")),
       ]);
@@ -913,6 +971,7 @@
       if (!/^wf-\d+$/.test(workflow.id) || ids.has(workflow.id)) throw new TypeError("工作流 ID 无效或重复");
       ids.add(workflow.id);
       validatePresetVersion(workflow.presetVersion);
+      if (workflow.paused !== undefined && typeof workflow.paused !== "boolean") throw new TypeError("工作流启用状态无效");
       engine.migrateToolArgumentSources(workflow);
       engine.validate(workflow, { structureOnly });
     }
@@ -974,7 +1033,7 @@
       triggers: bundle.triggers.map(trigger => {
         const workflow = bundle.workflows.find(item => item.id === trigger.workflowId);
         return { id: trigger.id, name: trigger.name, revision: trigger.revision, event: trigger.event, workflowId: trigger.workflowId, workflowRevision: workflow?.revision ?? null,
-          enabled: trigger.enabled && !!workflow };
+           enabled: trigger.enabled && definitionEnabled(workflow) };
       }) };
   }
   function triggered(trigger, event) {
@@ -983,6 +1042,6 @@
   root.STAutomation = Object.freeze({ empty, KEY, ROUTE, CHANNEL, PREVIEW_CHANNEL, VERSION, DEFAULT_LANGUAGE, CHECK_INTERVAL_MS, isTriggerType,
     STEP_STATES, NOTICE_TYPES, RANGES, OPS, group, conditionFields,
     newWorkflow, newTrigger, newTool, newLibrary, validateTool, validateLibrary, libraryOutputs, libraryBindingIssue, parameterAccepts,
-    toolDiagnostics, toolParameters, toolArguments, toolSchema, toolTypes, directStoreInstruction, walletCodeBinding, matchesToolProperty, toolOperations, providerId, operationSteps, isDirectTool, isWalletTool, requiresChat, forkFactoryTool, workflowDefinitionKey, triggerEventPaths, triggerParameterIssue, inputBindingIssue, workflowArguments, isPackagedProviderTool, TOOL_CREDENTIALS_KEY, presetSections, definitionFiles, definitionPackage, readDefinitionPackage, isPresetId, reserveUserId, assemblePresets, loadDefaults, restoreFamilySchedule, normalize, normalizeBackup, walkSteps, operators, validateCondition, match, matchAsync, dateWindow, inRange, triggered, nativeConfig, clone });
+    toolDiagnostics, toolParameters, toolArguments, toolSchema, toolTypes, directStoreInstruction, walletCodeBinding, matchesToolProperty, toolOperations, providerId, operationSteps, isDirectTool, isWalletTool, requiresChat, forkFactoryTool, forkBuiltinDefinition, builtinSavedMessage, canonicalConfig, workflowDefinitionKey, triggerEventPaths, triggerParameterIssue, inputBindingIssue, workflowArguments, isPackagedProviderTool, TOOL_CREDENTIALS_KEY, definitionEnabled, definitionStateKey, setDefinitionEnabled, presetSections, definitionFiles, definitionPackage, readDefinitionPackage, isPresetId, isBuiltinId, isBuiltinDefinition, reserveUserId, assemblePresets, loadPresetCatalog, loadDefaults, restoreFamilySchedule, normalize, normalizeBackup, walkSteps, operators, validateCondition, match, matchAsync, dateWindow, inRange, triggered, nativeConfig, clone });
 
 })(globalThis);

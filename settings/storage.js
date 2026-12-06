@@ -1418,6 +1418,7 @@
     if (response?.success !== true) {
       const error = new Error(response?.error || "自动化配置保存失败");
       if (response?.errorCode) error.code = response.errorCode;
+      if (error.code === "WORKFLOW_SAVED_SYNC_FAILED" && response.savedWorkflow) error.savedWorkflow = response.savedWorkflow;
       throw error;
     }
     if (response.value.steamPending) diagnostics.onSteamPending?.();

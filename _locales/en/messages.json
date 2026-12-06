@@ -493,11 +493,65 @@
   "workflow_tool_reselect_preset": {
     "message": "Factory tools have changed. Select the tool again."
   },
-  "workflow_tool_preset_forked": {
-    "message": "Built-in tools are read-only. A new AI tool was created and the original was paused. You can delete the original."
+  "workflow_builtin_saved_workflows": {
+    "message": "Created “$name$” and disabled the original built-in workflow.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   },
-  "workflow_tool_factory_copy_required": {
-    "message": "Save the built-in tool as a copy."
+  "workflow_builtin_saved_tools": {
+    "message": "Created “$name$” and disabled the original built-in tool.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_libraries": {
+    "message": "Created “$name$” and disabled the original built-in custom library.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_workflow_title": {
+    "message": "Workflow copy saved"
+  },
+  "workflow_builtin_saved_tool_title": {
+    "message": "AI tool copy saved"
+  },
+  "workflow_builtin_saved_library_title": {
+    "message": "Custom library copy saved"
+  },
+  "workflow_builtin_copy_and_save": {
+    "message": "Copy and save"
+  },
+  "workflow_builtin_confirm": {
+    "message": "Confirm"
+  },
+  "workflow_builtin_delete_locked": {
+    "message": "Built-in items can be disabled but cannot be deleted"
+  },
+  "workflow_builtin_save_plan": {
+    "message": "Save as a user item and disable the original built-in item."
+  },
+  "workflow_builtin_copy_required": {
+    "message": "Save the built-in item as a user copy"
+  },
+  "workflow_builtin_conflict": {
+    "message": "This item changed in another window. Reopen it before saving."
+  },
+  "workflow_builtin_copy_missing": {
+    "message": "The save result did not include the new item."
+  },
+  "workflow_ui_workflow_paused": {
+    "message": "The workflow is disabled."
+  },
+  "workflow_library_paused": {
+    "message": "The custom library is disabled."
   },
   "workflow_tool_operation_binding": {
     "message": "Check the binding between the operation parameter and its IF branch."
@@ -16421,8 +16475,8 @@
   "workflow_tool_chat_enabled": {
     "message": "Available in chat"
   },
-  "workflow_tool_factory": {
-    "message": "Factory preset"
+  "workflow_builtin_badge": {
+    "message": "Built-in"
   },
   "ai_systemTool_tutorialsName": {
     "message": "Search Sucaijun guides"

@@ -493,11 +493,65 @@
   "workflow_tool_reselect_preset": {
     "message": "出荷時のツールが更新されました。選び直してください。"
   },
-  "workflow_tool_preset_forked": {
-    "message": "組み込みツールは編集できません。新しい AI ツールを作成し、元のツールを停止しました。元のツールは削除できます。"
+  "workflow_builtin_saved_workflows": {
+    "message": "「$name$」を新規作成し、元の組み込みワークフローを無効にしました。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   },
-  "workflow_tool_factory_copy_required": {
-    "message": "組み込みツールのコピーを保存してください。"
+  "workflow_builtin_saved_tools": {
+    "message": "「$name$」を新規作成し、元の組み込みツールを無効にしました。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_libraries": {
+    "message": "「$name$」を新規作成し、元の組み込みカスタムライブラリを無効にしました。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_workflow_title": {
+    "message": "ユーザーワークフローとして保存しました"
+  },
+  "workflow_builtin_saved_tool_title": {
+    "message": "ユーザー AI ツールとして保存しました"
+  },
+  "workflow_builtin_saved_library_title": {
+    "message": "ユーザーカスタムライブラリとして保存しました"
+  },
+  "workflow_builtin_copy_and_save": {
+    "message": "コピーして保存"
+  },
+  "workflow_builtin_confirm": {
+    "message": "確認"
+  },
+  "workflow_builtin_delete_locked": {
+    "message": "組み込み項目は無効化できますが、削除できません"
+  },
+  "workflow_builtin_save_plan": {
+    "message": "ユーザー項目として保存し、元の組み込み項目を無効にします。"
+  },
+  "workflow_builtin_copy_required": {
+    "message": "組み込み項目はユーザー項目として別名で保存してください"
+  },
+  "workflow_builtin_conflict": {
+    "message": "別のウィンドウで項目が変更されました。開き直してから保存してください。"
+  },
+  "workflow_builtin_copy_missing": {
+    "message": "保存結果に新しいユーザー項目が見つかりませんでした。"
+  },
+  "workflow_ui_workflow_paused": {
+    "message": "ワークフローは無効です。"
+  },
+  "workflow_library_paused": {
+    "message": "カスタムライブラリは無効です。"
   },
   "workflow_tool_operation_binding": {
     "message": "操作パラメーターと対応する IF 分岐の割り当てを確認してください。"
@@ -16421,8 +16475,8 @@
   "workflow_tool_chat_enabled": {
     "message": "チャットで使用可能"
   },
-  "workflow_tool_factory": {
-    "message": "出荷時のプリセット"
+  "workflow_builtin_badge": {
+    "message": "組み込み"
   },
   "ai_systemTool_tutorialsName": {
     "message": "素材君のガイドを検索"

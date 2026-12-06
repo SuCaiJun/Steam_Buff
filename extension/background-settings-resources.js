@@ -399,10 +399,10 @@
 
   const runAutomation = request => root.STBackgroundAutomation.execute(request);
   const automationFields = {
-    workflows: ["name", "note", "variables", "steps", "inputParameters", "entryRow", "entryGroups"],
+    workflows: ["name", "note", "paused", "variables", "steps", "inputParameters", "entryRow", "entryGroups"],
     prompts: ["name", "note", "enabled", "mode", "basic", "advanced", "toolIds", "tokenLocale", "tokens"],
     tools: ["name", "note", "enabled", "description", "variables", "steps", "parameters", "entryRow", "entryGroups"],
-    libraries: ["name", "note", "description", "variables", "steps", "parameters", "outputs", "entryRow", "entryGroups"],
+    libraries: ["name", "note", "paused", "description", "variables", "steps", "parameters", "outputs", "entryRow", "entryGroups"],
     triggers: ["name", "note", "enabled", "workflowId", "event", "conditions", "inputs", "busy", "maxRunMinutes"],
   };
   const automation = {
@@ -468,6 +468,8 @@
       }, { confirm: true });
       if (action === "run") {
         if (!old.enabled || old.event.type !== "manual") throw invalid("请先选择已启用的手动触发器");
+        if (previous.workflows.find(item => item.id === old.workflowId)?.paused === true)
+          throw invalid(t("workflow_ui_workflow_paused", "工作流已停用"));
         const inputs = value === undefined ? {} : patch(value, ["inputs", "filterAppId"]);
         if (inputs.inputs !== undefined && !object(inputs.inputs)) throw invalid("手动触发器输入须为对象");
         return plan(change, { name: old.name, workflowId: old.workflowId }, inputs, async (_local, diagnostics) => {
@@ -479,12 +481,15 @@
       }
       const input = action === "create" || action === "update" ? patch(value, editFields(section, old)) : {};
       const model = root.STAutomation;
-      const fork = action === "update" && section === "tools" && model.isPackagedProviderTool(old) &&
-        Object.entries(input).some(([field, next]) => field !== "enabled" && !same(old[field], next));
+      const builtin = old && Object.hasOwn(model.definitionFiles, section) && (action === "update" || action === "delete") &&
+        model.isBuiltinDefinition(section, old, (await model.loadPresetCatalog()).paths);
+      if (builtin && action === "delete") throw values.locked(t("workflow_builtin_delete_locked", "内置条目不可删除，可停用"));
+      const fork = builtin && action === "update" &&
+        Object.entries(input).some(([field, next]) => field !== model.definitionStateKey(section) && !same(old[field], next));
       const nextValue = action === "update" ? { ...old, ...input } : action === "create" ? input : undefined;
       const references = action === "delete" && section === "prompts"
         ? await runAutomation({ action: "prompt-references", id: target, includeIds: true }) : undefined;
-      const proposed = fork ? { ...nextValue, message: t("workflow_tool_preset_forked", "已另存为新 AI 工具，旧工具自动停用") } : nextValue;
+      const proposed = fork ? { ...nextValue, message: t("workflow_builtin_save_plan", "将另存为用户条目并停用原内置条目。") } : nextValue;
       return plan(change, old, references?.length ? { references: references.map(item => item.label) } : proposed, async (_local, diagnostics) => {
         const current = await storage().getWorkflow();
         if (previous.epoch !== current.epoch) throw changed();
@@ -508,9 +513,7 @@
           creation = { section, id };
         }
         if (fork) {
-          touched = model.forkFactoryTool(record(items, target), nextValue);
-          record(items, target).enabled = false;
-          items.push(touched);
+          touched = model.forkBuiltinDefinition(next, section, items.findIndex(item => item.id === target), nextValue);
           creation = { section, id: touched.id };
         } else if (action === "update") Object.assign(record(items, target), input);
         if (action === "delete") {
@@ -521,14 +524,28 @@
           }
           items.splice(items.findIndex(item => item.id === target), 1);
         }
-        let steamPending = false;
-        const saved = verifySaved(await storage().setWorkflow(next, { ...diagnostics, creation, promptDeletion,
-          onSteamPending: () => { steamPending = true; } }));
+        let saved, warning, steamPending = false;
+        try {
+          saved = verifySaved(await storage().setWorkflow(next, { ...diagnostics, creation, promptDeletion,
+            onSteamPending: () => { steamPending = true; } }));
+        } catch (error) {
+          if (error.code !== "WORKFLOW_SAVED_SYNC_FAILED" || !error.savedWorkflow) throw error;
+          saved = error.savedWorkflow;
+          warning = error;
+          root.STLoggerFactory.reportError(error, { domain: "extension", feature: "settings-tool", event: "automation-run-sync-failed",
+            message: "配置已保存，更新运行状态失败", operationId: diagnostics.operationId, level: "error" });
+        }
         const oldIds = new Set(current[section].map(item => item.id));
         const result = creation ? saved[section].find(item => !oldIds.has(item.id))
           : saved[section].find(item => item.id === target);
+        if (creation && !result) throw new Error(t("workflow_builtin_copy_missing", "保存结果中找不到新的用户条目"));
+        const message = fork ? model.builtinSavedMessage(section, result.name) : "";
+        // 聊天中断时，既有回执只保留目标、状态和原因，副本标识随原因一并保留
+        const reason = [message && `${message} (${result.id})`, warning?.message].filter(Boolean).join("\n");
         return { ...publishResult(result ?? { id: target, deleted: action === "delete" }),
-          ...(fork && { pausedToolId: target, message: t("workflow_tool_preset_forked", "已另存为新 AI 工具，旧工具自动停用") }),
+          ...(fork && { [section === "tools" ? "pausedToolId" : "pausedId"]: target, message }),
+          ...(warning && { status: "partial", code: warning.code }),
+          ...(reason && { reason }),
           ...(steamPending && { steamPending }) };
       }, { confirm: true });
     },
@@ -551,8 +568,10 @@
       const current = await storage().getWorkflow();
       if (current.epoch !== before.epoch) throw changed();
       const existing = section !== "workflows" && current[section].find(item => item.id === definition.id);
-      const factory = section === "tools" && model.isPresetId("tools", definition.id);
-      if (factory && change.target === "update") throw invalid(t("workflow_tool_factory_copy_required", "内置工具请另存为副本。"));
+      const { paths } = await model.loadPresetCatalog();
+      const factory = section === "tools" ? model.isPresetId(section, definition.id) : existing
+        ? model.isBuiltinDefinition(section, existing, paths) : model.isBuiltinId(section, definition.id, paths);
+      if (factory && change.target === "update") throw invalid(t("workflow_builtin_copy_required", "内置条目请另存为用户条目"));
       if (existing && !change.target && !factory) throw invalid("编号已存在，请指定另存副本或更新同编号定义");
       if (!existing && change.target === "update") throw invalid("不存在可更新的同编号定义");
       const decision = await context.requestApproval({ operations: [], parameters: {}, items: [],

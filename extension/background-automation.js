@@ -16,6 +16,7 @@
   const ALARM = "steam-buff-automation",
     FRAME_KEY = "st.automation.native-frame.v1";
   const running = new Map(), flushing = new Map(), requests = new Map(), previews = new Map();
+  const activeLibraries = new Set();
   const querySnapshots = new Map();
   let services = null,
     initialization = null,
@@ -76,11 +77,25 @@
   }
   async function persistFlow(job, expectedStep, seconds = null) {
     for (const frame of stepsIn(job)) recordFrameFailures(job, frame);
-    return store.change(job.id, current => {
+    const write = wait => store.change(job.id, current => {
       if (current.finalized || current.status !== "queued" || current.step !== expectedStep) return null;
       current.flow = copy(job.flow); current.step = job.step;
       saveFrames(current, copy(stepsIn(job)));
-      return seconds === null ? current : delayState(current, seconds);
+      return wait ? delayState(current, seconds) : current;
+    });
+    return seconds === null ? write(false) : persistChildDelay(job, write);
+  }
+  /** 与配置保存串行。子流程已经失效时保留排队状态，由运行入口处理调用失败 */
+  function persistChildDelay(job, write) {
+    if (!stepsIn(job).length) return write(true);
+    return configExclusive(async () => {
+      let wait = true;
+      try { guardFrames(await root.STSettings.storage.getWorkflow(), job); }
+      catch (error) {
+        if (!["WORKFLOW_TOOL_UNAVAILABLE", "WORKFLOW_LIBRARY_UNAVAILABLE"].includes(error.code)) throw error;
+        wait = false;
+      }
+      return write(wait);
     });
   }
   function delayState(current, seconds) {
@@ -157,8 +172,10 @@
     checkRunTime(job);
     const bundle = await root.STSettings.storage.getWorkflow();
     const trigger = bundle.triggers.find(item => item.id === job.trigger.id);
-    if (bundle.epoch !== job.epoch || !trigger?.enabled || trigger.revision !== job.trigger.revision || !bundle.workflows.some(item => item.id === job.workflow.id))
+    const workflow = bundle.workflows.find(item => item.id === job.workflow.id);
+    if (bundle.epoch !== job.epoch || !trigger?.enabled || trigger.revision !== job.trigger.revision || !workflow)
       throw Object.assign(new Error("触发器已停用、删除或修改，本次运行已结束"), { code: "AUTOMATION_EXPIRED" });
+    if (!model.definitionEnabled(workflow)) throw workflowPaused();
     if (job.prompt) {
       const current = bundle.prompts.find(item => item.id === job.prompt.id);
       if (!current?.enabled || current.revision !== job.prompt.revision) throw Object.assign(new Error("提示词已变化"), { code: "AUTOMATION_EXPIRED" });
@@ -809,6 +826,7 @@
 
   const toolRevision = tool => [tool.revision, tool.executionId].join(":");
   const toolUnavailable = () => actionError("工具已停用、删除或修改，请检查工具设置", "WORKFLOW_TOOL_UNAVAILABLE");
+  const workflowPaused = () => Object.assign(actionError("工作流已停用", "AUTOMATION_EXPIRED"), { messageKey: "workflow_ui_workflow_paused" });
   function resolveTool(bundle, id, revision) {
     const tool = bundle.tools?.find(item => item.id === id);
     if (!tool?.enabled || revision !== undefined && toolRevision(tool) !== revision)
@@ -821,12 +839,14 @@
     return resolveTool(bundle, frame.workflow.id, toolRevision(frame.workflow));
   }
   const libraryVersionMatches = (library, version) =>
-    !!library && (version === undefined ||
+    model.definitionEnabled(library) && (version === undefined ||
       library.revision === version.revision && library.executionId === version.executionId);
-  const libraryUnavailable = () => actionError("自定义库已删除或修改", "WORKFLOW_LIBRARY_UNAVAILABLE");
+  const libraryUnavailable = library => library?.paused === true
+    ? Object.assign(actionError("自定义库已停用", "WORKFLOW_LIBRARY_UNAVAILABLE"), { messageKey: "workflow_library_paused" })
+    : actionError("自定义库已删除或修改", "WORKFLOW_LIBRARY_UNAVAILABLE");
   function resolveLibrary(bundle, id, version) {
     const library = bundle.libraries?.find(item => item.id === id);
-    if (!libraryVersionMatches(library, version)) throw libraryUnavailable();
+    if (!libraryVersionMatches(library, version)) throw libraryUnavailable(library);
     flow.validateEntryPosition(library);
     return library;
   }
@@ -1601,8 +1621,7 @@
     mode === "ask" && ["steam-read", "network", "script"].includes(kind);
   const approvalStale = () => actionError("待审批的操作已变化，请重新发起对话", "CHAT_APPROVAL_STALE");
   const outsideApproval = detail => actionError("本次工具授权未覆盖" + detail, "CHAT_APPROVAL_SCOPE");
-  const sameApprovalDefinition = (current, definition) =>
-    libraryVersionMatches(current, definition) && (flow.isLibraryId(definition.id) || current.enabled === true);
+  const sameApprovalDefinition = libraryVersionMatches;
   function guardChatChild(scope, definition, fullVersions) {
     const planned = (scope?.definitions ?? fullVersions)?.get(definition.id);
     if (scope && !planned) throw outsideApproval("子调用「" + definition.name + "」");
@@ -1670,7 +1689,7 @@
 
   /** 只枚举已保存的步骤和调用参数。运行期产生的写入目标需要独立的工具调用。 */
   async function prepareChatApproval(workflow, input, bundle, mode, evaluate) {
-    const available = new Map([...bundle.tools.filter(tool => tool.enabled), ...bundle.libraries ?? []].map(item => [item.id, item]));
+    const available = new Map([...bundle.tools, ...bundle.libraries ?? []].filter(model.definitionEnabled).map(item => [item.id, item]));
     const definitions = new Map(), operations = new Map(), writes = new Map(), scanned = new Map(), planned = new Map();
     const expressions = new Map();
     let usesSteam = false, usesSteamWebAccount = false, usesFamilyLibrary = false;
@@ -2140,7 +2159,7 @@
       } : undefined,
     };
     const value = await runDefinition({ workflow, flow: state }, { id, signal, check, checkLibrary: chatScope ? checkDefinition : permission.checkTool, confirmNetwork: true,
-      chat, chatScope, fullVersions, preview: {}, legacyApproval, evaluate: (request, activeSignal) => {
+      chat, chatScope, fullVersions, legacyApproval, evaluate: (request, activeSignal) => {
         const key = chatScope?.expressions.size ? JSON.stringify([request.code, request.inputs]) : null;
         return key && chatScope.expressions.has(key) ? chatScope.expressions.get(key) : evaluate(request, activeSignal);
       } });
@@ -2161,8 +2180,7 @@
     const check = () => { options.check(); signal.throwIfAborted(); };
     let frame;
     // 先登记本次子调用，保存引起的失效也能中止尚在核对配置的请求
-    const pending = options.preview.libraries ??= new Set();
-    pending.add(active);
+    activeLibraries.add(active);
     options.signal.addEventListener("abort", abort, { once: true });
     const checkLibrary = async () => {
       if (options.checkLibrary) await options.checkLibrary();
@@ -2188,7 +2206,7 @@
       throw error;
     } finally {
       options.signal.removeEventListener("abort", abort);
-      pending.delete(active);
+      activeLibraries.delete(active);
     }
   }
   /** 草稿试运行共用指令解释、权益和宿主执行，预览会话由设置窗口持有 */
@@ -2218,7 +2236,7 @@
         const frame = { workflow, flow: state, trace };
         const id = "tool-preview-" + previewKey;
         const evaluate = (data, requestSignal = signal) => root.STWorkflowScript.run({ id, ...data, seconds: 10, signal: requestSignal });
-        const options = { id, signal, check, evaluate, preview, libraryVersions: request.libraryVersions, toolVersions: request.toolVersions,
+        const options = { id, signal, check, evaluate, libraryVersions: request.libraryVersions, toolVersions: request.toolVersions,
           confirmNetwork: request.confirmNetwork === true,
           ...(inLibrary && { checkWrite: writes.check, network: writes.network }),
           log: (node, value, step) => {
@@ -2343,10 +2361,10 @@
                 });
               } else if (node.action === "wait") {
                 const seconds = flow.read(node.seconds, execution(job).flow);
-                await store.change(job.id, current => {
+                await persistChildDelay(job, wait => wait && store.change(job.id, current => {
                   const completed = completeActive(current, node, { status: "success" });
                   return completed && delayState(completed, seconds);
-                }); return;
+                })); return;
               } else if (node.action === "log") {
                 const value = flow.read(node.value, execution(job).flow);
                 job = await store.change(job.id, current => {
@@ -2607,7 +2625,7 @@
               if (node.action === "library-call") {
                 flush();
                 await previewLibraryCall(frame, node, { id, signal, check: () => { check(); ensureAccount(); }, evaluate,
-                  preview, libraryVersions: request.libraryVersions, toolVersions: request.toolVersions, network,
+                  libraryVersions: request.libraryVersions, toolVersions: request.toolVersions, network,
                   checkWrite: writes.check, confirmNetwork: request.confirmNetwork === true,
                   log: (location, value, step) => {
                     entries.push({ at: Date.now(), nodeId: location.id, libraryNodeId: step.id, level: step.level,
@@ -2687,6 +2705,7 @@
     if (!root.STBackgroundSteamAccount.current(binding)) return null;
     const workflow = bundle.workflows.find(item => item.id === trigger.workflowId);
     if (!workflow) throw new Error("触发器引用的工作流已删除：" + trigger.workflowId);
+    if (!model.definitionEnabled(workflow)) throw workflowPaused();
     let inputs = supplied;
     if (inputs === undefined) {
       try { inputs = Object.fromEntries(Object.entries(trigger.inputs).map(([key, value]) => [key, flow.read(value, flow.state({ ...event, game: ctx?.game }))])); }
@@ -2731,10 +2750,11 @@
     if (revision !== bundle.revision) return { received: false };
     if (!Array.isArray(events) || !Number.isSafeInteger(checkedAt) || checkedAt <= 0) throw new TypeError("触发事件批次无效");
     const binding = await taskIdentity(), owner = requiredOwner(binding.steamAccountId);
+    const paused = new Set(bundle.workflows.filter(workflow => workflow.paused === true).map(workflow => workflow.id));
     for (const event of events) {
       if (!event || typeof event.id !== "string" || !event.id || !Number.isSafeInteger(event.appid) || event.appid <= 0 || !["added", "installed"].includes(event.type) ||
         (event.type === "installed" && !["started", "completed"].includes(event.phase))) throw new TypeError("触发事件结构无效");
-      const candidates = bundle.triggers.filter(trigger => trigger.enabled && model.triggered(trigger, event));
+      const candidates = bundle.triggers.filter(trigger => trigger.enabled && !paused.has(trigger.workflowId) && model.triggered(trigger, event));
       if (!candidates.length) continue;
       const keys = candidates.map(trigger => eventKey(owner, trigger, event)), unclaimed = await store.unclaimed(keys);
       const ctx = conditionContext(event.appid), gameIdOnly = { game: { appid: event.appid } };
@@ -2802,7 +2822,52 @@
     next.revision = current.revision + 1;
     return config.normalizeServices(next);
   }
-  function reviseWorkflow(value, current, { replace, creation, includePresets, translate }) {
+  function withDefinitionState(definition, source, key) {
+    const saved = { ...definition };
+    if (Object.hasOwn(source, key)) saved[key] = source[key];
+    else delete saved[key];
+    return saved;
+  }
+
+  function protectBuiltinDefinitions(next, current, paths, restoring) {
+    for (const section of Object.keys(model.definitionFiles)) {
+      const stateKey = model.definitionStateKey(section);
+      const isBuiltin = item => model.isBuiltinDefinition(section, item, paths);
+      const originals = new Map((current[section] ?? []).filter(isBuiltin).map(item => [item.id, item]));
+      const incoming = new Map((next[section] ?? []).map(item => [item.id, item]));
+      if (restoring) {
+        // 整包备份可恢复内置项的开关，定义正文由本机安装包和升级流程管理
+        if (next[section] || originals.size) {
+          next[section] = [...incoming.values()].filter(item => !originals.has(item.id) && !isBuiltin(item));
+          for (const item of originals.values()) next[section].push(withDefinitionState(item, incoming.get(item.id) ?? item, stateKey));
+        }
+        const present = new Set((next[section] ?? []).map(item => item.id));
+        const deleted = [...new Set([...(current.deletedPresets?.[section] ?? []), ...(next.deletedPresets?.[section] ?? [])])]
+          .filter(id => !present.has(id));
+        if (deleted.length) next.deletedPresets[section] = deleted;
+        else delete next.deletedPresets[section];
+        continue;
+      }
+      for (const [id, original] of originals) {
+        const item = incoming.get(id);
+        if (!item) throw actionError("内置条目不可删除，可停用", "WORKFLOW_PRESET_DELETE");
+        const compared = { ...item, [stateKey]: original[stateKey] };
+        if (JSON.stringify(compared) !== JSON.stringify(original) &&
+            JSON.stringify(model.canonicalConfig(compared)) !== JSON.stringify(model.canonicalConfig(original)))
+          throw actionError("内置条目请另存为用户条目", "WORKFLOW_PRESET_EDIT");
+        incoming.set(id, withDefinitionState(original, item, stateKey));
+      }
+      const currentIds = new Set((current[section] ?? []).map(item => item.id));
+      for (const item of incoming.values()) {
+        if ((isBuiltin(item) && !originals.has(item.id)) ||
+            (model.isBuiltinId(section, item.id, paths) && !currentIds.has(item.id)))
+          throw actionError("内置条目请另存为用户条目", "WORKFLOW_PRESET_EDIT");
+      }
+      if (next[section]) next[section] = [...incoming.values()];
+    }
+  }
+
+  function reviseWorkflow(value, current, { replace, creation, includePresets, translate, paths, restoring }) {
     const next = model.normalize(value, { structureOnly: !replace });
     if (!Object.hasOwn(next, "libraries") && Object.hasOwn(current, "libraries")) next.libraries = current.libraries;
     if (!replace && next.revision !== current.revision)
@@ -2811,6 +2876,7 @@
       if (replace || includePresets) throw new TypeError("配置替换不能申请新增编号");
       model.reserveUserId(next, current, creation, featureLinks(next, translate).map(link => link.promptId));
     }
+    if (restoring || !includePresets && !replace) protectBuiltinDefinitions(next, current, paths, restoring);
     for (const section of Object.keys(model.presetSections)) {
       if (Object.hasOwn(current.nextIds ?? {}, section))
         next.nextIds[section] = Math.max(current.nextIds?.[section], next.nextIds[section] ?? 0);
@@ -2868,9 +2934,6 @@
       const definition = section === "tools" || section === "workflows" ? model.workflowDefinitionKey :
         row => JSON.stringify({ ...row, note: undefined, entryRow: undefined, entryGroups: undefined, revision: 0, executionId: undefined });
       const same = old && definition(old) === definition(item);
-      if (section === "tools" && !replace && !includePresets && model.isPackagedProviderTool(old) &&
-          JSON.stringify({ ...item, enabled: old.enabled }) !== JSON.stringify(old))
-        throw actionError("内置工具禁止修改，请另存为新的 AI 工具", "WORKFLOW_PRESET_EDIT");
       if (!same && ["workflows", "tools", "libraries"].includes(section)) {
         for (const node of flow.walk(item.steps)) {
           const issue = flow.directSteamInstructionIssue(node, item);
@@ -2960,14 +3023,9 @@
       ko: "93b4d6f5f31c5cc444426c011e39093e476281355dec8c32f16007116e6da3e3",
   };
 
-  function canonicalPreset(value) {
-    if (Array.isArray(value)) return value.map(canonicalPreset);
-    if (!value || typeof value !== "object") return value;
-    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalPreset(value[key])]));
-  }
   async function previousTriggerLocale(item) {
     const { enabled, revision, ...content } = item;
-    const digest = await jsonDigest(canonicalPreset(content));
+    const digest = await jsonDigest(model.canonicalConfig(content));
     return Object.keys(previousTriggerLabels).find(locale => previousTriggerLabels[locale] === digest);
   }
 
@@ -3005,14 +3063,15 @@
     }
     for (const section of Object.keys(model.presetSections)) {
       next[section] ??= [];
+      const stateKey = model.definitionStateKey(section);
       const bundled = new Map(factory[section].map(item => [item.id, item]));
       const deleted = new Set(next.deletedPresets?.[section]);
       next[section] = next[section].map(item => {
         const preset = bundled.get(item.id);
-        if (!versioned.has(section) || !preset) return item;
+        if (!versioned.has(section) || !preset || section === "libraries" && item.presetVersion === undefined) return item;
         const localVersion = item.presetVersion ?? 1;
         if ((preset.presetVersion ?? 1) <= localVersion) return item;
-        return { ...preset, ...(Object.hasOwn(item, "enabled") && { enabled: item.enabled }) };
+        return withDefinitionState(preset, item, stateKey);
       });
       const present = new Set(next[section].map(item => item.id));
       next[section].push(...factory[section].filter(item => !present.has(item.id) && !deleted.has(item.id)));
@@ -3108,8 +3167,11 @@
         throw new Error("安装引导只能配置默认 AI 服务");
     }
     const translate = patch.translate ? { ...oldTranslate, ...patch.translate } : oldTranslate;
-    const next = workflow ? reviseWorkflow(workflow, current, { ...diagnostics, translate,
-      replace: diagnostics.replace && !patch.familySettings, includePresets: diagnostics.includePresets || Boolean(patch.familySettings) }) : current;
+    const includePresets = diagnostics.includePresets || Boolean(patch.familySettings);
+    const restoring = Boolean(diagnostics.replace && patch.workflow);
+    const paths = workflow && (restoring || !includePresets) ? (await model.loadPresetCatalog()).paths : null;
+    const next = workflow ? reviseWorkflow(workflow, current, { ...diagnostics, translate, paths, restoring,
+      replace: diagnostics.replace && !patch.familySettings, includePresets }) : current;
     if (diagnostics.promptDeletion !== undefined) {
       const { id, referenceIds } = diagnostics.promptDeletion;
       if (!root.STAI.isPromptId(id) || !Array.isArray(referenceIds) || referenceIds.some(reference => typeof reference !== "string") ||
@@ -3162,25 +3224,17 @@
     }, diagnostics);
 
     if (next !== current) {
-      for (const preview of previews.values()) for (const library of preview.libraries ?? []) if (!libraryVersionMatches(
-        next.libraries?.find(item => item.id === library.id), library.version)) library.controller.abort(libraryUnavailable());
-    }
-    if (next !== current || patch.ai) {
-      for (const job of await store.byStatus(activeStates)) {
-        const rule = next.triggers.find((item) => item.id === job.trigger.id),
-          prompt = job.prompt && next.prompts.find((item) => item.id === job.prompt.id),
-          service = job.service && root.STAI.findService(ai, job.service.id);
-        if (next.epoch !== job.epoch || !rule?.enabled || rule.revision !== job.trigger.revision || !next.workflows.some(item => item.id === job.workflow.id) ||
-          (job.prompt && (!prompt?.enabled || prompt.revision !== job.prompt.revision)) ||
-          (job.service && (!ai.enabled || !service?.enabled || service.revision !== job.service.revision)))
-          await finish(job.id, "expired");
-        else try { guardFrames(next, job); }
-        catch (error) {
-          if (!["WORKFLOW_TOOL_UNAVAILABLE", "WORKFLOW_LIBRARY_UNAVAILABLE"].includes(error.code)) throw error;
-          requests.get(job.id)?.abort(error);
-          if (job.status === "waiting-notification") await finish(job.id, "expired", error);
-        }
+      for (const library of activeLibraries) {
+        const currentLibrary = next.libraries?.find(item => item.id === library.id);
+        if (!libraryVersionMatches(currentLibrary, library.version)) library.controller.abort(libraryUnavailable(currentLibrary));
       }
+    }
+    try {
+      if (next !== current || patch.ai) await invalidateSavedRuns(next, ai);
+    } catch (error) {
+      if (next === current) throw error;
+      const reason = root.STLoggerSchema.redactText(error?.message || String(error));
+      throw Object.assign(actionError("配置已保存，更新运行状态失败。" + reason, "WORKFLOW_SAVED_SYNC_FAILED", error), { savedWorkflow: next });
     }
     if (next === current) {
       log.info("ai-settings-save-success", "AI 服务或翻译绑定已保存", {
@@ -3197,6 +3251,39 @@
       operationId: diagnostics.operationId || "",
     });
     return { ai, workflow: next, steamPending };
+  }
+
+  async function invalidateSavedRuns(next, ai) {
+    for (const job of await store.byStatus(activeStates)) {
+      const rule = next.triggers.find((item) => item.id === job.trigger.id),
+        prompt = job.prompt && next.prompts.find((item) => item.id === job.prompt.id),
+        service = job.service && root.STAI.findService(ai, job.service.id),
+        workflow = next.workflows.find(item => item.id === job.workflow.id);
+      if (next.epoch !== job.epoch || !rule?.enabled || rule.revision !== job.trigger.revision || !workflow ||
+        (job.prompt && (!prompt?.enabled || prompt.revision !== job.prompt.revision)) ||
+        (job.service && (!ai.enabled || !service?.enabled || service.revision !== job.service.revision)))
+        await finish(job.id, "expired");
+      else if (!model.definitionEnabled(workflow)) await finish(job.id, "expired", workflowPaused());
+      else try { guardFrames(next, job); }
+      catch (error) {
+        if (!["WORKFLOW_TOOL_UNAVAILABLE", "WORKFLOW_LIBRARY_UNAVAILABLE"].includes(error.code)) throw error;
+        requests.get(job.id)?.abort(error);
+        if (job.status === "waiting-notification") await finish(job.id, "expired", error);
+        else if (job.status === "waiting-delay") {
+          const definitions = flow.isLibraryId(error.childDefinition) ? next.libraries : next.tools;
+          const child = definitions?.find(item => item.id === error.childDefinition);
+          if (child && !model.definitionEnabled(child)) {
+            // 唤醒父任务，让现有调用失败逻辑立即处理停用的子流程
+            await store.change(job.id, current => {
+              if (current.finalized || current.status !== "waiting-delay" || current.step !== job.step) return null;
+              current.status = "queued";
+              current.deadline = 0;
+              return current;
+            });
+          }
+        }
+      }
+    }
   }
 
   async function publishNativeConfig(current, next, operationId, awaitingSteam = false) {
@@ -3733,13 +3820,14 @@
       const bundle = await root.STSettings.storage.getWorkflow();
       const trigger = bundle.triggers.find(item => item.id === request.triggerId && item.enabled && item.event.type === "manual");
       if (!trigger) throw new Error("请先启用手动触发器");
+      const workflow = bundle.workflows.find(item => item.id === trigger.workflowId);
+      if (!workflow) throw new Error("触发器引用的工作流已删除：" + trigger.workflowId);
+      if (!model.definitionEnabled(workflow)) throw workflowPaused();
       const binding = await taskIdentity(), owner = requiredOwner(binding.steamAccountId);
       if (!request.inputs || typeof request.inputs !== "object" || Array.isArray(request.inputs)) throw new TypeError("手动输入需要对象");
       const defaults = Object.fromEntries(Object.entries(trigger.inputs).map(([key, value]) => [key, flow.read(value, flow.state(request.inputs))]));
       const inputs = { ...defaults, ...copy(request.inputs) };
       const fields = [...model.conditionFields(trigger.conditions)];
-      const workflow = bundle.workflows.find(item => item.id === trigger.workflowId);
-      if (!workflow) throw new Error("触发器引用的工作流已删除：" + trigger.workflowId);
       model.workflowArguments(workflow, inputs);
       const hasFilterAppId = request.filterAppId !== undefined;
       if (workflow.inputParameters && hasFilterAppId && !root.STAI.isToolAppId(request.filterAppId)) throw new TypeError("请选择有效的筛选 AppID");

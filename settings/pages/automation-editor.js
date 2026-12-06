@@ -50,7 +50,7 @@
     .aw .aw-tabs [role=tab]{position:relative;flex:none;padding:8px 12px;min-height:40px;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--st-color-text-secondary);font-size:var(--st-font-size-body-small);font-weight:var(--st-font-weight-medium);white-space:nowrap;transition:color var(--st-motion-fast)}
     .aw .aw-tabs [role=tab]:hover{background:transparent;color:var(--st-color-text-primary)}.aw .aw-tabs [role=tab]:focus-visible{outline:2px solid var(--st-color-steam-blue);outline-offset:-4px;box-shadow:none}.aw .aw-tabs [role=tab][aria-selected=true]{color:var(--st-color-steam-blue)}.aw-tabs [aria-selected=true]::after{content:"";position:absolute;inset:auto 12px 0;border-block-end:2px solid currentColor}
     .aw-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.aw-card{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--st-dialog-border);border-radius:var(--st-radius-md);background:var(--st-color-surface-subtle)}.aw-card>div:first-child{flex:1;min-width:0}.aw-card>.aw-tools{flex:none;max-inline-size:50%;justify-content:flex-end}.aw-card strong,.aw-card small{display:block;overflow-wrap:anywhere}.aw-card small{margin-top:4px;color:var(--st-color-text-secondary)}.aw-icon{display:inline-grid;place-items:center;width:28px;height:28px;padding:0!important;flex:none}.aw-icon>.aw-command-icon{width:16px;height:16px}.aw-icon[aria-pressed=true]{color:var(--st-color-success)}
-    .aw [data-system-tool] button.aw-icon[aria-disabled=true]{cursor:default;background:transparent;color:var(--st-color-text-muted)}.aw [data-system-tool] button.aw-icon[aria-disabled=true]>.aw-command-icon{opacity:.65}
+    .aw .aw-card button.aw-icon[aria-disabled=true]{cursor:default;background:transparent;color:var(--st-color-text-muted)}.aw .aw-card button.aw-icon[aria-disabled=true]>.aw-command-icon{opacity:.65}
     .aw-card .aw-item-summary{display:flex;gap:4px;align-items:baseline}.aw-item-summary>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     .aw-item-summary>span[aria-hidden],.aw-item-meta{flex:none}.aw-item-meta{max-inline-size:100%}.aw-item-meta:has(~.aw-item-note){max-inline-size:calc(100% - 3em)}
     .aw-item-note{flex:0 1 auto}.aw-item-note:focus-visible{outline:1px solid var(--st-color-steam-blue);outline-offset:1px}
@@ -355,13 +355,22 @@
     view().reportFailure(error, element);
   }
   async function save(state, bundle, creation) {
-    let steamPending = false;
-    const saved = await state.ctx.storage.setWorkflow(bundle, { creation, onSteamPending: () => { steamPending = true; } });
-    if (state.bundle.epoch === saved.epoch && state.bundle.revision > saved.revision) return;
-    state.bundle = saved;
-    state.steamPending = steamPending;
-    state.resetStatus = "";
-    renderPage(state);
+    let saved, warning, steamPending = false;
+    try {
+      saved = await state.ctx.storage.setWorkflow(bundle, { creation, onSteamPending: () => { steamPending = true; } });
+    } catch (error) {
+      if (error.code !== "WORKFLOW_SAVED_SYNC_FAILED" || !error.savedWorkflow) throw error;
+      saved = error.savedWorkflow;
+      warning = error;
+    }
+    if (state.bundle.epoch !== saved.epoch || state.bundle.revision <= saved.revision) {
+      state.bundle = saved;
+      state.steamPending = steamPending;
+      state.resetStatus = "";
+      renderPage(state);
+    }
+    if (warning) throw warning;
+    return saved;
   }
   function downloadJson(value, name, suffix) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
@@ -547,6 +556,7 @@
     }
     const next = flow.clone(state.bundle);
     workflow.id = flow.numericId("wf-", next.workflows); workflow.revision = 1;
+    delete workflow.presetVersion;
     next.workflows.push(workflow);
     await save(state, next, { section: "workflows", id: workflow.id });
   }
@@ -2328,16 +2338,19 @@
     const inLibrary = flow.isLibraryId(original?.id) || newTool === "library";
     const context = inLibrary ? "library" : newTool || flow.isToolId(original?.id) ? "tool" : "workflow";
     const inTool = context !== "workflow";
+    const section = inLibrary ? "libraries" : inTool ? "tools" : "workflows";
+    const builtin = !importIssue && model.isBuiltinDefinition(section, original, state.presetPaths);
     const draft = original ? tools.openDraft(original)
       : inLibrary ? model.newLibrary(tr("workflow_library_untitled", "未命名自定义库"))
         : inTool ? model.newTool(tr("workflow_tool_untitled", "未命名工具"))
           : model.newWorkflow(flow.numericId("wf-", state.bundle.workflows), tr("workflow_ui_untitled_workflow", "未命名工作流"));
+    if (builtin && context === "tool") draft.chatEnabled = root.STAI.isChatTool(original);
     const legacy = inTool ? null : openWorkflowParameters(draft);
     tools.ensureEntryRow(draft, inLibrary && !draft.steps.some(tools.isEntryRow) ? { list: draft.steps, index: 0 } : undefined);
     const initial = JSON.stringify(draft), controller = new AbortController(), nameLabel = inLibrary ? tr("workflow_library_name", "自定义库名称") : inTool ? toolNameLabel() : tr("workflow_ui_workflow_name", "工作流名称");
-    const chatOption = context === "tool" && !root.STAI.isPresetChatTool(draft.id)
+    const chatOption = context === "tool" && (builtin || !root.STAI.isPresetChatTool(draft.id))
       ? `<label class="aw-chat-tool-option"><input type="checkbox" name="chatEnabled" data-tool-chat-enabled${draft.chatEnabled ? " checked" : ""}>${esc(tr("workflow_tool_chat_enabled", "可在聊天中使用"))}</label>` : "";
-    let editor;
+    let editor, savedCopy;
     const [registry, membership] = await Promise.all([state.ctx.storage.getAi(), state.ctx.storage.getMembership()]);
     try {
       const title = inLibrary ? original ? tr("workflow_library_edit", "编辑自定义库") : tr("workflow_library_new", "新建自定义库")
@@ -2365,14 +2378,18 @@
               <button type="button" role="tab" id="aw-inspector-errors" data-inspector-tab="errors" aria-controls="aw-inspector-panel">${esc(tr("workflow_ui_errors", "错误列表"))}</button>
               <button type="button" role="tab" id="aw-inspector-variables" data-inspector-tab="variables" aria-controls="aw-inspector-panel">${esc(tr("workflow_ui_variables", "变量列表"))}</button>
             </div><span data-count></span>${iconButton("panel-toggle", tr("workflow_ui_toggle_inspector", "折叠或展开检查面板"), "layout-bottombar", 'aria-expanded="true" aria-controls="aw-inspector-panel"')}</div><div class="aw-inspector-panel" id="aw-inspector-panel" role="tabpanel" tabindex="-1"></div></section></div>`);
-          editor = { draft, root: node, registry, membership, plans: state.bundle.prompts, inTool, context, customLibraries: state.bundle.libraries ?? [], toolLibrary: state.bundle.tools || [], importing: !!importIssue && importIssue.importing !== false, undo: [], redo: [], selected: "root-gap", rows: [], collapsed: new Set(), cursor: null, insertion: null, panel: "errors", panelClosed: false, diagnostics: null, signal: controller.signal, siteIssues: [], runtimeSites: new Map(), originalId: !importIssue && original?.id, epoch: state.bundle.epoch,
+          editor = { draft, root: node, registry, membership, plans: state.bundle.prompts, inTool, context, builtin, customLibraries: state.bundle.libraries ?? [], toolLibrary: state.bundle.tools || [], importing: !!importIssue && importIssue.importing !== false, undo: [], redo: [], selected: "root-gap", rows: [], collapsed: new Set(), cursor: null, insertion: null, panel: "errors", panelClosed: false, diagnostics: null, signal: controller.signal, siteIssues: [], runtimeSites: new Map(), originalId: !importIssue && original?.id, epoch: state.bundle.epoch,
             searches: { debug: { open: false, query: "" }, errors: { open: false, query: "" }, variables: { open: false, query: "" } },
             savedRequests: original && !importIssue ? new Map([...flow.walk(original.steps)].map(item => [item.id, requestFingerprint(item)])) : null };
           paintEditor(editor); bindEditor(state, editor, controller.signal);
         },
-        actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "save", label: tr("common_save", "保存"), primary: true }],
+        actions: [
+          { id: "cancel", label: tr("common_cancel", "取消") },
+          { id: "save", label: builtin ? tr("workflow_builtin_copy_and_save", "复制并保存") : tr("common_save", "保存"), primary: true }
+        ],
         onAction: async (action, node) => {
           if (action !== "save") return true;
+          if (builtin && JSON.stringify(draft) === initial) return true;
           editor.saveIssue = null;
           try {
             if (!inTool && [...flow.walk(draft.steps)].some(node => node.action === "ai-call")) {
@@ -2383,6 +2400,19 @@
             const errors = editorDiagnostics(editor).filter(issue => issue.severity !== "warning");
             if (errors.length) { await showSaveIssues(state, editor, errors); return false; }
             const workflow = tools.forStorage(draft);
+            if (builtin) {
+              if (!inTool) flow.validate(workflow);
+              const { copy, warning } = await saveBuiltinDefinition(state, section, original, inLibrary ? model.validateLibrary(workflow) : workflow);
+              savedCopy = copy;
+              const title = inLibrary ? tr("workflow_builtin_saved_library_title", "已另存为用户自定义库")
+                : inTool ? tr("workflow_builtin_saved_tool_title", "已另存为用户 AI 工具")
+                  : tr("workflow_builtin_saved_workflow_title", "已另存为用户工作流");
+              const message = model.builtinSavedMessage(section, copy.name);
+              await root.STSettingsDialogs.notice(state.shadow, { title,
+                message: warning ? message + "\n\n" + warning.message : message, confirmLabel: tr("workflow_builtin_confirm", "确认"),
+                signal: controller.signal });
+              return true;
+            }
             if (inLibrary) return await saveLibraryDefinition(state, model.validateLibrary(workflow));
             if (inTool) {
               const current = original && !importIssue ? state.bundle.tools.find(tool => tool.id === original.id) : null;
@@ -2394,12 +2424,17 @@
             const next = flow.clone(state.bundle), index = next.workflows.findIndex(item => item.id === workflow.id);
             if (editor.importing) {
               workflow.id = flow.numericId("wf-", next.workflows); workflow.revision = 1;
+              delete workflow.presetVersion;
               next.workflows.push(workflow);
             } else if (index < 0) next.workflows.push(workflow); else next.workflows[index] = workflow;
             if (!await reconcileTriggerParameters(state, next, workflow, legacy)) return false;
             await save(state, next, editor.importing || index < 0 ? { section: "workflows", id: workflow.id } : undefined);
             return true;
           } catch (error) {
+            if (savedCopy) {
+              reportFailure(error, state.node.querySelector("[data-page-error]"));
+              return true;
+            }
             if (error.code !== "WORKFLOW_CONFIG_INVALID") view().reportFailure(error, null);
             if (!controller.signal.aborted) {
               editor.saveIssue = error;
@@ -2413,6 +2448,10 @@
         void editIssue(state, editor, importIssue, true).catch(error => reportFailure(error, null, editor));
       }
       await closed;
+      if (savedCopy && state.tab === section) {
+        const edit = state.node.querySelector(`[data-id="${CSS.escape(savedCopy.id)}"] [data-aw="${context}-edit"]`);
+        edit?.focus();
+      }
     } finally { editor?.closeMenu?.(); controller.abort(); }
   }
   function locateError(editor, error) {
@@ -2499,7 +2538,7 @@
     node.addEventListener("input", event => {
       if (event.target.hasAttribute("data-tool-chat-enabled")) {
         snapshot(editor);
-        if (event.target.checked) editor.draft.chatEnabled = true;
+        if (event.target.checked || editor.builtin) editor.draft.chatEnabled = event.target.checked;
         else delete editor.draft.chatEnabled;
         node.querySelector('[data-aw="undo"]').setAttribute("aria-disabled", "false");
         node.querySelector('[data-aw="redo"]').setAttribute("aria-disabled", "true");
@@ -4388,6 +4427,7 @@
     if (!trigger.enabled) throw new Error(tr("workflow_ui_enable_the_manual_trigger_first", "请先启用手动触发器"));
     const workspace = { variables: [], literalOnly: true, compactTypes: true };
     const workflow = state.bundle.workflows.find(item => item.id === trigger.workflowId);
+    if (workflow?.paused === true) throw new Error(tr("workflow_ui_workflow_paused", "工作流已停用"));
     const parameters = workflow?.inputParameters;
     const values = parameters ? parameters.map(({ name, type, variableId: key }) => {
       const binding = flow.activeValue(trigger.inputs[key]);
@@ -4465,22 +4505,30 @@
       return workflow.name + " · " + tr("workflow_format_line", "第 $count$ 行", { count: line });
     });
   }
+  async function saveBuiltinDefinition(state, section, original, edited) {
+    const next = flow.clone(state.bundle), items = next[section];
+    const index = items.findIndex(item => item.id === original.id);
+    if (JSON.stringify(model.canonicalConfig(items[index])) !== JSON.stringify(model.canonicalConfig(original)))
+      throw Object.assign(new Error(tr("workflow_builtin_conflict", "条目已在另一窗口修改，请重新打开后保存")), { code: "WORKFLOW_REVISION_CONFLICT" });
+    const existingIds = new Set(items.map(item => item.id));
+    const fork = model.forkBuiltinDefinition(next, section, index, edited);
+    let saved, warning;
+    try { saved = await save(state, next, { section, id: fork.id }); }
+    catch (error) {
+      if (error.code !== "WORKFLOW_SAVED_SYNC_FAILED" || !error.savedWorkflow) throw error;
+      saved = error.savedWorkflow;
+      warning = error;
+    }
+    const copy = saved[section].find(item => !existingIds.has(item.id));
+    if (!copy) throw new Error(tr("workflow_builtin_copy_missing", "保存结果中找不到新的用户条目"));
+    return { copy, warning };
+  }
+
   async function saveToolDefinition(state, tool, { confirmed = false, imported = false, bundle = state.bundle } = {}) {
     const next = flow.clone(bundle);
     next.tools ??= [];
     const index = next.tools.findIndex(item => item.id === tool.id);
     const current = next.tools[index];
-    if (model.isPackagedProviderTool(current)) {
-      if (imported) throw new Error(tr("workflow_tool_factory_copy_required", "内置工具请另存为副本。"));
-      if (JSON.stringify(model.validateTool(current, { structureOnly: true })) === JSON.stringify(tool)) return true;
-      const fork = model.forkFactoryTool(current, tool);
-      next.tools[index] = { ...current, enabled: false };
-      next.tools.push(fork);
-      await save(state, next, { section: "tools", id: fork.id });
-      state.resetStatus = tr("workflow_tool_preset_forked", "内置工具禁止修改。已为你创建新的 AI 工具，旧工具已自动停用（可手动删除）。");
-      renderPage(state);
-      return true;
-    }
     const refs = current && model.workflowDefinitionKey(current) !== model.workflowDefinitionKey(tool) ? toolReferences(next, tool.id) : [];
     if (!confirmed && refs.length) {
       const choice = await state.ctx.dialog(state.shadow, {
@@ -4596,7 +4644,18 @@
       },
     });
   }
-  function toolList(bundle, inLibrary = false, systemTools = []) {
+  const builtinDeleteReason = () => tr("workflow_builtin_delete_locked", "内置条目不可删除，可停用");
+  const builtinBadge = () => ` <span class="aw-name-badge">${esc(tr("workflow_builtin_badge", "内置"))}</span>`;
+  function lockedIcon(label, name, reason) {
+    return iconButton("", label, name, `aria-disabled="true" aria-description="${esc(reason)}"`, reason);
+  }
+  function definitionToggle(action, name, enabled, system = false) {
+    const label = enabled ? system ? tr("ai_systemTool_pause", "暂停") : tr("common_disable", "停用") : tr("common_enable", "启用");
+    return iconButton(action, label + " " + name, enabled ? "circle-check" : "circle-off", `aria-pressed="${enabled}"`);
+  }
+  const definitionStatus = enabled => enabled ? tr("ai_systemTool_enabled", "已启用") : tr("common_disabled", "已停用");
+
+  function toolList({ bundle, presetPaths }, inLibrary = false, systemTools = []) {
     const definitions = (inLibrary ? bundle.libraries : bundle.tools) ?? [];
     const items = [...systemTools.map(tool => ({ tool, system: true })), ...definitions.map(tool => ({ tool, system: false }))];
     const prefix = inLibrary ? "library-" : "tool-";
@@ -4608,23 +4667,25 @@
     return `<section aria-labelledby="aw-tool-list-heading"><div class="aw-toolbar"><strong id="aw-tool-list-heading">${esc(count)}</strong>
       <div class="aw-tools">${button(prefix + "import", importLabel)}${button(prefix + "new", newLabel, 'class="aw-primary"', "plus")}</div></div><div class="aw-list">
       ${items.map(({ tool, system }) => {
-        const toolAction = (action, label, name) => system
-          ? iconButton("", label + " " + tool.name, name, `aria-disabled="true" aria-description="${esc(lockedReason)}"`, lockedReason)
-          : iconButton(prefix + action, label + " " + tool.name, name);
-        const status = inLibrary ? "" : system
+        const builtin = !system && model.isBuiltinDefinition(inLibrary ? "libraries" : "tools", tool, presetPaths);
+        const enabled = system ? tool.enabled : model.definitionEnabled(tool);
+        const toolAction = (action, label, name) => {
+          const accessibleLabel = label + " " + tool.name;
+          if (system) return lockedIcon(accessibleLabel, name, lockedReason);
+          if (builtin && action === "delete") return lockedIcon(accessibleLabel, name, builtinDeleteReason());
+          return iconButton(prefix + action, accessibleLabel, name);
+        };
+        const status = system
           ? (tool.enabled ? tr("ai_systemTool_enabled", "已启用") : tr("ai_systemTool_paused", "已暂停"))
-          : [flow.isProviderToolId(tool.id) && tr("workflow_tool_factory", "出厂预设"),
-            tool.enabled ? tr("common_enable", "启用") : tr("common_disable", "停用"),
+          : [definitionStatus(enabled),
             tool.enabled && tool.chatEnabled && tr("workflow_tool_chat_enabled", "可在聊天中使用")].filter(Boolean).join(" · ");
-        const toggleLabel = !tool.enabled ? tr("common_enable", "启用")
-          : system ? tr("ai_systemTool_pause", "暂停") : tr("common_disable", "停用");
-        const badge = system ? ` <span class="aw-name-badge">${esc(tr("workflow_system_tool_badge", "系统"))}</span>` : "";
+        const badge = system ? ` <span class="aw-name-badge">${esc(tr("workflow_system_tool_badge", "系统"))}</span>` : builtin ? builtinBadge() : "";
         return `<div class="aw-card" ${system ? "data-system-tool" : "data-id"}="${esc(tool.id)}"><div><strong><span>${esc(tool.name)}</span>${badge}</strong>
           ${view().itemSummary(status, system ? tool.description : tool.note)}</div>
           <div class="aw-tools">
             ${toolAction("edit", editLabel, "pencil")}
             ${!inLibrary && !system && [...flow.walk(tool.steps, true)].some(node => node.keyHeader) ? iconButton("tool-key", tr("workflow_tool_credentials", "本机密钥") + " " + tool.name, "key") : ""}
-            ${inLibrary ? "" : iconButton(system ? "system-tool-toggle" : "tool-toggle", toggleLabel + " " + tool.name, tool.enabled ? "circle-check" : "circle-off", `aria-pressed="${tool.enabled}"`)}
+            ${definitionToggle(system ? "system-tool-toggle" : prefix + "toggle", tool.name, enabled, system)}
             ${toolAction("copy", tr("common_copy", "复制"), "copy")}
             ${toolAction("export", tr("common_export", "导出"), "download")}
             ${toolAction("delete", tr("common_delete", "删除"), "trash")}
@@ -4650,6 +4711,7 @@
     }
     if (action === "tool-toggle") tool.enabled = !tool.enabled;
     else if (action === "tool-delete") {
+      if (model.isBuiltinDefinition("tools", tool, state.presetPaths)) throw new Error(builtinDeleteReason());
       const references = toolReferences(next, id).map(({ workflow }) => workflow.name);
       let message = tr("workflow_tool_delete_confirm", "将删除「$name$」。", { name: tool.name });
       if ([...flow.walk(tool.steps)].some(node => node.action === "http-request" && node.keyHeader))
@@ -4687,14 +4749,17 @@
     if (data?.type !== "steam-buff-library" || data.schemaVersion !== 1)
       throw new TypeError(tr("workflow_library_invalid_file", "自定义库文件类型或版本无效"));
     const library = model.validateLibrary(data.library);
-    const existing = state.bundle.libraries?.some(item => item.id === library.id);
+    const existing = state.bundle.libraries?.find(item => item.id === library.id);
+    const builtin = existing ? model.isBuiltinDefinition("libraries", existing, state.presetPaths)
+      : model.isBuiltinId("libraries", library.id, state.presetPaths);
     const { sites } = await toolPreview(library, state.bundle);
     const choice = await state.ctx.dialog(state.shadow, {
       title: tr("workflow_library_import", "导入自定义库"),
       message: [library.name, library.description, ...sites,
         ...(existing ? referencesText(libraryReferences(state.bundle, library.id)) : [])].filter(Boolean).join("\n"),
       actions: [{ id: "cancel", label: tr("common_cancel", "取消") },
-        ...(existing ? [{ id: "update", label: tr("workflow_library_update", "更新自定义库") },
+        ...(builtin ? [{ id: "copy", label: tr("workflow_tool_import_copy", "另存副本"), primary: true }]
+          : existing ? [{ id: "update", label: tr("workflow_library_update", "更新自定义库") },
           { id: "copy", label: tr("workflow_tool_import_copy", "另存副本"), primary: true }] :
           [{ id: "import", label: tr("workflow_library_import", "导入自定义库"), primary: true }])],
     });
@@ -4703,6 +4768,7 @@
       library.id = model.newLibrary(library.name).id;
       library.name = tools.copyName(library.name);
     }
+    if (choice !== "update") delete library.presetVersion;
     return saveLibraryDefinition(state, library, { imported: choice !== "copy" });
   }
   async function libraryPageAction(state, action, id) {
@@ -4717,9 +4783,15 @@
     if (action === "library-copy") {
       library.id = model.newLibrary(library.name).id; library.name = tools.copyName(library.name);
       library.revision = 1;
+      delete library.presetVersion;
       return saveLibraryDefinition(state, library);
     }
+    if (action === "library-toggle") {
+      model.setDefinitionEnabled("libraries", library, !model.definitionEnabled(library));
+      return save(state, next);
+    }
     if (action !== "library-delete") return;
+    if (model.isBuiltinDefinition("libraries", library, state.presetPaths)) throw new Error(builtinDeleteReason());
     const refs = libraryReferences(next, id);
     if (refs.length) {
       return state.ctx.dialog(state.shadow, { title: tr("workflow_library_in_use", "自定义库正在使用"),
@@ -4738,7 +4810,7 @@
       anchor = tip = lifetime = null;
     };
     const open = event => {
-      const note = event.target.closest(".aw-item-note, [data-system-tool] .aw-icon[aria-disabled=true]");
+      const note = event.target.closest(".aw-item-note, .aw-card .aw-icon[aria-disabled=true][aria-description]");
       if (!note || note === anchor) return;
       const reason = note.getAttribute("aria-description");
       // Disabled actions use their native title on hover and the existing tooltip on keyboard focus.
@@ -4811,13 +4883,32 @@
         const detail = event.type === "schedule" ? scheduleLabel(event) :
           event.type === "installed" ? installStages().find(([id]) => id === event.phase)?.[1] : gameEvents[event.type];
         const label = [triggerModes[triggerMode(event.type)], detail].filter(Boolean).join(" · ");
-        return `<div class="aw-card" data-id="${esc(trigger.id)}"><div><strong>${esc(trigger.name)}</strong>${view().itemSummary(label + " → " + (workflow?.name || tr("workflow_ui_missing_reference", "引用已失效：") + trigger.workflowId), trigger.note)}</div><div class="aw-tools">${trigger.event.type === "manual" ? iconButton("trigger-run", tr("workflow_ui_run", "运行") + " " + trigger.name, "player-play", trigger.enabled ? "" : "disabled") : ""}${iconButton("trigger-toggle", (trigger.enabled ? tr("common_disable", "停用") + " " : tr("common_enable", "启用") + " ") + trigger.name, trigger.enabled ? "circle-check" : "circle-off", `aria-pressed="${trigger.enabled}"`)}${iconButton("trigger-edit", tr("store_titleCustomName_edit", "编辑") + " " + trigger.name, "pencil")}${iconButton("trigger-delete", tr("common_delete", "删除") + " " + trigger.name, "trash")}</div></div>`;
+        const paused = workflow?.paused === true ? tr("workflow_ui_workflow_paused", "工作流已停用") : "";
+        const runLabel = tr("workflow_ui_run", "运行") + " " + trigger.name;
+        const run = event.type !== "manual" ? "" : paused ? lockedIcon(runLabel, "player-play", paused)
+          : iconButton("trigger-run", runLabel, "player-play", trigger.enabled ? "" : "disabled");
+        const reference = workflow?.name || tr("workflow_ui_missing_reference", "引用已失效：") + trigger.workflowId;
+        const status = [label + " → " + reference, paused].filter(Boolean).join(" · ");
+        return `<div class="aw-card" data-id="${esc(trigger.id)}"><div><strong>${esc(trigger.name)}</strong>${view().itemSummary(status, trigger.note)}</div><div class="aw-tools">${run}${definitionToggle("trigger-toggle", trigger.name, trigger.enabled)}${iconButton("trigger-edit", tr("store_titleCustomName_edit", "编辑") + " " + trigger.name, "pencil")}${iconButton("trigger-delete", tr("common_delete", "删除") + " " + trigger.name, "trash")}</div></div>`;
       }).join("")}</div>` : `<div class="aw-empty">${esc(tr("workflow_ui_no_triggers_yet", "暂无触发器"))}</div>`);
     else if (tab === "workflows") content = `<div class="aw-toolbar"><span>${esc(tr("workflow_format_workflows", "$count$ 个工作流", { count: bundle.workflows.length }))}</span><div class="aw-tools">${button("workflow-import", tr("workflow_ui_import_workflow", "导入工作流"))}${button("workflow-new", tr("workflow_ui_new_workflow", "新建工作流"), 'class="aw-primary"', "plus")}</div></div>` +
-      (bundle.workflows.length ? `<div class="aw-list">${bundle.workflows.map(workflow => `<div class="aw-card" data-id="${esc(workflow.id)}"><div><strong>${esc(workflow.name)}</strong>${view().itemSummary(tr("workflow_format_action_triggers", "$actions$ 条指令 · $count$ 个触发器引用", { actions: [...flow.walk(workflow.steps)].length, count: bundle.triggers.filter(item => item.workflowId === workflow.id).length }), workflow.note)}</div><div class="aw-tools">${iconButton("workflow-edit", tr("store_titleCustomName_edit", "编辑") + " " + workflow.name, "pencil")}${iconButton("workflow-copy", tr("common_copy", "复制") + " " + workflow.name, "copy")}${iconButton("workflow-export", tr("common_export", "导出") + " " + workflow.name, "download")}${iconButton("workflow-delete", tr("common_delete", "删除") + " " + workflow.name, "trash")}</div></div>`).join("")}</div>` : `<div class="aw-empty">${esc(tr("workflow_ui_no_workflows_yet", "暂无工作流"))}</div>`);
+      (bundle.workflows.length ? `<div class="aw-list">${bundle.workflows.map(workflow => {
+        const builtin = model.isBuiltinDefinition("workflows", workflow, state.presetPaths), enabled = model.definitionEnabled(workflow);
+        const details = tr("workflow_format_action_triggers", "$actions$ 条指令 · $count$ 个触发器引用", {
+          actions: [...flow.walk(workflow.steps)].length, count: bundle.triggers.filter(item => item.workflowId === workflow.id).length,
+        });
+        const deleteLabel = tr("common_delete", "删除") + " " + workflow.name;
+        const remove = builtin ? lockedIcon(deleteLabel, "trash", builtinDeleteReason()) : iconButton("workflow-delete", deleteLabel, "trash");
+        return `<div class="aw-card" data-id="${esc(workflow.id)}"><div><strong><span>${esc(workflow.name)}</span>${builtin ? builtinBadge() : ""}</strong>
+          ${view().itemSummary(definitionStatus(enabled) + " · " + details, workflow.note)}</div><div class="aw-tools">
+          ${iconButton("workflow-edit", tr("store_titleCustomName_edit", "编辑") + " " + workflow.name, "pencil")}
+          ${definitionToggle("workflow-toggle", workflow.name, enabled)}
+          ${iconButton("workflow-copy", tr("common_copy", "复制") + " " + workflow.name, "copy")}
+          ${iconButton("workflow-export", tr("common_export", "导出") + " " + workflow.name, "download")}${remove}</div></div>`;
+      }).join("")}</div>` : `<div class="aw-empty">${esc(tr("workflow_ui_no_workflows_yet", "暂无工作流"))}</div>`);
     else if (tab === "prompts") content = view().promptsHtml(bundle);
-    else if (tab === "tools") content = toolList(bundle, false, state.systemTools);
-    else if (tab === "libraries") content = toolList(bundle, true);
+    else if (tab === "tools") content = toolList(state, false, state.systemTools);
+    else if (tab === "libraries") content = toolList(state, true);
     else if (tab === "site-permissions") {
       content = `<div class="aw-toolbar"><span>${esc(tr("workflow_site_grants", "已授权站点"))}</span>${button("site-add", tr("workflow_site_add", "新增域名"), 'class="aw-primary"', "plus")}</div>` +
         (state.sites ? state.sites.length ? `<div class="aw-list">${state.sites.map(pattern =>
@@ -4949,9 +5040,11 @@
       copied.id = flow.numericId("wf-", next.workflows);
       copied.name = tools.copyName(item.name);
       copied.revision = 1;
+      delete copied.presetVersion;
       next.workflows.push(copied);
       return save(state, next, { section, id: copied.id });
     }
+    else if (action === "workflow-toggle") model.setDefinitionEnabled(section, item, !model.definitionEnabled(item));
     else if (action === "trigger-toggle") {
       if (!item.enabled) {
         const workflow = next.workflows.find(row => row.id === item.workflowId);
@@ -4969,6 +5062,7 @@
     }
     else if (action.endsWith("-delete")) {
       const workflow = section === "workflows";
+      if (workflow && model.isBuiltinDefinition(section, item, state.presetPaths)) throw new Error(builtinDeleteReason());
       const title = workflow ? tr("workflow_ui_delete_workflow", "删除工作流") : tr("workflow_ui_delete_trigger", "删除触发器");
       const references = workflow ? next.triggers.filter(trigger => trigger.workflowId === id).map(trigger => trigger.name) : [];
       if (!await confirmDelete(state, title,
@@ -4980,12 +5074,13 @@
   }
   async function mount(node, shadow, ctx) {
     let bundle, configError;
+    const { paths: presetPaths } = await model.loadPresetCatalog();
     try { bundle = await ctx.storage.getWorkflow(); }
     catch (error) {
       if (error.code !== "WORKFLOW_CONFIG_INVALID") throw error;
       configError = error;
     }
-    const state = { node, shadow, ctx, tab: "workflows", tabRequest: 0, bundle, systemTools: [], jobs: [], next: null, historyRequest: 0, historyLoading: false };
+    const state = { node, shadow, ctx, tab: "workflows", tabRequest: 0, bundle, presetPaths, systemTools: [], jobs: [], next: null, historyRequest: 0, historyLoading: false };
     if (!node.isConnected) return;
     pageStates.set(node, state);
     state.render = () => renderPage(state);

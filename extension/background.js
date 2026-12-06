@@ -3426,6 +3426,7 @@
         success: false,
         error: error.name === "SyntaxError" ? "JSON 格式无效，请检查高级配置" : error.message,
         ...(error.code ? { errorCode: error.code } : {}),
+        ...(request.action === "save-config" && error.code === "WORKFLOW_SAVED_SYNC_FAILED" && { savedWorkflow: error.savedWorkflow }),
         ...(error.code === "WORKFLOW_HTTP_PERMISSION_REQUIRED" && error.origin ? { origin: error.origin } : {}),
       });
     }

@@ -211,7 +211,14 @@
     for (const input of node.querySelectorAll("[data-prop]")) {
       set(object, input.dataset.prop, input.type === "number" ? numericInput(input.value) : controlValue(input));
     }
-    for (const element of node.querySelectorAll("[data-value]")) if (element !== excluded) set(object, element.dataset.value, read(element, workflow));
+    for (const element of node.querySelectorAll("[data-value]")) {
+      if (element === excluded) continue;
+      const path = element.dataset.value, previous = get(object, path), value = read(element, workflow);
+      // 查看后直接确认时，保留内容相同的旧参数表示，避免把打开编辑器当成改动
+      if (previous && !previous.mode && value?.mode && !Object.hasOwn(value, "unset") &&
+          JSON.stringify(comparable(previous)) === JSON.stringify(comparable(value))) continue;
+      set(object, path, value);
+    }
     const entries = outputs.get(workflow) || {};
     for (const input of node.querySelectorAll("[data-output]")) entries[input.dataset.output] = { ...entries[input.dataset.output], name: input.value, type: input.dataset.outputType };
     outputs.set(workflow, entries);

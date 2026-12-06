@@ -493,11 +493,65 @@
   "workflow_tool_reselect_preset": {
     "message": "出厂工具已更新，请重新选择"
   },
-  "workflow_tool_preset_forked": {
-    "message": "内置工具禁止修改。已为你创建新的 AI 工具，旧工具已自动停用（可手动删除）。"
+  "workflow_builtin_saved_workflows": {
+    "message": "已为你创建新的「$name$」，原内置工作流已停用。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   },
-  "workflow_tool_factory_copy_required": {
-    "message": "内置工具请另存为副本。"
+  "workflow_builtin_saved_tools": {
+    "message": "已为你创建新的「$name$」，原内置工具已停用。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_libraries": {
+    "message": "已为你创建新的「$name$」，原内置自定义库已停用。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_workflow_title": {
+    "message": "已另存为用户工作流"
+  },
+  "workflow_builtin_saved_tool_title": {
+    "message": "已另存为用户 AI 工具"
+  },
+  "workflow_builtin_saved_library_title": {
+    "message": "已另存为用户自定义库"
+  },
+  "workflow_builtin_copy_and_save": {
+    "message": "复制并保存"
+  },
+  "workflow_builtin_confirm": {
+    "message": "确认"
+  },
+  "workflow_builtin_delete_locked": {
+    "message": "内置条目不可删除，可停用"
+  },
+  "workflow_builtin_save_plan": {
+    "message": "将另存为用户条目并停用原内置条目。"
+  },
+  "workflow_builtin_copy_required": {
+    "message": "内置条目请另存为用户条目"
+  },
+  "workflow_builtin_conflict": {
+    "message": "条目已在另一窗口修改，请重新打开后保存"
+  },
+  "workflow_builtin_copy_missing": {
+    "message": "保存结果中找不到新的用户条目"
+  },
+  "workflow_ui_workflow_paused": {
+    "message": "工作流已停用"
+  },
+  "workflow_library_paused": {
+    "message": "自定义库已停用"
   },
   "workflow_tool_operation_binding": {
     "message": "请检查「操作」参数与对应 IF 分支的绑定"
@@ -16421,8 +16475,8 @@
   "workflow_tool_chat_enabled": {
     "message": "可在聊天中使用"
   },
-  "workflow_tool_factory": {
-    "message": "出厂预设"
+  "workflow_builtin_badge": {
+    "message": "内置"
   },
   "ai_systemTool_tutorialsName": {
     "message": "搜索素材君教程"

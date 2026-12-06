@@ -493,11 +493,65 @@
   "workflow_tool_reselect_preset": {
     "message": "기본 도구가 업데이트되었습니다. 다시 선택하세요."
   },
-  "workflow_tool_preset_forked": {
-    "message": "기본 도구는 수정할 수 없습니다. 새 AI 도구를 만들고 기존 도구를 일시 중지했습니다. 기존 도구를 삭제할 수 있습니다."
+  "workflow_builtin_saved_workflows": {
+    "message": "새 항목 ‘$name$’을(를) 만들고 기존 기본 제공 워크플로를 비활성화했습니다.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   },
-  "workflow_tool_factory_copy_required": {
-    "message": "기본 도구를 복사본으로 저장하세요."
+  "workflow_builtin_saved_tools": {
+    "message": "새 항목 ‘$name$’을(를) 만들고 기존 기본 제공 도구를 비활성화했습니다.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_libraries": {
+    "message": "새 항목 ‘$name$’을(를) 만들고 기존 기본 제공 사용자 지정 라이브러리를 비활성화했습니다.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_workflow_title": {
+    "message": "사용자 워크플로로 저장됨"
+  },
+  "workflow_builtin_saved_tool_title": {
+    "message": "사용자 AI 도구로 저장됨"
+  },
+  "workflow_builtin_saved_library_title": {
+    "message": "사용자 지정 라이브러리 복사본 저장됨"
+  },
+  "workflow_builtin_copy_and_save": {
+    "message": "복사하여 저장"
+  },
+  "workflow_builtin_confirm": {
+    "message": "확인"
+  },
+  "workflow_builtin_delete_locked": {
+    "message": "기본 제공 항목은 비활성화할 수 있지만 삭제할 수 없습니다"
+  },
+  "workflow_builtin_save_plan": {
+    "message": "사용자 항목으로 저장하고 기존 기본 제공 항목을 비활성화합니다."
+  },
+  "workflow_builtin_copy_required": {
+    "message": "기본 제공 항목을 사용자 항목으로 저장하세요"
+  },
+  "workflow_builtin_conflict": {
+    "message": "다른 창에서 이 항목을 변경했습니다. 다시 열어서 저장하세요."
+  },
+  "workflow_builtin_copy_missing": {
+    "message": "저장 결과에서 새 사용자 항목을 찾을 수 없습니다."
+  },
+  "workflow_ui_workflow_paused": {
+    "message": "워크플로가 비활성화되어 있습니다."
+  },
+  "workflow_library_paused": {
+    "message": "사용자 지정 라이브러리가 비활성화되어 있습니다."
   },
   "workflow_tool_operation_binding": {
     "message": "작업 매개변수와 해당 IF 분기의 연결을 확인하세요."
@@ -16421,8 +16475,8 @@
   "workflow_tool_chat_enabled": {
     "message": "채팅에서 사용 가능"
   },
-  "workflow_tool_factory": {
-    "message": "기본 프리셋"
+  "workflow_builtin_badge": {
+    "message": "기본 제공"
   },
   "ai_systemTool_tutorialsName": {
     "message": "소재군 가이드 검색"
