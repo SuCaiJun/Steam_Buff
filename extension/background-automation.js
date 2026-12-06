@@ -1452,17 +1452,15 @@
     if (args.conditions !== undefined && !Array.isArray(args.conditions))
       throw actionError("自定义筛选条件必须是一份列表", "CHAT_TOOL_INVALID");
     const conditions = [...args.conditions ?? []];
+    const queryRules = root.STWorkflowFields.query;
     for (const [field, binding] of Object.entries(node.filterBindings ?? {})) {
       const rows = flow.read(binding, state, true);
       if (rows === undefined) continue;
-      if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== "object" || Array.isArray(row) ||
-          Object.keys(row).some(key => key !== "op" && key !== "value")))
-        throw actionError("筛选字段需要包含比较方式及比较值的条件列表：" + field, "CHAT_TOOL_INVALID");
-      for (const row of rows) conditions.push({ ...row, field });
+      for (const row of queryRules.fieldRows(field, rows)) conditions.push({ ...row, field });
     }
     for (const [field, row] of Object.entries(node.filterRows ?? {})) {
       if (!row.op) continue;
-      if (root.STWorkflowFields.query.unaryOps.includes(row.op)) conditions.push({ field, op: row.op });
+      if (queryRules.unaryOps.includes(row.op)) conditions.push({ field, op: row.op });
       else conditions.push({ field, op: row.op, value: flow.read(row.value, state, true) });
     }
     return { ...args, conditions };

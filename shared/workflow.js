@@ -758,9 +758,15 @@
                     throw configurationError("筛选输入字段无效", "workflow_error_action_input");
                   validateValue(source, vars);
                   const binding = activeValue(source);
-                  if (binding.source !== "variable" || binding.path.length ||
-                      !workflow.variables.some(variable => variable.id === binding.id && ["list", "any"].includes(variable.type)))
-                    throw configurationError("请为筛选字段绑定列表变量", "workflow_query_binding_invalid");
+                  if (Object.hasOwn(binding, "literal")) {
+                    validateQueryConfiguration(() => {
+                      const rows = rules.fieldRows(field, binding.literal);
+                      if (!structureOnly) for (const row of rows) rules.validateCondition(query.filter, { ...row, field });
+                    }, "filterBindings");
+                  } else if (!binding.expression && (binding.source !== "variable" || binding.path.length ||
+                      !workflow.variables.some(variable => variable.id === binding.id && ["list", "any"].includes(variable.type)))) {
+                    throw Object.assign(configurationError("筛选输入需要列表值、列表变量或返回列表的表达式", "workflow_query_binding_invalid"), { field, input: "filterBindings" });
+                  }
                 }
               }
               if (node.filterRows !== undefined) {
@@ -1093,7 +1099,7 @@
     const ownerId = directSteamToolId(key);
     return !ownerId || context === "tool" && ownsSteamProvider(workflow, ownerId);
   }
-  /** 输入值用于定位引用；求值时提供运行状态，以跳过明确配置为省略的未赋值项。 */
+  /** 输入值用于定位引用，第三项标记允许缺省的表达式来源 */
   function inputs(node, state) {
     const result = [];
     const keys = new Set([...(actionFields(node)?.map(field => field.key) || []), "body", "seconds", "value", "count"]);
@@ -1111,7 +1117,7 @@
     if (providerQueries[node.action]?.filter && node.filterRows) for (const [field, row] of Object.entries(node.filterRows))
       if (row.op && !root.STWorkflowFields.query.unaryOps.includes(row.op)) result.push(["filterRows." + field + ".value", row.value]);
     if (providerQueries[node.action]?.filter && node.filterBindings) for (const [field, value] of Object.entries(node.filterBindings))
-      result.push(["filterBindings." + field, value]);
+      result.push(["filterBindings." + field, value, true]);
     return result;
   }
   function* conditionInputs(node) {
@@ -1129,20 +1135,26 @@
   /** 仅含表达式的指令进入宿主隔离通道；结果随当前执行位置持久化，副作用重读不重复求值。 */
   async function evaluateValues(entries, state, evaluate) {
     const expressions = [];
-    function visit(value, field) {
+    function visit(value, field, optional) {
       value = activeValue(value);
-      if (value?.expression) expressions.push({ value, field });
-      else if (value?.template) value.template.forEach(part => { if (typeof part !== "string") visit(part, field); });
+      if (value?.expression) expressions.push({ value, field, optional });
+      else if (value?.template) value.template.forEach(part => { if (typeof part !== "string") visit(part, field, optional); });
     }
-    for (const [field, value] of entries) visit(value, field);
-    const unique = [...new Map(expressions.map(item => [JSON.stringify(item.value), item])).entries()];
+    for (const [field, value, optional = false] of entries) visit(value, field, optional);
+    const byValue = new Map();
+    for (const item of expressions) {
+      const key = JSON.stringify(item.value);
+      // 同一个表达式也用于必填输入时，仍执行原有的赋值检查
+      if (!item.optional || byValue.get(key)?.optional !== false) byValue.set(key, item);
+    }
+    const unique = [...byValue.entries()];
     if (!unique.length) return;
     if (typeof evaluate !== "function") throw configurationError("宿主未提供表达式执行环境");
     const bindings = {}, source = unique.map(([, item]) => {
       const roots = new Map();
       return item.value.expression.map(part => {
         if (typeof part === "string") return part;
-        referenceValue(part, state);
+        if (referenceValue(part, state, item.optional) === undefined && item.optional) return "(void 0)";
         const key = JSON.stringify([part.source, part.id || ""]);
         if (!roots.has(key)) {
           const name = "value_" + Object.keys(bindings).length;

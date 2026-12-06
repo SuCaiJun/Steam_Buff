@@ -556,8 +556,16 @@
   "workflow_tool_operation_binding": {
     "message": "请检查「操作」参数与对应 IF 分支的绑定"
   },
-  "workflow_query_extra_condition": {
-    "message": "附加条件"
+  "workflow_query_edit_fixed_condition": {
+    "message": "编辑手工条件"
+  },
+  "workflow_cart_unused_inputs": {
+    "message": "当前操作不接受以下参数的非空值：$fields$",
+    "placeholders": {
+      "fields": {
+        "content": "$1"
+      }
+    }
   },
   "workflow_query_no_extra_condition": {
     "message": "不添加条件"

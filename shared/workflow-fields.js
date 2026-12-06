@@ -308,6 +308,13 @@
   function queryInputError(label, cause, field) {
     return Object.assign(new TypeError("筛选参数无效：" + label, { cause }), { code: "CHAT_TOOL_INVALID", field });
   }
+  /** 单个字段的条件由指令确定字段名，列表内容仅接收比较方式和值 */
+  function fieldRows(field, rows) {
+    if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== "object" || Array.isArray(row) ||
+        Object.keys(row).some(key => key !== "op" && key !== "value")))
+      throw Object.assign(new TypeError("筛选字段需要包含比较方式及比较值的条件列表：" + field), { code: "CHAT_TOOL_INVALID", field });
+    return rows;
+  }
   function dateValue(value) {
     if (typeof value === "number") return value;
     if (typeof value !== "string") return NaN;
@@ -439,7 +446,7 @@
   const sortByField = (kind, sort) => sort === "name" && kind === "library" ? "official" : sort;
   const regexValues = actual => (Array.isArray(actual) ? actual : [actual]).map(item => String(item ?? "").trim()).filter(Boolean);
   const query = Object.freeze({ fields: queryFields, sorts: querySorts, sortLabels, opLabels, unaryOps, priceFields, matchText, sortByField,
-    validate: validateQuery, validateCondition, matches: matchesQuery, regexValues, options, dynamicOptions, resolveOption, validateCatalog, datePresets,
+    validate: validateQuery, validateCondition, fieldRows, matches: matchesQuery, regexValues, options, dynamicOptions, resolveOption, validateCatalog, datePresets,
     schema(kind, standalone = false) {
       if (standalone) {
         const controls = Object.fromEntries(Object.entries(queryFields[kind]).map(([field, spec]) => {

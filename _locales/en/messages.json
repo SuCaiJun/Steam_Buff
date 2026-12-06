@@ -556,8 +556,16 @@
   "workflow_tool_operation_binding": {
     "message": "Check the binding between the operation parameter and its IF branch."
   },
-  "workflow_query_extra_condition": {
-    "message": "Additional condition"
+  "workflow_query_edit_fixed_condition": {
+    "message": "Edit fixed condition"
+  },
+  "workflow_cart_unused_inputs": {
+    "message": "This operation only accepts these extra inputs when empty: $fields$",
+    "placeholders": {
+      "fields": {
+        "content": "$1"
+      }
+    }
   },
   "workflow_query_no_extra_condition": {
     "message": "No additional condition"

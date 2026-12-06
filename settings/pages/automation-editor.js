@@ -127,22 +127,22 @@
     .aw-record-fields[data-all-required] .aw-record-entry>.aw-icon{grid-column:3}
     .aw-param-dialog .aw-record-entry>.aw-value{display:block;min-width:0}
     .aw-record-entry .aw-value-label{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-    .aw-query-controls{display:grid;gap:12px;min-width:0}.aw-query-group{border-top:1px solid var(--st-dialog-divider);padding-block:8px}
-    .aw-query-group summary{cursor:pointer;padding-block:4px;color:var(--st-color-text-secondary)}
-    .aw-query-row{display:grid;grid-template-columns:minmax(88px,1fr) minmax(104px,1fr) minmax(0,2fr);gap:8px;align-items:center;margin-block:6px}
-    .aw-query-row.aw-query-bound{grid-template-columns:minmax(96px,1fr) minmax(0,1.6fr) minmax(0,1.4fr)}
-    .aw-query-bound>select{min-inline-size:0}
-    .aw-query-row>.aw-value,.aw-param-dialog .aw-query-row>.aw-value{display:block;min-width:0}
-    .aw-query-row>.aw-query-comparison{grid-column:2/-1;min-width:0}
-    .aw-query-row .aw-value-label{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-    .aw-query-row [data-prop]{min-width:0;width:100%}.aw-query-row>label{min-width:0}
+    .aw-query-controls,.aw-query-group{display:grid;gap:16px;min-width:0}
+    .aw-query-group+.aw-query-group{border-block-start:1px solid var(--st-dialog-divider);padding-block-start:12px}
+    .aw-query-group h5{margin:0;color:var(--st-color-text-secondary);font-size:var(--st-font-size-body-small)}
+    .aw .aw-input-shell>.aw-fixed-filter{max-inline-size:55%;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;padding-inline:8px;border:0;border-radius:0;background:transparent;color:var(--st-color-steam-blue);white-space:nowrap}
+    .aw :is([data-filter-list],[data-value="conditions"]) .aw-collection-edit{justify-content:space-between}
+    .aw-query-editor{display:grid;gap:8px;margin-inline-start:128px;padding:0 0 8px}
+    .aw-query-operator{display:grid;grid-template-columns:minmax(0,1fr) 28px;align-items:center;gap:8px}
+    .aw-query-operator>label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:8px;align-items:center}
+    .aw-param-dialog .aw-query-editor>.aw-value{grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:8px}
     .aw-query-value,.aw-query-bounds{display:grid;gap:6px;min-width:0}.aw-query-bounds{grid-template-columns:repeat(2,minmax(0,1fr))}
     .aw-query-bounds label{display:grid;gap:4px;min-width:0;color:var(--st-color-text-secondary)}.aw-query-value input,.aw-query-value select{min-width:0;width:100%}
-    .aw-query-row>.aw-query-pick{text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+    .aw-query-editor>.aw-query-pick{text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
     .aw-query-picker-list{display:grid;gap:4px;max-block-size:min(40vh,320px);min-block-size:48px;overflow:auto;overscroll-behavior:contain}
     .aw-query-picker-list label{display:flex;align-items:center;gap:8px;min-block-size:32px;padding-inline:6px;overflow-wrap:anywhere}
     .aw-query-picker-list input{flex:none;accent-color:var(--st-color-steam-blue)}
-    @media(max-width:480px){.aw-query-row,.aw-query-row.aw-query-bound{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.aw-query-row>:nth-child(3){grid-column:1/-1}}
+    @media(max-width:600px){.aw-query-editor{margin-inline-start:0}}
     @media(max-width:590px){.aw-record-columns{display:none}.aw-record-entry{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px}.aw-record-entry>[data-prop$=".omitIfUnset"]{grid-column:2;grid-row:1}.aw-record-entry>.aw-value{grid-column:1/3;grid-row:2}.aw-record-entry>.aw-icon{grid-column:3;grid-row:1/3}}
     .aw-module-tabs[hidden]{display:none}
     .aw-trigger-parameter>small{grid-column:1/-1}
@@ -2971,10 +2971,7 @@
     });
     return answer === "run" ? result : null;
   }
-  function unboundLibraryInput(type) {
-    const value = { text: "", number: 0, boolean: false, list: [], object: {} }[flow.parameterVariableType(type)];
-    return { ...flow.inputValue(flow.literal(value)), unset: true };
-  }
+  const cartInputs = new Map([["add", ["appId", "packageId", "bundleId"]], ["remove", ["lineId"]], ["clear", []]]);
   async function editNode(state, editor, row, issue = null, insertionOwner = null) {
     if (tools.isEntryRow(row.node)) return editEntryParameters(state, editor, { inserting: !!insertionOwner });
     if (row.node.action === "library-return") return editLibraryOutputs(state, editor, row);
@@ -3009,8 +3006,26 @@
       working.filterRows ??= {};
       working.filterBindings ??= {};
       working.conditionMode ??= "";
+      if (!working.conditionMode) delete working.conditions;
     }
-    const queryGroups = new Map();
+    let editingFilter = null, shownCartOperation, cartRefreshQueued = false;
+    const cartOperation = () => flow.activeValue(working.operation)?.literal;
+    const hasCartInput = value => {
+      const active = flow.activeValue(value);
+      return active && !value.unset && (!Object.hasOwn(active, "literal") ||
+        (typeof active.literal === "string" ? !!active.literal.trim() : active.literal != null));
+    };
+    const hasFilterBinding = value => !!value && !value.unset && flow.activeValue(value)?.literal !== "";
+    function refreshCartOperation() {
+      if (query?.provider !== "cart_change" || parameterTab !== "general") return false;
+      const operation = cartOperation();
+      if (shownCartOperation === operation || !cartInputs.has(shownCartOperation) && !cartInputs.has(operation)) return false;
+      collectAll();
+      render();
+      const control = container.querySelector('[data-value="operation"]');
+      (control.querySelector("[data-value-text],.cm-content") ?? control.querySelector("[data-variable-toggle]")).focus({ preventScroll: true });
+      return true;
+    }
     const http = working.action === "http-request";
     let recordValue = working.value, recordEntries = working.entries, recordExpanded = false;
     const toolParameters = editor.context === "tool" && working.action === "record" ? workspace.parameters : [];
@@ -3026,14 +3041,14 @@
       delete working.entries;
       working.value = recordValue ?? flow.literal({});
     }
-    function queryValue(label, value, path, type, choices = [], typePicker = false) {
-      const explicit = type === "number" || type === "boolean";
+    function queryValue(label, value, path, type, choices = [], typePicker = false, clearable = false) {
+      const explicit = clearable || type === "number" || type === "boolean";
       if (explicit && flow.activeValue(value)?.literal === "") {
         value = flow.inputValue(value);
-        value.text = flow.literal(type === "number" ? 0 : false);
+        value.text = flow.literal(type === "number" ? 0 : type === "boolean" ? false : "");
         value.unset = true;
       }
-      return valueField(label, value, path, workspace, choices, type, false, [], typePicker, explicit);
+      return valueField(label, value, path, workspace, choices, type, false, [], typePicker, explicit, { clearable });
     }
     function filterValueType(spec, op) {
       if (op === "between") return "list";
@@ -3084,75 +3099,96 @@
       return queryBounds(field, spec, op, flow.activeValue(value)) ||
         queryValue(filterValueLabel(), value, "filterRows." + field + ".value", multi ? "any" : type, [], multi);
     }
+    const queryOperatorLabel = op => tr("steam.independentName.filterOp" + op[0].toUpperCase() + op.slice(1), queryRules.opLabels[op]);
+    function queryConditionSummary(field, spec) {
+      const rule = working.filterRows[field];
+      if (!rule?.op) return "";
+      if (!spec.ops.includes(rule.op)) return tr("workflow_query_operator_obsolete", "请重新选择比较方式");
+      if (queryRules.unaryOps.includes(rule.op)) return queryOperatorLabel(rule.op);
+      const active = flow.activeValue(rule.value);
+      if (spec.type === "boolean" && typeof active?.literal === "boolean") {
+        const yes = rule.op === "notEquals" ? !active.literal : active.literal;
+        return yes ? tr("common_yes", "是") : tr("common_no", "否");
+      }
+      const preset = spec.type === "date" && queryRules.datePresets(tr).find(([id]) => id !== "custom" && id === active?.literal);
+      const value = !active ? "" : preset ? preset[1] : spec.type === "set" ? selectedQueryLabels(field, rule.value) : values.text(rule.value, workspace);
+      return [queryOperatorLabel(rule.op), value].filter(Boolean).join(" ");
+    }
+    function queryConditionEditor(field, spec, name) {
+      const item = working.filterRows[field], op = item?.op ?? "";
+      const empty = ["", tr("workflow_query_no_extra_condition", "不添加条件")];
+      const id = "aw-query-condition-" + field;
+      const close = iconButton("query-edit", tr("settings_drawer_collapse", "收起"), "chevron-up", `data-field="${field}"`);
+      if (spec.type === "boolean") {
+        const value = flow.activeValue(item?.value)?.literal;
+        const selection = op === "unknown" ? op : typeof value === "boolean" ? String(op === "notEquals" ? !value : value) : op ? "bound" : "";
+        const entries = [empty, ["true", tr("common_yes", "是")], ["false", tr("common_no", "否")],
+          ["unknown", queryOperatorLabel("unknown")]];
+        if (selection === "bound") entries.push(["bound", values.text(item.value, workspace), true]);
+        return `<div id="${id}" class="aw-query-editor"><div class="aw-query-operator"><label>${esc(tr("workflow_ui_comparison_value", "比较值"))}<select data-query-flag="${field}">${options(entries, selection)}</select></label>${close}</div></div>`;
+      }
+      const entries = [empty, ...spec.ops.map(id => [id, queryOperatorLabel(id)])];
+      const invalid = op && !spec.ops.includes(op);
+      if (invalid) entries.push([op, tr("workflow_query_operator_obsolete", "请重新选择比较方式"), true]);
+      return `<div id="${id}" class="aw-query-editor">
+        <div class="aw-query-operator"><label>${esc(tr("workflow_ui_operator", "关系"))}<select data-query-field="${field}" ${invalid ? 'aria-invalid="true"' : ""}>${options(entries, op)}</select></label>${close}</div>
+        ${filterComparison(field, spec, item, name)}</div>`;
+    }
     function filterQueryInputs() {
       const kind = query.filter, fields = queryRules.fields[kind];
-      const custom = tr("steam_independentName_datePresetcustom", "自定义");
-      const label = tr("workflow_query_extra_condition_list", "附加条件列表");
-      const extra = tr("workflow_query_extra_condition", "附加条件");
-      const noExtra = tr("workflow_query_no_extra_condition", "不添加条件");
-      const listVariables = workspace.variables.filter(variable => ["list", "any"].includes(variable.type) && variable.id !== working.output);
-      const bindingOptions = [["", tr("workflow_query_no_binding", "未绑定列表")], ...listVariables.map(variable => [
-        variable.id, workspace.parameters?.some(parameter => parameter.variableId === variable.id) ?
-          tr("workflow_query_ai_input", "AI 参数 $name$", { name: variable.name }) : variable.name,
-      ])];
-      const choices = (field, hasBinding) => [
-        ["", hasBinding ? noExtra : skipQuery()], ...fields[field].ops.map(id => [id, tr("steam.independentName.filterOp" + id[0].toUpperCase() + id.slice(1), queryRules.opLabels[id])]),
-        ...(["set", "boolean"].includes(fields[field].type) ? [] : [["custom", custom]]),
-      ];
-      const conditionRow = ([field, fallback]) => {
-        const item = working.filterRows[field], op = item?.op ?? "", name = queryFieldLabel(field, fallback), spec = fields[field];
-        const binding = flow.activeValue(working.filterBindings[field]), canBind = listVariables.length > 0;
-        const key = "aw-query-" + field, bindingKey = key + "-binding";
-        const source = canBind ? `<select id="${bindingKey}" data-query-binding="${field}" title="${esc(bindingOptions.find(([id]) => id === (binding?.id ?? ""))?.[1] ?? "")}">${options(bindingOptions, binding?.id ?? "")}</select>` : "";
-        const rowClass = canBind ? "aw-query-row aw-query-bound" : "aw-query-row";
-        const caption = `<label for="${canBind ? bindingKey : key}">${esc(name)}</label>`;
-        const manualLabel = esc(name + " · " + (canBind ? extra : tr("workflow_ui_operator", "关系")));
-        if (spec.type === "boolean") {
-          const value = flow.activeValue(item?.value)?.literal;
-          const selection = op === "unknown" ? op : typeof value === "boolean" ? String(op === "notEquals" ? !value : value) : op ? "bound" : "";
-          const entries = [["", canBind ? noExtra : skipQuery()], ["true", tr("common_yes", "是")], ["false", tr("common_no", "否")],
-            ["unknown", tr("steam.independentName.filterOpUnknown", "未提供")]];
-          if (selection === "bound") entries.push(["bound", values.text(item.value, workspace), true]);
-          return `<div class="${rowClass}">${caption}${source}<select id="${key}" data-query-flag="${field}" aria-label="${manualLabel}">${options(entries, selection)}</select></div>`;
-        }
-        const invalid = op && !spec.ops.includes(op);
-        const rows = choices(field, canBind);
-        if (invalid) rows.push([op, tr("workflow_query_operator_obsolete", "请重新选择比较方式"), true]);
-        const comparison = filterComparison(field, spec, item, name);
-        return `<div class="${rowClass}">${caption}${source}
-          <select id="${key}" data-query-field="${field}" ${invalid ? 'aria-invalid="true"' : ""} aria-label="${manualLabel}">${options(rows, op)}</select>
-          ${canBind && comparison ? `<div class="aw-query-comparison">${comparison}</div>` : comparison}</div>`;
+      const conditionRow = ([field, label]) => {
+        const spec = fields[field], name = queryFieldLabel(field, label), open = editingFilter === field;
+        const input = valueField(name, working.filterBindings[field], "filterBindings." + field,
+          workspace, [], "list", false, [], false, true, { filter: { field, text: queryConditionSummary(field, spec), open } });
+        return input + (open ? queryConditionEditor(field, spec, name) : "");
       };
-      const modeRow = `<div class="aw-query-row"><label for="aw-query-mode">${esc(label)}</label>
-        <select id="aw-query-mode" data-prop="conditionMode">${options([["", noExtra], ["custom", custom]], working.conditionMode)}</select>
-        ${working.conditionMode === "custom" ? queryValue(filterValueLabel(), working.conditions, "conditions", "list") : ""}</div>`;
-      const groups = kind === "wishlist" ? Object.entries(fields).map(([key, spec]) => [key, spec.label]).map(conditionRow).join("") :
-        root.STWorkflowFields.groups.map(([title, entries], index) => {
-          const open = queryGroups.get(title) ?? (index === 0 && working.conditionMode !== "custom" ||
-            entries.some(([field]) => working.filterRows[field] || working.filterBindings[field]));
-          return `<details class="aw-query-group" data-query-group="${esc(title)}"${open ? " open" : ""}>
-            <summary>${esc(instructions.schemaLabel(title))}</summary>${entries.map(conditionRow).join("")}</details>`;
-        }).join("");
-      return `<div class="aw-query-controls"><div>${groups}</div>${modeRow}</div>`;
+      const groups = kind === "wishlist" ? Object.entries(fields).map(([key, spec]) => conditionRow([key, spec.label])).join("") :
+        root.STWorkflowFields.groups.map(([title, entries]) => `<section class="aw-query-group">
+          <h5>${esc(instructions.schemaLabel(title))}</h5>${entries.map(conditionRow).join("")}</section>`).join("");
+      const conditions = valueField(tr("workflow_query_extra_condition_list", "附加条件列表"), working.conditions,
+        "conditions", workspace, [], "list", false, [], false, true, { clearable: true });
+      return `<div class="aw-query-controls">${groups}${conditions}</div>`;
+    }
+    function editQueryCondition(field, open = editingFilter !== field) {
+      const key = CSS.escape(field);
+      editingFilter = open ? field : null;
+      render();
+      const selector = open ? `[data-query-field="${key}"],[data-query-flag="${key}"]` : `[data-filter-list="${key}"] [data-variable-toggle]`;
+      container.querySelector(selector)?.focus({ preventScroll: true });
     }
     function focusQueryIssue(error) {
       if (!query?.filter) return;
-      if (error.input === "conditions") {
-        const control = container.querySelector('[data-value="conditions"] .cm-content,[data-value="conditions"] .aw-collection-edit,[data-value="conditions"] [data-value-text]');
-        control?.setAttribute("aria-invalid", "true");
-        control?.focus();
-        return;
+      let input;
+      if (error.input === "conditions") input = container.querySelector('[data-value="conditions"] :is(.cm-content,.aw-collection-edit,[data-value-text])');
+      else if (Object.hasOwn(queryRules.fields[query.filter], error.field)) {
+        const field = CSS.escape(error.field);
+        if (error.input === "filterRows" || error.code === "WORKFLOW_FORM_INVALID_NUMBER") {
+          if (editingFilter !== error.field) {
+            editQueryCondition(error.field, true);
+            root.requestAnimationFrame(() => {
+              if (!lifetime.signal.aborted && editingFilter === error.field) focusQueryIssue(error);
+            });
+            return true;
+          }
+          input = container.querySelector(`[data-query-typed="${field}"] input:invalid`)
+            ?? container.querySelector(`[data-query-typed="${field}"] input,[data-value="filterRows.${field}.value"] :is(.cm-content,.aw-collection-edit,[data-value-text]),[data-aw="query-pick"][data-field="${field}"]`)
+            ?? container.querySelector(`[data-query-field="${field}"],[data-query-flag="${field}"]`);
+        } else input = container.querySelector(`[data-filter-list="${field}"] :is(.cm-content,.aw-collection-edit,[data-variable-toggle])`);
       }
-      if (!Object.hasOwn(queryRules.fields[query.filter], error.field)) return;
-      const field = CSS.escape(error.field);
-      const input = container.querySelector(`[data-query-field="${field}"][aria-invalid="true"],[data-query-flag="${field}"]`) ??
-        container.querySelector(`[data-aw="query-pick"][data-field="${field}"],[data-query-typed="${field}"] input,[data-value="filterRows.${field}.value"] input`) ??
-        container.querySelector(`[data-query-field="${field}"]`);
       if (!input) return;
-      const group = input.closest("[data-query-group]");
-      if (group) group.open = true;
       input.setAttribute("aria-invalid", "true");
       input.focus();
+      return true;
+    }
+    function showParameterError(error, saving = false) {
+      const focused = focusQueryIssue(error), status = container.querySelector(".aw-error");
+      if (!focused && !(saving && insertionOwner)) {
+        reportFailure(error, status);
+        return;
+      }
+      if (error.code !== "WORKFLOW_CONFIG_INVALID" && error.code !== "WORKFLOW_FORM_INVALID_NUMBER") view().reportFailure(error, null);
+      status.textContent = view().validationCaption(error);
+      if (saving && insertionOwner) markParameterInsertionError(error);
     }
     working.onError ||= "throw";
     const initialValue = flow.activeValue(working.value);
@@ -3301,14 +3337,19 @@
               ]);
             }
           }
-          if (query?.provider === "cart_change") content += `<p>${esc(tr("workflow_cart_inputs_hint", "加购填写 AppID 或套餐，捆绑包单独指定。移除填写购物车行 ID。清空只选择操作。"))}</p>`;
+          const cart = query?.provider === "cart_change", cartConflicts = [];
+          const relevantCartInputs = cart ? cartInputs.get(shownCartOperation = cartOperation()) : undefined;
+          if (cart && !relevantCartInputs) content += `<p>${esc(tr("workflow_cart_inputs_hint", "加购填写 AppID 或套餐，捆绑包单独指定。移除填写购物车行 ID。清空只选择操作。"))}</p>`;
           if (["free_claim", "free_eligibility"].includes(query?.provider)) content += `<p>${esc(tr("workflow_free_inputs_hint", "AppID 与 Steam 商店链接二选一，套餐 ID 选填。"))}</p>`;
           const toolLabels = { toolRequest: "workflow_seed_tool_requests", toolArgs: "workflow_ui_tool_arguments", toolData: "workflow_output_tool_call", toolReason: "workflow_ui_tool_reason" };
           if (query?.filter) content += filterQueryInputs();
           content += flow.actionFields(working).filter(field => !query?.filter || field.key !== "conditions").map(field => {
+            const irrelevant = relevantCartInputs && field.key !== "operation" && !relevantCartInputs.includes(field.key);
+            if (irrelevant && !hasCartInput(working[field.key])) return "";
             let label = field.labelKey ? tr(field.labelKey, field.label) : toolLabels[field.key] ? tr(toolLabels[field.key], field.label)
               : query ? queryFieldLabel(field.key, field.label) : instructions.schemaLabel(field.label);
             if (Object.hasOwn(field, "fallback")) label += " · " + tr("workflow_query_default_value", "默认 $value$", { value: String(field.fallback) });
+            if (irrelevant) cartConflicts.push(label);
             if (field.variableOnly) {
               const parameter = workspace.parameters?.find(item => item.name === field.key && item.type === "string" && item.required);
               const active = flow.activeValue(working[field.key]);
@@ -3319,9 +3360,11 @@
               return `<label>${esc(label)}<select data-wallet-binding>${options(candidates, binding)}</select></label>`;
             }
             const choices = instructions.schemaChoices(field.choices || []);
-            return query && field.optional ? queryValue(label, working[field.key], field.key, field.type, choices.length ? [["", skipQuery()], ...choices] : [])
+            return query && field.optional ? queryValue(label, working[field.key], field.key, field.type, choices.length ? [["", skipQuery()], ...choices] : [], false, cart)
               : valueField(label, working[field.key], field.key, workspace, choices, key === "set" ? working.valueType : field.type, false, [], field.selectLiteralType);
           }).join("");
+          if (cartConflicts.length) content += `<p class="aw-hint" role="status">${esc(tr("workflow_cart_unused_inputs",
+            "当前操作不接受以下参数的非空值：$fields$", { fields: cartConflicts.join("、") }))}</p>`;
         }
         if (key === "log") content += prop(tr("workflow_ui_log_level", "日志级别"), "level", working.level, instructions.schemaChoices(Object.entries(model.NOTICE_TYPES)));
         if (["raise", "log"].includes(key)) content += valueField(key === "log" ? tr("workflow_ui_log_message", "日志内容") : tr("workflow_ui_error_message_or_variable", "异常消息或异常变量"), working.value, "value", workspace, [], "any", true);
@@ -3332,13 +3375,10 @@
             [["", tr("common_select", "请选择")], ...libraries.map(item => [item.id, item.name])]);
           for (const field of library?.parameters ?? []) {
             const fieldId = field.variableId, path = "libraryInputs." + fieldId;
-            if (!field.required) content += `<label class="aw-trigger-check"><input type="checkbox" data-library-input="${esc(fieldId)}" ${Object.hasOwn(working.libraryInputs, fieldId) ? "checked" : ""}>${esc(field.name)}</label>`;
-            if (field.required || Object.hasOwn(working.libraryInputs, fieldId)) {
-              const type = flow.parameterVariableType(field.type);
-              content += valueField(field.name + (field.required ? " *" : ""), working.libraryInputs[fieldId] ?? unboundLibraryInput(field.type),
-                path, workspace, [], type, false, [], false, true);
-              if (field.description) content += `<small title="${esc(field.description)}">${esc(field.description)}</small>`;
-            }
+            const type = flow.parameterVariableType(field.type);
+            content += valueField(field.name + (field.required ? " *" : ""), working.libraryInputs[fieldId],
+              path, workspace, [], type, false, [], false, true, { clearable: !field.required });
+            if (field.description) content += `<small title="${esc(field.description)}">${esc(field.description)}</small>`;
           }
           output = (library?.outputs ?? []).map(field => outputField(field.name, working.libraryOutputs[field.id],
             "libraryOutputs." + field.id, workspace, flow.parameterVariableType(field.type))).join("");
@@ -3404,13 +3444,18 @@
         }).catch(error => reportFailure(error, container.querySelector(".aw-error")));
       }
     }
-    function collectAll() {
+    function collectAll(clearedFilter) {
       collect(container, working, workspace);
       const wallet = container.querySelector("[data-wallet-binding]");
       if (wallet && wallet.value !== "invalid") working.code = wallet.value ? flow.reference("variable", wallet.value, []) : flow.literal("");
       if (query) {
+        if (query.filter) {
+          working.conditionMode = working.conditions && !working.conditions.unset ? "custom" : "";
+          for (const [field, binding] of Object.entries(working.filterBindings)) if (!hasFilterBinding(binding)) delete working.filterBindings[field];
+        }
         for (const control of container.querySelectorAll("[data-query-typed]")) {
           const field = control.dataset.queryTyped, row = working.filterRows[field];
+          if (field === clearedFilter) continue;
           if (control.querySelector("input:invalid"))
             throw Object.assign(new TypeError(queryFieldLabel(field, queryRules.fields[query.filter][field].label) + " · " +
               tr("workflow_ui_enter_a_valid_number", "请填写有效的数字")), {
@@ -3463,8 +3508,13 @@
         if (!key.startsWith("inputs.") && !key.startsWith("libraryInputs.") && !key.startsWith("entries.") &&
             !key.startsWith("filterRows.") && !key.startsWith("filterBindings.")) config[key] = values.comparable(value);
       }
-      if (query?.filter) config.filterRows = Object.fromEntries(Object.entries(working.filterRows).map(([field, row]) =>
-        [field, { ...row, value: values.comparable(row.value) }]));
+      if (query?.filter) {
+        if (!working.conditionMode) delete config.conditions;
+        config.filterBindings = Object.fromEntries(Object.entries(working.filterBindings).map(([field, source]) =>
+          [field, values.comparable(source)]));
+        config.filterRows = Object.fromEntries(Object.entries(working.filterRows).map(([field, row]) =>
+          [field, row.value ? { ...row, value: values.comparable(row.value) } : row]));
+      }
       if (working.action === "record" && working.entries) config.entries = working.entries.map(entry => ({ ...entry, value: values.comparable(entry.value) }));
       if (working.action === "library-call") config.libraryInputs = Object.fromEntries(Object.entries(working.libraryInputs)
         .filter(([, value]) => !value.unset).map(([id, value]) => [id, values.comparable(value)]));
@@ -3652,14 +3702,16 @@
     const testLabel = working.action === "ai-call" ? tr("workflow_ui_preview_request", "预览请求") : tr("workflow_ui_run_action", "运行指令");
     try { return await state.ctx.dialog(state.shadow, { title: instructions.name(instructionKey), titleBadge, subtitle, icon: instructions.iconUrl(instructionKey), iconClass: instructions.iconTone(instructionKey), className: "aw-param-dialog", form: true,
       isDirty: hasUnsavedChanges,
-      initial: () => issue?.field && working.action === "ai-call" ? promptErrorControl(issue) : null,
+      initial: () => issue?.field && working.action === "ai-call" ? promptErrorControl(issue)
+        : query?.filter ? container.querySelector('[data-filter-list] [data-variable-toggle]') : null,
       render: node => {
         container = node; render(); initial = draftSignature();
         if (issue?.field && working.action === "ai-call") {
           node.querySelector(".aw-error").textContent = view().errorCaption(issue);
           promptErrorControl(issue)?.setAttribute("aria-invalid", "true");
         }
-        values.bind(node, working, workspace, { dialog: state.ctx.dialog, shadow: state.shadow, render, scriptEditor: () => codeEditor,
+        values.bind(node, working, workspace, { dialog: state.ctx.dialog, shadow: state.shadow, render, scriptEditor: () => codeEditor, collectDraft: collectAll,
+          editFilter: field => editQueryCondition(field, true),
           selectValue(value) { useWholeDictionaryValue(); working.value = flow.inputValue(value); }, signal: lifetime.signal });
         node.addEventListener("input", event => {
           if (event.target.matches("[data-tool-search]")) {
@@ -3675,6 +3727,16 @@
             }
           }
           if (previewId) void stopPreview().catch(error => reportFailure(error, node.querySelector(".aw-error")));
+          if (query?.provider === "cart_change" && event.target === node && !cartRefreshQueued) {
+            cartRefreshQueued = true;
+            // 由表达式编辑器改动操作时，等它完成本次更新再重绘参数行
+            queueMicrotask(() => {
+              cartRefreshQueued = false;
+              if (lifetime.signal.aborted) return;
+              try { refreshCartOperation(); }
+              catch (error) { reportFailure(error, node.querySelector(".aw-error")); }
+            });
+          }
         }, { signal: lifetime.signal });
         node.addEventListener("keydown", event => {
           const tab = event.target.closest("[data-parameter-tab]");
@@ -3686,8 +3748,8 @@
         node.addEventListener("change", event => {
           try {
             if (previewId) void stopPreview().catch(error => reportFailure(error, node.querySelector(".aw-error")));
-            if (query?.filter) for (const group of node.querySelectorAll("[data-query-group]")) queryGroups.set(group.dataset.queryGroup, group.open);
-            collectAll();
+            const filter = event.target.dataset.queryField;
+            collectAll(filter && !event.target.value ? filter : undefined);
             if (event.target.hasAttribute("data-allowed-tool")) {
               markToolSelection(working, event.target.dataset.allowedTool, event.target.checked);
               render(); node.querySelector(`[data-allowed-tool="${CSS.escape(event.target.dataset.allowedTool)}"]`)?.focus();
@@ -3697,29 +3759,23 @@
               delete working.factoryToolReferences;
               markToolSelection(working, working.toolId, true);
             }
-            const binding = event.target.dataset.queryBinding;
-            if (binding) {
-              if (event.target.value) working.filterBindings[binding] = flow.reference("variable", event.target.value);
-              else delete working.filterBindings[binding];
-              event.target.title = event.target.selectedOptions[0]?.textContent ?? "";
-              return;
-            }
             const flag = event.target.dataset.queryFlag;
             if (flag) {
               const selection = event.target.value;
               if (!selection) delete working.filterRows[flag];
-              else working.filterRows[flag] = { op: selection === "unknown" ? "unknown" : "equals", value: flow.literal(selection === "true") };
+              else if (selection === "unknown") working.filterRows[flag] = { op: "unknown" };
+              else if (selection !== "bound") working.filterRows[flag] = { op: "equals", value: flow.literal(selection === "true") };
+              render(); node.querySelector(`[data-query-flag="${CSS.escape(flag)}"]`)?.focus({ preventScroll: true });
               return;
             }
             if (event.target.matches("[data-query-date-preset]")) {
               const field = event.target.closest("[data-query-typed]").dataset.queryTyped;
               render(); node.querySelector(`[data-query-typed="${field}"] [data-query-date-preset]`)?.focus(); return;
             }
-            const filter = event.target.dataset.queryField;
             if (filter) {
               const op = event.target.value, previous = working.filterRows[filter];
-              if (op === "custom") working.conditionMode = "custom";
-              else if (!op) delete working.filterRows[filter];
+              if (!op) delete working.filterRows[filter];
+              else if (queryRules.unaryOps.includes(op)) working.filterRows[filter] = { op };
               else {
                 const spec = queryRules.fields[query.filter][filter], type = filterValueType(spec, op);
                 const value = previous?.value && !queryRules.unaryOps.includes(previous.op) && filterValueType(spec, previous.op) === type
@@ -3727,29 +3783,16 @@
                 working.filterRows[filter] = { op, value };
               }
               render();
-              const focus = op === "custom" ? '[data-value="conditions"] [data-variable-toggle]' : `[data-query-field="${filter}"]`;
-              node.querySelector(focus)?.focus();
+              node.querySelector(`[data-query-field="${CSS.escape(filter)}"]`)?.focus({ preventScroll: true });
               return;
             }
-            if (event.target.matches('[data-prop="conditionMode"]')) {
-              render(); node.querySelector('[data-prop="conditionMode"]')?.focus(); return;
-            }
+            if (refreshCartOperation()) return;
             if (working.action === "library-call" && event.target.matches('[data-prop="libraryId"]') && selectedLibrary !== working.libraryId) {
               selectedLibrary = working.libraryId;
               working.libraryInputs = {}; working.libraryOutputs = {};
               values.clearOutputs(workspace, "libraryOutputs.");
               render();
               node.querySelector('[data-prop="libraryId"]')?.focus({ preventScroll: true });
-              return;
-            }
-            if (event.target.hasAttribute("data-library-input")) {
-              const key = event.target.dataset.libraryInput;
-              if (event.target.checked) {
-                const field = editor.customLibraries.find(item => item.id === working.libraryId).parameters.find(item => item.variableId === key);
-                working.libraryInputs[key] = unboundLibraryInput(field.type);
-              } else delete working.libraryInputs[key];
-              render();
-              node.querySelector('[data-library-input="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
               return;
             }
             if (event.target.matches("[data-record-mode]")) {
@@ -3801,6 +3844,10 @@
               return;
             }
             if (event.target.matches('[data-prop="onError"]')) { render(); return; }
+            if (editingFilter) {
+              const summary = node.querySelector(`.aw-fixed-filter[data-field="${CSS.escape(editingFilter)}"]`);
+              if (summary) summary.title = summary.textContent = queryConditionSummary(editingFilter, queryRules.fields[query.filter][editingFilter]);
+            }
             if (event.target.matches('[data-prop="_timeout"],[data-prop$=".op"]') || event.target.closest('[data-value$=".left"]')) render();
           } catch (error) { reportFailure(error, node.querySelector(".aw-error")); }
         });
@@ -3820,14 +3867,17 @@
           event.stopPropagation();
           void (async () => {
             collectAll(); const action = control.dataset.aw;
+            if (action === "query-edit") {
+              editQueryCondition(control.dataset.field);
+              return;
+            }
             if (action === "query-pick") {
               const field = control.dataset.field, spec = queryRules.fields[query.filter][field];
               const selected = await chooseQueryOptions(state, field, queryFieldLabel(field, spec.label),
                 flow.activeValue(working.filterRows[field].value)?.literal, lifetime.signal);
               if (selected && !lifetime.signal.aborted) {
                 working.filterRows[field].value = flow.constant(selected.map(([id]) => id), selected.map(([, label]) => label).join("、"));
-                for (const group of node.querySelectorAll("[data-query-group]")) queryGroups.set(group.dataset.queryGroup, group.open);
-                render(); node.querySelector(`[data-aw="query-pick"][data-field="${field}"]`)?.focus();
+                render(); node.querySelector(`[data-aw="query-pick"][data-field="${CSS.escape(field)}"]`)?.focus({ preventScroll: true });
               }
               return;
             }
@@ -3869,9 +3919,9 @@
           })().catch(error => reportFailure(error, node.querySelector(".aw-error")));
         });
       }, actions: [...(flow.previewable(working) ? [{ id: "test", label: testLabel }] : []), { id: "cancel", label: tr("common_cancel", "取消") }, { id: "save", label: tr("common_confirm", "确定"), primary: true }],
-      onAction: async (action, node) => {
+      onAction: async action => {
         if (action === "test") {
-          void runPreview().catch(error => { focusQueryIssue(error); reportFailure(error, node.querySelector(".aw-error")); });
+          void runPreview().catch(showParameterError);
           return false;
         }
         if (action !== "save") return true;
@@ -3885,13 +3935,7 @@
           snapshot(editor); Object.assign(editor.draft, clean); return true;
         }
         catch (error) {
-          focusQueryIssue(error);
-          const target = node.querySelector(".aw-error");
-          if (insertionOwner) {
-            if (error.code !== "WORKFLOW_CONFIG_INVALID") view().reportFailure(error, null);
-            target.textContent = view().validationCaption(error);
-            markParameterInsertionError(error);
-          } else reportFailure(error, target);
+          showParameterError(error, true);
           return false;
         }
       },
