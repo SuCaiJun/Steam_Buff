@@ -17,11 +17,11 @@
   const changed = () => fault("STEAM_COMMERCE_CHANGED", "Steam 商店登录会话或地区已变化，请重新核对");
 
   // 钱包请求和完整兑换码只进入扩展的 ISOLATED world。
-  async function inStorePage({ origin, redeemPage, redeemSubmit, operation, binding, expected, proofId, code, storeRead }) {
+  async function inStorePage({ origin, redeemPage, fundsPage, redeemSubmit, operation, binding, expected, proofId, code, storeRead }) {
     const path = location.pathname;
     const onWallet = /^\/account\/redeemwalletcode\/?$/.test(path);
     const cartRead = (operation === "bind" || operation === "read") && (storeRead === true || /^\/cart\/?$/.test(path));
-    if (location.origin !== origin || !onWallet && !cartRead)
+    if (location.origin !== origin || !onWallet && !cartRead && operation !== "source")
       return { changed: true, sent: false };
     const key = Symbol.for("SteamBuff.wallet-session");
     const proofKey = Symbol.for("SteamBuff.wallet-redemption");
@@ -30,22 +30,52 @@
       try { return JSON.parse(value ?? "{}"); }
       catch (error) {
         if (error.name !== "SyntaxError") throw error;
-        throw new TypeError("Steam 钱包页面的账户配置不是有效 JSON");
+        throw new TypeError("Steam 钱包页面的账户配置不是有效 JSON", { cause: error });
       }
     };
-    function account(data) {
-      const user = parse(data?.userinfo);
-      return user.logged_in === true ? { steamId: user.steamid, country: parse(data?.config).COUNTRY } : null;
+    function account(data, user = parse(data?.userinfo)) {
+      return user?.logged_in === true ? { steamId: user.steamid, country: parse(data?.config)?.COUNTRY } : null;
     }
-    const liveAccount = () => account(document.getElementById("application_config")?.dataset);
-    const principal = operation === "capture" ? liveAccount() : expected;
+    const identify = doc => account(doc.getElementById("application_config")?.dataset);
+    const validAccount = identity => /^\d{17}$/.test(identity?.steamId) && /^[A-Z]{2}$/.test(identity?.country);
     const originalCookie = cookie();
-    if (!originalCookie || !/^\d{17}$/.test(principal?.steamId) || !/^[A-Z]{2}$/.test(principal?.country))
-      return { changed: true, sent: false };
+    const request = { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(12000) };
+    const samePage = () => location.origin === origin && location.pathname === path;
+    const sameDocument = () => samePage() && cookie() === originalCookie;
+    async function loadDocument(url) {
+      const response = await fetch(url, { ...request, redirect: "manual" });
+      if (response.status === 401) return { status: "login_required", httpStatus: response.status };
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("text/html"))
+        return { status: "unavailable", httpStatus: response.status };
+      return { doc: new DOMParser().parseFromString(await response.text(), "text/html") };
+    }
+    let principal = expected;
+    if (operation === "source" || operation === "capture") {
+      const displayed = identify(document);
+      const observedOwner = operation === "source" && /^\d{17}$/.test(displayed?.steamId) ? displayed.steamId : undefined;
+      if (!originalCookie) return { status: "login_required", observedOwner };
+      const page = await loadDocument(redeemPage);
+      if (!samePage()) return { changed: true, sent: false };
+      if (!page.doc) return { ...page, observedOwner };
+      principal = identify(page.doc);
+      if (!principal) return { status: "login_required", observedOwner };
+      if (!sameDocument()) return { changed: true, sent: false };
+      if (!validAccount(principal)) return { status: "unavailable" };
+      if (expected?.steamId && expected.steamId !== principal.steamId || expected?.country && expected.country !== principal.country ||
+          displayed && (displayed.steamId !== principal.steamId || displayed.country && displayed.country !== principal.country))
+        return { changed: true, sent: false };
+      if (operation === "source") return { status: "identified", ...principal };
+    }
+    if (!originalCookie || !validAccount(principal)) return { changed: true, sent: false };
     const sameAccount = record => record?.steamId === principal.steamId && record.country === principal.country;
     function current() {
-      if (location.origin !== origin || location.pathname !== path || cookie() !== originalCookie) return false;
-      return !onWallet || sameAccount(liveAccount());
+      if (!sameDocument()) return false;
+      if (!onWallet) return true;
+      const data = document.getElementById("application_config")?.dataset;
+      const user = parse(data?.userinfo);
+      if (user?.logged_in === false) return false;
+      const displayed = account(data, user);
+      return !displayed || displayed.steamId === principal.steamId && (!displayed.country || displayed.country === principal.country);
     }
     if (operation === "bind" || operation === "capture") {
       if (!current()) return { changed: true, sent: false };
@@ -63,7 +93,6 @@
       if (!text || text.length > 80 || !/\d/.test(text)) return null;
       return text;
     }
-    const request = { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(12000) };
     if (operation === "submit") {
       const proof = window[proofKey];
       if (!proof || proof.id !== proofId || Date.now() >= proof.expiresAt || !proof.matches() || !originalCookie)
@@ -98,10 +127,9 @@
       return { status: "uncertain", sent: true };
     }
 
-    let response, html;
+    let redemption;
     try {
-      response = await fetch(redeemPage, { ...request, redirect: "manual" });
-      if (response.ok && response.headers.get("content-type")?.startsWith("text/html")) html = await response.text();
+      redemption = await loadDocument(redeemPage);
     } catch (error) {
       if (!storeRead || !["TimeoutError", "TypeError"].includes(error.name)) throw error;
       if (!matches()) return { changed: true, sent: false };
@@ -109,15 +137,34 @@
         code: error.name === "TimeoutError" ? "STEAM_WALLET_READ_TIMEOUT" : "STEAM_WALLET_READ_NETWORK" };
     }
     if (!matches()) return { changed: true, sent: false };
-    if (html === undefined) return { status: "unavailable", httpStatus: response.status, balance: null, currency: null };
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    const user = account(doc.getElementById("application_config")?.dataset);
+    if (!redemption.doc) return { status: "unavailable", ...redemption, balance: null, currency: null };
+    const { doc } = redemption;
+    let user;
+    try { user = identify(doc); }
+    catch (error) {
+      if (!storeRead || error.name !== "TypeError") throw error;
+      return { status: "unavailable", balance: null, currency: null, code: "STEAM_WALLET_READ_FAILED" };
+    }
     if (user && !sameAccount(user)) return { changed: true, sent: false };
-    if (!user) return { status: "unavailable", balance: null, currency: null };
+    if (!user) return { status: storeRead ? "unavailable" : "login_required", balance: null, currency: null };
     const balance = money(doc.getElementById("wallet_current_balance")?.textContent);
-    const currency = balance?.match(/(?:^|\s)([A-Z]{3})(?=\s|$)/)?.[1] ?? null;
+    const explicit = new Set(Array.from(balance?.matchAll(/(?:^|\s)([A-Z]{3})(?=\s|$)/g) ?? [], match => match[1]));
+    let currency = explicit.size === 1 ? explicit.values().next().value : null;
     const hasForm = !!(doc.getElementById("wallet_code_form") && doc.getElementById("wallet_code") && doc.getElementById("validate_btn"));
-    if (operation === "prepare" && hasForm && currency) {
+    if (!hasForm) return { status: storeRead ? "unavailable" : "form_unavailable", balance, currency };
+    if (!storeRead && balance && explicit.size === 0) {
+      // 匿名加款页也有币种档位。只有同一登录账号及地区的真实档位可用于兑换核验。
+      const funds = await loadDocument(fundsPage);
+      if (!matches()) return { changed: true, sent: false };
+      const fundsOwner = funds.doc && identify(funds.doc);
+      if (fundsOwner && !sameAccount(fundsOwner)) return { changed: true, sent: false };
+      if (fundsOwner && funds.doc.getElementById("form_addfunds")) {
+        const currencies = Array.from(funds.doc.querySelectorAll(".addfunds_area_purchase_game [data-currency]"),
+          option => option.getAttribute("data-currency"));
+        if (currencies.length && currencies.every(value => /^[A-Z]{3}$/.test(value) && value === currencies[0])) currency = currencies[0];
+      }
+    }
+    if (operation === "prepare" && currency) {
       const ttl = 5000;
       const proof = { id: proofId, expiresAt: Date.now() + ttl, matches };
       Object.defineProperty(window, proofKey, { configurable: true, value: proof });
@@ -126,30 +173,54 @@
       }, { once: true });
       return { status: "ready", balance, currency };
     }
-    return { status: hasForm ? "ok" : "unavailable", balance, currency };
+    return { status: "ok", balance, currency };
   }
 
   function walletArgs(args) {
-    return { origin: store.origin, redeemPage: store.walletRedeemPage, redeemSubmit: store.walletRedeemSubmit, ...args };
+    return { origin: store.origin, redeemPage: store.walletRedeemPage, fundsPage: store.walletAddFundsPage,
+      redeemSubmit: store.walletRedeemSubmit, ...args };
   }
 
   async function call(execScript, target, args, signal) {
     signal.throwIfAborted();
-    const [injection] = await execScript({ target, world: "ISOLATED", args: [walletArgs(args)], func: inStorePage });
+    const [injection] = await execScript({ target, world: "ISOLATED", args: [walletArgs(args)], func: inStorePage }).catch(cause => {
+      signal.throwIfAborted();
+      throw fault("STEAM_WALLET_READ_FAILED", "无法访问选中的 Steam 钱包页面", { cause });
+    });
     signal.throwIfAborted();
-    if (!injection?.documentId || !injection.result)
+    if (!injection?.documentId || target.documentIds && !target.documentIds.includes(injection.documentId) || !injection.result)
       throw fault("STEAM_WALLET_READ_FAILED", "Steam 钱包页面未返回可核对的结果");
     return { ...injection.result, documentId: injection.documentId };
   }
 
-  async function open(expectedSteamId, signal, execScript) {
-    const tabs = await chrome.tabs.query({ url: store.walletRedeemPage + "*" });
-    signal.throwIfAborted();
-    const [tab] = tabs.sort((a, b) => Number(b.active) - Number(a.active));
-    if (!tab) return null;
-    const { binding, documentId, steamId, country } = await call(execScript, { tabId: tab.id }, { operation: "capture" }, signal);
-    if (!binding || expectedSteamId && steamId !== expectedSteamId) return null;
-    return { binding, steamId, country, target: { tabId: tab.id, documentIds: [documentId] } };
+  async function withRedemptionPage({ expectedSteamId, sourceTab }, signal, execScript, consume) {
+    let expected = { steamId: expectedSteamId };
+    let excludeTabId;
+    if (Number.isInteger(sourceTab?.id) && URL.canParse(sourceTab.url) && new URL(sourceTab.url).origin === store.origin) {
+      const source = await call(execScript, { tabId: sourceTab.id }, { operation: "source", expected }, signal);
+      if (source.changed) throw changed();
+      if (source.status === "identified") expected = { steamId: source.steamId, country: source.country };
+      else if (source.status === "login_required" && source.observedOwner && root.STClientEnvironment.isSteamClientRuntime()) {
+        // 内置商店的页面身份可约束接收账号，实际登录态仍由准备好的官方兑换页重新核验。
+        if (expectedSteamId && source.observedOwner !== expectedSteamId) throw changed();
+        expected = { steamId: source.observedOwner };
+        excludeTabId = sourceTab.id;
+      } else return resultFor(null, source);
+    }
+    try {
+      return await root.STBackgroundFamilyStore.withWalletPage(12000, signal, async ({ tabId }) => {
+        const bound = await call(execScript, { tabId }, { operation: "capture", expected }, signal);
+        if (bound.changed) throw changed();
+        const { binding, documentId, steamId, country } = bound;
+        if (!binding) return resultFor(null, bound);
+        return consume({ binding, steamId, country, target: { tabId, documentIds: [documentId] } });
+      }, sourceTab, excludeTabId);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error.code !== "STEAM_WALLET_PAGE_REQUIRED") throw error;
+      log().warn("wallet-page-unavailable", "无法准备 Steam 官方兑换页", { error });
+      return resultFor(null, { status: "page_required" });
+    }
   }
 
   async function bind(session, signal, execScript) {
@@ -168,22 +239,22 @@
     return result;
   }
 
-  function needsPage() {
-    return { status: "native_required", result: "page_required", source: "Steam 钱包兑换",
-      url: store.walletRedeemPage, checkedAt: new Date().toISOString(),
-      reason: "请打开已登录的 Steam 官方兑换页。保留该页面后再次调用工具即可核对账号并使用扩展兑换窗口" };
-  }
-
   function resultFor(session, reply) {
     const result = {
-      steamAccountId: session.steamId, country: session.country, source: "Steam 钱包兑换", url: store.walletRedeemPage,
+      ...(session && { steamAccountId: session.steamId, country: session.country }), source: "Steam 钱包兑换", url: store.walletRedeemPage,
       checkedAt: new Date().toISOString(), result: reply.status,
     };
     if (reply.status === "redeemed") return { ...result, status: "ok", walletBalance: reply.balance ?? null };
     if (reply.status === "native_required")
       return { ...result, status: "native_required", reason: "请在 Steam 兑换页面继续核对账号、地址或验证码" };
-    if (reply.status === "unavailable" || reply.status === "currency_unverified")
-      return { ...result, status: "native_required", reason: "请在 Steam 官方兑换页核对当前账号和钱包币种后继续" };
+    const nextSteps = {
+      page_required: "无法准备 Steam 官方兑换页，请打开后在原聊天重试",
+      login_required: "请在当前 Steam 商店登录后回到原聊天重试",
+      form_unavailable: "Steam 官方兑换页未显示可用的充值码兑换表单",
+      currency_unverified: "未能核对当前 Steam 账号的钱包币种，请在官网确认",
+      unavailable: "暂时无法读取 Steam 钱包，请打开官方兑换页后重试",
+    };
+    if (Object.hasOwn(nextSteps, reply.status)) return { ...result, status: "native_required", reason: nextSteps[reply.status] };
     if (reply.status === "refused") return { ...result, status: "failed", reason: "Steam 拒绝了此兑换，请在 Steam 核对充值码和账号" };
     if (reply.status === "rate_limited") return { ...result, status: "failed", reason: "Steam 限制了兑换请求频率" };
     return { ...result, status: "uncertain", purchaseHistory: store.purchaseHistory,
@@ -218,7 +289,7 @@
     try {
       // 付款或兑换一经提交即单独等待本次回执。关闭输入界面不产生第二次请求。
       const [injection] = await execScript({ target: session.target, world: "ISOLATED", args: [walletArgs(commit)], func: inStorePage });
-      reply = injection?.result;
+      if (session.target.documentIds.includes(injection?.documentId)) reply = injection.result;
     } catch (error) {
       // 浏览器注入错误可能含有参数内容，只记录错误类型。
       log().warn("wallet-redeem-interrupted", "Steam 兑换结果未确认", { error: new Error("充值码兑换请求中断", { cause: error.name }) });
@@ -277,6 +348,10 @@
         }
         entry.connected = port;
         entry.cancelLocal = () => post({ type: "cancelled" });
+        if (!handled && (!["open", "cancel", "confirm"].includes(message?.type) || Object.keys(message).length !== 1)) {
+          handled = true;
+          throw fault("CHAT_TOOL_INVALID", "兑换确认窗口只接受核对、确认或取消操作");
+        }
         if (message?.type === "open" && !ready) {
           ready = true;
           const characters = Array.from(entry.code);
@@ -351,5 +426,5 @@
     }
   }
 
-  root.STBackgroundSteamWallet = Object.freeze({ open, bind, read, needsPage, redeem, connect, validateCode });
+  root.STBackgroundSteamWallet = Object.freeze({ withRedemptionPage, bind, read, redeem, connect, validateCode });
 })(globalThis);

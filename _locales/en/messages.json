@@ -479,7 +479,16 @@
     "message": "View Steam purchase history"
   },
   "ai_chat_wallet_currency_unverified": {
-    "message": "Steam did not provide a separate currency code"
+    "message": "Could not verify the wallet currency for the current Steam account"
+  },
+  "ai_chat_wallet_page_required": {
+    "message": "Could not open Steam’s official redemption page. Open it and try again in chat."
+  },
+  "ai_chat_wallet_form_unavailable": {
+    "message": "Steam’s official redemption page did not show a wallet code form."
+  },
+  "ai_chat_wallet_account_changed": {
+    "message": "The Steam account, region, wallet currency, or redemption page changed. Review them again."
   },
   "ai_wallet_code_binding": {
     "message": "Enable the redemption tool and check the wallet code binding in its redemption step."

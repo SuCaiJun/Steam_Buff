@@ -4439,6 +4439,7 @@
   }
   const accountTools = globalThis.STBackgroundAccountTools.create({
     native: nativeAutomationCommand,
+    withWishlist: globalThis.STBackgroundSteamWishlist.withQuery,
     steamGame: (appId, signal) => steamGameDetails(appId, signal, { extended: false }),
     async wishlistPrices(ids, country, signal) {
       const url = CFG.vendors.steamStore.appDetailsForCountry(ids.join(","), country);

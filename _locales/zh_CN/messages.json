@@ -479,7 +479,16 @@
     "message": "查看 Steam 购买记录"
   },
   "ai_chat_wallet_currency_unverified": {
-    "message": "Steam 未单独显示币种"
+    "message": "未能核对当前 Steam 账号的钱包币种"
+  },
+  "ai_chat_wallet_page_required": {
+    "message": "未能打开 Steam 官方兑换页，请手动打开后回到聊天重试。"
+  },
+  "ai_chat_wallet_form_unavailable": {
+    "message": "Steam 官方兑换页未显示充值码兑换表单。"
+  },
+  "ai_chat_wallet_account_changed": {
+    "message": "Steam 账号、地区、钱包币种或兑换页已变化，请重新核对。"
   },
   "ai_wallet_code_binding": {
     "message": "请启用兑换工具，并核对兑换指令中绑定的充值码参数。"

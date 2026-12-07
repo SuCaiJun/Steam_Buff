@@ -2,7 +2,7 @@
  * @Author        : 顾青离
  * @Url           : sucaijun.com
  * @Project       : Steam Buff
- * @Description   : Steam 钱包充值码独立输入与确认页面
+ * @Description   : Steam 钱包充值码兑换确认页面
  * @Remind        : 二次开发请保留原版权信息，谢谢。
  */
 (() => {
@@ -38,7 +38,9 @@
     switch (result) {
       case "redeemed": finish("ai_chat_wallet_redeemed", "Steam 已确认兑换", false, balance); break;
       case "native_required": finish("ai_chat_wallet_native_required", "请在 Steam 完成地址或验证码核验", true); break;
-      case "currency_unverified": finish("ai_chat_wallet_currency_unverified", "Steam 未单独显示币种", true); break;
+      case "currency_unverified": finish("ai_chat_wallet_currency_unverified", "未能核对当前 Steam 账号的钱包币种", true); break;
+      case "login_required": finish("ai_chat_steam_store_login_required", "请在当前 Steam 商店登录后重试。", true); break;
+      case "form_unavailable": finish("ai_chat_wallet_form_unavailable", "Steam 官方兑换页未显示充值码兑换表单。", true); break;
       case "unavailable": finish("ai_chat_wallet_unavailable", "请在 Steam 官方兑换页核对当前钱包后继续", true); break;
       case "refused": finish("ai_chat_wallet_refused", "Steam 拒绝了这次兑换，请核对账号和充值码", true); break;
       case "rate_limited": finish("ai_chat_wallet_rate_limited", "Steam 限制了请求频率", true); break;
@@ -101,7 +103,11 @@
       } else if (message.type === "result") {
         showResult(message.result, message.balance);
       } else if (message.type === "error") {
-        finish("ai_chat_wallet_expired", "兑换连接已失效，请重新打开兑换工具", true);
+        if (message.code === "STEAM_COMMERCE_CHANGED")
+          finish("ai_chat_wallet_account_changed", "Steam 账号、地区、钱包币种或兑换页已变化，请重新核对。", true);
+        else if (message.code === "STEAM_WALLET_READ_FAILED")
+          finish("ai_chat_steam_wallet_read_failed", "Steam 钱包未返回可核对的数据。", true);
+        else finish("ai_chat_wallet_expired", "兑换连接已失效，请重新打开兑换工具", true);
       }
     });
     port.onDisconnect.addListener(() => {

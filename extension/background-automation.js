@@ -1433,6 +1433,7 @@
 
   const isToolQuery = node => Object.hasOwn(flow.providerQueries, node.action);
   const steamWebQuery = node => root.STAI.ACCOUNT_TOOLS[flow.providerQueries[node?.action]?.provider]?.steamWeb;
+  const isWishlistQuery = node => ["wishlist", "wishlist_game"].includes(flow.providerQueries[node?.action]?.provider);
   const providerSpec = id => Object.values(root.STAI.ACCOUNT_TOOLS).find(item => item.id === id);
   const filterTool = id => [root.STAI.PROVIDER_TOOL_IDS.library, root.STAI.PROVIDER_TOOL_IDS.wishlist].includes(id);
   const hasQueryValue = value => value != null && (typeof value !== "string" || !!value.trim()) && (!Array.isArray(value) || !!value.length);
@@ -1522,7 +1523,13 @@
       const detail = resultError(error, error.code || "WORKFLOW_AI_TOOL_FAILED");
       const failure = actionError(detail.reason, detail.code, error);
       if (error.storeFilter) failure.storeFilter = error.storeFilter;
-      if (steamWebQuery(node) || root.STAI.storeTool(root.STAI.PROVIDER_TOOL_IDS[flow.providerQueries[node.action].provider])) {
+      if (isWishlistQuery(node) && error.wishlistUrl) failure.wishlistUrl = error.wishlistUrl;
+      if (error.cartUrl && error.cartUrl === root.STConfig.vendors.steamStore.cartPage) failure.cartUrl = error.cartUrl;
+      if (error.licenseUrl) failure.licenseUrl = error.licenseUrl;
+      if (error.familyUrl) failure.familyUrl = error.familyUrl;
+      if (["STEAM_CART_READ_RESULT", "FAMILY_SERVICE_FAILED"].includes(error.code) && Number.isInteger(error.steamResult))
+        failure.steamResult = error.steamResult;
+      if (steamWebQuery(node) || isWishlistQuery(node) || root.STAI.storeTool(root.STAI.PROVIDER_TOOL_IDS[flow.providerQueries[node.action].provider])) {
         failure.aiToolFailure = true;
         if (Number.isInteger(error.status)) failure.status = error.status;
       }
@@ -1639,7 +1646,7 @@
         code: code.length > 500 ? code.slice(0, 500) + "…" : code };
     }
     const account = !node || instruction.chatAccount === true;
-    const wishlist = ["steam-account-wishlist", "steam-account-wishlist-game"].includes(node?.action);
+    const wishlist = isWishlistQuery(node);
     const steamData = steamWebQuery(node);
     if (steamData) return { key: node.action, kind, steamData };
     return { key: wishlist ? "steam-wishlist" : account ? "steam-account-read" : "steam-read", kind, account, wishlist };
@@ -1694,7 +1701,7 @@
     const remember = (definition, node) => {
       const operation = approvalOperation(definition, node, mode);
       if (operation && !operations.has(operation.key)) operations.set(operation.key, operation);
-      if (!node || flow.instruction(node.action)?.chatAccount) usesSteam = true;
+      if (!node || flow.instruction(node.action)?.chatAccount && !isWishlistQuery(node)) usesSteam = true;
     };
     async function inspect(definition, args, inherited, path) {
       if (!definition || path.includes(definition.id)) return;
@@ -1725,7 +1732,7 @@
         remember(definition, node);
         const steamData = steamWebQuery(node);
         if (steamData === "family_library") usesFamilyLibrary = true;
-        if (steamData && !usesSteamWebAccount) {
+        else if (steamData && steamData !== "licenses" && !usesSteamWebAccount) {
           const steamId = savedApprovalValue(node.steamId, state);
           const page = savedApprovalValue(node.cardPage, state);
           const cardPage = hasQueryValue(page) ? page : undefined;
@@ -1799,7 +1806,8 @@
     account.checkFrame(frame);
     if (account.steamId) return account.steamId;
     const owner = await readChatSteamOwner(frame, epoch, signal, account.checkFrame);
-    if (chat.steamSession?.expectedOwner && owner !== chat.steamSession.expectedOwner)
+    const expected = chat.steamSession?.expectedOwner ?? chat.steamSession?.wishlistOwner;
+    if (expected && owner !== expected)
       throw actionError("Steam 账号已切换，无法继续原对话操作", "ACCOUNT_CHANGED");
     const previous = chat.steamSession?.binding;
     if (previous && sameApprovalFrame(previous.frame, frame) && previous.epoch === epoch && previous.owner !== owner)
@@ -1828,7 +1836,7 @@
       if (instruction.chatAccess === "steam-write" && !options.plan && !isToolQuery(node))
         throw outsideApproval("Steam 写入指令「" + instruction.name + "」");
     }
-    if (instruction.chatAccount) await bindChatSteamOwner(chat, signal);
+    if (instruction.chatAccount && !isWishlistQuery(node)) await bindChatSteamOwner(chat, signal);
   }
 
   function approvalWriteItems(scope, chat) {
@@ -1879,6 +1887,18 @@
           operation: field });
       } }) }) : null;
     let legacyApproval = options.legacyApproval;
+    if (spec?.id === ids.wishlist_game && model.isPackagedProviderTool(frame.workflow)) {
+      const snapshot = legacyApproval?.wishlist?.() ?? {};
+      const queryOptions = legacyApproval?.queryOptions;
+      const { sourceTab, expectedSteamId } = queryOptions?.(ids.wishlist_game, {}) ?? {};
+      return root.STBackgroundSteamWishlist.withSession(options.signal, { sourceTab,
+        expectedSteamId: expectedSteamId ?? options.expectedSteamId }, wishlistSession => previewDefinition(frame, {
+        ...options, plan: options.plan, legacyApproval: {
+          ...legacyApproval, wishlist: () => snapshot,
+          queryOptions: (id, args) => ({ ...queryOptions?.(id, args), ...(id === ids.wishlist_game && { wishlistSession }) }),
+        },
+      }));
+    }
     if (spec?.id === ids.wishlist_game && !legacyApproval?.wishlist) {
       const snapshot = {};
       legacyApproval = { ...legacyApproval, wishlist: () => snapshot };
@@ -2091,16 +2111,34 @@
       return latest;
     };
     check();
+    const licensesApproval = chatScope?.operations.has("steam-account-licenses") === true;
+    const session = chat.steamSession, sourceTab = session?.sourceTab;
+    const expectedStoreOwner = operation => {
+      const owners = new Set([...session?.storeOwners ?? [], ...session?.nativeOwners ?? []]);
+      for (const owner of [session?.expectedOwner, session?.wishlistOwner, session?.binding?.owner]) if (owner) owners.add(owner);
+      if (owners.size > 1) throw actionError("已核对的 Steam 账号不一致，请重新发起" + operation + "查询或变更", "ACCOUNT_CHANGED");
+      return owners.values().next().value;
+    };
+    const wishlistApproval = mode === "ask" && chatScope.operations.has("steam-wishlist")
+      ? await root.STBackgroundSteamWishlist.captureAccount(signal, sourceTab, expectedStoreOwner("愿望单")) : null;
+    const familyScope = mode === "ask" && chatScope.usesFamilyLibrary;
+    const familyOwner = familyScope ? expectedStoreOwner("家庭库") : undefined;
+    const licenseApproval = mode === "ask" && licensesApproval
+      ? await root.STBackgroundSteamRead.captureLicenseAccount(signal, sourceTab, wishlistApproval ?? familyOwner) : null;
+    const familyApproval = familyScope
+      ? await root.STBackgroundSteamRead.captureAccount(signal, licenseApproval?.steamId ?? wishlistApproval ?? familyOwner, true, sourceTab) : null;
     const webApproval = mode === "ask" && chatScope.usesSteamWebAccount
-      ? await root.STBackgroundSteamRead.captureAccount(signal, undefined, chatScope.usesFamilyLibrary) : null;
-    if (webApproval) chat.bindStoreOwner?.(webApproval.steamId, chatScope.usesFamilyLibrary);
+      ? await root.STBackgroundSteamRead.captureAccount(signal, familyApproval?.steamId ?? licenseApproval?.steamId ?? wishlistApproval ?? undefined) : null;
+    if (familyApproval) chat.bindStoreOwner?.(familyApproval.steamId, true);
+    if (webApproval) chat.bindStoreOwner?.(webApproval.steamId);
+    if (licenseApproval) chat.bindStoreOwner?.(licenseApproval.steamId, false, true);
+    if (wishlistApproval) chat.bindStoreOwner?.(wishlistApproval, false, false, true);
     if (chatScope?.usesSteam) chat.account.approval = { frame: await approvalFrame(), epoch: steamAccountEpoch() };
     const items = chatScope ? approvalWriteItems(chatScope, chat) : [];
     if (chatScope?.writes.has(selectedProvider) && !chatScope.writes.get(selectedProvider).size)
       throw outsideApproval("未指定 AppID 或目标内容的 Steam 写入");
     if (chatScope && (chatScope.operations.size || items.length)) {
       check();
-      const session = chat.steamSession;
       // 原生账号数据仍在批准后读取。未经绑定的首次写入审批中断后，重新发起。
       if (chatScope.usesSteam && items.length && session?.nativeOwners && !session.nativeOwners.size && !session.storeOwners.size)
         session.unboundNativeWrite = true;
@@ -2108,7 +2146,8 @@
       const parameters = model.isPackagedProviderTool(workflow) && operations.some(operation => operation.kind === "steam-read")
         ? approvalParameters(input, selectedProvider) : {};
       if (workflow.chatEnabled === true && !model.isWalletTool(workflow)) parameters.toolInputs = input;
-      if (webApproval) parameters.steamAccountId = webApproval.steamId;
+      if (webApproval || familyApproval || licenseApproval || wishlistApproval)
+        parameters.steamAccountId = webApproval?.steamId ?? familyApproval?.steamId ?? licenseApproval?.steamId ?? wishlistApproval;
       if (!await chat.requestApproval({ operations, parameters, items })) {
         check();
         throw actionError("用户拒绝了本次工具操作", "CHAT_TOOL_DECLINED");
@@ -2125,24 +2164,41 @@
         if (toolId !== selectedProvider || writeUsed)
           throw actionError("请在 AI 对话中直接调用对应的 Steam 工具，每次调用只允许执行一次", "CHAT_TOOL_NOT_ALLOWED");
         writeUsed = true;
-        const { wishlist_change, cart_change } = root.STAI.PROVIDER_TOOL_IDS;
+        const { wishlist_change, cart_read, cart_change, free_eligibility, free_claim, checkout_preview, wallet_checkout, wallet_redeem } = root.STAI.PROVIDER_TOOL_IDS;
         if ([wishlist_change, cart_change].includes(toolId) && args.operation !== input.operation)
           throw outsideApproval("Steam 操作绑定，请检查所选操作与指令输入");
+        const ownerOperation = toolId === cart_read || toolId === cart_change ? "购物车" :
+          toolId === free_eligibility || toolId === free_claim ? "免费领取" :
+            toolId === checkout_preview || toolId === wallet_checkout ? "结账" :
+              toolId === wallet_redeem ? "钱包兑换" : null;
         const approval = { requestApproval: chat.requestApproval, checkDefinition, receipt: chat.receipt,
           bindStoreOwner: chat.bindStoreOwner,
-          expectedSteamId: chat.steamSession?.expectedOwner ?? chat.steamSession?.binding?.owner };
+          expectedSteamId: ownerOperation ? expectedStoreOwner(ownerOperation) : session?.expectedOwner ?? session?.binding?.owner };
         if (toolId === wishlist_change)
-          return { wishlistChange: { ...approval, invalidateWishlist() { if (chat.steamSession) delete chat.steamSession.wishlist; } } };
+          return { wishlistChange: { ...approval, sourceTab, expectedSteamId: expectedStoreOwner("愿望单"),
+            invalidateWishlist() { if (session) delete session.wishlist; } } };
         return { commerce: { ...approval, mode, sourceTab: chat.steamSession?.sourceTab,
-          ...(toolId === root.STAI.PROVIDER_TOOL_IDS.wallet_redeem && {
+          ...(toolId === wallet_redeem && {
             resolveWalletCode: chat.resolveWalletCode, reportWalletResult: chat.reportWalletResult,
           }) } };
       }
       const tool = Object.values(root.STAI.ACCOUNT_TOOLS).find(item => item.id === toolId);
-      if (!tool?.writes) return { checkFrame: chat.account?.checkFrame, ...(tool?.steamWeb && {
-        ...(mode === "ask" && { webApproval }), bindStoreOwner: chat.bindStoreOwner,
-        ...(chat.steamSession?.expectedOwner && { expectedSteamId: chat.steamSession.expectedOwner }),
-      }) };
+      const ids = root.STAI.PROVIDER_TOOL_IDS;
+      if (toolId === ids.wishlist || toolId === ids.wishlist_game) return {
+        sourceTab, expectedSteamId: wishlistApproval ?? expectedStoreOwner("愿望单"), bindStoreOwner: chat.bindStoreOwner,
+      };
+      if (!tool?.writes) {
+        if (tool?.steamWeb === "family_library") {
+          const expectedOwner = expectedStoreOwner("家庭库");
+          return { sourceTab, bindStoreOwner: chat.bindStoreOwner, ...(mode === "ask" && { webApproval: familyApproval }),
+            ...(expectedOwner && { expectedSteamId: expectedOwner }) };
+        }
+        return { checkFrame: chat.account?.checkFrame, ...(tool?.steamWeb && {
+          ...(mode === "ask" && { webApproval: tool.steamWeb === "licenses" ? licenseApproval : webApproval }), bindStoreOwner: chat.bindStoreOwner,
+          ...(tool.steamWeb === "licenses" && { sourceTab }),
+          ...(session?.expectedOwner && { expectedSteamId: session.expectedOwner }),
+        }) };
+      }
       if (toolId !== selectedProvider || writeUsed) throw actionError("单次聊天工具调用只允许执行一次对应的批量修改指令", "CHAT_TOOL_NOT_ALLOWED");
       writeUsed = true;
       return { chat, scope: chatScope };

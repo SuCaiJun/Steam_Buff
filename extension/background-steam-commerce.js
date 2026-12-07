@@ -77,6 +77,8 @@
     return { lineId, kind, itemId, name, price: price ?? null, priceWhenAdded, gift, privatePurchase, coupon };
   }
 
+  const cartContents = snapshot => ({ items: [...snapshot.lines.values()].map(displayLine), subtotal: snapshot.subtotal ?? null });
+
   const priceMatches = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   function sameCart(a, b) {
     return cart.sameLines(a.lines, b.lines) && priceMatches(a.subtotal, b.subtotal) &&
@@ -117,9 +119,9 @@
   async function bundleQuote(session, bundleId, signal, execScript) {
     signal.throwIfAborted();
     const [injection] = await execScript({ target: session.target, world: "MAIN",
-      args: [steamStore.bundle(bundleId) + "?l=english", session.steamId, session.country, bundleId, session.binding],
-      func: async (bundleUrl, steamId, country, bundleId, bindingId) => {
-        const binding = window[Symbol.for("SteamBuff.cart-commerce-session")];
+      args: [steamStore.bundle(bundleId) + "?l=english", session.steamId, session.country, bundleId, session.binding, session.bindingKey],
+      func: async (bundleUrl, steamId, country, bundleId, bindingId, bindingKey) => {
+        const binding = window[Symbol.for(bindingKey)];
         if (binding?.id !== bindingId || !binding.current()) return null;
         const page = await fetch(new URL(bundleUrl), {
           credentials: "same-origin", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(12000),
@@ -176,27 +178,33 @@
     return () => approval.receipt?.(items.map(item => ({ ...item })), { batchId });
   }
 
-  function writeResult(operation, session, items, issue) {
+  function writeResult(operation, session, items, issue, current) {
     const status = !issue ? "ok" : items.some(item => item.status === "saved") ? "partial" : "failed";
-    return { ...steamContext(session), operation, status, items, ...(issue && { code: issue.code, reason: issue.message }) };
+    const canOpenCart = error => ["STEAM_LOGIN_REQUIRED", "STEAM_CART_READ_PAGE_UNAVAILABLE"].includes(error?.code);
+    const recovery = operation === "claim" ? null : canOpenCart(issue) ? issue : canOpenCart(issue?.cause) ? issue.cause : null;
+    const reason = recovery && recovery !== issue ? issue.message + "。" + recovery.message : issue?.message;
+    return { ...steamContext(session), operation, status, items, ...current,
+      ...(issue && { code: issue.code, reason }),
+      ...(recovery && stamp("Steam 商店购物车", steamStore.cartPage)) };
   }
 
   async function cartWrite(session, before, items, args, approval, signal, execScript) {
     const { operation } = args;
     const method = operation === "add" ? "add" : "remove";
     const publish = publishReceipt(items, approval);
-    const fail = (item, error, uncertain) => {
+    const fail = (item, error, uncertain, current) => {
       item.status = uncertain ? "uncertain" : "failed";
       item.code = error.code;
       publish();
-      return writeResult(operation, session, items, error);
+      return writeResult(operation, session, items, error, current);
     };
     let expected = before;
     if (operation === "add") {
-      const { offer } = await addOffer(session, args, signal, execScript);
+      const { offer, choices, reason } = await addOffer(session, args, signal, execScript);
       const [{ appId, kind, itemId, name, price }] = items;
       if (!offer || offer.appId !== appId || offer.kind !== kind || offer.itemId !== itemId || offer.name !== name || !priceMatches(offer.price, price))
-        return writeResult(operation, session, items, stale());
+        return writeResult(operation, session, items, stale(),
+          { currentOffer: offer ?? null, ...(choices && { choices }), ...(reason && { offerReason: reason }) });
     }
     for (const item of items) {
       const transaction = cart.transaction(session.country, method, item);
@@ -204,8 +212,9 @@
       try {
         await approval.checkDefinition();
         fresh = await readCart(session, signal, transaction);
-        if (!sameCart(expected, fresh)) return fail(item, stale(), false);
+        if (!sameCart(expected, fresh)) return fail(item, stale(), false, { currentCart: cartContents(fresh) });
         await approval.checkDefinition();
+        await session.verifyAccount();
       } catch (error) {
         signal.throwIfAborted();
         if (!error.aiToolFailure || !items.some(row => row.status === "saved")) throw error;
@@ -218,7 +227,8 @@
       try { await session.commit(transaction); }
       catch (cause) {
         signal.throwIfAborted();
-        if (cause.beforeRequest) return fail(item, cause.accountChanged ? stale() : fault("STEAM_CART_PRECHECK_EXPIRED", cause.message, { cause }), false);
+        if (cause.beforeRequest) return fail(item, cause.aiToolFailure ? cause :
+          cause.accountChanged ? stale() : fault("STEAM_CART_PRECHECK_EXPIRED", cause.message, { cause }), false);
         if (cause.status === 429) return fail(item, fault("STEAM_RATE_LIMITED", "Steam 限制了购物车修改频率", { cause, status: cause.status }), false);
         log().warn("commerce-cart-write-unconfirmed", unconfirmed, { error: cause, phase: operation });
       }
@@ -255,22 +265,19 @@
       if (!achieved) return fail(item, fault("STEAM_CART_UNCONFIRMED", unconfirmed), true);
       item.status = "saved";
       publish();
-      if (!cart.sameLines(others, latest.lines)) return writeResult(operation, session, items, stale());
+      if (!cart.sameLines(others, latest.lines))
+        return writeResult(operation, session, items, stale(), { currentCart: cartContents(latest) });
       if (priceChanged) return writeResult(operation, session, items,
         fault("STEAM_CART_PRICE_CHANGED", "商品已加购，Steam 回读的价格与确认时不同"));
       if (operation === "clear" && [...others].some(([id, line]) => !priceMatches(line.price, latest.lines.get(id).price)))
-        return writeResult(operation, session, items, stale());
+        return writeResult(operation, session, items, stale(), { currentCart: cartContents(latest) });
       expected = latest;
     }
     return writeResult(operation, session, items);
   }
 
-  async function cartTool(tool, args, signal, approval, execScript) {
+  async function cartTool(tool, args, signal, approval, execScript, session) {
     const { operation } = args;
-    const session = tool.kind === "cart_read"
-      ? await cart.openForRead(execScript, approval.expectedSteamId, signal, approval.sourceTab)
-      : await cart.openForCommerce(execScript, approval.expectedSteamId, signal);
-    if (!session) throw fault("STEAM_CART_PAGE_REQUIRED", "请打开当前 Steam 账号已登录的商店购物车页面");
     approval.bindStoreOwner?.(session.steamId);
     await authorizeRead("cart", session, approval, signal);
     const initial = await cartLock(session, async () => ({
@@ -278,8 +285,8 @@
     }));
     const { snapshot } = initial;
     if (tool.kind === "cart_read") return {
-      status: "ok", ...steamContext(session), ...stamp("Steam 商店购物车", steamStore.origin + "/cart/"),
-      items: [...snapshot.lines.values()].map(displayLine), subtotal: snapshot.subtotal ?? null, held: initial.holds,
+      status: "ok", ...steamContext(session), ...stamp("Steam 商店购物车", steamStore.cartPage),
+      ...cartContents(snapshot), held: initial.holds,
     };
     if (initial.holds.some(batch => batch.status === "checkout" || batch.status === "removing")) throw busy();
     let selected;
@@ -319,15 +326,27 @@
 
   // Steam 的购买按钮和所有权只在绑定的商店文档解析，凭据保留在页面主世界。
   async function inLicensePage({ origin, expected, productUrl, userdataUrl, appId, baseAppId, packageIds, preparing, readback }) {
+    const isProduct = value => {
+      if (!URL.canParse(value)) return false;
+      const url = new URL(value);
+      return url.origin === origin && url.pathname.split("/")[1] === "app" && url.pathname.split("/")[2] === String(appId);
+    };
+    function context(doc) {
+      const data = doc.getElementById("application_config")?.dataset;
+      const user = JSON.parse(data?.userinfo ?? "{}");
+      return { steamId: user.steamid, loggedIn: user.logged_in, country: JSON.parse(data?.config ?? "{}").COUNTRY };
+    }
     const account = window.g_AccountID, sessionid = window.g_sessionID;
-    const country = JSON.parse(document.getElementById("application_config")?.dataset.config ?? "{}").COUNTRY;
+    if (!isProduct(location.href)) return { pageRequired: true };
+    const { steamId, loggedIn, country } = context(document);
     const cookie = () => document.cookie.match(/(?:^|;\s*)sessionid=([^;]+)/)?.[1];
-    const current = () => location.origin === origin && /^\/app\/[1-9]\d*(?:\/|$)/.test(location.pathname) &&
-      Number.isSafeInteger(account) && account > 0 && account <= 0xffffffff && window.g_AccountID === account &&
-      typeof sessionid === "string" && !!sessionid && window.g_sessionID === sessionid && cookie() === sessionid &&
-      /^[A-Z]{2}$/.test(country) && JSON.parse(document.getElementById("application_config")?.dataset.config ?? "{}").COUNTRY === country;
+    if (loggedIn === false || !sessionid || !cookie()) return { loginRequired: true };
+    if (loggedIn !== true || typeof steamId !== "string" || !Number.isSafeInteger(account) || account <= 0 || account > 0xffffffff ||
+      String(0x0110000100000000n + BigInt(account)) !== steamId || !/^[A-Z]{2}$/.test(country)) return { invalid: true };
+    const sameIdentity = value => value.loggedIn === true && value.steamId === steamId && value.country === country;
+    const current = () => isProduct(location.href) && window.g_AccountID === account &&
+      window.g_sessionID === sessionid && cookie() === sessionid && sameIdentity(context(document));
     if (!current()) return { changed: true };
-    const steamId = String(0x0110000100000000n + BigInt(account));
     if (expected?.steamId && expected.steamId !== steamId || expected?.country && expected.country !== country) return { changed: true };
     const key = Symbol.for("SteamBuff.free-license-session");
     if (!productUrl) {
@@ -337,15 +356,17 @@
     const binding = window[key];
     const bound = () => window[key] === binding && binding?.id === expected.binding && binding.current() && current();
     if (!bound()) return { changed: true };
-    const request = { credentials: "same-origin", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(12000) };
+    const request = { credentials: "same-origin", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(12000) };
     const loadProduct = async () => {
       const page = await fetch(productUrl, request);
+      if (page.type === "opaqueredirect") return { pageRequired: true };
+      if (page.status === 401) return { loginRequired: true };
       if (!page.ok) return { status: page.status };
-      if (!page.headers.get("Content-Type")?.startsWith("text/html")) return { invalid: true };
+      if (!isProduct(page.url) || !page.headers.get("Content-Type")?.startsWith("text/html")) return { invalid: true };
       const doc = new DOMParser().parseFromString(await page.text(), "text/html");
-      const context = doc.getElementById("application_config")?.dataset;
-      if (JSON.parse(context?.userinfo ?? "{}").steamid !== steamId || JSON.parse(context?.config ?? "{}").COUNTRY !== country || !bound())
-        return { changed: true };
+      const identity = context(doc);
+      if (identity.loggedIn === false) return { loginRequired: true };
+      if (!bound() || !sameIdentity(identity)) return { changed: true };
       return { page: doc };
     };
     // 核对动态商店请求前后的账号，并只采用最后一份商品购买选项。
@@ -355,10 +376,14 @@
     url.searchParams.set("id", account);
     url.searchParams.set("cc", country);
     const response = await fetch(url.href, request);
+    if (response.type === "opaqueredirect") return { pageRequired: true };
+    if (response.status === 401) return { loginRequired: true };
     if (!response.ok) return { status: response.status };
+    if (!response.headers.get("Content-Type")?.startsWith("application/json")) return { invalid: true };
     const { rgOwnedPackages, rgOwnedApps } = await response.json();
-    const validIds = ids => Array.isArray(ids) && ids.every(id => Number.isSafeInteger(id) && id > 0 && id <= 0xffffffff);
-    if (!validIds(rgOwnedPackages) || !readback && !validIds(rgOwnedApps)) return { invalid: true };
+    const validIds = (ids, minimum) => Array.isArray(ids) && ids.every(id => Number.isSafeInteger(id) && id >= minimum && id <= 0xffffffff);
+    // Steam 的已拥有套餐列表可能含 0 占位，目标套餐始终为正整数。
+    if (!validIds(rgOwnedPackages, 0) || !readback && !validIds(rgOwnedApps, 1)) return { invalid: true };
     const latest = await loadProduct();
     if (!latest.page) return latest;
     const { page } = latest;
@@ -366,11 +391,15 @@
     const sections = purchase?.querySelectorAll('.game_area_purchase_game[aria-labelledby="game_area_purchase_section_free_' + appId + '"]');
     const native = sections?.length === 1 ? sections[0] : null;
     const actions = [];
+    let nativeDownload = false;
     if (native && !readback) {
       for (const button of native.querySelectorAll(".game_purchase_action .btn_addtocart :is(a, button)")) {
         if (button.closest(".game_area_purchase_game") !== native) continue;
-        const action = button.hasAttribute("onclick") ? button.getAttribute("onclick") :
-          button.getAttribute("href")?.match(/^javascript:([\s\S]*)$/i)?.[1];
+        const inline = button.getAttribute("onclick"), href = button.getAttribute("href");
+        const action = inline ?? href?.match(/^javascript:([\s\S]*)$/i)?.[1];
+        const runUrl = "steam://run/" + appId;
+        const modalUrl = action?.match(/^\s*ShowGotSteamModal\s*\(\s*(["'])(steam:\/\/run\/[1-9]\d*)\1\s*[,)]/)?.[2];
+        if (modalUrl === runUrl || inline === null && href === runUrl) nativeDownload = true;
         const subid = Number(action?.match(/^\s*AddFreeLicense\s*\(\s*([1-9]\d*)\s*,/)?.[1]);
         if (Number.isInteger(subid) && subid > 0 && subid <= 0xffffffff) actions.push(subid);
       }
@@ -390,26 +419,32 @@
         if (window[key] === proof) delete window[key];
       }, { once: true });
     }
-    return { steamId, country, nativePackageId, freePrice, hasPurchaseArea: !!purchase, hasFreeSection: !!native, ownedPackages, ownsApp, ownsBase };
+    return { steamId, country, nativePackageId, nativeDownload, freePrice,
+      hasPurchaseArea: !!purchase, hasFreeSection: !!native, ownedPackages, ownsApp, ownsBase };
   }
 
   async function licensePage(execScript, target, args, signal) {
     signal.throwIfAborted();
+    const licenseUrl = steamStore.app(args.appId);
+    const unavailable = cause => fault("STEAM_LICENSE_PAGE_REQUIRED", "请打开 Steam 商品页并完成页面核验后重试", { licenseUrl, cause });
     let injection;
     try { [injection] = await execScript({ target, world: "MAIN", func: inLicensePage,
       args: [{ origin: steamStore.origin, userdataUrl: steamStore.dynamicStoreUserdataBase, ...args }] }); }
     catch (cause) {
       signal.throwIfAborted();
-      throw fault("STEAM_LICENSE_READ_FAILED", "未能核对当前 Steam 商店账号的免费许可证", { cause });
+      if (target.documentIds) throw fault("STEAM_LICENSE_READ_FAILED", "未能核对已绑定商品页的免费许可证", { licenseUrl, cause });
+      throw unavailable(cause);
     }
     signal.throwIfAborted();
     const page = injection?.result;
-    if (page?.changed && args.expected?.steamId) throw stale();
+    if (page?.loginRequired) throw fault("STEAM_LOGIN_REQUIRED", "请在当前 Steam 商店登录后重试", { licenseUrl });
+    if (page?.pageRequired) throw unavailable();
+    if (page?.changed) throw stale();
     if (page?.status === 429) throw fault("STEAM_RATE_LIMITED", "Steam 限制了商店商品或所有权查询频率", { status: 429 });
     if (page?.status) throw fault("STEAM_LICENSE_READ_FAILED", "Steam 商品或所有权查询失败（HTTP " + page.status + "）", { status: page.status });
     if (page?.invalid) throw fault("AI_TOOL_RESPONSE_INVALID", "Steam 未返回可核对的商品页面或所有权记录");
-    if (!injection?.documentId || !page?.steamId)
-      throw fault("STEAM_LICENSE_PAGE_REQUIRED", "请刷新当前 Steam 账号已登录的游戏页面，确认商品可见后重试");
+    if (!injection?.documentId || (target.documentIds && !target.documentIds.includes(injection.documentId)) || !page?.steamId)
+      throw unavailable();
     return { ...page, documentId: injection.documentId };
   }
 
@@ -437,13 +472,16 @@
       return result("already_owned");
     const selectedOffer = packageId && options.find(row => row.packageid === packageId);
     if (selectedOffer?.price_in_cents_with_discount > 0 && selected !== nativePackageId) return result("paid");
-    if (data.type === "dlc" && data.is_free === true && nativePackageId && selected === nativePackageId && proof.freePrice) {
+    const exactOffer = nativePackageId && selected === nativePackageId && proof.freePrice;
+    if (data.type === "dlc" && data.is_free === true && (exactOffer || proof.nativeDownload)) {
       if (!baseAppId) return result("unverified", "Steam 未返回此 DLC 的本体");
       if (!proof.ownsBase) return result("base_required", "当前 Steam 账号未拥有 DLC 所需的游戏本体");
-      if (proof.ownsApp) return result("already_owned");
-      return { ...result("claimable"), licenseType: "free_dlc", price: { amount: 0, formatted: "0" } };
+      if (proof.ownsApp) return packageId ? result("unverified", "当前账号已拥有此 DLC，Steam 未确认拥有指定套餐") : result("already_owned");
+      if (exactOffer) return { ...result("claimable"), licenseType: "free_dlc", price: { amount: 0, formatted: "0" } };
+      return { ...result("unverified", "Steam 为该 DLC 提供下载入口，请到商品页继续"), nativeRequired: true };
     }
-    if (data.type === "game" && data.is_free === true && proof.hasPurchaseArea) return result("free_to_play");
+    if (data.type === "game" && data.is_free === true && proof.hasPurchaseArea)
+      return { ...result("free_to_play", "此游戏可免费开玩，请到 Steam 商品页继续"), nativeRequired: true };
     if (candidates.length || proof.hasFreeSection || options.some(row => row.price_in_cents_with_discount === 0))
       return result("unverified", "当前优惠的许可证类型或领取入口尚未核实");
     if (proof.hasPurchaseArea && data.is_free === false && data.price_overview?.final > 0) return result("paid");
@@ -459,7 +497,11 @@
     activeClaims.add(key);
     try {
       const publish = publishReceipt([item], approval);
-      const result = issue => writeResult("claim", session, [item], issue);
+      const result = (issue, readback) => writeResult("claim", session, [item], issue, issue && {
+        ...stamp("Steam 商店", steamStore.app(appId)),
+        ...(issue.code === "STEAM_LICENSE_UNCONFIRMED" && { nativeRequired: true }),
+        ...(readback && { readback }),
+      });
       const proof = { id: root.crypto.randomUUID(), subid: packageId };
       const now = await inspectLicense(session, appId, packageId, signal, execScript, proof);
       if (now.eligibility === "already_owned") {
@@ -490,6 +532,7 @@
         publish();
         return result(issue);
       }
+      let readbackError;
       try {
         const readback = await licensePage(execScript, session.target, { expected: session, appId,
           productUrl: preview.url, packageIds: [packageId], readback: true }, signal);
@@ -500,24 +543,37 @@
         }
       } catch (error) {
         signal.throwIfAborted();
+        readbackError = error;
         log().warn("commerce-license-readback-failed", unconfirmed, { error, appId, packageId });
       }
-      return result(fault("STEAM_LICENSE_UNCONFIRMED", unconfirmed));
+      const details = readbackError?.aiToolFailure && { code: readbackError.code, reason: readbackError.message,
+        ...(Number.isInteger(readbackError.status) && { status: readbackError.status }) };
+      const reason = details ? unconfirmed + "。" + details.reason : unconfirmed;
+      return result(fault("STEAM_LICENSE_UNCONFIRMED", reason, { cause: readbackError }), details);
     } finally { activeClaims.delete(key); }
   }
 
   async function freeTool(tool, args, signal, approval, execScript) {
     const appId = licenseAppId(args);
-    const [tab] = (await chrome.tabs.query({ url: steamStore.origin + "/app/*" })).sort((a, b) => Number(b.active) - Number(a.active));
-    if (!tab) throw fault("STEAM_LICENSE_PAGE_REQUIRED", "请先打开已登录的 Steam 商店游戏页面");
-    const { steamId, country, binding, documentId } = await licensePage(execScript, { tabId: tab.id },
-      { expected: { steamId: approval.expectedSteamId } }, signal);
-    const session = { steamId, country, binding, target: { tabId: tab.id, documentIds: [documentId] } };
-    approval.bindStoreOwner?.(steamId);
-    await authorizeRead("license", session, approval, signal, appId);
-    const preview = await inspectLicense(session, appId, args.packageId, signal, execScript);
-    if (tool.kind === "free_eligibility" || preview.eligibility !== "claimable") return preview;
-    return claimLicense(session, preview, approval, signal, execScript);
+    let ready = false;
+    try {
+      return await root.STBackgroundFamilyStore.withAppPage(appId, 12_000, signal, async target => {
+        ready = true;
+        const { steamId, country, binding, documentId } = await licensePage(execScript, target,
+          { appId, expected: { steamId: approval.expectedSteamId } }, signal);
+        const session = { steamId, country, binding, target: { tabId: target.tabId, documentIds: [documentId] } };
+        approval.bindStoreOwner?.(steamId, false, true);
+        await authorizeRead("license", session, approval, signal, appId);
+        const preview = await inspectLicense(session, appId, args.packageId, signal, execScript);
+        if (tool.kind === "free_eligibility" || preview.eligibility !== "claimable") return preview;
+        return claimLicense(session, preview, approval, signal, execScript);
+      }, approval.sourceTab, { exact: true });
+    } catch (cause) {
+      signal.throwIfAborted();
+      if (ready) throw cause;
+      throw fault("STEAM_LICENSE_PAGE_REQUIRED", "未打开目标 Steam 商品页，请打开商品页并完成页面核验后重试",
+        { licenseUrl: steamStore.app(appId), cause });
+    }
   }
 
   async function execute(tool, args, signal, approval, execScript) {
@@ -525,7 +581,10 @@
       throw fault("CHAT_TOOL_NOT_ALLOWED", "请在 AI 对话中直接调用 Steam 购物车或免费许可证工具");
     validateArguments(tool, args);
     try {
-      if (tool.kind === "cart_read" || tool.kind === "cart_change") return await cartTool(tool, args, signal, approval, execScript);
+      if (tool.kind === "cart_read" || tool.kind === "cart_change") {
+        return await cart.withToolCart(execScript, approval, signal, tool.kind === "cart_read",
+          session => cartTool(tool, args, signal, approval, execScript, session));
+      }
       if (tool.kind === "free_eligibility" || tool.kind === "free_claim") return await freeTool(tool, args, signal, approval, execScript);
       throw new TypeError("Steam 购物车或免费许可证工具未登记");
     } catch (error) {
@@ -536,5 +595,5 @@
     }
   }
 
-  root.STBackgroundSteamCommerce = Object.freeze({ execute, approve, readCart, sameCart, displayLine, validateArguments });
+  root.STBackgroundSteamCommerce = Object.freeze({ execute, approve, readCart, sameCart, displayLine, validateArguments, cartLock });
 })(globalThis);

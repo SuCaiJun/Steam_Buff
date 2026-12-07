@@ -29,12 +29,12 @@
       return response.text();
     }, parentSignal);
   }
-  /** 复用已验证的 Steam 页面配置解析；每个业务请求独立读取，不更新全局快照 */
-  async function readSession(timeoutMs, signal) {
+  /** 每次独立读取。业务也在后台取数时可固定后台会话，避免混用商店页 */
+  async function readSession(timeoutMs, signal, { backgroundOnly = false } = {}) {
     try {
       try { return root.STFamilyLibrary.session(await request(root.STConfig.vendors.steamStore.familyManagement(), true, timeoutMs, signal)); }
       catch (error) {
-        if (error.code !== "FAMILY_LOGIN_REQUIRED" || !root.STClientEnvironment.isSteamClientRuntime()) throw error;
+        if (backgroundOnly || error.code !== "FAMILY_LOGIN_REQUIRED" || !root.STClientEnvironment.isSteamClientRuntime()) throw error;
         // Steam 可能只在原生商店视图中持有会话；身份核验只复用已打开的页面。
         const session = await root.STBackgroundFamilyStore.readOpenSession(timeoutMs, signal);
         if (session) return session;

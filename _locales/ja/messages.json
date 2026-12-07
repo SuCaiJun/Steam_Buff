@@ -479,7 +479,16 @@
     "message": "Steam の購入履歴を表示"
   },
   "ai_chat_wallet_currency_unverified": {
-    "message": "Steam は通貨コードを個別に表示しませんでした"
+    "message": "現在の Steam アカウントのウォレット通貨を確認できませんでした"
+  },
+  "ai_chat_wallet_page_required": {
+    "message": "Steam 公式の引き換えページを開けませんでした。手動で開いてからチャットでもう一度お試しください。"
+  },
+  "ai_chat_wallet_form_unavailable": {
+    "message": "Steam 公式の引き換えページにウォレットコードの入力フォームが表示されていません。"
+  },
+  "ai_chat_wallet_account_changed": {
+    "message": "Steam アカウント、地域、ウォレット通貨、または引き換えページが変わりました。再確認してください。"
   },
   "ai_wallet_code_binding": {
     "message": "引き換えツールを有効にして、引き換え手順のウォレットコードの設定を確認してください。"

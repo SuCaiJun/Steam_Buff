@@ -43,7 +43,9 @@
     const parameter = code === "PROMPT_VALUE_UNAVAILABLE" && typeof error.parameter === "string" ? error.parameter.slice(0, 160)
       : code === "HTTP_STATUS_ERROR" && Number.isInteger(error.status) ? error.status : undefined;
     const detail = root.STLoggerSchema.redactText(error?.message ?? String(error));
-    return { code, ...(parameter !== undefined && { parameter }), ...(detail && { detail }) };
+    const familyUrl = error?.familyUrl;
+    return { code, ...(parameter !== undefined && { parameter }), ...(detail && { detail }),
+      ...(familyUrl && familyUrl === root.STConfig.vendors.steamStore.familyManagement() && { familyUrl }) };
   }
   let opening;
   const active = new Map();
@@ -510,8 +512,9 @@
     const storeTool = root.STAI.storeTool(name);
     if (storeTool?.kind === "wallet_checkout") {
       const count = value?.items?.length;
-      const walletOutcome = value?.status === "native_checkout" ? "native_checkout" : count === 0 ? "empty_cart" : undefined;
-      return { count, walletOutcome };
+      const walletOutcome = value?.status === "native_checkout" ? "native_checkout"
+        : value?.status === "skipped" && count === 0 ? "empty_cart" : undefined;
+      return { count, walletOutcome, walletIssue: value?.walletIssue };
     }
     if (storeTool?.kind === "checkout_preview")
       return { count: value?.items?.length, walletIssue: value?.walletIssue };
@@ -519,12 +522,15 @@
       const status = value?.status;
       const walletOutcome = status === "native_required" || status === "uncertain" ? status
         : status === "ok" && value.result === "redeemed" ? "redeemed" : undefined;
-      return { walletOutcome, configurationIssue: value?.configurationIssue?.code };
+      return { walletOutcome, walletResult: status === "native_required" || status === "failed" ? value.result : undefined,
+        configurationIssue: value?.configurationIssue?.code };
     }
+    const license = storeTool?.kind === "free_eligibility" || storeTool?.kind === "free_claim"
+      ? { nativeRequired: value?.nativeRequired === true, reason: value?.reason } : undefined;
     if (storeTool?.commerce === "write" && Array.isArray(value?.items))
       return { commerce: { count: value.items.length, saved: value.items.filter(item => item.status === "saved").length,
-        partial: value.status === "partial", reason: value.reason } };
-    if (storeTool) return { count: value?.items?.length };
+        partial: value.status === "partial", reason: value.reason }, ...(license && { license }) };
+    if (storeTool) return { count: value?.items?.length, ...(license && { license }) };
     return {
       country: value?.country,
       current: priceFact(value?.current?.price),
@@ -1285,12 +1291,18 @@
                 },
                 reportWalletResult(result) { walletResult = Object.freeze({ ...result }); },
               }),
-              bindStoreOwner(steamId, familyLibrary = false) {
+              bindStoreOwner(steamId, familyLibrary = false, licenses = false, wishlist = false) {
                 signal.throwIfAborted();
-                if (steamSession.expectedOwner && steamId !== steamSession.expectedOwner)
+                const expected = steamSession.expectedOwner ?? steamSession.wishlistOwner ?? (wishlist ? steamSession.binding?.owner : undefined);
+                if (expected && steamId !== expected)
+                  throw fault("ACCOUNT_CHANGED", "Steam 账号已切换，无法继续原对话操作");
+                if (wishlist && [...steamSession.storeOwners, ...steamSession.nativeOwners].some(owner => owner !== steamId))
                   throw fault("ACCOUNT_CHANGED", "Steam 账号已切换，无法继续原对话操作");
                 steamSession.storeOwners.add(steamId);
                 if (familyLibrary) steamSession.storeFamilySession = true;
+                if (licenses) steamSession.storeLicenseSession = true;
+                if (wishlist) steamSession.wishlistOwner = steamId;
+                if (!familyLibrary && !licenses && !wishlist) steamSession.storeDefaultSession = true;
               },
               queryResult(details) { queryResult = details; },
               recordStoreSearch(details) { current.storeSearches.push(details); },
@@ -1348,8 +1360,10 @@
             value = { status: "failed", code: oldQuery ? "WORKFLOW_QUERY_RECONFIGURE"
               : error.code || (tutorial ? "CHAT_TUTORIAL_UNAVAILABLE" : system ? "SYSTEM_SETTING_FAILED" : "STEAM_DATA_UNAVAILABLE"),
             reason: detailText(turn, error.message) };
-            if (error.code === "STEAM_CART_READ_HTTP" && Number.isInteger(error.status)) value.httpStatus = error.status;
-            if (error.code === "STEAM_CART_READ_RESULT" && Number.isInteger(error.steamResult)) value.steamResult = error.steamResult;
+            const storeUrl = error.wishlistUrl ?? error.cartUrl ?? error.licenseUrl ?? error.familyUrl;
+            if (storeUrl) Object.assign(value, { source: error.familyUrl ? "Steam 家庭库" : "Steam 商店", url: storeUrl });
+            if (["STEAM_CART_READ_HTTP", "FAMILY_HTTP_FAILED"].includes(error.code) && Number.isInteger(error.status)) value.httpStatus = error.status;
+            if (["STEAM_CART_READ_RESULT", "FAMILY_SERVICE_FAILED"].includes(error.code) && Number.isInteger(error.steamResult)) value.steamResult = error.steamResult;
           }
         }
         if (value?.declined) declined.set(key, value);
@@ -1580,7 +1594,10 @@
         nativeOwners: new Set(resume?.steamOwner ? [resume.steamOwner] : []),
         storeOwners: new Set(resume?.storeOwner ? [resume.storeOwner] : []),
         storeFamilySession: resume?.storeFamilySession === true,
-        sourceTab: sourceTab && { id: sourceTab.id, incognito: sourceTab.incognito } },
+        storeLicenseSession: resume?.storeLicenseSession === true,
+        wishlistOwner: resume?.storeWishlistSession ? resume.storeOwner : undefined,
+        storeDefaultSession: resume?.storeDefaultSession === true,
+        sourceTab: sourceTab && { id: sourceTab.id, incognito: sourceTab.incognito, url: sourceTab.url, windowId: sourceTab.windowId } },
     };
   }
 
@@ -1723,7 +1740,13 @@
         reasoning: request.reasoning, searchProvider: request.searchProvider };
       if (resume && Object.entries(identity).some(([key, value]) => resume[key] !== value))
         throw fault("CHAT_RESUME_CHANGED", "原模型、推理档位、提示词或搜索设置已经变化");
-      if (resume?.storeOwner) await root.STBackgroundSteamRead.captureAccount(signal, resume.storeOwner, resume.storeFamilySession === true);
+      if (resume?.storeOwner) {
+        if (resume.storeLicenseSession) await root.STBackgroundSteamRead.captureLicenseAccount(signal, sourceTab, resume.storeOwner);
+        if (resume.storeWishlistSession) await root.STBackgroundSteamWishlist.captureAccount(signal, sourceTab, resume.storeOwner);
+        if (resume.storeFamilySession) await root.STBackgroundSteamRead.captureAccount(signal, resume.storeOwner, true, sourceTab);
+        if (resume.storeDefaultSession || !resume.storeFamilySession && !resume.storeLicenseSession && !resume.storeWishlistSession)
+          await root.STBackgroundSteamRead.captureAccount(signal, resume.storeOwner);
+      }
       const binding = resume?.steamOwner ? await root.STBackgroundAutomation.resumeChatSteamOwner(resume.steamOwner, signal) : undefined;
       const usageTime = await markHistoryUsed(id, revision, continuing ? "" : userText, signal);
       const turn = createTurn(previous, sourceTab, binding, reasoning.retain);
@@ -1871,7 +1894,11 @@
             hasReasoning: turn.hasReasoning, afterCompaction,
             ...(turn.nearContextLimit && { nearContextLimitAt: summary?.through ?? 0 }),
             steamOwner: [...nativeOwners][0], storeOwner: [...storeOwners][0],
-            ...(turn.steamSession.storeFamilySession && { storeFamilySession: true }) };
+            ...(turn.steamSession.storeFamilySession && { storeFamilySession: true }),
+            ...(turn.steamSession.storeLicenseSession && { storeLicenseSession: true }),
+            ...(turn.steamSession.wishlistOwner && { storeWishlistSession: true }),
+            ...((turn.steamSession.storeFamilySession || turn.steamSession.storeLicenseSession || turn.steamSession.wishlistOwner) &&
+              turn.steamSession.storeDefaultSession && { storeDefaultSession: true }) };
         }
         try {
           saved = await save(updated(answer, writes), AbortSignal.timeout(5000), newPreferences);

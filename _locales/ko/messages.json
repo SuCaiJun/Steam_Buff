@@ -479,7 +479,16 @@
     "message": "Steam 구매 기록 보기"
   },
   "ai_chat_wallet_currency_unverified": {
-    "message": "Steam에서 별도 통화 코드를 제공하지 않았습니다"
+    "message": "현재 Steam 계정의 지갑 통화를 확인할 수 없습니다"
+  },
+  "ai_chat_wallet_page_required": {
+    "message": "Steam 공식 코드 사용 페이지를 열 수 없습니다. 직접 연 후 채팅에서 다시 시도하세요."
+  },
+  "ai_chat_wallet_form_unavailable": {
+    "message": "Steam 공식 코드 사용 페이지에 지갑 코드 입력 양식이 표시되지 않습니다."
+  },
+  "ai_chat_wallet_account_changed": {
+    "message": "Steam 계정, 지역, 지갑 통화 또는 코드 사용 페이지가 변경되었습니다. 다시 확인하세요."
   },
   "ai_wallet_code_binding": {
     "message": "교환 도구를 활성화하고 교환 단계의 지갑 코드 연결을 확인하세요."

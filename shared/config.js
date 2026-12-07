@@ -495,6 +495,7 @@
     steamStore: Object.freeze({
       host: HOSTS.steamStore,
       origin: ORIGINS.steamStore,
+      cartPage: join(ORIGINS.steamStore, "/cart/"),
       cartMethods: Object.freeze({
         get: "/um/AccountCart/GetCart/",
         remove: "/um/AccountCart/RemoveItemFromCart/",
@@ -509,6 +510,8 @@
       packageDetailsForCountry: (packageId, cc, lang = "schinese") => `${join(ORIGINS.steamStore, "/api/packagedetails")}?packageids=${encoded(packageId)}&l=${encoded(lang)}&cc=${encoded(String(cc || "CN").toUpperCase())}`,
       dynamicStoreUserdata,
       dynamicStoreUserdataBase: join(ORIGINS.steamStore, "/dynamicstore/userdata/"),
+      wishlistQuery: join(ORIGINS.steamStore, "/um/Wishlist/GetWishlistSortedFiltered/"),
+      wishlistPage: join(ORIGINS.steamStore, "/wishlist/"),
       wishlistChange: Object.freeze({ add: join(ORIGINS.steamStore, "/api/addtowishlist"), remove: join(ORIGINS.steamStore, "/api/removefromwishlist") }),
       familyManagement: () => join(ORIGINS.steamStore, "/account/familymanagement/?tab=library"),
       familyBrowser: Object.freeze({
@@ -520,6 +523,7 @@
       accountLicenses: join(ORIGINS.steamStore, "/account/licenses/"),
       purchaseHistory: join(ORIGINS.steamStore, "/account/history/"),
       walletRedeemPage: join(ORIGINS.steamStore, "/account/redeemwalletcode"),
+      walletAddFundsPage: join(ORIGINS.steamStore, "/steamaccount/addfunds"),
       walletRedeemSubmit: join(ORIGINS.steamStore, "/account/ajaxredeemwalletcode/"),
     }),
     gmCharts: Object.freeze({

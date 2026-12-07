@@ -479,7 +479,16 @@
     "message": "查看 Steam 購買紀錄"
   },
   "ai_chat_wallet_currency_unverified": {
-    "message": "Steam 未單獨標示幣別"
+    "message": "未能核對目前 Steam 帳號的錢包幣別"
+  },
+  "ai_chat_wallet_page_required": {
+    "message": "無法開啟 Steam 官方兌換頁，請手動開啟後回到聊天重試。"
+  },
+  "ai_chat_wallet_form_unavailable": {
+    "message": "Steam 官方兌換頁未顯示儲值碼兌換表單。"
+  },
+  "ai_chat_wallet_account_changed": {
+    "message": "Steam 帳號、地區、錢包幣別或兌換頁面已變更，請重新核對。"
   },
   "ai_wallet_code_binding": {
     "message": "請啟用兌換工具，並核對兌換指令中綁定的儲值碼參數。"

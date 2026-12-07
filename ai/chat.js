@@ -418,7 +418,7 @@
       pending = null;
       if (message.type === "done") resolve(message.result);
       else reject(Object.assign(new Error("AI chat operation failed"), {
-        code: message.code, parameter: message.parameter, detail: message.detail,
+        code: message.code, parameter: message.parameter, detail: message.detail, familyUrl: message.familyUrl,
       }));
     });
     opened.onDisconnect.addListener(() => {
@@ -746,11 +746,23 @@
     return id === "bocha" ? text("settings_ai_search_bocha", "博查 Web Search") : STAI.searchProvider(id)?.name;
   }
 
-  function toolRecoveryLink(code) {
-    const cart = code === "STEAM_CART_PAGE_REQUIRED";
-    if (!cart && !["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(code)) return null;
-    const url = STConfig.vendors.steamStore.origin + (cart ? "/cart/" : "/");
-    const label = cart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
+  function toolRecoveryLink({ errorCode: code, source, facts }) {
+    const { origin, cartPage, app, familyManagement, walletRedeemPage } = STConfig.vendors.steamStore;
+    let product;
+    if (facts?.license && (facts.license.nativeRequired || ["STEAM_LICENSE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED", "STEAM_LICENSE_READ_FAILED"].includes(code)) &&
+      URL.canParse(source?.url)) {
+      const url = new URL(source.url);
+      const appId = url.pathname.match(/^\/app\/([1-9]\d*)(?:\/|$)/)?.[1];
+      if (url.origin === origin && appId) product = app(appId);
+    }
+    const cart = code === "STEAM_CART_PAGE_REQUIRED" || source?.url === cartPage &&
+      ["STEAM_LOGIN_REQUIRED", "STEAM_CART_READ_PAGE_UNAVAILABLE", "STEAM_CART_UNCONFIRMED"].includes(code);
+    const family = ["STEAM_LOGIN_REQUIRED", "FAMILY_GROUP_MISSING", "FAMILY_STORE_PAGE_UNAVAILABLE"].includes(code) && source?.url === familyManagement();
+    const wallet = facts?.walletOutcome === "native_required" && source?.url === walletRedeemPage;
+    if (!product && !cart && !family && !wallet && !["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(code)) return null;
+    const url = product ?? (cart ? cartPage : family || wallet ? source.url : origin + "/");
+    const label = wallet ? text("ai_chat_wallet_open_steam", "打开 Steam 兑换页")
+      : family ? text("workflow_ui_family_library", "家庭库") : cart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
       : text("ai_chat_steam_open_store", "打开 Steam 商店");
     return desktop || STClientEnvironment.isSteamClientPage()
       ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
@@ -793,7 +805,7 @@
       field(text("workflow_ui_editor", "编辑器"), failureText(step.facts.configurationIssue));
     if (step.state !== "done") {
       if (step.errorCode) field(text("ai_chat_tool_result", "结果"), toolFailure(step));
-      field(text("ai_chat_tool_continue", "下一步"), toolRecoveryLink(step.errorCode));
+      field(text("ai_chat_tool_continue", "下一步"), toolRecoveryLink(step));
       return facts;
     }
     const { source, facts: data } = step;
@@ -863,7 +875,17 @@
     redeemed: ["ai_chat_wallet_redeemed", "Steam 已确认兑换"],
     empty_cart: ["ai_chat_wallet_empty_cart", "购物车为空"],
   };
-  const walletFollowups = ["native_checkout", "native_required", "uncertain"];
+  const walletFollowups = ["native_checkout", "native_required", "uncertain", "empty_cart"];
+  const walletRecoveryReasons = {
+    page_required: ["ai_chat_wallet_page_required", "未能打开 Steam 官方兑换页，请手动打开后回到聊天重试。"],
+    login_required: ["ai_chat_steam_store_login_required", "请在当前 Steam 商店登录后重试。"],
+    form_unavailable: ["ai_chat_wallet_form_unavailable", "Steam 官方兑换页未显示充值码兑换表单。"],
+    currency_unverified: ["ai_chat_wallet_currency_unverified", "未能核对当前 Steam 账号的钱包币种"],
+    native_required: ["ai_chat_wallet_native_required", "请在 Steam 完成地址或验证码核验"],
+    unavailable: ["ai_chat_wallet_unavailable", "请在 Steam 官方兑换页核对当前钱包后继续"],
+    refused: ["ai_chat_wallet_refused", "Steam 拒绝了这次兑换，请核对账号和充值码"],
+    rate_limited: ["ai_chat_wallet_rate_limited", "Steam 限制了请求频率"],
+  };
 
   function toolName(id) {
     if (id === STAI.WEB_SEARCH_TOOL_ID) return text("ai_chat_web_search", "联网搜索");
@@ -876,8 +898,9 @@
   function showToolIssue(step) {
     return step.errorCode === "CHAT_TOOL_UNCONFIRMED" ||
       (step.state === "failed" || step.state === "blocked" && step.errorCode !== "CHAT_TOOL_DECLINED") && step.errorCode ||
-      step.facts?.walletIssue || step.facts?.configurationIssue || (step.facts?.wishlist ?? step.facts?.commerce)?.partial ||
-      walletFollowups.includes(step.facts?.walletOutcome);
+      step.facts?.walletIssue || step.facts?.configurationIssue || step.facts?.license?.nativeRequired ||
+      (step.facts?.wishlist ?? step.facts?.commerce)?.partial ||
+      walletFollowups.includes(step.facts?.walletOutcome) || Object.hasOwn(walletRecoveryReasons, step.facts?.walletResult);
   }
 
   function toolDetails(step, message, threadId) {
@@ -1102,18 +1125,20 @@
   function appendToolIssues(content, steps, interruption) {
     for (const step of steps) {
       if (!showToolIssue(step)) continue;
-      const { walletIssue, configurationIssue, walletOutcome } = step.facts ?? {};
+      const { walletIssue, configurationIssue, walletOutcome, walletResult, license } = step.facts ?? {};
+      const walletReason = Object.hasOwn(walletRecoveryReasons, walletResult) ? text(...walletRecoveryReasons[walletResult]) : null;
       const change = step.facts?.wishlist ?? step.facts?.commerce;
       const reason = [
         step.state !== "done" && step.errorCode && step.errorCode !== interruption ? toolFailure(step)
           : change?.partial && !step.errorCode ? change.reason || toolStateText(step) : "",
+        step.state === "done" && license?.nativeRequired && license.reason,
         walletIssue && failureText(walletIssue.code, walletIssue.httpStatus),
         configurationIssue && failureText(configurationIssue),
         walletOutcome === "native_checkout"
           ? text("ai_chat_checkout_next", "已打开 Steam 购物车。请在 Steam 核对最终金额和支付方式后确认付款。")
-          : walletFollowups.includes(walletOutcome) && toolStateText(step),
+          : walletReason ?? (walletFollowups.includes(walletOutcome) && toolStateText(step)),
       ].filter(Boolean).join(" · ");
-      const link = toolRecoveryLink(step.errorCode);
+      const link = toolRecoveryLink(step);
       if (!reason && !link) continue;
       const row = document.createElement("div");
       row.className = "reply-tool-issue";
@@ -1886,6 +1911,8 @@
 
   function failed(error, notice = status) {
     notice.textContent = failureText(error.code, error.parameter, error.detail ?? STLoggerSchema.redactText(error.message));
+    const recovery = error.familyUrl && toolRecoveryLink({ errorCode: error.code, source: { url: error.familyUrl } });
+    if (recovery) notice.append(" ", recovery);
     if (["AI_HOST_PERMISSION_REQUIRED", "AI_CONFIG_UNAVAILABLE", "PROVIDER_CONFIG_MISSING", "PROVIDER_DISABLED", "CHAT_REASONING_INVALID",
       "CHAT_SEARCH_CONFIG", "CHAT_SEARCH_ACCESS", "CHAT_SEARCH_PERMISSION"].includes(error.code))
       needsSettings = true;

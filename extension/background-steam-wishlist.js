@@ -14,7 +14,7 @@
   const log = () => root.STLoggerFactory.createLogger("background", "steam-wishlist");
   const reasons = Object.freeze({
     STEAM_WISHLIST_STORE_REQUIRED: "请先打开一个已登录的 Steam 商店游戏页面",
-    STEAM_WISHLIST_SESSION_REQUIRED: "无法确认商店登录，请刷新 Steam 游戏页面并确认登录后重试",
+    STEAM_WISHLIST_SESSION_REQUIRED: "请在当前 Steam 商店会话中登录后重试",
     STEAM_WISHLIST_CONFIRMATION_REQUIRED: "请在 AI 对话中确认具体的愿望单变更",
     STEAM_WISHLIST_PRECHECK_EXPIRED: "愿望单预检已过期，请重新确认操作",
     STEAM_WISHLIST_READ_FAILED: "Steam 未返回可核对的当前账号愿望单",
@@ -24,7 +24,145 @@
     CHAT_TOOL_DECLINED: "用户拒绝了本次工具操作",
   });
   const failure = (code, extra) => Object.assign(new Error(reasons[code]), { code, aiToolFailure: true, ...extra });
+  const storeErrors = Object.freeze({ FAMILY_LOGIN_REQUIRED: "STEAM_WISHLIST_SESSION_REQUIRED", ACCOUNT_CHANGED: "ACCOUNT_CHANGED",
+    FAMILY_RESPONSE_INVALID: "STEAM_WISHLIST_READ_FAILED", FAMILY_SERVICE_FAILED: "STEAM_WISHLIST_READ_FAILED",
+    FAMILY_HTTP_FAILED: "STEAM_WISHLIST_READ_FAILED", FAMILY_STORE_PAGE_UNAVAILABLE: "STEAM_WISHLIST_READ_FAILED",
+    STEAM_NETWORK_FAILED: "STEAM_WISHLIST_READ_FAILED" });
+  const timeout = 12_000;
+  const pageSize = 100;
   let writeTail = Promise.resolve();
+
+  function wishlistInput({ accountSteamId, language, country }, start) {
+    const { fixed64Field, bytesField, numberField } = root.STSteamProtobuf;
+    const utf8 = new TextEncoder();
+    const context = [...bytesField(1, utf8.encode(language)), ...bytesField(3, utf8.encode(country))];
+    // 商店愿望单使用 fixed64。报价仍由现有地区设置决定，这里只请求基础游戏资料。
+    return btoa(String.fromCharCode(...fixed64Field(1, accountSteamId), ...bytesField(2, context),
+      ...bytesField(3, numberField(19, 0)), ...bytesField(5, []), ...numberField(6, start), ...numberField(7, pageSize)));
+  }
+
+  function wishlistRows(bytes) {
+    const { fields } = root.STSteamProtobuf;
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const one = (list, tag, wire) => {
+      const matches = list.filter(field => field.tag === tag);
+      if (matches.length > 1 || matches.length && matches[0].wire !== wire) throw new TypeError("愿望单字段格式无效");
+      return matches[0]?.value;
+    };
+    const uint32 = (list, tag) => {
+      const value = one(list, tag, 0) ?? 0n;
+      if (value > 0xffffffffn) throw new RangeError("愿望单数值超出范围");
+      return Number(value);
+    };
+    try {
+      const payload = fields(bytes), entries = payload.filter(field => field.tag === 1), seen = new Set();
+      if (payload.length && !entries.length) throw new TypeError("愿望单响应缺少条目字段");
+      return entries.map(({ value, wire }) => {
+        if (wire !== 2) throw new TypeError("愿望单条目格式无效");
+        const entry = fields(value);
+        const appId = uint32(entry, 1), priority = uint32(entry, 2), added = uint32(entry, 3);
+        if (!appId || seen.has(appId)) throw new TypeError("愿望单 AppID 缺失或重复");
+        seen.add(appId);
+        const storeItem = one(entry, 4, 2);
+        let name = null;
+        if (storeItem) {
+          const item = fields(storeItem), title = one(item, 6, 2);
+          if (title) {
+            if (uint32(item, 2) !== appId) throw new TypeError("愿望单游戏资料与条目不一致");
+            name = decoder.decode(title).trim() || null;
+          }
+        }
+        return { appId, priority, addedAt: added ? new Date(added * 1000).toISOString() : null, name };
+      });
+    } catch (cause) {
+      if (!(cause instanceof TypeError || cause instanceof RangeError)) throw cause;
+      throw failure("STEAM_WISHLIST_READ_FAILED", { cause });
+    }
+  }
+
+  async function withAccount(signal, options, consume) {
+    try {
+      return await root.STBackgroundFamilyStore.withPage(null, timeout, signal, async requestPage => {
+        const request = async (...args) => {
+          try { return await requestPage(...args); }
+          catch (cause) {
+            if (!Object.hasOwn(storeErrors, cause.code)) throw cause;
+            throw failure(storeErrors[cause.code], { cause, status: cause.status, steamResult: cause.steamResult,
+              ...(cause.code === "FAMILY_LOGIN_REQUIRED" && { wishlistUrl: steamStore.wishlistPage }) });
+          }
+        };
+        const readAccount = async (expected, active = signal) => {
+          const account = await request(steamStore.familyManagement(), null, timeout, active, true);
+          if (expected && account.accountSteamId !== expected) throw failure("ACCOUNT_CHANGED");
+          if (typeof account.language !== "string" || !/^[a-z0-9_-]+$/i.test(account.language) ||
+              typeof account.country !== "string" || !/^[A-Z]{2}$/.test(account.country))
+            throw failure("STEAM_WISHLIST_READ_FAILED", { message: "Steam 商店未返回愿望单所需的语言或地区" });
+          return account;
+        };
+        const account = await readAccount(options.expectedSteamId);
+        const checkOwner = async active => {
+          const current = await readAccount(account.accountSteamId, active);
+          if (current.language !== account.language || current.country !== account.country) throw failure("ACCOUNT_CHANGED");
+        };
+        return consume(account, checkOwner, request);
+      }, options.sourceTab);
+    } catch (cause) {
+      if (cause.code !== "FAMILY_STORE_PAGE_UNAVAILABLE") throw cause;
+      throw failure("STEAM_WISHLIST_READ_FAILED", { cause, wishlistUrl: steamStore.wishlistPage });
+    }
+  }
+
+  /** 审批前只核对当前商店账号。愿望单条目在用户同意后读取。 */
+  const captureAccount = (signal, sourceTab, expectedSteamId) => withAccount(signal, { sourceTab, expectedSteamId },
+    ({ accountSteamId }) => accountSteamId);
+
+  /** 批量详情在本次获准的调用范围内复用一个商店文档。 */
+  const withSession = (signal, options, consume) => withAccount(signal, options,
+    (account, checkOwner, requestPage) => consume({ account, checkOwner, requestPage }));
+
+  /** 以同一商店文档读取全量条目。只给本次需要的资料补页，快照限当前对话轮次或工作流。 */
+  async function withQuery(signal, options, consume) {
+    const execute = async ({ account, checkOwner, requestPage }) => {
+      const { wishlist: snapshot, bindStoreOwner, expectedSteamId, wishlistSession } = options;
+      const { accountSteamId, country, language } = account;
+      const verify = () => checkOwner(signal);
+      if (expectedSteamId && expectedSteamId !== accountSteamId) throw failure("ACCOUNT_CHANGED");
+      if (wishlistSession) await verify();
+      if (snapshot?.steamId && (snapshot.steamId !== accountSteamId || snapshot.country !== country || snapshot.language !== language))
+        throw failure("ACCOUNT_CHANGED");
+      bindStoreOwner?.(accountSteamId, false, false, true);
+      const read = async start => wishlistRows(await requestPage(steamStore.wishlistQuery, wishlistInput(account, start), timeout, signal));
+      const first = snapshot?.items ? [] : await read(0);
+      const items = snapshot?.items ?? new Map(first.map(({ name, ...item }) => [item.appId, item]));
+      const byIndex = snapshot?.byIndex ?? [...items.values()];
+      const indexes = snapshot?.indexes ?? new Map(byIndex.map((item, index) => [item.appId, index]));
+      let names = snapshot?.names ?? new Map(first.filter(row => row.name !== null).map(({ appId, name }) => [appId, name]));
+      let pages = snapshot?.pages ?? new Set([0]);
+      const queryNames = async appIds => {
+        const needed = new Set(appIds.filter(id => indexes.has(id) && !names.has(id))
+          .map(id => Math.floor(indexes.get(id) / pageSize) * pageSize));
+        for (const start of needed) {
+          if (pages.has(start)) continue;
+          await verify();
+          const rows = await read(start);
+          if (rows.length !== byIndex.length || rows.some((row, index) => {
+            const before = byIndex[index];
+            return row.appId !== before.appId || row.priority !== before.priority || row.addedAt !== before.addedAt;
+          })) throw failure("STEAM_WISHLIST_READ_FAILED", { message: "Steam 愿望单在查询期间发生变化，请重新查询" });
+          if (names === snapshot?.names) names = new Map(names);
+          if (pages === snapshot?.pages) pages = new Set(pages);
+          for (const row of rows) if (row.name !== null) names.set(row.appId, row.name);
+          pages.add(start);
+        }
+        return appIds.map(appId => ({ appId, name: names.get(appId) ?? null }));
+      };
+      const result = await consume(items, queryNames, verify);
+      await verify();
+      if (snapshot) Object.assign(snapshot, { steamId: accountSteamId, country, language, items, byIndex, indexes, names, pages });
+      return result;
+    };
+    return options.wishlistSession ? execute(options.wishlistSession) : withSession(signal, options, execute);
+  }
 
   // 下列函数仅在已绑定的 Steam 商店游戏页运行，会话凭据只用于同源请求
   async function inStorePage({ origin, familyUrl, userdataUrl, changeUrl, expected, appIds, desired, proofId }) {
@@ -32,11 +170,10 @@
     const current = () => location.origin === origin && /^\/app\/\d+(?:\/|$)/.test(location.pathname) &&
       Number.isSafeInteger(account) && account > 0 && account <= 0xffffffff && window.g_AccountID === account &&
       typeof sessionid === "string" && !!sessionid && window.g_sessionID === sessionid;
-    if (!current()) return { code: expected ? "ACCOUNT_CHANGED" : "STEAM_WISHLIST_SESSION_REQUIRED", sent: false };
+    if (!current()) return { code: appIds && expected ? "ACCOUNT_CHANGED" : "STEAM_WISHLIST_SESSION_REQUIRED", sent: false };
     // Steam 商店 AccountID 是公开域个人账号 SteamID 的低 32 位
     const steamId = String(0x0110000100000000n + BigInt(account));
     if (expected && steamId !== expected) return { code: "ACCOUNT_CHANGED", sent: false };
-    if (!appIds) return { steamId };
     const proofKey = Symbol.for("SteamBuff.wishlist-preflight");
     let init = { credentials: "same-origin", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(12000) };
     let sent = false;
@@ -44,7 +181,7 @@
 
     async function verifiedAccount() {
       if (!current()) throw rejected("ACCOUNT_CHANGED");
-      const page = await fetch(familyUrl, init);
+      const page = await fetch(familyUrl, { ...init, redirect: "manual" });
       if (!page.ok || !page.headers.get("Content-Type")?.startsWith("text/html"))
         throw rejected("STEAM_WISHLIST_SESSION_REQUIRED", page.status);
       const config = new DOMParser().parseFromString(await page.text(), "text/html").getElementById("application_config");
@@ -69,6 +206,10 @@
     }
 
     try {
+      if (!appIds) {
+        await verifiedAccount();
+        return { steamId };
+      }
       if (!changeUrl) {
         await verifiedAccount();
         const present = await readMembership();
@@ -135,17 +276,26 @@
   async function execute({ appIds, operation }, signal, approval) {
     if (!approval) throw failure("STEAM_WISHLIST_CONFIRMATION_REQUIRED");
     signal.throwIfAborted();
-    const [tab] = (await chrome.tabs.query({ url: steamStore.origin + "/app/*" })).sort((a, b) => Number(b.active) - Number(a.active));
-    if (!tab) throw failure("STEAM_WISHLIST_STORE_REQUIRED");
     const ids = [...new Set(appIds)];
-    const before = await request({ tabId: tab.id }, null, signal, { expected: approval.expectedSteamId });
+    try {
+      return await root.STBackgroundFamilyStore.withAppPage(ids[0], timeout, signal,
+        target => writeOnPage(target, ids, operation, signal, approval), approval.sourceTab);
+    } catch (cause) {
+      if (cause.code !== "FAMILY_STORE_PAGE_UNAVAILABLE") throw cause;
+      throw failure("STEAM_WISHLIST_STORE_REQUIRED", { cause, wishlistUrl: steamStore.app(ids[0]) });
+    }
+  }
+
+  async function writeOnPage(source, ids, operation, signal, approval) {
+    const before = await request(source, null, signal, { expected: approval.expectedSteamId });
     signal.throwIfAborted();
     if (before.code) {
-      const error = failure(before.code, { status: before.httpStatus });
+      const error = failure(before.code, { status: before.httpStatus,
+        ...(before.code === "STEAM_WISHLIST_SESSION_REQUIRED" && { wishlistUrl: steamStore.app(ids[0]) }) });
       log().warn("steam-wishlist-read-failed", error.message, { error });
       throw error;
     }
-    approval.bindStoreOwner?.(before.steamId);
+    approval.bindStoreOwner?.(before.steamId, false, false, true);
     const desired = operation === "add";
     const items = ids.map(appId => ({ appId, wishlistAction: operation, status: "proposed" }));
     if (!await approval.requestApproval({
@@ -153,7 +303,7 @@
       items: items.map(({ appId, wishlistAction }) => ({ appId, wishlistAction })),
     })) throw failure("CHAT_TOOL_DECLINED");
 
-    const target = { tabId: tab.id, documentIds: [before.documentId] }, batchId = root.crypto.randomUUID();
+    const target = { tabId: source.tabId, documentIds: [before.documentId] }, batchId = root.crypto.randomUUID();
     const publish = () => approval.receipt?.(items.map(item => ({ ...item })), { batchId });
     const checkMembership = async (appIds, session) => {
       await approval.checkDefinition();
@@ -229,5 +379,5 @@
     return write;
   }
 
-  root.STBackgroundSteamWishlist = Object.freeze({ execute });
+  root.STBackgroundSteamWishlist = Object.freeze({ execute, captureAccount, withQuery, withSession });
 })(globalThis);
