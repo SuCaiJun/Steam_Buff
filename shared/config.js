@@ -686,6 +686,12 @@
     // Steam Popup 的拖动区域与隔离页的会话控件必须共享同一组尺寸。
     aiChatWindowLayout: Object.freeze({ titleHeight: 44, brandWidth: 94, controlsWidth: 112, toolSlotWidth: 44, minDragWidth: 44, sessionWidth: 284 }),
     automationConfigKey: "st.settings.workflow.v1",
+    nativeAutomation: Object.freeze({
+      channel: "steam-buff-automation-v1",
+      checkIntervalMs: 60000,
+      matchesEvent: (trigger, event) =>
+        trigger.event.type === event.type && (event.type !== "installed" || trigger.event.phase === event.phase),
+    }),
     aiChatSendShortcutKey: "st.settings.ai-chat-send-shortcut.value",
     aiChatPromptKey: "st.settings.ai-chat-prompt.value",
     hosts,

@@ -10,12 +10,11 @@
  */
 ((root) => {
   "use strict";
+  const { channel: CHANNEL, checkIntervalMs: CHECK_INTERVAL_MS, matchesEvent: triggered } = root.STConfig.nativeAutomation;
   const KEY = root.STConfig.automationConfigKey,
     ROUTE = "AUTOMATION",
-    CHANNEL = "steam-buff-automation-v1",
     PREVIEW_CHANNEL = "steam-buff-workflow-preview",
-    VERSION = 8,
-    CHECK_INTERVAL_MS = 60000;
+    VERSION = 8;
   const triggerTypes = new Set(["manual", "added", "installed", "schedule"]);
   const isTriggerType = type => triggerTypes.has(type);
   const DEFAULT_LANGUAGE = "chinese_simplified";
@@ -1035,9 +1034,6 @@
         return { id: trigger.id, name: trigger.name, revision: trigger.revision, event: trigger.event, workflowId: trigger.workflowId, workflowRevision: workflow?.revision ?? null,
            enabled: trigger.enabled && definitionEnabled(workflow) };
       }) };
-  }
-  function triggered(trigger, event) {
-    return trigger.event.type === event.type && (event.type !== "installed" || trigger.event.phase === event.phase);
   }
   root.STAutomation = Object.freeze({ empty, KEY, ROUTE, CHANNEL, PREVIEW_CHANNEL, VERSION, DEFAULT_LANGUAGE, CHECK_INTERVAL_MS, isTriggerType,
     STEP_STATES, NOTICE_TYPES, RANGES, OPS, group, conditionFields,

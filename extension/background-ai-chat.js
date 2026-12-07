@@ -937,12 +937,31 @@
     return model.toolSchema(entry.definition);
   }
 
+  function isNativeLibraryTool(definition) {
+    const model = root.STAutomation;
+    if (!model.isPackagedProviderTool(definition)) return false;
+    const operations = model.toolOperations(definition);
+    return operations && typeof operations === "object" && Object.values(operations).every(key => {
+      const tool = root.STAI.ACCOUNT_TOOLS[key];
+      return tool && !tool.steamWeb;
+    });
+  }
+
   async function generate(deps, service, messages, toolIds, mode, signal, emit, approve, reasoning, owner, search, turn, config, compactHistory) {
     const storage = root.STSettings.storage, model = root.STAutomation, directory = root.STChatToolDirectory;
     await root.STBackgroundAutomation.ready();
     signal.throwIfAborted();
     const discovery = service.directoryModel?.supportsTools === false ? [] : directory.schemas;
     const selected = new Map();
+    const steamClient = root.STClientEnvironment.isSteamClientRuntime();
+    const rejectedNativeInputs = new Set();
+    if (steamClient && turn.resuming) {
+      for (const step of turn.steps) {
+        const rejected = step.facts?.rejectedNativeCall;
+        const call = rejected && turn.messages[rejected.batch]?.tool_calls?.find(item => item.id === rejected.id);
+        if (call) rejectedNativeInputs.add(callKey(call.function.name, detailArguments(call.function.arguments)));
+      }
+    }
     const { wishlist_change } = root.STAI.PROVIDER_TOOL_IDS;
     const tutorialTool = root.STBackgroundTutorialTool;
     const systemTools = new Map([root.STBackgroundSettingsTool, tutorialTool].filter(Boolean).map(tool => [tool.id, tool]));
@@ -1175,9 +1194,19 @@
             throw fault("CHAT_TOOL_INVALID", "AI 返回的 Steam AppID 无效");
           if (root.STAI.isToolAppId(args.appId)) tool.appId = args.appId;
         } catch (error) {
-          if (system || storeSearch && error.code === "CHAT_TOOL_INVALID") {
+          let correctNativeInput = false;
+          if (steamClient && error.code === "CHAT_TOOL_INVALID" && isNativeLibraryTool(definition)) {
+            const rejected = callKey(id, detailArguments(call.function.arguments));
+            correctNativeInput = !rejectedNativeInputs.has(rejected);
+            rejectedNativeInputs.add(rejected);
+          }
+          if (system || correctNativeInput || storeSearch && error.code === "CHAT_TOOL_INVALID") {
             current.error = toolDetailError(error, current.phase);
-            const step = { ...tool, state: system ? "blocked" : "failed", errorCode: error.code,
+            const rejectedNativeCall = correctNativeInput ? {
+              batch: turn.messages.findLastIndex(message => message.role === "assistant" && message.tool_calls), id: call.id,
+            } : undefined;
+            const step = { ...tool, state: system || correctNativeInput ? "blocked" : "failed", errorCode: error.code,
+              ...(rejectedNativeCall && { facts: { rejectedNativeCall } }),
               ...(!turn.transientSearchUsed && { errorDetail: detailText(turn, current.error.message) }) };
             remember(step);
             recordResult({ role: "tool", tool_call_id: call.id,
