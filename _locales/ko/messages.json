@@ -169,6 +169,86 @@
   "settings_myData_forbidden": {
     "message": "이 계정에는 해당 기록을 볼 권한이 없습니다."
   },
+  "settings_myData_originalName": {
+    "message": "원래 이름"
+  },
+  "settings_myData_customName": {
+    "message": "사용자 지정 이름"
+  },
+  "settings_myData_itemId": {
+    "message": "상품 ID"
+  },
+  "settings_myData_itemName": {
+    "message": "상품명"
+  },
+  "settings_myData_target": {
+    "message": "모니터링 조건"
+  },
+  "settings_myData_channels": {
+    "message": "알림 방법"
+  },
+  "settings_myData_editColumn": {
+    "message": "편집"
+  },
+  "settings_myData_regularPrice": {
+    "message": "정상가"
+  },
+  "settings_myData_currency": {
+    "message": "통화"
+  },
+  "settings_myData_created": {
+    "message": "생성 시간"
+  },
+  "settings_myData_deleteNameNotice": {
+    "message": "저장된 클라우드 이름, 별칭, 니모닉, 병음을 삭제합니다."
+  },
+  "settings_myData_deleteNoteNotice": {
+    "message": "클라우드 메모를 영구적으로 삭제합니다."
+  },
+  "settings_myData_deleteMonitorNotice": {
+    "message": "가격 모니터를 삭제하고 관련 알림을 중지합니다."
+  },
+  "settings_myData_aliasLines": {
+    "message": "한 줄에 별칭 하나"
+  },
+  "settings_myData_targetPrice": {
+    "message": "목표 가격"
+  },
+  "settings_myData_targetDiscount": {
+    "message": "할인율"
+  },
+  "settings_myData_selectChannel": {
+    "message": "알림 방법을 하나 이상 선택하세요."
+  },
+  "settings_myData_modify": {
+    "message": "수정"
+  },
+  "settings_myData_viewRecord": {
+    "message": "$name$ 상세 보기",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_deleteRecord": {
+    "message": "기록 삭제"
+  },
+  "settings_myData_recordSaved": {
+    "message": "저장되었습니다."
+  },
+  "settings_myData_recordDeleted": {
+    "message": "삭제되었습니다."
+  },
+  "settings_myData_savedCloudOnly": {
+    "message": "클라우드 기록은 업데이트되었으나 로컬 이름을 동기화하지 못했습니다."
+  },
+  "settings_myData_recordWriteFailed": {
+    "message": "기록을 업데이트하지 못했습니다."
+  },
+  "settings_myData_invalidReceipt": {
+    "message": "예기치 않은 응답입니다. 새로 고쳐 처리 결과를 확인하세요."
+  },
   "ai_chat_history_gone": {
     "message": "이 채팅은 삭제되었습니다."
   },

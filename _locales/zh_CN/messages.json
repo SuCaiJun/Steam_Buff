@@ -169,6 +169,86 @@
   "settings_myData_forbidden": {
     "message": "当前账号没有读取这类数据的权限。"
   },
+  "settings_myData_originalName": {
+    "message": "原名称"
+  },
+  "settings_myData_customName": {
+    "message": "自定义名称"
+  },
+  "settings_myData_itemId": {
+    "message": "商品 ID"
+  },
+  "settings_myData_itemName": {
+    "message": "商品名称"
+  },
+  "settings_myData_target": {
+    "message": "监控目标"
+  },
+  "settings_myData_channels": {
+    "message": "提醒方式"
+  },
+  "settings_myData_editColumn": {
+    "message": "编辑"
+  },
+  "settings_myData_regularPrice": {
+    "message": "原价"
+  },
+  "settings_myData_currency": {
+    "message": "币种"
+  },
+  "settings_myData_created": {
+    "message": "创建时间"
+  },
+  "settings_myData_deleteNameNotice": {
+    "message": "将删除这条云端自定义名称、别名、助记符和拼音。"
+  },
+  "settings_myData_deleteNoteNotice": {
+    "message": "将永久删除这条云端备注。"
+  },
+  "settings_myData_deleteMonitorNotice": {
+    "message": "将删除这条价格监控并停止相应提醒。"
+  },
+  "settings_myData_aliasLines": {
+    "message": "每行一个别名"
+  },
+  "settings_myData_targetPrice": {
+    "message": "目标价"
+  },
+  "settings_myData_targetDiscount": {
+    "message": "降价百分比"
+  },
+  "settings_myData_selectChannel": {
+    "message": "请至少选择一种提醒方式。"
+  },
+  "settings_myData_modify": {
+    "message": "修改"
+  },
+  "settings_myData_viewRecord": {
+    "message": "查看详情 $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_deleteRecord": {
+    "message": "删除记录"
+  },
+  "settings_myData_recordSaved": {
+    "message": "已保存。"
+  },
+  "settings_myData_recordDeleted": {
+    "message": "已删除。"
+  },
+  "settings_myData_savedCloudOnly": {
+    "message": "云端记录已更新，本地名称同步失败。"
+  },
+  "settings_myData_recordWriteFailed": {
+    "message": "记录操作失败。"
+  },
+  "settings_myData_invalidReceipt": {
+    "message": "记录操作回执异常，请刷新核对。"
+  },
   "ai_chat_history_gone": {
     "message": "这条会话已清理或删除。"
   },

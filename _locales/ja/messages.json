@@ -169,6 +169,86 @@
   "settings_myData_forbidden": {
     "message": "このアカウントには記録の閲覧権限がありません。"
   },
+  "settings_myData_originalName": {
+    "message": "元の名前"
+  },
+  "settings_myData_customName": {
+    "message": "カスタム名"
+  },
+  "settings_myData_itemId": {
+    "message": "商品 ID"
+  },
+  "settings_myData_itemName": {
+    "message": "商品名"
+  },
+  "settings_myData_target": {
+    "message": "監視条件"
+  },
+  "settings_myData_channels": {
+    "message": "通知方法"
+  },
+  "settings_myData_editColumn": {
+    "message": "編集"
+  },
+  "settings_myData_regularPrice": {
+    "message": "通常価格"
+  },
+  "settings_myData_currency": {
+    "message": "通貨"
+  },
+  "settings_myData_created": {
+    "message": "作成日時"
+  },
+  "settings_myData_deleteNameNotice": {
+    "message": "保存されたクラウドのカスタム名、別名、ニーモニック、ピンインを削除します。"
+  },
+  "settings_myData_deleteNoteNotice": {
+    "message": "クラウドのメモを完全に削除します。"
+  },
+  "settings_myData_deleteMonitorNotice": {
+    "message": "価格監視を削除し、該当する通知を停止します。"
+  },
+  "settings_myData_aliasLines": {
+    "message": "別名は1行に1つ"
+  },
+  "settings_myData_targetPrice": {
+    "message": "目標価格"
+  },
+  "settings_myData_targetDiscount": {
+    "message": "割引率"
+  },
+  "settings_myData_selectChannel": {
+    "message": "通知方法を1つ以上選択してください。"
+  },
+  "settings_myData_modify": {
+    "message": "変更"
+  },
+  "settings_myData_viewRecord": {
+    "message": "$name$ の詳細を表示",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_deleteRecord": {
+    "message": "レコードを削除"
+  },
+  "settings_myData_recordSaved": {
+    "message": "保存しました。"
+  },
+  "settings_myData_recordDeleted": {
+    "message": "削除しました。"
+  },
+  "settings_myData_savedCloudOnly": {
+    "message": "クラウドの記録は更新されましたが、ローカルの名前を同期できませんでした。"
+  },
+  "settings_myData_recordWriteFailed": {
+    "message": "記録を更新できませんでした。"
+  },
+  "settings_myData_invalidReceipt": {
+    "message": "予期しない応答です。更新して結果を確認してください。"
+  },
   "ai_chat_history_gone": {
     "message": "このチャットは削除されました。"
   },

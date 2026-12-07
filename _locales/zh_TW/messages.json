@@ -169,6 +169,86 @@
   "settings_myData_forbidden": {
     "message": "目前的帳號沒有權限讀取此類資料。"
   },
+  "settings_myData_originalName": {
+    "message": "原名稱"
+  },
+  "settings_myData_customName": {
+    "message": "自訂名稱"
+  },
+  "settings_myData_itemId": {
+    "message": "商品 ID"
+  },
+  "settings_myData_itemName": {
+    "message": "商品名稱"
+  },
+  "settings_myData_target": {
+    "message": "監控目標"
+  },
+  "settings_myData_channels": {
+    "message": "提醒方式"
+  },
+  "settings_myData_editColumn": {
+    "message": "編輯"
+  },
+  "settings_myData_regularPrice": {
+    "message": "原價"
+  },
+  "settings_myData_currency": {
+    "message": "幣別"
+  },
+  "settings_myData_created": {
+    "message": "建立時間"
+  },
+  "settings_myData_deleteNameNotice": {
+    "message": "將刪除這筆雲端自訂名稱、別名、助記符和拼音。"
+  },
+  "settings_myData_deleteNoteNotice": {
+    "message": "將永久刪除這筆雲端備註。"
+  },
+  "settings_myData_deleteMonitorNotice": {
+    "message": "將刪除這筆價格監控並停止相關提醒。"
+  },
+  "settings_myData_aliasLines": {
+    "message": "每行一個別名"
+  },
+  "settings_myData_targetPrice": {
+    "message": "目標價"
+  },
+  "settings_myData_targetDiscount": {
+    "message": "降價百分比"
+  },
+  "settings_myData_selectChannel": {
+    "message": "請至少選擇一種提醒方式。"
+  },
+  "settings_myData_modify": {
+    "message": "修改"
+  },
+  "settings_myData_viewRecord": {
+    "message": "查看詳情 $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_deleteRecord": {
+    "message": "刪除記錄"
+  },
+  "settings_myData_recordSaved": {
+    "message": "已儲存。"
+  },
+  "settings_myData_recordDeleted": {
+    "message": "已刪除。"
+  },
+  "settings_myData_savedCloudOnly": {
+    "message": "雲端記錄已更新，本機名稱同步失敗。"
+  },
+  "settings_myData_recordWriteFailed": {
+    "message": "記錄操作失敗。"
+  },
+  "settings_myData_invalidReceipt": {
+    "message": "記錄操作回應異常，請重新整理後確認。"
+  },
   "ai_chat_history_gone": {
     "message": "這個對話已清除或刪除。"
   },

@@ -169,6 +169,86 @@
   "settings_myData_forbidden": {
     "message": "This account does not have permission to view these records."
   },
+  "settings_myData_originalName": {
+    "message": "Original name"
+  },
+  "settings_myData_customName": {
+    "message": "Custom name"
+  },
+  "settings_myData_itemId": {
+    "message": "Item ID"
+  },
+  "settings_myData_itemName": {
+    "message": "Item name"
+  },
+  "settings_myData_target": {
+    "message": "Price target"
+  },
+  "settings_myData_channels": {
+    "message": "Notification methods"
+  },
+  "settings_myData_editColumn": {
+    "message": "Edit"
+  },
+  "settings_myData_regularPrice": {
+    "message": "Regular price"
+  },
+  "settings_myData_currency": {
+    "message": "Currency"
+  },
+  "settings_myData_created": {
+    "message": "Created"
+  },
+  "settings_myData_deleteNameNotice": {
+    "message": "This removes the saved cloud name, aliases, mnemonic, and pinyin."
+  },
+  "settings_myData_deleteNoteNotice": {
+    "message": "This permanently deletes the cloud note."
+  },
+  "settings_myData_deleteMonitorNotice": {
+    "message": "This removes the price monitor and stops its notifications."
+  },
+  "settings_myData_aliasLines": {
+    "message": "One alias per line"
+  },
+  "settings_myData_targetPrice": {
+    "message": "Target price"
+  },
+  "settings_myData_targetDiscount": {
+    "message": "Discount percentage"
+  },
+  "settings_myData_selectChannel": {
+    "message": "Select at least one notification method."
+  },
+  "settings_myData_modify": {
+    "message": "Edit"
+  },
+  "settings_myData_viewRecord": {
+    "message": "View details for $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_deleteRecord": {
+    "message": "Delete record"
+  },
+  "settings_myData_recordSaved": {
+    "message": "Saved."
+  },
+  "settings_myData_recordDeleted": {
+    "message": "Deleted."
+  },
+  "settings_myData_savedCloudOnly": {
+    "message": "The cloud record was updated, but the local name could not be synchronized."
+  },
+  "settings_myData_recordWriteFailed": {
+    "message": "Could not update the record."
+  },
+  "settings_myData_invalidReceipt": {
+    "message": "Unexpected response. Refresh to check whether the change was applied."
+  },
   "ai_chat_history_gone": {
     "message": "This chat has been cleared or deleted."
   },
