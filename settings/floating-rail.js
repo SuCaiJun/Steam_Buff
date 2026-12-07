@@ -226,7 +226,9 @@
   async function requestOpen() {
     try {
       const reply = await root.STMessageBus.request({ type: "STEAM_BUFF_OPEN_SETTINGS" }, { expectSuccess: true });
-      if (reply?.success !== true || !Number.isInteger(reply.tabId)) throw new Error("打开设置中心未收到浏览器确认");
+      if (reply?.success !== true || !(Number.isInteger(reply.tabId) || Number.isInteger(reply.windowId))) {
+        throw new Error("打开设置中心未收到浏览器确认");
+      }
     } catch (error) {
       log.error("floating-rail-settings-open-failed", "商店打开设置中心失败", { error });
       if (host?.isConnected) {

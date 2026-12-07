@@ -1080,6 +1080,10 @@
       return;
     }
     try {
+      if (sender.tab.windowId === chrome.windows.WINDOW_ID_NONE && globalThis.STClientEnvironment.isSteamClientRuntime()) {
+        openChromiumWindow(chrome.runtime.getURL(STEAM_ROOT_MENU_SETTINGS_PAGE), sendResponse);
+        return;
+      }
       sendResponse({ success: true, tabId: await openSettingsTab(sender.tab) });
     } catch (error) {
       logError("settings", "settings-web-open-failed", "网页打开设置中心失败", error, { tabId: sender.tab.id });
