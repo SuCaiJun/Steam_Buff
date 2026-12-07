@@ -1830,7 +1830,7 @@
       background: transparent;
       cursor: pointer;
     }
-    .body { flex: 1; min-block-size: 0; padding: 34px clamp(16px, 5vw, 64px) 56px; overflow: auto; scrollbar-width: thin; }
+    .body { --settings-content-top: 34px; flex: 1; min-block-size: 0; padding: var(--settings-content-top) clamp(16px, 5vw, 64px) 56px; overflow: auto; scrollbar-width: thin; }
     .body > .content-swap { max-inline-size: 852px; margin-inline: auto; }
     .body > .page-title, .body > .page-title + p { margin-block-end: 14px; }
     .body .page-title { margin: 0 0 22px; font-size: clamp(22px, 3vw, 28px); color: var(--st-color-text-primary); }
@@ -1931,7 +1931,7 @@
       .settings-workspace[data-view="content"] .side, .settings-workspace[data-view="navigation"] .center-main { display: none; }
       .side { border: 0; padding: 20px 12px 12px; }
       .center-back { display: block; }
-      .body { padding-block-start: 12px; }
+      .body { --settings-content-top: 12px; }
       .section-card .feature .setting-mode { min-width: 0; max-width: 100%; }
     }
     @container settings-center (max-width: 420px) {

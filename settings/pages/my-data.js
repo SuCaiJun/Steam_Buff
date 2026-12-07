@@ -43,6 +43,7 @@
     .my-data-table-wrap { overflow-x:auto; }
     .my-data-table { width:100%; min-width:560px; border-collapse:collapse; table-layout:fixed; text-align:start; }
     .my-data-table th,.my-data-table td { padding:8px; text-align:start; border-bottom:1px solid var(--st-dialog-divider); }
+    .my-data-table td { padding-block:var(--st-spacing-xs); }
     .my-data-table th { background:var(--st-dialog-surface-inset); color:var(--st-color-text-secondary); font-weight:600; }
     .my-data-table th:first-child { width:124px; }
     .my-data-table th:last-child { width:112px; }

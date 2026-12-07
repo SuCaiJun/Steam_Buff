@@ -1,4 +1,370 @@
 {
+  "settings_account_benefits_title": {
+    "message": "捐贈權益"
+  },
+  "settings_account_benefits_intro": {
+    "message": "獨立名稱和遊戲備註各自跨頁面共用額度，商店搜尋建議按日計次。"
+  },
+  "settings_account_benefits_donate": {
+    "message": "瞭解捐贈"
+  },
+  "settings_account_benefits_disclaimer": {
+    "message": "本表為捐贈權益說明，實際可用功能及額度以目前帳號為準。"
+  },
+  "settings_account_benefits_normal": {
+    "message": "一般使用者"
+  },
+  "settings_account_benefits_supporter": {
+    "message": "支持者"
+  },
+  "settings_account_benefits_sponsor": {
+    "message": "贊助者"
+  },
+  "settings_account_benefits_freeAccount": {
+    "message": "免費帳號"
+  },
+  "settings_account_benefits_normalSummary": {
+    "message": "可使用 Steam 排序名稱"
+  },
+  "settings_account_benefits_supporterSummary": {
+    "message": "最多可為 $count$ 款遊戲設定獨立名稱",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_sponsorSummary": {
+    "message": "獨立名稱與備註無上限"
+  },
+  "settings_account_benefits_total": {
+    "message": "共 $total$ 項",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_showing": {
+    "message": "顯示 $count$ / $total$ 項",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_benefits_different": {
+    "message": "只看差異"
+  },
+  "settings_account_benefits_table": {
+    "message": "各等級捐贈權益對照"
+  },
+  "settings_account_benefits_category": {
+    "message": "類別"
+  },
+  "settings_account_benefits_feature": {
+    "message": "功能"
+  },
+  "settings_account_benefits_yes": {
+    "message": "可用"
+  },
+  "settings_account_benefits_unsupported": {
+    "message": "不支援"
+  },
+  "settings_account_benefits_names": {
+    "message": "$count$ 款",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_notes": {
+    "message": "$count$ 則",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_suggestions": {
+    "message": "$count$ 次/日",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_unlimited": {
+    "message": "不限"
+  },
+  "settings_account_benefits_unlimitedDaily": {
+    "message": "不限次數"
+  },
+  "settings_account_benefits_upcomingNote": {
+    "message": "功能與適用等級將另行公布。"
+  },
+  "settings_account_benefits_group_library": {
+    "message": "自訂名稱(收藏庫)"
+  },
+  "settings_account_benefits_group_store": {
+    "message": "自訂名稱(商店)"
+  },
+  "settings_account_benefits_group_wishlist": {
+    "message": "自訂名稱(願望清單)"
+  },
+  "settings_account_benefits_group_otherNames": {
+    "message": "自訂名稱(其他)"
+  },
+  "settings_account_benefits_group_games": {
+    "message": "遊戲管理"
+  },
+  "settings_account_benefits_group_automation": {
+    "message": "工具與自動化"
+  },
+  "settings_account_benefits_group_shopping": {
+    "message": "比價與選購"
+  },
+  "settings_account_benefits_group_inventory": {
+    "message": "物品庫管理(即將推出)"
+  },
+  "settings_account_benefits_row_independent": {
+    "message": "自訂名稱(獨立版)"
+  },
+  "settings_account_benefits_note_independent": {
+    "message": "按遊戲計數，收藏庫、商店與願望清單共用帳號額度。"
+  },
+  "settings_account_benefits_row_sortName": {
+    "message": "自訂名稱(Steam 自訂排序名稱)"
+  },
+  "settings_account_benefits_note_sortName": {
+    "message": "用於 Steam 用戶端收藏庫，可批次改名。"
+  },
+  "settings_account_benefits_row_libraryAlias": {
+    "message": "別名搜尋"
+  },
+  "settings_account_benefits_note_libraryAlias": {
+    "message": "使用已儲存的別名尋找收藏庫遊戲，適用於獨立版。"
+  },
+  "settings_account_benefits_row_libraryInitials": {
+    "message": "助記碼搜尋"
+  },
+  "settings_account_benefits_note_libraryInitials": {
+    "message": "用拼音首字母尋找收藏庫遊戲，兩種名稱方案皆可使用。"
+  },
+  "settings_account_benefits_row_libraryPinyin": {
+    "message": "拼音全拼搜尋"
+  },
+  "settings_account_benefits_note_libraryPinyin": {
+    "message": "輸入遊戲名稱的完整拼音尋找收藏庫遊戲，適用於獨立版。"
+  },
+  "settings_account_benefits_row_storeAlias": {
+    "message": "別名搜尋"
+  },
+  "settings_account_benefits_note_storeAlias": {
+    "message": "使用別名尋找商店遊戲。"
+  },
+  "settings_account_benefits_row_storeInitials": {
+    "message": "助記碼搜尋"
+  },
+  "settings_account_benefits_note_storeInitials": {
+    "message": "輸入遊戲名稱的拼音首字母尋找商店遊戲。"
+  },
+  "settings_account_benefits_row_storePinyin": {
+    "message": "拼音全拼搜尋"
+  },
+  "settings_account_benefits_note_storePinyin": {
+    "message": "輸入遊戲名稱的完整拼音尋找商店遊戲。"
+  },
+  "settings_account_benefits_row_gameNote": {
+    "message": "遊戲備註"
+  },
+  "settings_account_benefits_note_gameNote": {
+    "message": "商店與願望清單共用同一份備註和額度。"
+  },
+  "settings_account_benefits_row_storeSuggestions": {
+    "message": "商店搜尋建議（每日額度）"
+  },
+  "settings_account_benefits_note_storeSuggestions": {
+    "message": "Steam Buff 搜尋建議按帳號計次，名稱、別名、助記碼與全拼共用每日額度。"
+  },
+  "settings_account_benefits_row_batchNames": {
+    "message": "批次設定名稱"
+  },
+  "settings_account_benefits_note_batchNames": {
+    "message": "在目前可用的名稱方案中一次修改多款遊戲。"
+  },
+  "settings_account_benefits_row_transferNames": {
+    "message": "名稱匯入與匯出"
+  },
+  "settings_account_benefits_note_transferNames": {
+    "message": "批次匯入或匯出目前名稱方案的資料。"
+  },
+  "settings_account_benefits_row_communityNames": {
+    "message": "批次取得社群名稱"
+  },
+  "settings_account_benefits_note_communityNames": {
+    "message": "在 Steam 自訂排序名稱方案中，批次套用社群名稱。"
+  },
+  "settings_account_benefits_row_aiRename": {
+    "message": "手動 AI 遊戲改名"
+  },
+  "settings_account_benefits_note_aiRename": {
+    "message": "選取遊戲後使用已設定的 AI 模型產生名稱。"
+  },
+  "settings_account_benefits_row_collections": {
+    "message": "收藏分組增強"
+  },
+  "settings_account_benefits_note_collections": {
+    "message": "在用戶端按分組整理遊戲，可批次加入現有分組。"
+  },
+  "settings_account_benefits_row_wishlists": {
+    "message": "願望清單增強"
+  },
+  "settings_account_benefits_note_wishlists": {
+    "message": "查詢、篩選、新增或移除目前 Steam 帳號的願望清單遊戲。"
+  },
+  "settings_account_benefits_row_familyLibrary": {
+    "message": "家庭收藏庫增強"
+  },
+  "settings_account_benefits_note_familyLibrary": {
+    "message": "查看 Steam 家庭群組的遊戲、複本數量和持有人。"
+  },
+  "settings_account_benefits_row_downloads": {
+    "message": "下載佇列管理"
+  },
+  "settings_account_benefits_note_downloads": {
+    "message": "批次開始、暫停或移除下載，可在下載完成後關機。"
+  },
+  "settings_account_benefits_row_webTranslation": {
+    "message": "網頁翻譯"
+  },
+  "settings_account_benefits_note_webTranslation": {
+    "message": "翻譯整頁或所選文字。"
+  },
+  "settings_account_benefits_row_newsTranslation": {
+    "message": "Steam 新聞翻譯"
+  },
+  "settings_account_benefits_note_newsTranslation": {
+    "message": "翻譯 Steam 用戶端的新聞與更新公告。"
+  },
+  "settings_account_benefits_row_achievements": {
+    "message": "成就翻譯"
+  },
+  "settings_account_benefits_note_achievements": {
+    "message": "在用戶端手動或使用 AI 翻譯成就與分組，儲存自己的譯文。"
+  },
+  "settings_account_benefits_row_chat": {
+    "message": "AI 對話與工具呼叫"
+  },
+  "settings_account_benefits_note_chat": {
+    "message": "設定模型後可使用蒸汽姬查詢 Steam 資料、搜尋素材君教學或呼叫工具。"
+  },
+  "settings_account_benefits_row_workflows": {
+    "message": "自訂工作流程與 AI 工具"
+  },
+  "settings_account_benefits_note_workflows": {
+    "message": "組合指令建立工作流程或工具，工作流程可依事件或排程執行。"
+  },
+  "settings_account_benefits_row_advanced": {
+    "message": "進階自動化指令"
+  },
+  "settings_account_benefits_note_advanced": {
+    "message": "在自動化中使用 HTTP 請求與指令碼。"
+  },
+  "settings_account_benefits_row_backup": {
+    "message": "本機備份與還原"
+  },
+  "settings_account_benefits_note_backup": {
+    "message": "將設定備份為本機檔案，需要時還原。"
+  },
+  "settings_account_benefits_row_cloud": {
+    "message": "設定雲端同步"
+  },
+  "settings_account_benefits_note_cloud": {
+    "message": "透過 Steam Buff 雲端或 WebDAV 同步設定。"
+  },
+  "settings_account_benefits_row_gameDetails": {
+    "message": "遊戲資料與購買前檢查"
+  },
+  "settings_account_benefits_note_gameDetails": {
+    "message": "查看遊戲資料、語言、工作坊、家庭共享與訂閱服務收錄情況。"
+  },
+  "settings_account_benefits_row_reviews": {
+    "message": "遊戲評論篩選"
+  },
+  "settings_account_benefits_note_reviews": {
+    "message": "依關鍵字或玩家資料篩選 Steam 評論。"
+  },
+  "settings_account_benefits_row_history": {
+    "message": "歷史價格查詢"
+  },
+  "settings_account_benefits_note_history": {
+    "message": "查看歷史價格與最低價。"
+  },
+  "settings_account_benefits_row_compare": {
+    "message": "跨區與商店比價"
+  },
+  "settings_account_benefits_note_compare": {
+    "message": "比較不同地區或商店的報價。"
+  },
+  "settings_account_benefits_row_prediction": {
+    "message": "折扣預測"
+  },
+  "settings_account_benefits_note_prediction": {
+    "message": "查看遊戲的折扣預測。"
+  },
+  "settings_account_benefits_row_saleDates": {
+    "message": "Steam 特賣行事曆"
+  },
+  "settings_account_benefits_note_saleDates": {
+    "message": "查看 Steam 特賣時間。"
+  },
+  "settings_account_benefits_row_alerts": {
+    "message": "價格監控與降價通知"
+  },
+  "settings_account_benefits_note_alerts": {
+    "message": "達到目標價或折扣時，透過 QQ 或電子郵件通知。"
+  },
+  "settings_account_benefits_row_cart": {
+    "message": "購物車管理"
+  },
+  "settings_account_benefits_note_cart": {
+    "message": "管理購物車，可批次加入 DLC 及暫存商品。"
+  },
+  "settings_account_benefits_row_checkout": {
+    "message": "Steam 結帳"
+  },
+  "settings_account_benefits_note_checkout": {
+    "message": "勾選本次結帳的商品，預覽後前往 Steam 完成結帳。"
+  },
+  "settings_account_benefits_row_free": {
+    "message": "領取免費遊戲與 DLC"
+  },
+  "settings_account_benefits_note_free": {
+    "message": "登入 Steam 後可領取符合條件的免費內容。"
+  },
+  "settings_account_benefits_row_wallet": {
+    "message": "Steam 錢包儲值"
+  },
+  "settings_account_benefits_note_wallet": {
+    "message": "可自訂錢包儲值金額。"
+  },
+  "settings_account_benefits_row_walletCode": {
+    "message": "兌換錢包儲值碼"
+  },
+  "settings_account_benefits_note_walletCode": {
+    "message": "確認收款帳號後兌換 Steam 錢包儲值碼。"
+  },
+  "settings_account_benefits_row_spending": {
+    "message": "消費紀錄統計"
+  },
+  "settings_account_benefits_note_spending": {
+    "message": "依類別彙總目前帳號的 Steam 消費紀錄。"
+  },
   "settings_nav_group_common": {
     "message": "常用"
   },

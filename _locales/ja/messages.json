@@ -1,4 +1,370 @@
 {
+  "settings_account_benefits_title": {
+    "message": "寄付特典"
+  },
+  "settings_account_benefits_intro": {
+    "message": "独立した名前とゲームメモの上限は、それぞれ各ページで共通です。ストアの検索候補には1日ごとの上限があります。"
+  },
+  "settings_account_benefits_donate": {
+    "message": "寄付について"
+  },
+  "settings_account_benefits_disclaimer": {
+    "message": "この表は寄付特典の目安です。実際に利用できる機能と上限は、現在のアカウントに適用される内容に従います。"
+  },
+  "settings_account_benefits_normal": {
+    "message": "一般ユーザー"
+  },
+  "settings_account_benefits_supporter": {
+    "message": "サポーター"
+  },
+  "settings_account_benefits_sponsor": {
+    "message": "スポンサー"
+  },
+  "settings_account_benefits_freeAccount": {
+    "message": "無料アカウント"
+  },
+  "settings_account_benefits_normalSummary": {
+    "message": "Steam の並べ替え用の名前を使用可能"
+  },
+  "settings_account_benefits_supporterSummary": {
+    "message": "最大 $count$ 本のゲームに独立した名前を設定",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_sponsorSummary": {
+    "message": "独立した名前とメモは無制限"
+  },
+  "settings_account_benefits_total": {
+    "message": "全 $total$ 項目",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_showing": {
+    "message": "$total$ 項目中 $count$ 項目を表示",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_benefits_different": {
+    "message": "違いのみ表示"
+  },
+  "settings_account_benefits_table": {
+    "message": "寄付区分別の特典比較"
+  },
+  "settings_account_benefits_category": {
+    "message": "カテゴリ"
+  },
+  "settings_account_benefits_feature": {
+    "message": "機能"
+  },
+  "settings_account_benefits_yes": {
+    "message": "利用可"
+  },
+  "settings_account_benefits_unsupported": {
+    "message": "非対応"
+  },
+  "settings_account_benefits_names": {
+    "message": "$count$ 本",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_notes": {
+    "message": "$count$ 件",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_suggestions": {
+    "message": "$count$ 回/日",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_unlimited": {
+    "message": "無制限"
+  },
+  "settings_account_benefits_unlimitedDaily": {
+    "message": "回数制限なし"
+  },
+  "settings_account_benefits_upcomingNote": {
+    "message": "機能と対象区分は後日お知らせします。"
+  },
+  "settings_account_benefits_group_library": {
+    "message": "カスタム名(ライブラリ)"
+  },
+  "settings_account_benefits_group_store": {
+    "message": "カスタム名(ストア)"
+  },
+  "settings_account_benefits_group_wishlist": {
+    "message": "カスタム名(ウィッシュリスト)"
+  },
+  "settings_account_benefits_group_otherNames": {
+    "message": "カスタム名(その他)"
+  },
+  "settings_account_benefits_group_games": {
+    "message": "ゲーム管理"
+  },
+  "settings_account_benefits_group_automation": {
+    "message": "ツールと自動化"
+  },
+  "settings_account_benefits_group_shopping": {
+    "message": "価格比較と購入"
+  },
+  "settings_account_benefits_group_inventory": {
+    "message": "インベントリ管理(近日公開)"
+  },
+  "settings_account_benefits_row_independent": {
+    "message": "カスタム名(独立版)"
+  },
+  "settings_account_benefits_note_independent": {
+    "message": "ゲーム単位で数え、ライブラリ、ストア、ウィッシュリストで同じ枠を共有します。"
+  },
+  "settings_account_benefits_row_sortName": {
+    "message": "カスタム名(Steam の並べ替え用の名前)"
+  },
+  "settings_account_benefits_note_sortName": {
+    "message": "Steam クライアントのライブラリで、並べ替え用の名前を一括変更できます。"
+  },
+  "settings_account_benefits_row_libraryAlias": {
+    "message": "別名で検索"
+  },
+  "settings_account_benefits_note_libraryAlias": {
+    "message": "独立版では、保存した別名でライブラリ内のゲームを検索できます。"
+  },
+  "settings_account_benefits_row_libraryInitials": {
+    "message": "ピンインの頭文字で検索"
+  },
+  "settings_account_benefits_note_libraryInitials": {
+    "message": "どちらの命名方式でもピンインの頭文字でライブラリを検索できます。"
+  },
+  "settings_account_benefits_row_libraryPinyin": {
+    "message": "フルピンインで検索"
+  },
+  "settings_account_benefits_note_libraryPinyin": {
+    "message": "独立版では、ゲーム名のピンインをすべて入力してライブラリを検索できます。"
+  },
+  "settings_account_benefits_row_storeAlias": {
+    "message": "別名で検索"
+  },
+  "settings_account_benefits_note_storeAlias": {
+    "message": "別名でストアのゲームを検索します。"
+  },
+  "settings_account_benefits_row_storeInitials": {
+    "message": "ピンインの頭文字で検索"
+  },
+  "settings_account_benefits_note_storeInitials": {
+    "message": "ゲーム名のピンインの頭文字でストアを検索します。"
+  },
+  "settings_account_benefits_row_storePinyin": {
+    "message": "フルピンインで検索"
+  },
+  "settings_account_benefits_note_storePinyin": {
+    "message": "ゲーム名のピンインをすべて入力してストアを検索します。"
+  },
+  "settings_account_benefits_row_gameNote": {
+    "message": "ゲームメモ"
+  },
+  "settings_account_benefits_note_gameNote": {
+    "message": "ストアとウィッシュリストは同じメモと保存枠を共有します。"
+  },
+  "settings_account_benefits_row_storeSuggestions": {
+    "message": "ストア検索候補(1日あたり)"
+  },
+  "settings_account_benefits_note_storeSuggestions": {
+    "message": "Steam Buff の名前・別名・頭文字・フルピンインの検索候補は、アカウントごとに1日の回数枠を共有します。"
+  },
+  "settings_account_benefits_row_batchNames": {
+    "message": "名前を一括設定"
+  },
+  "settings_account_benefits_note_batchNames": {
+    "message": "利用中の命名方式で複数のゲーム名をまとめて変更します。"
+  },
+  "settings_account_benefits_row_transferNames": {
+    "message": "名前のインポートとエクスポート"
+  },
+  "settings_account_benefits_note_transferNames": {
+    "message": "利用中の命名方式のデータを一括で読み込み・書き出しします。"
+  },
+  "settings_account_benefits_row_communityNames": {
+    "message": "コミュニティ名を一括取得"
+  },
+  "settings_account_benefits_note_communityNames": {
+    "message": "Steam の並べ替え用の名前にコミュニティ名を一括適用します。"
+  },
+  "settings_account_benefits_row_aiRename": {
+    "message": "AI でゲーム名を変更"
+  },
+  "settings_account_benefits_note_aiRename": {
+    "message": "選択したゲームの名前を設定済みの AI モデルで生成します。"
+  },
+  "settings_account_benefits_row_collections": {
+    "message": "コレクション機能の拡張"
+  },
+  "settings_account_benefits_note_collections": {
+    "message": "クライアントのゲームを整理し、既存のコレクションに一括追加できます。"
+  },
+  "settings_account_benefits_row_wishlists": {
+    "message": "ウィッシュリスト機能の拡張"
+  },
+  "settings_account_benefits_note_wishlists": {
+    "message": "現在の Steam アカウントのウィッシュリストの閲覧、絞り込み、ゲームの追加・削除ができます。"
+  },
+  "settings_account_benefits_row_familyLibrary": {
+    "message": "ファミリーライブラリ機能の拡張"
+  },
+  "settings_account_benefits_note_familyLibrary": {
+    "message": "Steam ファミリー内のゲーム、本数、所有者を確認できます。"
+  },
+  "settings_account_benefits_row_downloads": {
+    "message": "ダウンロードキュー管理"
+  },
+  "settings_account_benefits_note_downloads": {
+    "message": "ダウンロードを一括で開始・一時停止・削除したり、完了後にシャットダウンしたりできます。"
+  },
+  "settings_account_benefits_row_webTranslation": {
+    "message": "ウェブページ翻訳"
+  },
+  "settings_account_benefits_note_webTranslation": {
+    "message": "ページ全体または選択したテキストを翻訳します。"
+  },
+  "settings_account_benefits_row_newsTranslation": {
+    "message": "Steam ニュース翻訳"
+  },
+  "settings_account_benefits_note_newsTranslation": {
+    "message": "Steam クライアントのニュースやアップデート告知を翻訳します。"
+  },
+  "settings_account_benefits_row_achievements": {
+    "message": "実績翻訳"
+  },
+  "settings_account_benefits_note_achievements": {
+    "message": "クライアントで実績とグループを手動または AI で翻訳し、訳文を保存します。"
+  },
+  "settings_account_benefits_row_chat": {
+    "message": "AI チャットとツールの呼び出し"
+  },
+  "settings_account_benefits_note_chat": {
+    "message": "モデルを設定すると、アシスタントで Steam 情報や素材君のガイドを検索し、ツールを実行できます。"
+  },
+  "settings_account_benefits_row_workflows": {
+    "message": "カスタムワークフローと AI ツール"
+  },
+  "settings_account_benefits_note_workflows": {
+    "message": "コマンドを組み合わせてツールやワークフローを作り、イベントやスケジュールで実行できます。"
+  },
+  "settings_account_benefits_row_advanced": {
+    "message": "高度な自動化コマンド"
+  },
+  "settings_account_benefits_note_advanced": {
+    "message": "自動化で HTTP リクエストとスクリプトを使用します。"
+  },
+  "settings_account_benefits_row_backup": {
+    "message": "ローカルバックアップと復元"
+  },
+  "settings_account_benefits_note_backup": {
+    "message": "設定をローカルファイルに保存し、必要なときに復元します。"
+  },
+  "settings_account_benefits_row_cloud": {
+    "message": "設定のクラウド同期"
+  },
+  "settings_account_benefits_note_cloud": {
+    "message": "Steam Buff のクラウドまたは WebDAV で設定を同期します。"
+  },
+  "settings_account_benefits_row_gameDetails": {
+    "message": "ゲーム情報と購入前の確認"
+  },
+  "settings_account_benefits_note_gameDetails": {
+    "message": "ゲーム情報、対応言語、ワークショップ、ファミリー共有、サブスク対象状況を確認します。"
+  },
+  "settings_account_benefits_row_reviews": {
+    "message": "ゲームレビューの絞り込み"
+  },
+  "settings_account_benefits_note_reviews": {
+    "message": "キーワードやプレイヤー情報で Steam レビューを絞り込みます。"
+  },
+  "settings_account_benefits_row_history": {
+    "message": "価格履歴"
+  },
+  "settings_account_benefits_note_history": {
+    "message": "過去の価格と最安値を確認します。"
+  },
+  "settings_account_benefits_row_compare": {
+    "message": "地域・ストア間の価格比較"
+  },
+  "settings_account_benefits_note_compare": {
+    "message": "地域やストアごとの価格を比較します。"
+  },
+  "settings_account_benefits_row_prediction": {
+    "message": "割引予測"
+  },
+  "settings_account_benefits_note_prediction": {
+    "message": "ゲームの割引予測を確認します。"
+  },
+  "settings_account_benefits_row_saleDates": {
+    "message": "Steam セールカレンダー"
+  },
+  "settings_account_benefits_note_saleDates": {
+    "message": "Steam セールの日程を確認します。"
+  },
+  "settings_account_benefits_row_alerts": {
+    "message": "価格追跡と値下げ通知"
+  },
+  "settings_account_benefits_note_alerts": {
+    "message": "目標価格または割引率に達すると QQ またはメールで通知します。"
+  },
+  "settings_account_benefits_row_cart": {
+    "message": "カート管理"
+  },
+  "settings_account_benefits_note_cart": {
+    "message": "カートの管理、DLC の一括追加、商品の取り置きができます。"
+  },
+  "settings_account_benefits_row_checkout": {
+    "message": "Steam の購入手続き"
+  },
+  "settings_account_benefits_note_checkout": {
+    "message": "商品を選び、注文内容を確認して Steam で購入手続きに進みます。"
+  },
+  "settings_account_benefits_row_free": {
+    "message": "無料ゲームと DLC の取得"
+  },
+  "settings_account_benefits_note_free": {
+    "message": "Steam にログインして対象の無料コンテンツを取得します。"
+  },
+  "settings_account_benefits_row_wallet": {
+    "message": "Steam ウォレットのチャージ"
+  },
+  "settings_account_benefits_note_wallet": {
+    "message": "ウォレットにチャージする金額を指定できます。"
+  },
+  "settings_account_benefits_row_walletCode": {
+    "message": "ウォレットコードの引き換え"
+  },
+  "settings_account_benefits_note_walletCode": {
+    "message": "受取アカウントを確認してから Steam ウォレットコードを引き換えます。"
+  },
+  "settings_account_benefits_row_spending": {
+    "message": "購入履歴の集計"
+  },
+  "settings_account_benefits_note_spending": {
+    "message": "現在のアカウントの Steam 購入履歴をカテゴリ別に集計します。"
+  },
   "settings_nav_group_common": {
     "message": "基本"
   },

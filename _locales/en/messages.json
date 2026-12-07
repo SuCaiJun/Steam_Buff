@@ -1,4 +1,370 @@
 {
+  "settings_account_benefits_title": {
+    "message": "Donation benefits"
+  },
+  "settings_account_benefits_intro": {
+    "message": "Names and notes each share a quota across pages. Store suggestions have a daily allowance."
+  },
+  "settings_account_benefits_donate": {
+    "message": "About donations"
+  },
+  "settings_account_benefits_disclaimer": {
+    "message": "This table describes donation benefits. Available features and limits depend on your account."
+  },
+  "settings_account_benefits_normal": {
+    "message": "Standard user"
+  },
+  "settings_account_benefits_supporter": {
+    "message": "Supporter"
+  },
+  "settings_account_benefits_sponsor": {
+    "message": "Sponsor"
+  },
+  "settings_account_benefits_freeAccount": {
+    "message": "Free account"
+  },
+  "settings_account_benefits_normalSummary": {
+    "message": "Steam sort names"
+  },
+  "settings_account_benefits_supporterSummary": {
+    "message": "Independent names for up to $count$ games",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_sponsorSummary": {
+    "message": "Unlimited independent names and notes"
+  },
+  "settings_account_benefits_total": {
+    "message": "All $total$ features",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_showing": {
+    "message": "Showing $count$ of $total$ features",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_benefits_different": {
+    "message": "Differences only"
+  },
+  "settings_account_benefits_table": {
+    "message": "Donation benefits by tier"
+  },
+  "settings_account_benefits_category": {
+    "message": "Category"
+  },
+  "settings_account_benefits_feature": {
+    "message": "Feature"
+  },
+  "settings_account_benefits_yes": {
+    "message": "Available"
+  },
+  "settings_account_benefits_unsupported": {
+    "message": "Not supported"
+  },
+  "settings_account_benefits_names": {
+    "message": "$count$ games",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_notes": {
+    "message": "$count$ notes",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_suggestions": {
+    "message": "$count$ per day",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_unlimited": {
+    "message": "Unlimited"
+  },
+  "settings_account_benefits_unlimitedDaily": {
+    "message": "Unlimited"
+  },
+  "settings_account_benefits_upcomingNote": {
+    "message": "Features and eligible tiers will be announced."
+  },
+  "settings_account_benefits_group_library": {
+    "message": "Custom names (Library)"
+  },
+  "settings_account_benefits_group_store": {
+    "message": "Custom names (Store)"
+  },
+  "settings_account_benefits_group_wishlist": {
+    "message": "Custom names (Wishlist)"
+  },
+  "settings_account_benefits_group_otherNames": {
+    "message": "Custom names (Other)"
+  },
+  "settings_account_benefits_group_games": {
+    "message": "Game management"
+  },
+  "settings_account_benefits_group_automation": {
+    "message": "Tools and automation"
+  },
+  "settings_account_benefits_group_shopping": {
+    "message": "Prices and shopping"
+  },
+  "settings_account_benefits_group_inventory": {
+    "message": "Inventory management (Coming soon)"
+  },
+  "settings_account_benefits_row_independent": {
+    "message": "Custom names (independent)"
+  },
+  "settings_account_benefits_note_independent": {
+    "message": "Each game counts once across the library, store and wishlist."
+  },
+  "settings_account_benefits_row_sortName": {
+    "message": "Custom names (Steam sort names)"
+  },
+  "settings_account_benefits_note_sortName": {
+    "message": "Rename games in bulk in the Steam client library using their sort names."
+  },
+  "settings_account_benefits_row_libraryAlias": {
+    "message": "Alias search"
+  },
+  "settings_account_benefits_note_libraryAlias": {
+    "message": "Find library games by a saved alias when using independent names."
+  },
+  "settings_account_benefits_row_libraryInitials": {
+    "message": "Pinyin initials search"
+  },
+  "settings_account_benefits_note_libraryInitials": {
+    "message": "Search library games by pinyin initials with either naming option."
+  },
+  "settings_account_benefits_row_libraryPinyin": {
+    "message": "Full pinyin search"
+  },
+  "settings_account_benefits_note_libraryPinyin": {
+    "message": "With independent names, find library games using the full pinyin spelling."
+  },
+  "settings_account_benefits_row_storeAlias": {
+    "message": "Alias search"
+  },
+  "settings_account_benefits_note_storeAlias": {
+    "message": "Find store games by an alias."
+  },
+  "settings_account_benefits_row_storeInitials": {
+    "message": "Pinyin initials search"
+  },
+  "settings_account_benefits_note_storeInitials": {
+    "message": "Find store games by the pinyin initials of their name."
+  },
+  "settings_account_benefits_row_storePinyin": {
+    "message": "Full pinyin search"
+  },
+  "settings_account_benefits_note_storePinyin": {
+    "message": "Find store games by the full pinyin spelling of their name."
+  },
+  "settings_account_benefits_row_gameNote": {
+    "message": "Game notes"
+  },
+  "settings_account_benefits_note_gameNote": {
+    "message": "The store and wishlist share the same notes and quota."
+  },
+  "settings_account_benefits_row_storeSuggestions": {
+    "message": "Store suggestions (daily allowance)"
+  },
+  "settings_account_benefits_note_storeSuggestions": {
+    "message": "Steam Buff suggestions by name, alias, initials and full pinyin share one daily allowance per account."
+  },
+  "settings_account_benefits_row_batchNames": {
+    "message": "Set names in bulk"
+  },
+  "settings_account_benefits_note_batchNames": {
+    "message": "Rename multiple games with your current naming option."
+  },
+  "settings_account_benefits_row_transferNames": {
+    "message": "Import and export names"
+  },
+  "settings_account_benefits_note_transferNames": {
+    "message": "Import or export names in bulk for your current naming option."
+  },
+  "settings_account_benefits_row_communityNames": {
+    "message": "Get community names in bulk"
+  },
+  "settings_account_benefits_note_communityNames": {
+    "message": "Apply community names in bulk to Steam sort names."
+  },
+  "settings_account_benefits_row_aiRename": {
+    "message": "Rename games with AI"
+  },
+  "settings_account_benefits_note_aiRename": {
+    "message": "Generate names for selected games with your configured AI model."
+  },
+  "settings_account_benefits_row_collections": {
+    "message": "Enhanced collections"
+  },
+  "settings_account_benefits_note_collections": {
+    "message": "Organize library games in the client and add games to an existing collection in bulk."
+  },
+  "settings_account_benefits_row_wishlists": {
+    "message": "Enhanced wishlist"
+  },
+  "settings_account_benefits_note_wishlists": {
+    "message": "View and filter your Steam wishlist, and add or remove games."
+  },
+  "settings_account_benefits_row_familyLibrary": {
+    "message": "Enhanced family library"
+  },
+  "settings_account_benefits_note_familyLibrary": {
+    "message": "See games in your Steam Family, how many copies there are and who owns them."
+  },
+  "settings_account_benefits_row_downloads": {
+    "message": "Download queue management"
+  },
+  "settings_account_benefits_note_downloads": {
+    "message": "Start, pause or remove downloads in bulk, or shut down after downloads finish."
+  },
+  "settings_account_benefits_row_webTranslation": {
+    "message": "Webpage translation"
+  },
+  "settings_account_benefits_note_webTranslation": {
+    "message": "Translate a whole page or selected text."
+  },
+  "settings_account_benefits_row_newsTranslation": {
+    "message": "Steam news translation"
+  },
+  "settings_account_benefits_note_newsTranslation": {
+    "message": "Translate news and update announcements in the Steam client."
+  },
+  "settings_account_benefits_row_achievements": {
+    "message": "Achievement translation"
+  },
+  "settings_account_benefits_note_achievements": {
+    "message": "Translate achievements and groups manually or with AI and save your translations in the client."
+  },
+  "settings_account_benefits_row_chat": {
+    "message": "AI chat and tools"
+  },
+  "settings_account_benefits_note_chat": {
+    "message": "Set up a model, then use the assistant to look up Steam data, search Sucaijun tutorials or run tools."
+  },
+  "settings_account_benefits_row_workflows": {
+    "message": "Custom workflows and AI tools"
+  },
+  "settings_account_benefits_note_workflows": {
+    "message": "Build workflows and tools from commands, then run workflows on events or schedules."
+  },
+  "settings_account_benefits_row_advanced": {
+    "message": "Advanced automation commands"
+  },
+  "settings_account_benefits_note_advanced": {
+    "message": "Use HTTP requests and scripts in automation."
+  },
+  "settings_account_benefits_row_backup": {
+    "message": "Local backup and restore"
+  },
+  "settings_account_benefits_note_backup": {
+    "message": "Back up settings to a local file and restore them later."
+  },
+  "settings_account_benefits_row_cloud": {
+    "message": "Cloud settings sync"
+  },
+  "settings_account_benefits_note_cloud": {
+    "message": "Sync settings using Steam Buff cloud storage or WebDAV."
+  },
+  "settings_account_benefits_row_gameDetails": {
+    "message": "Game details and pre-purchase checks"
+  },
+  "settings_account_benefits_note_gameDetails": {
+    "message": "Check game details, languages, Workshop support, family sharing and subscription availability."
+  },
+  "settings_account_benefits_row_reviews": {
+    "message": "Game review filters"
+  },
+  "settings_account_benefits_note_reviews": {
+    "message": "Filter Steam reviews by keyword or player profile."
+  },
+  "settings_account_benefits_row_history": {
+    "message": "Price history"
+  },
+  "settings_account_benefits_note_history": {
+    "message": "View past prices and historical lows."
+  },
+  "settings_account_benefits_row_compare": {
+    "message": "Regional and store price comparison"
+  },
+  "settings_account_benefits_note_compare": {
+    "message": "Compare offers across regions or stores."
+  },
+  "settings_account_benefits_row_prediction": {
+    "message": "Discount forecasts"
+  },
+  "settings_account_benefits_note_prediction": {
+    "message": "View game discount forecasts."
+  },
+  "settings_account_benefits_row_saleDates": {
+    "message": "Steam sale calendar"
+  },
+  "settings_account_benefits_note_saleDates": {
+    "message": "Check dates for Steam sales."
+  },
+  "settings_account_benefits_row_alerts": {
+    "message": "Price tracking and alerts"
+  },
+  "settings_account_benefits_note_alerts": {
+    "message": "Get a QQ or email alert when a price or discount reaches your target."
+  },
+  "settings_account_benefits_row_cart": {
+    "message": "Cart management"
+  },
+  "settings_account_benefits_note_cart": {
+    "message": "Manage your cart, add DLC in bulk and save items for later."
+  },
+  "settings_account_benefits_row_checkout": {
+    "message": "Steam checkout"
+  },
+  "settings_account_benefits_note_checkout": {
+    "message": "Select items, preview the order and continue to Steam to check out."
+  },
+  "settings_account_benefits_row_free": {
+    "message": "Claim free games and DLC"
+  },
+  "settings_account_benefits_note_free": {
+    "message": "Sign in to Steam to claim eligible free content."
+  },
+  "settings_account_benefits_row_wallet": {
+    "message": "Steam Wallet top-ups"
+  },
+  "settings_account_benefits_note_wallet": {
+    "message": "Choose a custom wallet top-up amount."
+  },
+  "settings_account_benefits_row_walletCode": {
+    "message": "Redeem wallet codes"
+  },
+  "settings_account_benefits_note_walletCode": {
+    "message": "Verify the receiving account before redeeming a Steam Wallet code."
+  },
+  "settings_account_benefits_row_spending": {
+    "message": "Spending history"
+  },
+  "settings_account_benefits_note_spending": {
+    "message": "See your Steam spending history grouped by category."
+  },
   "settings_nav_group_common": {
     "message": "General"
   },

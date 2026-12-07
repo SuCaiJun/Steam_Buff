@@ -347,7 +347,9 @@
         renderState(body, pending);
         return;
       }
+      const mountBenefits = getActiveCat() === "account" ? root.STSettingsAccountBenefits.prepare(body, esc) : null;
       setTrustedTemplate(body, contentHtml(), "settings-center-content-template");
+      mountBenefits?.();
       afterRender(shadow);
     }
 

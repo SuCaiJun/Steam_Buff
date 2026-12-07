@@ -1,4 +1,370 @@
 {
+  "settings_account_benefits_title": {
+    "message": "후원 혜택"
+  },
+  "settings_account_benefits_intro": {
+    "message": "독립 이름과 게임 메모의 각 한도는 페이지 간에 공유되며, 상점 검색 추천에는 일일 한도가 적용됩니다."
+  },
+  "settings_account_benefits_donate": {
+    "message": "후원 안내"
+  },
+  "settings_account_benefits_disclaimer": {
+    "message": "이 표는 후원 혜택 안내입니다. 실제 이용 가능한 기능과 한도는 현재 계정에 적용된 내용을 따릅니다."
+  },
+  "settings_account_benefits_normal": {
+    "message": "일반 사용자"
+  },
+  "settings_account_benefits_supporter": {
+    "message": "서포터"
+  },
+  "settings_account_benefits_sponsor": {
+    "message": "스폰서"
+  },
+  "settings_account_benefits_freeAccount": {
+    "message": "무료 계정"
+  },
+  "settings_account_benefits_normalSummary": {
+    "message": "Steam 정렬 이름 사용 가능"
+  },
+  "settings_account_benefits_supporterSummary": {
+    "message": "최대 $count$개 게임에 독립 이름 설정",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_sponsorSummary": {
+    "message": "독립 이름 및 메모 무제한"
+  },
+  "settings_account_benefits_total": {
+    "message": "전체 $total$개",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_showing": {
+    "message": "전체 $total$개 중 $count$개 표시",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_benefits_different": {
+    "message": "차이만 보기"
+  },
+  "settings_account_benefits_table": {
+    "message": "등급별 후원 혜택 비교"
+  },
+  "settings_account_benefits_category": {
+    "message": "분류"
+  },
+  "settings_account_benefits_feature": {
+    "message": "기능"
+  },
+  "settings_account_benefits_yes": {
+    "message": "이용 가능"
+  },
+  "settings_account_benefits_unsupported": {
+    "message": "지원 안 함"
+  },
+  "settings_account_benefits_names": {
+    "message": "게임 $count$개",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_notes": {
+    "message": "메모 $count$개",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_suggestions": {
+    "message": "하루 $count$회",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_unlimited": {
+    "message": "무제한"
+  },
+  "settings_account_benefits_unlimitedDaily": {
+    "message": "횟수 제한 없음"
+  },
+  "settings_account_benefits_upcomingNote": {
+    "message": "기능과 적용 등급은 추후 안내합니다."
+  },
+  "settings_account_benefits_group_library": {
+    "message": "사용자 지정 이름(라이브러리)"
+  },
+  "settings_account_benefits_group_store": {
+    "message": "사용자 지정 이름(상점)"
+  },
+  "settings_account_benefits_group_wishlist": {
+    "message": "사용자 지정 이름(찜 목록)"
+  },
+  "settings_account_benefits_group_otherNames": {
+    "message": "사용자 지정 이름(기타)"
+  },
+  "settings_account_benefits_group_games": {
+    "message": "게임 관리"
+  },
+  "settings_account_benefits_group_automation": {
+    "message": "도구 및 자동화"
+  },
+  "settings_account_benefits_group_shopping": {
+    "message": "가격 비교 및 구매"
+  },
+  "settings_account_benefits_group_inventory": {
+    "message": "보관함 관리(출시 예정)"
+  },
+  "settings_account_benefits_row_independent": {
+    "message": "사용자 지정 이름(독립형)"
+  },
+  "settings_account_benefits_note_independent": {
+    "message": "게임 단위로 계산하며 라이브러리, 상점, 찜 목록에서 같은 계정 한도를 공유합니다."
+  },
+  "settings_account_benefits_row_sortName": {
+    "message": "사용자 지정 이름(Steam 정렬 이름)"
+  },
+  "settings_account_benefits_note_sortName": {
+    "message": "Steam 클라이언트 라이브러리에서 정렬 이름을 일괄 변경할 수 있습니다."
+  },
+  "settings_account_benefits_row_libraryAlias": {
+    "message": "별칭 검색"
+  },
+  "settings_account_benefits_note_libraryAlias": {
+    "message": "독립 이름을 사용할 때 저장한 별칭으로 라이브러리 게임을 찾습니다."
+  },
+  "settings_account_benefits_row_libraryInitials": {
+    "message": "병음 첫 글자 검색"
+  },
+  "settings_account_benefits_note_libraryInitials": {
+    "message": "두 이름 방식 모두에서 병음 첫 글자로 라이브러리 게임을 찾을 수 있습니다."
+  },
+  "settings_account_benefits_row_libraryPinyin": {
+    "message": "병음 전체 검색"
+  },
+  "settings_account_benefits_note_libraryPinyin": {
+    "message": "독립 이름을 사용할 때 전체 병음으로 라이브러리 게임을 찾습니다."
+  },
+  "settings_account_benefits_row_storeAlias": {
+    "message": "별칭 검색"
+  },
+  "settings_account_benefits_note_storeAlias": {
+    "message": "별칭으로 상점 게임을 찾습니다."
+  },
+  "settings_account_benefits_row_storeInitials": {
+    "message": "병음 첫 글자 검색"
+  },
+  "settings_account_benefits_note_storeInitials": {
+    "message": "게임 이름의 병음 첫 글자로 상점을 검색합니다."
+  },
+  "settings_account_benefits_row_storePinyin": {
+    "message": "병음 전체 검색"
+  },
+  "settings_account_benefits_note_storePinyin": {
+    "message": "게임 이름의 전체 병음으로 상점을 검색합니다."
+  },
+  "settings_account_benefits_row_gameNote": {
+    "message": "게임 메모"
+  },
+  "settings_account_benefits_note_gameNote": {
+    "message": "상점과 찜 목록은 같은 메모와 한도를 공유합니다."
+  },
+  "settings_account_benefits_row_storeSuggestions": {
+    "message": "상점 검색 추천(일일 한도)"
+  },
+  "settings_account_benefits_note_storeSuggestions": {
+    "message": "Steam Buff의 이름, 별칭, 병음 첫 글자 및 전체 병음 검색 추천은 계정별 일일 한도를 공유합니다."
+  },
+  "settings_account_benefits_row_batchNames": {
+    "message": "이름 일괄 설정"
+  },
+  "settings_account_benefits_note_batchNames": {
+    "message": "현재 이름 방식에서 여러 게임 이름을 한 번에 변경합니다."
+  },
+  "settings_account_benefits_row_transferNames": {
+    "message": "이름 가져오기 및 내보내기"
+  },
+  "settings_account_benefits_note_transferNames": {
+    "message": "현재 이름 방식의 데이터를 일괄로 가져오거나 내보냅니다."
+  },
+  "settings_account_benefits_row_communityNames": {
+    "message": "커뮤니티 이름 일괄 가져오기"
+  },
+  "settings_account_benefits_note_communityNames": {
+    "message": "커뮤니티 이름을 Steam 정렬 이름에 일괄 적용합니다."
+  },
+  "settings_account_benefits_row_aiRename": {
+    "message": "AI로 게임 이름 변경"
+  },
+  "settings_account_benefits_note_aiRename": {
+    "message": "설정한 AI 모델로 선택한 게임의 이름을 생성합니다."
+  },
+  "settings_account_benefits_row_collections": {
+    "message": "컬렉션 기능 확장"
+  },
+  "settings_account_benefits_note_collections": {
+    "message": "클라이언트에서 게임을 정리하고 기존 컬렉션에 일괄 추가할 수 있습니다."
+  },
+  "settings_account_benefits_row_wishlists": {
+    "message": "찜 목록 기능 확장"
+  },
+  "settings_account_benefits_note_wishlists": {
+    "message": "현재 Steam 계정의 찜 목록을 확인하고 필터링하거나 게임을 추가하고 제거합니다."
+  },
+  "settings_account_benefits_row_familyLibrary": {
+    "message": "가족 라이브러리 기능 확장"
+  },
+  "settings_account_benefits_note_familyLibrary": {
+    "message": "Steam 가족의 게임, 보유 사본 수, 소유자를 확인합니다."
+  },
+  "settings_account_benefits_row_downloads": {
+    "message": "다운로드 대기열 관리"
+  },
+  "settings_account_benefits_note_downloads": {
+    "message": "다운로드를 일괄 시작, 일시 중지 또는 제거하고 완료 후 종료할 수 있습니다."
+  },
+  "settings_account_benefits_row_webTranslation": {
+    "message": "웹페이지 번역"
+  },
+  "settings_account_benefits_note_webTranslation": {
+    "message": "전체 페이지 또는 선택한 텍스트를 번역합니다."
+  },
+  "settings_account_benefits_row_newsTranslation": {
+    "message": "Steam 뉴스 번역"
+  },
+  "settings_account_benefits_note_newsTranslation": {
+    "message": "Steam 클라이언트의 뉴스 및 업데이트 공지를 번역합니다."
+  },
+  "settings_account_benefits_row_achievements": {
+    "message": "도전 과제 번역"
+  },
+  "settings_account_benefits_note_achievements": {
+    "message": "클라이언트에서 도전 과제와 그룹을 직접 또는 AI로 번역하고 번역문을 저장합니다."
+  },
+  "settings_account_benefits_row_chat": {
+    "message": "AI 채팅 및 도구 호출"
+  },
+  "settings_account_benefits_note_chat": {
+    "message": "모델을 설정한 후 도우미로 Steam 정보와 소재군 가이드를 검색하고 도구를 호출합니다."
+  },
+  "settings_account_benefits_row_workflows": {
+    "message": "사용자 지정 워크플로 및 AI 도구"
+  },
+  "settings_account_benefits_note_workflows": {
+    "message": "명령으로 도구와 워크플로를 만들고 이벤트나 일정에 따라 실행합니다."
+  },
+  "settings_account_benefits_row_advanced": {
+    "message": "고급 자동화 명령"
+  },
+  "settings_account_benefits_note_advanced": {
+    "message": "자동화에서 HTTP 요청과 스크립트를 사용합니다."
+  },
+  "settings_account_benefits_row_backup": {
+    "message": "로컬 백업 및 복원"
+  },
+  "settings_account_benefits_note_backup": {
+    "message": "설정을 로컬 파일에 백업하고 필요할 때 복원합니다."
+  },
+  "settings_account_benefits_row_cloud": {
+    "message": "설정 클라우드 동기화"
+  },
+  "settings_account_benefits_note_cloud": {
+    "message": "Steam Buff 클라우드 또는 WebDAV로 설정을 동기화합니다."
+  },
+  "settings_account_benefits_row_gameDetails": {
+    "message": "게임 정보 및 구매 전 확인"
+  },
+  "settings_account_benefits_note_gameDetails": {
+    "message": "게임 정보, 지원 언어, 창작마당 지원, 가족 공유 및 구독 서비스 포함 여부를 확인합니다."
+  },
+  "settings_account_benefits_row_reviews": {
+    "message": "게임 평가 필터"
+  },
+  "settings_account_benefits_note_reviews": {
+    "message": "키워드 또는 플레이어 정보로 Steam 평가를 필터링합니다."
+  },
+  "settings_account_benefits_row_history": {
+    "message": "가격 기록 조회"
+  },
+  "settings_account_benefits_note_history": {
+    "message": "지난 가격 및 역대 최저가를 확인합니다."
+  },
+  "settings_account_benefits_row_compare": {
+    "message": "지역 및 상점 간 가격 비교"
+  },
+  "settings_account_benefits_note_compare": {
+    "message": "지역이나 상점별 가격을 비교합니다."
+  },
+  "settings_account_benefits_row_prediction": {
+    "message": "할인 예측"
+  },
+  "settings_account_benefits_note_prediction": {
+    "message": "게임 할인 예측을 확인합니다."
+  },
+  "settings_account_benefits_row_saleDates": {
+    "message": "Steam 할인 일정"
+  },
+  "settings_account_benefits_note_saleDates": {
+    "message": "Steam 할인 일정을 확인합니다."
+  },
+  "settings_account_benefits_row_alerts": {
+    "message": "가격 추적 및 할인 알림"
+  },
+  "settings_account_benefits_note_alerts": {
+    "message": "목표 가격 또는 할인율에 도달하면 QQ나 이메일로 알림을 받습니다."
+  },
+  "settings_account_benefits_row_cart": {
+    "message": "장바구니 관리"
+  },
+  "settings_account_benefits_note_cart": {
+    "message": "장바구니를 관리하고 DLC를 일괄 추가하거나 상품을 보관합니다."
+  },
+  "settings_account_benefits_row_checkout": {
+    "message": "Steam 결제"
+  },
+  "settings_account_benefits_note_checkout": {
+    "message": "상품을 선택하고 주문을 미리 확인한 후 Steam에서 결제를 진행합니다."
+  },
+  "settings_account_benefits_row_free": {
+    "message": "무료 게임 및 DLC 받기"
+  },
+  "settings_account_benefits_note_free": {
+    "message": "Steam에 로그인하여 대상 무료 콘텐츠를 받습니다."
+  },
+  "settings_account_benefits_row_wallet": {
+    "message": "Steam 지갑 충전"
+  },
+  "settings_account_benefits_note_wallet": {
+    "message": "지갑 충전 금액을 직접 지정할 수 있습니다."
+  },
+  "settings_account_benefits_row_walletCode": {
+    "message": "지갑 코드 등록"
+  },
+  "settings_account_benefits_note_walletCode": {
+    "message": "충전할 계정을 확인한 후 Steam 지갑 코드를 등록합니다."
+  },
+  "settings_account_benefits_row_spending": {
+    "message": "소비 기록 통계"
+  },
+  "settings_account_benefits_note_spending": {
+    "message": "현재 계정의 Steam 소비 기록을 분류별로 집계합니다."
+  },
   "settings_nav_group_common": {
     "message": "기본"
   },

@@ -111,7 +111,7 @@
   const editValue = control => ["checkbox", "radio"].includes(control.type) ? control.checked : control.value;
   function recordEdit(control) {
     if (control.matches?.(editable) &&
-        !control.matches('[data-ui-locale], [data-update-hours], [data-setting-mode-option], [data-game-links-columns]')) {
+        !control.matches('[data-ui-locale], [data-update-hours], [data-setting-mode-option], [data-game-links-columns], [data-benefit-input]')) {
       if (appliedControls.has(control) && appliedControls.get(control) === editValue(control)) acceptEdit(control);
       else editedControls.add(control);
     }

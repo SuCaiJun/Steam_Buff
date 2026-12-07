@@ -1,4 +1,370 @@
 {
+  "settings_account_benefits_title": {
+    "message": "捐赠权益"
+  },
+  "settings_account_benefits_intro": {
+    "message": "独立名称和游戏备注各自跨页面共用额度，商店搜索联想按日计次。"
+  },
+  "settings_account_benefits_donate": {
+    "message": "了解捐赠"
+  },
+  "settings_account_benefits_disclaimer": {
+    "message": "本表为捐赠权益说明，实际可用功能及额度以当前账号为准。"
+  },
+  "settings_account_benefits_normal": {
+    "message": "普通用户"
+  },
+  "settings_account_benefits_supporter": {
+    "message": "支持者"
+  },
+  "settings_account_benefits_sponsor": {
+    "message": "赞助者"
+  },
+  "settings_account_benefits_freeAccount": {
+    "message": "免费账号"
+  },
+  "settings_account_benefits_normalSummary": {
+    "message": "可用 Steam 排序名称"
+  },
+  "settings_account_benefits_supporterSummary": {
+    "message": "独立名称最多 $count$ 款",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_sponsorSummary": {
+    "message": "独立名称和备注不限量"
+  },
+  "settings_account_benefits_total": {
+    "message": "全部 $total$ 项",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_showing": {
+    "message": "显示 $count$ / $total$ 项",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_benefits_different": {
+    "message": "只看差异"
+  },
+  "settings_account_benefits_table": {
+    "message": "各等级捐赠权益对照"
+  },
+  "settings_account_benefits_category": {
+    "message": "类别"
+  },
+  "settings_account_benefits_feature": {
+    "message": "功能"
+  },
+  "settings_account_benefits_yes": {
+    "message": "可用"
+  },
+  "settings_account_benefits_unsupported": {
+    "message": "不支持"
+  },
+  "settings_account_benefits_names": {
+    "message": "$count$ 款",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_notes": {
+    "message": "$count$ 条",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_suggestions": {
+    "message": "$count$ 次/日",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_unlimited": {
+    "message": "不限"
+  },
+  "settings_account_benefits_unlimitedDaily": {
+    "message": "不限次"
+  },
+  "settings_account_benefits_upcomingNote": {
+    "message": "功能与适用档位待公布。"
+  },
+  "settings_account_benefits_group_library": {
+    "message": "自定义名称(库)"
+  },
+  "settings_account_benefits_group_store": {
+    "message": "自定义名称(商店)"
+  },
+  "settings_account_benefits_group_wishlist": {
+    "message": "自定义名称(愿望单)"
+  },
+  "settings_account_benefits_group_otherNames": {
+    "message": "自定义名称(其他)"
+  },
+  "settings_account_benefits_group_games": {
+    "message": "游戏管理"
+  },
+  "settings_account_benefits_group_automation": {
+    "message": "工具与自动化"
+  },
+  "settings_account_benefits_group_shopping": {
+    "message": "比价与选购"
+  },
+  "settings_account_benefits_group_inventory": {
+    "message": "库存管理(即将上线)"
+  },
+  "settings_account_benefits_row_independent": {
+    "message": "自定义名称(独立版)"
+  },
+  "settings_account_benefits_note_independent": {
+    "message": "按游戏计数，库、商店和愿望单共用账号额度。"
+  },
+  "settings_account_benefits_row_sortName": {
+    "message": "自定义名称(Steam自定义排序名称)"
+  },
+  "settings_account_benefits_note_sortName": {
+    "message": "仅用于 Steam 客户端游戏库，可批量改名。"
+  },
+  "settings_account_benefits_row_libraryAlias": {
+    "message": "别名搜索"
+  },
+  "settings_account_benefits_note_libraryAlias": {
+    "message": "按自己为游戏保存的别名查找库内游戏，适用于独立版。"
+  },
+  "settings_account_benefits_row_libraryInitials": {
+    "message": "助记符搜索"
+  },
+  "settings_account_benefits_note_libraryInitials": {
+    "message": "按拼音首字母查找库内游戏，两种名称方案均可使用。"
+  },
+  "settings_account_benefits_row_libraryPinyin": {
+    "message": "拼音全拼搜索"
+  },
+  "settings_account_benefits_note_libraryPinyin": {
+    "message": "输入游戏名的完整拼音查找库内游戏，适用于独立版。"
+  },
+  "settings_account_benefits_row_storeAlias": {
+    "message": "别名搜索"
+  },
+  "settings_account_benefits_note_storeAlias": {
+    "message": "按别名查找商店游戏。"
+  },
+  "settings_account_benefits_row_storeInitials": {
+    "message": "助记符搜索"
+  },
+  "settings_account_benefits_note_storeInitials": {
+    "message": "输入游戏名的拼音首字母查找商店游戏。"
+  },
+  "settings_account_benefits_row_storePinyin": {
+    "message": "拼音全拼搜索"
+  },
+  "settings_account_benefits_note_storePinyin": {
+    "message": "输入游戏名的完整拼音查找商店游戏。"
+  },
+  "settings_account_benefits_row_gameNote": {
+    "message": "游戏备注"
+  },
+  "settings_account_benefits_note_gameNote": {
+    "message": "商店与愿望单共用同一份备注和额度。"
+  },
+  "settings_account_benefits_row_storeSuggestions": {
+    "message": "商店搜索联想（日额度）"
+  },
+  "settings_account_benefits_note_storeSuggestions": {
+    "message": "Steam Buff 联想按账号计次，名称、别名、助记符及全拼共用每日额度。"
+  },
+  "settings_account_benefits_row_batchNames": {
+    "message": "批量设置名称"
+  },
+  "settings_account_benefits_note_batchNames": {
+    "message": "在当前可用的名称方案中一次修改多个游戏。"
+  },
+  "settings_account_benefits_row_transferNames": {
+    "message": "名称导入与导出"
+  },
+  "settings_account_benefits_note_transferNames": {
+    "message": "批量导入或导出当前名称方案的数据。"
+  },
+  "settings_account_benefits_row_communityNames": {
+    "message": "批量获取社区名称"
+  },
+  "settings_account_benefits_note_communityNames": {
+    "message": "在 Steam 自定义排序名称方案中，批量套用社区名称。"
+  },
+  "settings_account_benefits_row_aiRename": {
+    "message": "手动 AI 游戏改名"
+  },
+  "settings_account_benefits_note_aiRename": {
+    "message": "选定游戏后用已配置的 AI 模型生成名称。"
+  },
+  "settings_account_benefits_row_collections": {
+    "message": "收藏分组增强"
+  },
+  "settings_account_benefits_note_collections": {
+    "message": "在客户端按分组整理游戏，支持批量加入已有分组。"
+  },
+  "settings_account_benefits_row_wishlists": {
+    "message": "愿望单增强"
+  },
+  "settings_account_benefits_note_wishlists": {
+    "message": "查询、筛选、添加或移除当前 Steam 账号的愿望单游戏。"
+  },
+  "settings_account_benefits_row_familyLibrary": {
+    "message": "家庭库增强"
+  },
+  "settings_account_benefits_note_familyLibrary": {
+    "message": "查看 Steam 家庭组的游戏、副本数和持有人。"
+  },
+  "settings_account_benefits_row_downloads": {
+    "message": "下载队列管理"
+  },
+  "settings_account_benefits_note_downloads": {
+    "message": "批量开始、暂停或移除下载，可在下载完成后关机。"
+  },
+  "settings_account_benefits_row_webTranslation": {
+    "message": "网页翻译"
+  },
+  "settings_account_benefits_note_webTranslation": {
+    "message": "翻译整页或选中的文字。"
+  },
+  "settings_account_benefits_row_newsTranslation": {
+    "message": "Steam 新闻翻译"
+  },
+  "settings_account_benefits_note_newsTranslation": {
+    "message": "翻译 Steam 客户端中的新闻和更新公告。"
+  },
+  "settings_account_benefits_row_achievements": {
+    "message": "成就翻译"
+  },
+  "settings_account_benefits_note_achievements": {
+    "message": "在客户端手动或用 AI 翻译成就及分组，保存自己的译文。"
+  },
+  "settings_account_benefits_row_chat": {
+    "message": "AI 对话与工具调用"
+  },
+  "settings_account_benefits_note_chat": {
+    "message": "配置模型后可用蒸汽姬查 Steam 资料、搜索素材君教程或调用工具。"
+  },
+  "settings_account_benefits_row_workflows": {
+    "message": "自定义工作流与 AI 工具"
+  },
+  "settings_account_benefits_note_workflows": {
+    "message": "组合指令创建工作流或工具，工作流可按事件或定时运行。"
+  },
+  "settings_account_benefits_row_advanced": {
+    "message": "高级自动化指令"
+  },
+  "settings_account_benefits_note_advanced": {
+    "message": "在自动化中使用 HTTP 请求和脚本。"
+  },
+  "settings_account_benefits_row_backup": {
+    "message": "本地备份与恢复"
+  },
+  "settings_account_benefits_note_backup": {
+    "message": "将设置备份为本地文件，需要时恢复。"
+  },
+  "settings_account_benefits_row_cloud": {
+    "message": "设置云同步"
+  },
+  "settings_account_benefits_note_cloud": {
+    "message": "通过 Steam Buff 云端或 WebDAV 同步设置。"
+  },
+  "settings_account_benefits_row_gameDetails": {
+    "message": "游戏资料与购买前检查"
+  },
+  "settings_account_benefits_note_gameDetails": {
+    "message": "查看游戏资料、语言、创意工坊、家庭共享和订阅服务收录情况。"
+  },
+  "settings_account_benefits_row_reviews": {
+    "message": "游戏评测过滤"
+  },
+  "settings_account_benefits_note_reviews": {
+    "message": "按关键词或玩家资料筛选 Steam 评测。"
+  },
+  "settings_account_benefits_row_history": {
+    "message": "历史价格查询"
+  },
+  "settings_account_benefits_note_history": {
+    "message": "查看历史价格和最低价。"
+  },
+  "settings_account_benefits_row_compare": {
+    "message": "跨区与商店比价"
+  },
+  "settings_account_benefits_note_compare": {
+    "message": "比较不同地区或商店的报价。"
+  },
+  "settings_account_benefits_row_prediction": {
+    "message": "折扣预测"
+  },
+  "settings_account_benefits_note_prediction": {
+    "message": "查看游戏的折扣预测。"
+  },
+  "settings_account_benefits_row_saleDates": {
+    "message": "Steam 特卖日历"
+  },
+  "settings_account_benefits_note_saleDates": {
+    "message": "查看 Steam 特卖时间。"
+  },
+  "settings_account_benefits_row_alerts": {
+    "message": "价格监控与降价提醒"
+  },
+  "settings_account_benefits_note_alerts": {
+    "message": "达到目标价或折扣时，通过 QQ 或邮件提醒。"
+  },
+  "settings_account_benefits_row_cart": {
+    "message": "购物车管理"
+  },
+  "settings_account_benefits_note_cart": {
+    "message": "管理购物车，支持批量加购 DLC 和暂存商品。"
+  },
+  "settings_account_benefits_row_checkout": {
+    "message": "Steam 结账"
+  },
+  "settings_account_benefits_note_checkout": {
+    "message": "勾选本次结账的商品，预览后前往 Steam 完成结账。"
+  },
+  "settings_account_benefits_row_free": {
+    "message": "免费游戏与 DLC 领取"
+  },
+  "settings_account_benefits_note_free": {
+    "message": "登录 Steam 后可领取符合条件的免费内容。"
+  },
+  "settings_account_benefits_row_wallet": {
+    "message": "Steam 钱包充值"
+  },
+  "settings_account_benefits_note_wallet": {
+    "message": "可自定义钱包充值金额。"
+  },
+  "settings_account_benefits_row_walletCode": {
+    "message": "钱包充值码兑换"
+  },
+  "settings_account_benefits_note_walletCode": {
+    "message": "核对收款账号后兑换 Steam 钱包充值码。"
+  },
+  "settings_account_benefits_row_spending": {
+    "message": "消费记录统计"
+  },
+  "settings_account_benefits_note_spending": {
+    "message": "分类汇总当前账号的 Steam 消费记录。"
+  },
   "settings_nav_group_common": {
     "message": "常用"
   },
