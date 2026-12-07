@@ -27,7 +27,7 @@
   const MIN_WIDTH = 400;
   const MIN_HEIGHT = 400;
   const SIZE_KEY = "st.ai.chat.window-size";
-  let popup = null;
+  let popup = null, popupChat;
 
   const readNickname = () => chatNickname.normalize(document.documentElement.getAttribute(chatNickname.steamAttribute));
   function refreshNickname() {
@@ -109,9 +109,12 @@
     `;
   }
 
-  function show(trigger) {
+  async function show(trigger, suggestion) {
     if (popup?.kind()) {
-      return popup.open("chat");
+      const chat = popupChat;
+      await popup.open("chat");
+      if (suggestion) chat.suggestions.send(suggestion);
+      return;
     }
     popup?.stop();
     const target = document.createElement("div");
@@ -121,6 +124,7 @@
     const url = new URL(api.path.url("ai/chat.html"));
     url.searchParams.set("layout", "desktop");
     url.searchParams.set("titlebar", "hosted");
+    url.searchParams.set("recommendationScope", recommendationScope);
     const view = window.STAIChatLauncher.frame(document, url, appId, readNickname());
     const close = () => popup.close();
     const { bar, heading } = titleBar(document, close);
@@ -130,6 +134,7 @@
     };
     target.append(bar, view);
     let unbind, unbindAvatar;
+    const chat = popupChat = {};
     popup = api.nativeWindow.create({
       id: "SteamBuffAIChat", trigger, log, follow: false, standalone: true,
       resizable: true, draggable: true,
@@ -140,6 +145,8 @@
         nicknameUpdates.delete(updateNickname);
         unbind?.();
         unbindAvatar?.();
+        chat.suggestions?.dispose();
+        if (popupChat === chat) popupChat = undefined;
       },
       reportFailure(error) {
         log.error("chat-window-failed", "Steam AI 对话窗口操作失败", { error });
@@ -156,34 +163,43 @@
           dimensions: { width, height, left: screenX + x, top: screenY + y } };
       },
     });
-    return popup.open("chat", target, () => {
+    await popup.open("chat", target, () => {
       nicknameUpdates.add(updateNickname);
       updateNickname(readNickname());
       unbind = window.STAIChatLauncher.bindClose(view, escapeAt => { if (!popup.cancelGesture(escapeAt)) close(); });
       unbindAvatar = window.STAIChatLauncher.bindAvatar(view,
         () => window.opener?.g_FriendsUIApp?.FriendStore?.self?.persona?.avatar_url_medium);
+      chat.suggestions = window.STAIChatLauncher.bindSuggestions(view, (error, item) => failOpen(error, trigger, item));
     });
+    if (suggestion) chat.suggestions.send(suggestion);
   }
 
-  function failOpen(error, trigger) {
+  function failOpen(error, trigger, suggestion) {
     if (error.name === "AbortError") return;
     log.error("chat-open-failed", "Steam AI 对话打开失败", { error });
     if (!trigger.isConnected) return;
     return window.STFeedback.show(trigger.getRootNode(), {
-      message: window.STI18n.text("ai_chat_open_failed", "无法打开 Steam AI 对话窗口，请重试。"),
+      message: window.STI18n.text("ai_chat_open_failed", "无法打开 Steam AI 对话窗口，请重试。") +
+        (suggestion ? "\n" + window.STAIChatLauncher.suggestionIssue(suggestion, error) : ""),
       focus: trigger,
     });
   }
+
+  const recommendationScope = crypto.randomUUID();
 
   function launch(doc, parent, variant, before) {
     const preferences = variant === "friends" ? friendsGroupState(doc) : mainAvatar(doc);
     const entry = window.STAIChatLauncher.mount({
       doc, parent, before, variant,
-      avatarSrc: api.path.url("images/ai/avatar.png"),
+      avatarSrc: api.path.url(variant === "main" ? "images/ai/launcher.png" : "images/ai/avatar.png"),
+      recommendations: variant === "main",
+      recommendationFrameUrl: variant === "main"
+        ? api.path.url("ai/recommendations.html") + "?recommendationScope=" + recommendationScope : undefined,
+      recommendationIconSrc: variant === "main" ? api.path.url("images/tabler/message-question.svg") : undefined,
       nickname: readNickname(),
       ...preferences,
-      open: button => {
-        void Promise.resolve().then(() => show(button)).catch(error => failOpen(error, button)).catch(error => {
+      open: (button, suggestion) => {
+        void show(button, suggestion).catch(error => failOpen(error, button, suggestion)).catch(error => {
           log.error("chat-feedback-failed", "Steam AI 对话提示失败", { error });
         });
       },
@@ -228,7 +244,8 @@
     const entry = launch(document, document.body, "main");
     // 切换页面只更新头像显隐，已打开的独立对话窗由用户控制
     const routeSubscription = router.subscribe(route => {
-      const display = MAIN_ENTRY_ROUTES.has(route) ? "" : "none";
+      const visible = MAIN_ENTRY_ROUTES.has(route) || route.startsWith("/library/app/");
+      const display = visible ? "" : "none";
       if (entry.host.style.display !== display) entry.host.style.display = display;
     });
     return () => {

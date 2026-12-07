@@ -1004,8 +1004,8 @@
     if (!Number.isSafeInteger(type)) throw new TypeError("游戏类型数据不可用");
     return { 1: "game", 2: "software", 4: "tool", 8192: "audio", 2048: "video" }[type] || "other";
   }
-  /** 打开本次社区名称查询的进度弹窗，关闭运行中的弹窗时交由调用方取消查询 */
-  function openCommunityProgress(host, i18n, total, { onCancel, restoreFocus }) {
+  /** 打开名称批量操作的模态进度窗口。运行时的关闭请求交给调用方，结束后确认关闭并恢复焦点 */
+  function openProgress(host, i18n, { heading, total, message, onCancel, restoreFocus, actions = [], cancelText, cancellable = true }) {
     const doc = host.ownerDocument;
     const dialog = doc.createElement("dialog");
     const style = doc.createElement("style");
@@ -1016,71 +1016,159 @@
     const progress = doc.createElement("progress");
     const footer = doc.createElement("footer");
     const button = doc.createElement("button");
-    const cancel = i18n("common.cancel", "取消");
     const css = window.STComponents.css;
     let running = true;
 
     dialog.className = "st-feedback-dialog st-name-community-progress";
     dialog.setAttribute("aria-labelledby", "st-name-community-title");
+    dialog.setAttribute("aria-modal", "true");
     header.className = "st-name-community-head";
     title.id = "st-name-community-title";
-    title.textContent = i18n("steam.independentName.fetchCommunity", "获取社区名称");
+    title.textContent = heading;
     body.className = "st-name-community-body";
     status.setAttribute("role", "status");
+    status.tabIndex = -1;
     progress.max = total;
     progress.setAttribute("aria-labelledby", title.id);
     footer.className = "st-name-community-actions";
     button.type = "button";
-    button.autofocus = true;
-    button.textContent = cancel;
+    button.dataset.nameProgressClose = "";
+    button.autofocus = cancellable;
+    button.disabled = !cancellable;
+    button.textContent = cancelText || i18n("common.cancel", "取消");
     style.textContent = css.compose(
       css.dialog({ variant: "progress", surfaceSelectors: ".st-name-community-progress",
         headerSelectors: ".st-name-community-head", titleSelectors: ".st-name-community-head h2",
         bodySelectors: ".st-name-community-body", footerSelectors: ".st-name-community-actions",
         surfacePadding: "0", surfaceTransform: "none" }),
-      css.button(".st-name-community-actions button", { variant: "primary", minWidth: "76px" }),
+      css.button(".st-name-community-actions button", { variant: "secondary", minWidth: "76px" }),
+      css.button(".st-name-community-actions [data-name-progress-close]", { variant: "primary", minWidth: "76px" }),
       `.st-name-community-progress{box-sizing:border-box;max-width:calc(100vw - 32px);overscroll-behavior:contain;font-family:var(--st-font-family-base)}
       .st-name-community-progress[open]{display:flex;flex-direction:column}
       .st-name-community-progress::backdrop{background:var(--st-dialog-overlay-bg);overflow:hidden;overscroll-behavior:contain}
-      .st-name-community-body p{margin:0 0 12px}
+      .st-name-community-actions [hidden]{display:none}
+      .st-name-community-body{overflow:auto}
+      .st-name-community-body p{margin:0 0 12px;white-space:pre-line;overflow-wrap:anywhere;outline:none}
       .st-name-community-body progress{display:block;inline-size:100%;block-size:8px;appearance:none;border:0;border-radius:var(--st-radius-pill);overflow:hidden;background:var(--st-color-bg-input)}
       .st-name-community-body progress::-webkit-progress-bar{background:transparent}
       .st-name-community-body progress::-webkit-progress-value{background:var(--st-color-primary);transition:inline-size var(--st-motion-fast)}
       @media (prefers-reduced-motion:reduce){.st-name-community-body progress::-webkit-progress-value{transition:none}}`,
     );
 
-    function update(current) {
-      if (!running) return;
+    function update(current, message, total = progress.max) {
+      if (!running || !dialog.open) return;
+      if (progress.max !== total) progress.max = total;
       progress.value = current;
-      status.textContent = i18n("steam.libraryCustomName.fetchCloudProgress", "正在获取社区名称 $current$/$total$", { current, total });
+      if (status.textContent !== message) status.textContent = message;
     }
     function close() {
       if (dialog.open) dialog.close();
       dialog.remove();
     }
     function dismiss() {
+      if (running) {
+        if (!button.disabled) onCancel();
+        return;
+      }
       close();
-      if (running) onCancel();
-      else restoreFocus();
+      restoreFocus();
     }
 
-    update(0);
+    progress.value = 0;
+    status.textContent = message;
     header.append(title);
     body.append(status, progress);
-    footer.append(button);
+    footer.append(...actions, button);
     dialog.append(style, header, body, footer);
     dialog.addEventListener("cancel", (event) => { event.preventDefault(); dismiss(); });
     button.addEventListener("click", dismiss);
     host.append(dialog);
-    try { dialog.showModal(); }
+    try {
+      dialog.showModal();
+      if (button.disabled) status.focus({ preventScroll: true });
+    }
     catch (error) { close(); throw error; }
-    return { update, close, complete(message) {
+    return { update, close, setCancellable(enabled) {
+      if (!running || !dialog.open) return;
+      if (!enabled && doc.activeElement === button) status.focus({ preventScroll: true });
+      button.disabled = !enabled;
+    }, complete(message, current = progress.value) {
       if (!dialog.open) return;
       running = false;
-      progress.value = total;
+      progress.value = current;
       status.textContent = message;
+      for (const action of actions) action.remove();
+      button.disabled = false;
       button.textContent = i18n("common.confirm", "确定");
+      button.focus({ preventScroll: true });
     } };
+  }
+
+  function openCommunityProgress(host, i18n, total, { onCancel, restoreFocus }) {
+    const message = current => i18n("steam.libraryCustomName.fetchCloudProgress", "正在获取社区名称 $current$/$total$", { current, total });
+    const progress = openProgress(host, i18n, {
+      heading: i18n("steam.independentName.fetchCommunity", "获取社区名称"), total, message: message(0), restoreFocus,
+      onCancel() { progress.close(); onCancel(); },
+    });
+    return { close: progress.close, update: current => progress.update(current, message(current)), complete: result => progress.complete(result, total) };
+  }
+
+  /** 两版共用顺序生成、取消与结果汇总。调用方提供单款请求、当前窗口校验以及草稿写入 */
+  async function runAiNames(host, i18n, run, targets, { generate, apply, isCurrent, restoreFocus, log }) {
+    const accessAttr = "data-steam-buff-user-names-access-revision";
+    const accessRevision = window.document.documentElement.getAttribute(accessAttr);
+    const checkAccess = () => {
+      if (window.document.documentElement.getAttribute(accessAttr) !== accessRevision) {
+        throw new Error(i18n("steam.independentName.transfer.accessChanged", "账号或名称权限已变化，请重新打开名称窗口。"));
+      }
+    };
+    const { signal } = run.controller;
+    const total = targets.length;
+    const message = current => i18n("steam.nameBatch.aiProgress", "已处理 $current$ / $total$ 款", { current, total });
+    const progress = run.progress = openProgress(host, i18n, {
+      heading: i18n("steam.libraryCustomName.aiGenerate", "AI生成"), total, message: message(0), restoreFocus,
+      onCancel: () => run.controller.abort(),
+    });
+    const ready = targets.filter(target => target.official);
+    let success = 0, failed = total - ready.length, fatalError;
+    let firstError = failed ? new Error(i18n("steam.nameBatch.aiMissingOriginal", "部分游戏缺少 Steam 原名称。")) : null;
+    const rejectItem = error => { firstError ??= error; failed += 1; };
+    log.info("name-batch-ai-start", "开始批量生成名称", { count: total, operationId: run.operationId });
+    if (failed) progress.update(failed, message(failed));
+    for (const target of ready) {
+      if (signal.aborted || !isCurrent()) break;
+      try {
+        checkAccess();
+        // 属性桥只保留一条请求，串行发送可防止覆盖未读取的消息，取消后停止派发
+        const name = await generate(target, accessRevision);
+        if (signal.aborted || !isCurrent()) break;
+        checkAccess();
+        if (typeof name !== "string" || !name.trim()) throw new TypeError("AI 名称响应无效");
+        if (apply(target, name)) success += 1;
+        else rejectItem(new Error(i18n("steam.libraryCustomName.aiInputChanged", "当前名称已变化，已保留你的修改，请重新生成。")));
+      } catch (error) {
+        if (signal.aborted || !isCurrent()) break;
+        rejectItem(error);
+        // 只有单款输出不符合名称格式时继续。配置、账号或其他失败立即停止派发
+        if (error?.code !== "AI_GAME_NAME_INVALID") {
+          fatalError = error ?? new Error("AI 名称操作失败", { cause: error });
+          break;
+        }
+      }
+      const processed = success + failed;
+      progress.update(processed, message(processed));
+    }
+    if (!isCurrent()) return;
+    const remaining = total - success - failed;
+    const result = i18n("steam.nameBatch.aiResult", "成功 $success$ 款，失败 $failed$ 款，未处理 $remaining$ 款。", { success, failed, remaining });
+    const error = fatalError || firstError;
+    const detail = error?.code === "AI_GAME_NAME_INVALID"
+      ? i18n("steam.independentName.aiInvalidName", "AI 未返回有效的单个游戏名称，请重试。") : error?.message;
+    progress.complete(detail ? `${result}\n${detail}` : result, success + failed);
+    const meta = { count: total, success, failed, remaining, cancelled: signal.aborted, operationId: run.operationId };
+    if (fatalError || (failed && !success)) log.error("name-batch-ai-failed", "批量名称生成失败", { ...meta, error });
+    else if (firstError) log.warn("name-batch-ai-partial", "部分游戏未填入 AI 生成的名称", { ...meta, error: firstError });
+    else log.info("name-batch-ai-finished", "批量名称生成结束", meta);
   }
 
   window.SteamBuff.nameBatch = Object.freeze({
@@ -1089,7 +1177,9 @@
     actionGroupsHtml,
     create,
     toolbarHtml,
+    openProgress,
     openCommunityProgress,
+    runAiNames,
     matchesText,
     operators,
   });

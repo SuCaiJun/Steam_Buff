@@ -3,16 +3,16 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
     {
-      "name": "language",
+      "name": "operation",
       "type": "string",
       "required": true,
-      "description": "$text:.parameters.language",
-      "variableId": "var-language"
+      "description": "$text:.parameters.operation",
+      "variableId": "var-operation"
     },
     {
       "name": "appId",
@@ -20,6 +20,20 @@
       "required": false,
       "description": "$text:.parameters.appId",
       "variableId": "var-appId"
+    },
+    {
+      "name": "language",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.language",
+      "variableId": "var-language"
+    },
+    {
+      "name": "start",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.start",
+      "variableId": "var-start"
     },
     {
       "name": "id",
@@ -73,9 +87,34 @@
   ],
   "variables": [
     {
+      "id": "var-operation",
+      "name": "$text:.variables.operation",
+      "type": "text"
+    },
+    {
       "id": "var-appId",
       "name": "appId",
       "type": "number"
+    },
+    {
+      "id": "var-language",
+      "name": "language",
+      "type": "text"
+    },
+    {
+      "id": "var-start",
+      "name": "start",
+      "type": "number"
+    },
+    {
+      "id": "var-source-read",
+      "name": "$text:.read.variables.source",
+      "type": "list"
+    },
+    {
+      "id": "var-records-read",
+      "name": "$text:.read.variables.records",
+      "type": "list"
     },
     {
       "id": "var-id",
@@ -108,185 +147,119 @@
       "type": "text"
     },
     {
-      "id": "var-language",
-      "name": "language",
-      "type": "text"
-    },
-    {
       "id": "var-changes",
       "name": "changes",
       "type": "list"
     },
     {
-      "id": "var-items",
-      "name": "$text:.variables.items",
+      "id": "var-items-save",
+      "name": "$text:.save.variables.items",
       "type": "list"
     },
     {
-      "id": "var-item",
-      "name": "$text:.variables.item",
+      "id": "var-item-save",
+      "name": "$text:.save.variables.item",
       "type": "object"
     },
     {
-      "id": "var-index",
-      "name": "$text:.variables.index",
+      "id": "var-index-save",
+      "name": "$text:.save.variables.index",
       "type": "number"
     },
     {
-      "id": "var-error",
-      "name": "$text:.variables.error",
+      "id": "var-error-save",
+      "name": "$text:.save.variables.error",
       "type": "object"
     },
     {
-      "id": "var-prepared",
-      "name": "$text:.variables.prepared",
+      "id": "var-prepared-save",
+      "name": "$text:.save.variables.prepared",
+      "type": "object"
+    },
+    {
+      "id": "var-prepared-input-save",
+      "name": "$text:.save.variables.preparedInput",
+      "type": "object"
+    },
+    {
+      "id": "var-write-input-save",
+      "name": "$text:.save.variables.writeInput",
       "type": "object"
     }
   ],
   "steps": [
     {
-      "id": "step-validate",
+      "id": "step-operation-dispatch",
       "kind": "if",
       "branches": [
         {
           "condition": {
-            "op": "isFalse",
+            "op": "equals",
             "left": {
-              "expression": [
-                "((rows, language) => /^[a-z][a-z0-9_-]{0,40}$/i.test(language) && rows.length > 0 && rows.every(row => row && (id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(row.appId) && Array.isArray(row.translations) && row.translations.length > 0 && row.translations.every(t => t && typeof t.id === 'string' && t.id.trim() && typeof t.title === 'string' && typeof t.description === 'string' && Number.isSafeInteger(t.revision) && t.revision >= 0 && typeof t.translatedTitle === 'string' && t.translatedTitle.trim() && typeof t.translatedDescription === 'string')))(",
-                {
-                  "source": "variable",
-                  "id": "var-changes",
-                  "path": []
-                },
-                ",",
-                {
-                  "source": "variable",
-                  "id": "var-language",
-                  "path": []
-                },
-                ")"
-              ]
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "read"
             }
           },
           "steps": [
             {
-              "id": "step-invalid",
-              "kind": "action",
-              "action": "raise",
-              "value": {
-                "literal": {
-                  "code": "CHAT_TOOL_INVALID",
-                  "message": "$text:.error.badTranslation"
-                }
-              }
-            }
-          ]
-        }
-      ],
-      "otherwise": null
-    },
-    {
-      "id": "step-items",
-      "kind": "action",
-      "action": "list",
-      "value": {
-        "literal": []
-      },
-      "output": "var-items"
-    },
-    {
-      "id": "step-loop",
-      "kind": "foreach",
-      "value": {
-        "expression": [
-          "((changes) => { const games = new Map(); for(const {appId,translations} of changes) { const entries = games.get(appId) ?? new Map(); for (const entry of translations) { const {id,title,description,revision,translatedTitle,translatedDescription} = entry; const next={id,title,description,revision,translatedTitle,translatedDescription}; if (entries.has(id) && JSON.stringify(entries.get(id)) !== JSON.stringify(next)) throw new Error('Conflicting translations for the same achievement'); entries.set(id,next); } games.set(appId,entries); } return Array.from(games,([appId, entries]) => ({appId, translations:[...entries.values()]})); })(",
-          {
-            "source": "variable",
-            "id": "var-changes",
-            "path": []
-          },
-          ")"
-        ]
-      },
-      "item": "var-item",
-      "index": "var-index",
-      "body": [
-        {
-          "id": "step-write",
-          "kind": "try",
-          "error": "var-error",
-          "body": [
-            {
-              "id": "step-steam",
-              "kind": "action",
-              "action": "steam-save-translations",
-              "game": {
-                "source": "variable",
-                "id": "var-item",
-                "path": [
-                  "appId"
-                ]
-              },
-              "value": {
-                "source": "variable",
-                "id": "var-item",
-                "path": [
-                  "translations"
-                ]
-              },
-              "language": {
-                "source": "variable",
-                "id": "var-language",
-                "path": []
-              },
-              "origin": {
-                "literal": "ai"
-              },
-              "output": "var-prepared"
-            },
-            {
-              "id": "step-result-staged",
-              "kind": "action",
-              "action": "append",
-              "value": {
-                "source": "variable",
-                "id": "var-items",
-                "path": []
-              },
-              "item": {
-                "expression": [
-                  "({appId:",
-                  {
-                    "source": "variable",
-                    "id": "var-item",
-                    "path": [
-                      "appId"
-                    ]
-                  },
-                  ",status:'proposed'})"
-                ]
-              },
-              "output": "var-items"
-            }
-          ],
-          "catch": [
-            {
-              "id": "step-catch",
+              "id": "step-default-start-read",
               "kind": "if",
               "branches": [
                 {
                   "condition": {
-                    "op": "isTrue",
+                    "op": "missing",
+                    "left": {
+                      "source": "variable",
+                      "id": "var-start",
+                      "path": []
+                    }
+                  },
+                  "steps": [
+                    {
+                      "id": "step-first-page-read",
+                      "kind": "action",
+                      "action": "set",
+                      "valueType": "number",
+                      "value": {
+                        "literal": 0
+                      },
+                      "output": "var-start"
+                    }
+                  ]
+                }
+              ],
+              "otherwise": null
+            },
+            {
+              "id": "step-validate-read",
+              "kind": "if",
+              "branches": [
+                {
+                  "condition": {
+                    "op": "isFalse",
                     "left": {
                       "expression": [
-                        "['ACTION_NOT_WRITTEN','ACTION_INPUT_INVALID','ACTION_WRITE_CONFLICT','ACTION_SOURCE_CHANGED','STEAM_ACHIEVEMENTS_UNAVAILABLE','ACHIEVEMENT_VALUE_INVALID'].includes(",
+                        "((id,language,start) => Number.isInteger(id) && id >= 1 && id <= 4294967295 && /^[a-z][a-z0-9_-]{0,40}$/i.test(language) && start >= 0)(",
                         {
                           "source": "variable",
-                          "id": "var-error",
-                          "path": [
-                            "code"
-                          ]
+                          "id": "var-appId",
+                          "path": []
+                        },
+                        ",",
+                        {
+                          "source": "variable",
+                          "id": "var-language",
+                          "path": []
+                        },
+                        ",",
+                        {
+                          "source": "variable",
+                          "id": "var-start",
+                          "path": []
                         },
                         ")"
                       ]
@@ -294,12 +267,322 @@
                   },
                   "steps": [
                     {
-                      "id": "step-result-failed",
+                      "id": "step-invalid-read",
+                      "kind": "action",
+                      "action": "raise",
+                      "value": {
+                        "literal": {
+                          "code": "CHAT_TOOL_INVALID",
+                          "message": "$text:.read.error.badAchievementQuery"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "otherwise": null
+            },
+            {
+              "id": "step-read-read",
+              "kind": "action",
+              "action": "steam-achievements",
+              "game": {
+                "source": "variable",
+                "id": "var-appId",
+                "path": []
+              },
+              "output": "var-source-read"
+            },
+            {
+              "id": "step-translation-read",
+              "kind": "action",
+              "action": "steam-translations",
+              "game": {
+                "source": "variable",
+                "id": "var-appId",
+                "path": []
+              },
+              "language": {
+                "source": "variable",
+                "id": "var-language",
+                "path": []
+              },
+              "output": "var-records-read"
+            },
+            {
+              "id": "step-return-read",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "expression": [
+                  "((appId,language,start,source,records) => { const saved = new Map(records.map(record => [record.id,record])); const items = []; let chars = 0; for (const {id,title,description} of source.slice(start,start + 20)) { const record = saved.get(id); const hasTranslation = !!record && record.cleared !== true; const item={id,title,description,revision:record?.revision ?? 0,hasTranslation,translatedTitle:hasTranslation ? (record.translatedTitle ?? null) : null,translatedDescription:hasTranslation ? (record.translatedDescription ?? null) : null,savedLanguage:hasTranslation ? record.language : null,translationCurrent:hasTranslation && record.language === language && record.sourceTitle === title && record.sourceDescription === description}; chars += JSON.stringify(item).length; if (items.length && chars > 24000) break; items.push(item); } return {appId,language,items,total:source.length,nextStart:start + items.length < source.length ? start + items.length : null}; })(",
+                  {
+                    "source": "variable",
+                    "id": "var-appId",
+                    "path": []
+                  },
+                  ",",
+                  {
+                    "source": "variable",
+                    "id": "var-language",
+                    "path": []
+                  },
+                  ",",
+                  {
+                    "source": "variable",
+                    "id": "var-start",
+                    "path": []
+                  },
+                  ",",
+                  {
+                    "source": "variable",
+                    "id": "var-source-read",
+                    "path": []
+                  },
+                  ",",
+                  {
+                    "source": "variable",
+                    "id": "var-records-read",
+                    "path": []
+                  },
+                  ")"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "save"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-write-input-save",
+              "kind": "action",
+              "action": "record",
+              "output": "var-write-input-save",
+              "entries": [
+                {
+                  "key": "language",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-language",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "appId",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-appId",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "id",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-id",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "title",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-title",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "description",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-description",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "revision",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-revision",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "translatedTitle",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-translatedTitle",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "translatedDescription",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-translatedDescription",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "changes",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-changes",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                }
+              ]
+            },
+            {
+              "id": "step-prepare-write-save",
+              "kind": "action",
+              "action": "set",
+              "valueType": "object",
+              "output": "var-prepared-input-save",
+              "value": {
+                "expression": [
+                  "((a) => { const fail = () => { throw new TypeError('Provide valid single-item inputs or batch changes.'); }; const {language, ...entry} = a; if (typeof language !== 'string' || !language.trim()) fail(); if (entry.changes !== undefined) { if (Object.keys(entry).length !== 1 || !entry.changes.length) fail(); return a; } if (!(id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(entry.appId)) fail(); const {appId,...translation} = entry; if (!['id','title','description','revision','translatedTitle','translatedDescription'].every(key => Object.hasOwn(translation,key))) fail(); return {language,changes:[{appId,translations:[translation]}]}; })(",
+                  {
+                    "source": "variable",
+                    "id": "var-write-input-save",
+                    "path": []
+                  },
+                  ")"
+                ]
+              }
+            },
+            {
+              "id": "step-validate-save",
+              "kind": "if",
+              "branches": [
+                {
+                  "condition": {
+                    "op": "isFalse",
+                    "left": {
+                      "expression": [
+                        "((rows, language) => /^[a-z][a-z0-9_-]{0,40}$/i.test(language) && rows.length > 0 && rows.every(row => row && (id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(row.appId) && Array.isArray(row.translations) && row.translations.length > 0 && row.translations.every(t => t && typeof t.id === 'string' && t.id.trim() && typeof t.title === 'string' && typeof t.description === 'string' && Number.isSafeInteger(t.revision) && t.revision >= 0 && typeof t.translatedTitle === 'string' && t.translatedTitle.trim() && typeof t.translatedDescription === 'string')))(",
+                        {
+                          "source": "variable",
+                          "id": "var-prepared-input-save",
+                          "path": [
+                            "changes"
+                          ]
+                        },
+                        ",",
+                        {
+                          "source": "variable",
+                          "id": "var-language",
+                          "path": []
+                        },
+                        ")"
+                      ]
+                    }
+                  },
+                  "steps": [
+                    {
+                      "id": "step-invalid-save",
+                      "kind": "action",
+                      "action": "raise",
+                      "value": {
+                        "literal": {
+                          "code": "CHAT_TOOL_INVALID",
+                          "message": "$text:.save.error.badTranslation"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "otherwise": null
+            },
+            {
+              "id": "step-items-save",
+              "kind": "action",
+              "action": "list",
+              "value": {
+                "literal": []
+              },
+              "output": "var-items-save"
+            },
+            {
+              "id": "step-loop-save",
+              "kind": "foreach",
+              "value": {
+                "expression": [
+                  "((changes) => { const games = new Map(); for(const {appId,translations} of changes) { const entries = games.get(appId) ?? new Map(); for (const entry of translations) { const {id,title,description,revision,translatedTitle,translatedDescription} = entry; const next={id,title,description,revision,translatedTitle,translatedDescription}; if (entries.has(id) && JSON.stringify(entries.get(id)) !== JSON.stringify(next)) throw new Error('Conflicting translations for the same achievement'); entries.set(id,next); } games.set(appId,entries); } return Array.from(games,([appId, entries]) => ({appId, translations:[...entries.values()]})); })(",
+                  {
+                    "source": "variable",
+                    "id": "var-prepared-input-save",
+                    "path": [
+                      "changes"
+                    ]
+                  },
+                  ")"
+                ]
+              },
+              "item": "var-item-save",
+              "index": "var-index-save",
+              "body": [
+                {
+                  "id": "step-write-save",
+                  "kind": "try",
+                  "error": "var-error-save",
+                  "body": [
+                    {
+                      "id": "step-steam-save",
+                      "kind": "action",
+                      "action": "steam-save-translations",
+                      "game": {
+                        "source": "variable",
+                        "id": "var-item-save",
+                        "path": [
+                          "appId"
+                        ]
+                      },
+                      "value": {
+                        "source": "variable",
+                        "id": "var-item-save",
+                        "path": [
+                          "translations"
+                        ]
+                      },
+                      "language": {
+                        "source": "variable",
+                        "id": "var-language",
+                        "path": []
+                      },
+                      "origin": {
+                        "literal": "ai"
+                      },
+                      "output": "var-prepared-save"
+                    },
+                    {
+                      "id": "step-result-staged-save",
                       "kind": "action",
                       "action": "append",
                       "value": {
                         "source": "variable",
-                        "id": "var-items",
+                        "id": "var-items-save",
                         "path": []
                       },
                       "item": {
@@ -307,69 +590,135 @@
                           "({appId:",
                           {
                             "source": "variable",
-                            "id": "var-item",
+                            "id": "var-item-save",
                             "path": [
                               "appId"
                             ]
                           },
-                          ",status:'failed',code:",
-                          {
-                            "source": "variable",
-                            "id": "var-error",
-                            "path": [
-                              "code"
-                            ]
-                          },
-                          ",reason:",
-                          {
-                            "source": "variable",
-                            "id": "var-error",
-                            "path": [
-                              "message"
-                            ]
-                          },
-                          "})"
+                          ",status:'proposed'})"
                         ]
                       },
-                      "output": "var-items"
+                      "output": "var-items-save"
                     }
-                  ]
-                }
-              ],
-              "otherwise": [
-                {
-                  "id": "step-rethrow",
-                  "kind": "action",
-                  "action": "raise",
-                  "value": {
-                    "source": "variable",
-                    "id": "var-error",
-                    "path": []
-                  }
+                  ],
+                  "catch": [
+                    {
+                      "id": "step-catch-save",
+                      "kind": "if",
+                      "branches": [
+                        {
+                          "condition": {
+                            "op": "isTrue",
+                            "left": {
+                              "expression": [
+                                "['ACTION_NOT_WRITTEN','ACTION_INPUT_INVALID','ACTION_WRITE_CONFLICT','ACTION_SOURCE_CHANGED','STEAM_ACHIEVEMENTS_UNAVAILABLE','ACHIEVEMENT_VALUE_INVALID'].includes(",
+                                {
+                                  "source": "variable",
+                                  "id": "var-error-save",
+                                  "path": [
+                                    "code"
+                                  ]
+                                },
+                                ")"
+                              ]
+                            }
+                          },
+                          "steps": [
+                            {
+                              "id": "step-result-failed-save",
+                              "kind": "action",
+                              "action": "append",
+                              "value": {
+                                "source": "variable",
+                                "id": "var-items-save",
+                                "path": []
+                              },
+                              "item": {
+                                "expression": [
+                                  "({appId:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-item-save",
+                                    "path": [
+                                      "appId"
+                                    ]
+                                  },
+                                  ",status:'failed',code:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-save",
+                                    "path": [
+                                      "code"
+                                    ]
+                                  },
+                                  ",reason:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-save",
+                                    "path": [
+                                      "message"
+                                    ]
+                                  },
+                                  "})"
+                                ]
+                              },
+                              "output": "var-items-save"
+                            }
+                          ]
+                        }
+                      ],
+                      "otherwise": [
+                        {
+                          "id": "step-rethrow-save",
+                          "kind": "action",
+                          "action": "raise",
+                          "value": {
+                            "source": "variable",
+                            "id": "var-error-save",
+                            "path": []
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "finally": null
                 }
               ]
+            },
+            {
+              "id": "step-return-save",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "expression": [
+                  "((items) => ({items, changed:0, skipped:0, failed:items.filter(item => item.status === 'failed').length, ...(items.some(item => item.status === 'proposed') ? {confirmationRequired:true} : {})}))(",
+                  {
+                    "source": "variable",
+                    "id": "var-items-save",
+                    "path": []
+                  },
+                  ")"
+                ]
+              }
             }
-          ],
-          "finally": null
+          ]
+        }
+      ],
+      "otherwise": [
+        {
+          "id": "step-invalid-operation",
+          "kind": "action",
+          "action": "raise",
+          "value": {
+            "literal": {
+              "code": "CHAT_TOOL_INVALID",
+              "message": "$text:.error.operation"
+            }
+          }
         }
       ]
-    },
-    {
-      "id": "step-return",
-      "kind": "action",
-      "action": "tool-return",
-      "value": {
-        "expression": [
-          "((items) => ({items, changed:0, skipped:0, failed:items.filter(item => item.status === 'failed').length, ...(items.some(item => item.status === 'proposed') ? {confirmationRequired:true} : {})}))(",
-          {
-            "source": "variable",
-            "id": "var-items",
-            "path": []
-          },
-          ")"
-        ]
-      }
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-7",
+  "presetVersion": 1
 }

@@ -82,7 +82,7 @@
       return String.fromCodePoint(entity[2].toLowerCase() === "x" ? parseInt(entity.slice(3, -1), 16) : parseInt(entity.slice(2, -1), 10));
     });
   }
-  // 后台无 DOMParser；只解析已实测家庭管理页的配置 DIV 和两个 JSON 属性，不执行页面代码
+  // 后台无 DOMParser；只解析已实测家庭管理页的登录身份，不执行页面代码
   function responseAccount(value) {
     try { return accountId(value); }
     catch (error) {
@@ -95,51 +95,23 @@
     if (typeof html !== "string" || html.length > 2_000_000) throw Object.assign(new TypeError("Steam 登录页面响应无效"), { code: "FAMILY_RESPONSE_INVALID" });
     const tag = html.match(/<div\b[^>]*\bid="application_config"[^>]*>/i)?.[0];
     if (!tag) throw Object.assign(new Error("无法读取 Steam 登录配置，请打开商店确认登录后重试"), { code: "FAMILY_LOGIN_REQUIRED" });
-    const attribute = name => {
-      const raw = tag.match(new RegExp('\\b' + name + '="([^"]*)"'))?.[1];
-      if (raw === undefined) throw Object.assign(new TypeError("Steam 登录配置属性缺失"), { code: "FAMILY_RESPONSE_INVALID" });
-      return json(decodeAttribute(raw));
-    };
-    const user = attribute("data-userinfo"), config = attribute("data-store_user_config");
-    if (!user || !config || typeof user !== "object" || typeof config !== "object")
+    const raw = tag.match(/\bdata-userinfo="([^"]*)"/)?.[1];
+    if (raw === undefined) throw Object.assign(new TypeError("Steam 登录配置属性缺失"), { code: "FAMILY_RESPONSE_INVALID" });
+    return userSession(json(decodeAttribute(raw)));
+  }
+  function userSession(user) {
+    if (!user || typeof user !== "object" || Array.isArray(user))
       throw Object.assign(new TypeError("Steam 登录配置结构无效"), { code: "FAMILY_RESPONSE_INVALID" });
-    if (typeof config.webapi_token !== "string" || !config.webapi_token)
-      throw Object.assign(new Error("未检测到 Steam 登录令牌，请打开商店确认登录后重试"), { code: "FAMILY_LOGIN_REQUIRED" });
-    return { accountSteamId: responseAccount(user.steamid), accessToken: config.webapi_token };
-  }
-  function family(data) {
-    const r = data?.response;
-    if (!r || typeof r.is_not_member_of_any_group !== "boolean") throw Object.assign(new TypeError("Steam 家庭组响应无效"), { code: "FAMILY_RESPONSE_INVALID" });
-    if (r.is_not_member_of_any_group) { const error = new Error("您未加入 Steam 家庭组"); error.code = "FAMILY_GROUP_MISSING"; throw error; }
-    if (typeof r.family_groupid !== "string" || !/^\d+$/.test(r.family_groupid) || r.family_groupid === "0" || !Array.isArray(r.family_group?.members) || typeof r.family_group.name !== "string") throw Object.assign(new TypeError("Steam 家庭组数据无效"), { code: "FAMILY_RESPONSE_INVALID" });
-    for (const member of r.family_group.members) responseAccount(member?.steamid);
-    return { id: r.family_groupid, ...r.family_group };
-  }
-  function apps(data) {
-    const values = data?.response?.apps;
-    if (!Array.isArray(values)) throw Object.assign(new TypeError("Steam 共享游戏库响应无效"), { code: "FAMILY_RESPONSE_INVALID" });
-    for (const app of values) {
-      if (!app || !Number.isSafeInteger(app.appid) || app.appid <= 0 || !Array.isArray(app.owner_steamids)) throw Object.assign(new TypeError("Steam 家庭库游戏数据无效"), { code: "FAMILY_RESPONSE_INVALID" });
-      app.owner_steamids.forEach(responseAccount);
-    }
-    return values;
-  }
-  function names(data) {
-    if (!Array.isArray(data?.response?.accounts)) throw Object.assign(new TypeError("Steam 成员昵称响应无效"), { code: "FAMILY_RESPONSE_INVALID" });
-    const out = {};
-    for (const item of data.response.accounts) {
-      const info = item?.public_data;
-      if (!info || typeof info.persona_name !== "string") throw Object.assign(new TypeError("Steam 成员公开信息无效"), { code: "FAMILY_RESPONSE_INVALID" });
-      out[responseAccount(info.steamid)] = info.persona_name;
-    }
-    return out;
+    if (user.logged_in === false)
+      throw Object.assign(new Error("请打开 Steam 商店确认登录后重试"), { code: "FAMILY_LOGIN_REQUIRED" });
+    return { accountSteamId: responseAccount(user.steamid) };
   }
   function build(owner, group, values, nicknames, interval, now) {
     const membersBySteamId = {}, appsById = {};
     group.members.forEach((member, index) => {
       membersBySteamId[member.steamid] = { name: nicknames[member.steamid] || "", number: index + 1, role: Number(member.role) || 0 };
     });
-    for (const app of values) appsById[String(app.appid)] = { appid: app.appid, ownerSteamids: app.owner_steamids,
+    for (const app of values) appsById[String(app.appid)] = { appid: app.appid, name: app.name, ownerSteamids: app.owner_steamids,
       excludeReason: Number(app.exclude_reason) || 0, appType: Number(app.app_type) || 0, acquiredAt: Number(app.rt_time_acquired) || 0 };
     return { version: 1, accountSteamId: owner, familyGroupId: group.id, familyName: group.name,
       updatedAt: now, expiresAt: now + (interval || 86400), membersBySteamId, appsById,
@@ -148,5 +120,5 @@
   /** 共享只读契约与解析；网络、凭据、写缓存只由后台服务持有，旧 v1 缓存仅在归属一致时迁读 */
   root.STFamilyLibrary = Object.freeze({ PREFIX, LEGACY_CACHE, LEGACY_STATE, INTERVALS, SETTINGS_KEYS, hasReleasedSchedule, releasedSettings, ROUTE: "FAMILY_LIBRARY", ALARM: "steam-buff-family-library",
     RETRY_DELAY, RETRY_LIMIT, accountId, settings, seconds, refreshState,
-    normalizeCache, record, documentAccount, session, family, apps, names, build });
+    normalizeCache, record, documentAccount, session, userSession, build });
 })(globalThis);

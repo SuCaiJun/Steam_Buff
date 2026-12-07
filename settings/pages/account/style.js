@@ -2562,8 +2562,144 @@
   `;
 
   function css() {
-    return STYLE;
+    return STYLE + BENEFITS_STYLE;
   }
+
+  const BENEFITS_STYLE = `
+    .account-benefits-slot {
+      container: account-benefits / inline-size;
+      margin: 20px 8px 0;
+      min-width: 0;
+    }
+    .account-benefits {
+      color: var(--st-color-text-primary);
+      font-size: 14px;
+      text-align: start;
+    }
+    .account-benefits [hidden] { display: none; }
+    .benefit-hero {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-height: 136px;
+      overflow: hidden;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--st-color-surface-header-accent) 54%, var(--st-color-surface-deep));
+      color: var(--st-dialog-primary-color);
+    }
+    .benefit-hero > div { width: 63%; padding: 20px 0 20px 27px; }
+    .benefit-hero h2 { margin: 0; color: inherit; font-size: 24px; line-height: 1.25; }
+    .benefit-hero p { margin: 6px 0 9px; font-size: 13px; line-height: 1.6; opacity: .89; }
+    .benefit-hero img {
+      position: absolute;
+      inset: 6% 3% 6% auto;
+      width: 31%;
+      height: 88%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+    .benefit-donate {
+      padding: 3px 0;
+      border: 0;
+      background: transparent;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--st-color-warning-hover-text);
+      font-weight: 600;
+    }
+    .benefit-donate:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .benefit-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 14px 2px; }
+    .benefit-count, .benefit-legend, .benefit-disclaimer { font-size: 12px; color: var(--st-color-text-muted); }
+    .benefit-legend { font-size: 11px; }
+    .benefit-difference { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; min-height: 26px; font-size: 12px; cursor: pointer; }
+    .benefit-difference input { width: 15px; height: 15px; margin: 0; accent-color: var(--st-color-primary); }
+    .benefit-frame { overflow: clip; border: 1px solid var(--st-color-border-light); border-radius: 14px; background: var(--st-dialog-surface); }
+    .benefit-pinned { display: none; }
+    .benefit-table { width: 100%; table-layout: fixed; border-spacing: 0; border-collapse: separate; font-variant-numeric: tabular-nums; }
+    .benefit-group-col { width: 13%; }
+    .benefit-feature-col { width: 32%; }
+    .benefit-table :is(th, td) {
+      padding: 7px 10px;
+      border: 0;
+      border-inline-end: 1px solid var(--st-color-border-light);
+      background: var(--st-dialog-surface);
+      line-height: 1.5;
+      text-align: center;
+      vertical-align: middle;
+      overflow-wrap: anywhere;
+    }
+    .benefit-table tr > :last-child { border-inline-end: 0; }
+    .benefit-table thead th {
+      position: sticky;
+      top: calc(0px - var(--settings-content-top));
+      z-index: 2;
+      height: 122px;
+      background: color-mix(in srgb, var(--st-dialog-surface) 92%, var(--st-color-steam-blue));
+      border-block-end: 1px solid var(--st-color-border-normal);
+    }
+    .benefit-tier-level, .benefit-tier-summary, .benefit-qualifier { display: block; font-size: 12px; font-weight: 400; }
+    .benefit-tier-level, .benefit-tier-summary, .benefit-mark, .benefit-unavailable { color: var(--st-color-text-muted); }
+    .benefit-tier-name { display: block; margin: 5px 0; font-size: 24px; line-height: 1.3; }
+    .benefit-table tbody tr > * { height: 43px; border-top: 1px solid var(--st-color-border-light); }
+    .benefit-table tbody + tbody tr:first-of-type > * { border-top-color: var(--st-color-border-normal); }
+    .benefit-table .benefit-feature, .benefit-table thead th:nth-child(2), .benefit-upcoming td {
+      padding-inline-start: 16px;
+      text-align: start;
+    }
+    .benefit-feature { font-weight: 400; }
+    .benefit-group { font-size: 13px; font-weight: 650; }
+    .benefit-table tbody tr:hover :is(.benefit-feature, td) { background: var(--st-color-surface-subtle); }
+    .benefit-mark { font-size: 17px; }
+    .benefit-amount { font-weight: 600; }
+    .benefit-upcoming td, .benefit-unavailable { font-size: 13px; color: var(--st-color-text-muted); }
+    .benefit-table tbody:last-child th:first-child { border-end-start-radius: 13px; }
+    .benefit-table tbody:last-child tr:last-child td:last-child { border-end-end-radius: 13px; }
+    .benefit-disclaimer { margin: 10px 2px 0; font-size: 11px; line-height: 1.6; }
+    .benefit-sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+    .account-benefits :is(button, input, .benefit-scroll):focus-visible { outline: 2px solid var(--st-color-steam-blue); outline-offset: 2px; }
+    .benefit-frame:has(> .benefit-scroll:focus-visible) { outline: 2px solid var(--st-color-steam-blue); }
+    .benefit-hero button:focus-visible { outline-color: var(--st-color-warning-hover-text); }
+    @container account-benefits (max-width: 655px) {
+      .benefit-hero { min-height: 120px; }
+      .benefit-hero > div { padding-inline-start: 18px; }
+      .benefit-frame { display: grid; grid-template-columns: minmax(0, 1fr); isolation: isolate; }
+      .benefit-scroll { grid-area: 1 / 1; overflow-x: auto; overscroll-behavior-x: contain; }
+      .benefit-pinned {
+        display: block;
+        grid-area: 1 / 1;
+        align-self: start;
+        position: sticky;
+        top: calc(0px - var(--settings-content-top));
+        z-index: 2;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .benefit-table { --benefit-group-width: 77px; min-width: 574px; }
+      .benefit-group-col { width: var(--benefit-group-width); }
+      .benefit-feature-col { width: 155px; }
+      .benefit-table :is(.benefit-group, thead th:first-child) { position: sticky; left: 0; z-index: 1; }
+      .benefit-table :is(.benefit-feature, thead th:nth-child(2)) { position: sticky; left: var(--benefit-group-width); z-index: 1; padding-inline-start: 8px; }
+      .benefit-table thead :is(th:first-child, th:nth-child(2)) { z-index: 3; }
+      .benefit-table thead th { top: auto; height: 108px; }
+      .benefit-tier-name { font-size: 21px; }
+      .benefit-table :is(th, td) { padding: 7px 5px; }
+    }
+    @container account-benefits (max-width: 440px) {
+      .benefit-hero { min-height: 106px; }
+      .benefit-hero > div { padding: 14px 0 14px 15px; }
+      .benefit-hero h2 { font-size: 21px; }
+      .benefit-hero p { font-size: 12px; }
+      .benefit-toolbar { gap: 6px 10px; padding: 10px 0; }
+      .benefit-table { --benefit-group-width: 64px; min-width: 510px; }
+      .benefit-feature-col { width: 112px; }
+      .benefit-table :is(.benefit-group, .benefit-qualifier) { font-size: 11px; }
+    }
+    @container account-benefits (max-width: 360px) {
+      .benefit-table { min-width: 454px; }
+      .benefit-feature-col { width: 105px; }
+    }
+  `;
 
   const api = Object.freeze({ css });
   root.STSettingsAccountStyle = api;

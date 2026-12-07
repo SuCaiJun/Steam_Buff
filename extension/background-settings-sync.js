@@ -24,6 +24,7 @@
   const ALARM = "steam-buff-settings-cloud";
   const JITTER_ALARM = "steam-buff-settings-cloud-jitter";
   const DAV_TEST_KEY = "steamBuffSettingsCloudDavTest";
+  const SETTINGS_TABS = "steamBuffSettingsCenterTabs";
   const PERIOD_MIN = 5;
   const JITTER_MAX_MS = 20 * 1000;
   const MIN_ALARM_GAP_MS = 4 * 60 * 1000;
@@ -41,7 +42,8 @@
   let editClock = 0;
   let migrated = false;
   let debounceTimer = 0;
-  let settingsOpen = 0;
+  let settingsTabs;
+  let tabChanges = Promise.resolve();
   let lastPrompt = "";
 
   function auto(input) {
@@ -84,6 +86,7 @@
     }
     const ctx = {
       channel, session, userId: who.userId, sessionKey: who.sessionKey, operationId: input.operationId,
+      beforeSystemWrite: input.beforeSystemWrite,
       async check() {
         const [{ channel: actual, meta }, current] = await Promise.all([cloud.readChannel(), identity()]);
         if (current.sessionKey !== who.sessionKey || current.userId !== who.userId) {
@@ -111,9 +114,10 @@
     });
   }
 
-  function commitChannel(ctx, update) {
+  function commitChannel(ctx, update, { finish = false } = {}) {
     return serialMeta(async () => {
       await ctx.check();
+      if (!finish) await ctx.beforeSystemWrite?.();
       const channel = { ...update, id: root.crypto.randomUUID(), userId: ctx.userId, session: ctx.session };
       await cloud.saveChannel(channel);
       lastPrompt = "";
@@ -168,30 +172,32 @@
     });
   }
 
-  function settingsTab(tab) {
-    return String(tab.url || "").split(/[?#]/, 1)[0] === root.chrome.runtime.getURL("settings/center.html");
-  }
-
-  // 手动操作由发起它的设置窗口显示回执；后台继续沿用商店/社区的冲突通知范围
+  // 私有消息只发给已登记的设置文档；网页通知沿用商店与社区的范围。
   async function notifyPrompt(payload, key, operationId) {
-    if (lastPrompt === key || !root.chrome.tabs?.query) return;
+    if (lastPrompt === key || !root.chrome.tabs?.sendMessage) return;
+    const message = { type: "SETTINGS_CLOUD_PROMPT", ...payload };
     try {
+      for (const [tabId, documentId] of Array.from(await readSettingsTabs()).reverse()) {
+        try {
+          const reply = await root.chrome.tabs.sendMessage(tabId, message, { documentId });
+          if (reply?.received !== true) continue;
+          lastPrompt = key;
+          return;
+        } catch (error) {
+          log.warn("settings-cloud-private-prompt-delivery-failed", "设置页云同步提示投递失败", { error, tabId, operationId });
+        }
+      }
       const tabs = await tabsCall(done => root.chrome.tabs.query({ url: [
-        root.chrome.runtime.getURL("settings/center.html"), "https://store.steampowered.com/*",
-        "https://checkout.steampowered.com/*", "https://steamcommunity.com/*", "https://*.steamcommunity.com/*",
+        "https://store.steampowered.com/*", "https://checkout.steampowered.com/*",
+        "https://steamcommunity.com/*", "https://*.steamcommunity.com/*",
       ] }, done));
       const candidates = tabs.filter(tab => Number.isInteger(tab.id) && tab.id >= 0);
-      const target = candidates.find(settingsTab) || candidates.find(tab => tab.active) || candidates[0];
+      const target = candidates.find(tab => tab.active) || candidates[0];
       if (!target) return;
-      const privateTab = settingsTab(target);
-      if (!privateTab) {
-        await tabsCall(done => root.chrome.scripting.executeScript({ target: { tabId: target.id }, files: PROMPT_FILES }, done));
-      }
-      const message = privateTab ? payload : { kind: payload.kind };
-      await tabsCall(done => root.chrome.tabs.sendMessage(target.id, { type: "SETTINGS_CLOUD_PROMPT", ...message }, done));
-      lastPrompt = key;
+      await tabsCall(done => root.chrome.scripting.executeScript({ target: { tabId: target.id }, files: PROMPT_FILES }, done));
+      const reply = await root.chrome.tabs.sendMessage(target.id, { type: message.type, kind: payload.kind });
+      if (reply?.received === true) lastPrompt = key;
     } catch (error) {
-      // 备份状态已保存，打开设置仍可处理。页面关闭只影响当次投递
       log.warn("settings-cloud-prompt-delivery-failed", "云同步提示投递失败", { error, operationId });
     }
   }
@@ -222,6 +228,7 @@
     return async () => {
       await ctx.check();
       if (editClock !== atEdit) throw cloud.error("local-changed", "云同步期间本机数据已变化");
+      await ctx.beforeSystemWrite?.();
     };
   }
 
@@ -326,8 +333,7 @@
     await store.cloudApply(ctx.userId, plan.changes);
     const status = await synced(ctx, result.saved, atEdit, "upload");
     if (input.action !== "enable" || !initial.recovery) return status;
-    const recovery = input.embedded ? { pendingRecoveryId: initial.recovery.kid } : { recovery: initial.recovery };
-    return { ...status, ...recovery, channelId: ctx.channel.id };
+    return { ...status, recovery: initial.recovery, channelId: ctx.channel.id };
   }
 
   async function sync(ctx, adapter, input) {
@@ -472,22 +478,18 @@
 
   function ensureRecoveryOwner(input, userId) {
     if (input.recovery?.owner === userId) return;
-    if (input.embedded && typeof input.recovery?.owner !== "string") throw vault.invalid();
-    throw cloud.error(input.embedded ? "vault-recovery-owner" : "owner-changed", "所选恢复文件属于其他账号");
+    throw cloud.error("owner-changed", "所选恢复文件属于其他账号");
   }
 
   async function applyRestore(input, reader, opened, guard, source) {
     await guard();
+    await input.beforeSystemWrite?.();
     const settings = await data.unpackSettings(opened.data.settings);
     const store = root.STAchievementTranslationStore;
     const plan = await data.achievementPlan(reader, opened.header, {}, opened.data.achievements, "use-cloud", guard);
     await guard();
     if (source) await vault.rememberRestore(source, opened);
     const channel = source ? source.channel : (await cloud.readChannel()).channel;
-    if (input.embedded && !source) {
-      const currentId = channel && channel.session === input.expectedSession ? channel.id : null;
-      if (currentId !== input.channelId) throw cloud.error("channel-changed", "备份位置已变化，请重新操作");
-    }
     if (channel?.enabled) {
       const ctx = source ?? await context({ ...input, channelId: channel.id }, { allowDisabled: true, requirePermission: false });
       await commitChannel(ctx, { ...ctx.channel, enabled: false });
@@ -517,7 +519,6 @@
     const reader = data.archiveReader(input.archive);
     const { document } = input.archive;
     const fromFile = input.recovery !== undefined;
-    if (input.embedded && fromFile && started.userId) ensureRecoveryOwner(input, started.userId);
     const { owner, device } = fromFile
       ? { owner: input.recovery?.owner, device: await vault.recoveryDevice(input.recovery) }
       : await vault.findArchiveDevice(document, started.userId);
@@ -548,9 +549,10 @@
 
   async function deleteBackup(ctx, adapter, input) {
     const remote = await adapter.check();
+    await ctx.beforeSystemWrite?.();
     if (remote.exists) await adapter.remove(remote.revision);
     try {
-      await commitChannel(ctx, { provider: ctx.channel.provider, dav: ctx.channel.dav ?? null, enabled: false });
+      await commitChannel(ctx, { provider: ctx.channel.provider, dav: ctx.channel.dav ?? null, enabled: false }, { finish: true });
     } catch (cause) {
       throw Object.assign(new Error("远端备份已删除，本机同步状态更新失败", { cause }),
         { code: "delete-partial", cloudCleared: true });
@@ -585,6 +587,7 @@
       if (input.action === "restore-archive") return await restoreArchive(input);
       ctx = await context(input, { allowDisabled: CONFIG_ACTIONS.includes(input.action), requirePermission: input.action !== "disable" });
       if (!ctx) return { success: true, skipped: true, reason: "unavailable" };
+      if (input.settingsClosed && !(await ctx.check()).dirty) return { success: true, skipped: true, reason: "clean" };
       if (input.action === "restore-remote") return await restoreRemote(ctx, input);
       if (input.action === "device-status") return await deviceStatus(ctx);
       if (input.action === "new-recovery" && Object.hasOwn(input, "recoveryId")) {
@@ -712,6 +715,7 @@
     waiting += 1;
     const after = async () => {
       try {
+        await request.beforeSystemWrite?.();
         return await execute(request);
       } finally {
         waiting -= 1;
@@ -729,13 +733,76 @@
     }, DEBOUNCE_MS);
   }
 
+  async function readSettingsTabs() {
+    if (!settingsTabs) {
+      const saved = await root.chrome.storage.session.get(SETTINGS_TABS);
+      settingsTabs ??= new Map(saved[SETTINGS_TABS] || []);
+    }
+    return settingsTabs;
+  }
+
+  // 用浏览器提供的文档 ID 定位设置页，会话存储保留后台休眠前的标签状态。
+  function changeSettingsTab(tabId, documentId, expected) {
+    const update = async () => {
+      const tabs = await readSettingsTabs();
+      const current = tabs.get(tabId);
+      if (current === documentId || (expected !== undefined && current !== expected)) return;
+      if (documentId && (await probeSettingsPage(tabId, { documentId }))?.ready !== true) {
+        throw new Error("设置文档未响应就绪探测");
+      }
+      const next = new Map(tabs);
+      if (documentId) next.set(tabId, documentId);
+      else next.delete(tabId);
+      await root.chrome.storage.session.set({ [SETTINGS_TABS]: Array.from(next) });
+      settingsTabs = next;
+      if (!documentId && next.size === 0) {
+        if (debounceTimer) root.clearTimeout(debounceTimer);
+        debounceTimer = 0;
+        // 保存已经入队时，先完成待同步标记，再由现有串行同步队列接手
+        await metaWrites;
+        void run({ reason: "debounce", settingsClosed: true });
+      }
+    };
+    tabChanges = tabChanges.then(update, update);
+    return tabChanges;
+  }
+
+  function probeSettingsPage(tabId, target) {
+    return root.chrome.tabs.sendMessage(tabId, { type: "SETTINGS_CENTER_PROBE" }, target);
+  }
+
+  function registerSettingsPage(tabId, documentId) {
+    return changeSettingsTab(tabId, documentId);
+  }
+
+  async function verifySettingsTab(tabId) {
+    const documentId = (await readSettingsTabs()).get(tabId);
+    if (!documentId) return;
+    try {
+      if ((await probeSettingsPage(tabId, { frameId: 0 }))?.ready === true) return;
+    } catch (error) {
+      if (error.message !== "Could not establish connection. Receiving end does not exist.") throw error;
+    }
+    await changeSettingsTab(tabId, undefined, documentId);
+  }
+
+  function observeSettingsTab(tabId, operation) {
+    void operation.catch(error => log.error("settings-center-tab-tracking-failed", "记录独立设置页状态失败", { tabId, error }));
+  }
+
+  root.chrome.tabs?.onUpdated?.addListener((tabId, change) => {
+    if (change.status !== "complete" || (settingsTabs && !settingsTabs.has(tabId))) return;
+    observeSettingsTab(tabId, verifySettingsTab(tabId));
+  });
+  root.chrome.tabs?.onRemoved?.addListener(tabId => observeSettingsTab(tabId, changeSettingsTab(tabId)));
+
   function trackChange() {
     editClock += 1;
     return serialMeta(async () => {
       const { channel, meta } = await cloud.readChannel();
       if (!channel?.enabled) return;
       await cloud.saveMeta(channel.id, { ...meta, dirty: true, editSeq: meta.editSeq + 1 });
-      if (settingsOpen > 0) scheduleDebounce();
+      if ((await readSettingsTabs()).size > 0) scheduleDebounce();
     });
   }
 
@@ -753,24 +820,22 @@
   const ACTIONS = ["sync", "use-cloud", "use-local", "restore-archive", ...CONFIG_ACTIONS];
 
   /** 由消息路由验证来源。凭据只用于显式配置，不进入状态回复、日志或提示 */
-  async function handleMessage(request, sender, sendResponse, { embedded = false } = {}) {
-    const { action = "sync", reason = "manual", settingsClosed, channelId, provider, consent, dav, ticket, operationId, expectedSession } = request;
+  async function handleMessage(request, _sender, sendResponse) {
+    const { action = "sync", reason = "manual", channelId, provider, consent, dav, ticket, operationId, expectedSession } = request;
     if (!ACTIONS.includes(action)) {
       sendResponse({ success: false, error: "云同步操作无效" });
       return;
     }
-    if ((CONFIG_ACTIONS.includes(action) || (embedded && action === "sync"))
+    if (CONFIG_ACTIONS.includes(action)
       && (!Object.hasOwn(request, "channelId") || !cloud.HASH.test(expectedSession))) {
       sendResponse({ success: false, code: "owner-changed", error: "当前登录状态已变化，请重新打开设置" });
       return;
     }
-    if (reason === "open-settings") settingsOpen += 1;
-    if (settingsClosed === true && settingsOpen > 0) settingsOpen -= 1;
     const privateFiles = action === "approve-device" ? { pair: request.pair }
       : (action === "recovery-saved" || (action === "new-recovery" && Object.hasOwn(request, "recoveryId"))) ? { recoveryId: request.recoveryId }
       : (action === "recover-device" || action === "restore-remote") ? { recovery: request.recovery }
         : action === "restore-archive" ? { recovery: request.recovery, archive: request.archive } : {};
-    sendResponse(await run({ action, reason, settingsClosed, provider, consent, dav, ticket, operationId, embedded,
+    sendResponse(await run({ action, reason, provider, consent, dav, ticket, operationId,
       ...privateFiles,
       ...(Object.hasOwn(request, "channelId") && { channelId }),
       ...(Object.hasOwn(request, "expectedSession") && { expectedSession }),
@@ -795,5 +860,5 @@
   root.chrome.runtime.onStartup.addListener(() => { void run({ reason: "startup" }); });
   void run({ action: "migrate", reason: "startup" });
 
-  root.STBackgroundSettingsSync = Object.freeze({ ready: true, handleMessage, run, achievementEdited });
+  root.STBackgroundSettingsSync = Object.freeze({ ready: true, handleMessage, registerSettingsPage, run, achievementEdited });
 })(globalThis);

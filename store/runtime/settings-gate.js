@@ -155,6 +155,10 @@
   /** 一次读取可能包含后续事件的设置；比较整份快照的实际变化，避免漏掉并发变更。 */
   function applySettingsChange(keys, reason) {
     refreshQueue = refreshQueue.then(async () => {
+      if (keys.some(key => key.startsWith(SEARCH_SUGGESTION_PREFIX))) {
+        await api.features.searchSuggestions?.refreshOptions();
+        if (keys.every(key => key.startsWith(SEARCH_SUGGESTION_PREFIX))) return;
+      }
       if (!planChange(keys).load) return;
       const previous = settings;
       await load();

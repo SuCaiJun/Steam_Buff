@@ -1,7 +1,11 @@
 {
-  ".name": "查詢 Steam 個人檔案",
-  ".note": "透過 Steam Web API 依 SteamID64 讀取暱稱、頭像、個人頁面與可見的上線狀態。",
-  ".description": "透過 Steam Web API 依 SteamID64 讀取暱稱、頭像、個人頁面與可見的上線狀態。",
-  ".variables.result": "查詢結果",
-  ".parameters.steamId": "SteamID64 字串。省略時使用目前登入的 Steam 帳號。"
+  ".name": "查詢 Steam 遊戲評論",
+  ".note": "按 AppID 查詢近期評論，可按好評、負評和語言篩選。預設讀取 Steam 購買玩家的最新評論並排除異常活動。總評分在全部評論的第一頁提供。取得 nextCursor 時可用相同篩選查看下一頁。",
+  ".description": "按 AppID 查詢近期評論，可按好評、負評和語言篩選。預設讀取 Steam 購買玩家的最新評論並排除異常活動。總評分在全部評論的第一頁提供。取得 nextCursor 時可用相同篩選查看下一頁。",
+  ".parameters.appId": "要查詢的 Steam 遊戲 AppID。",
+  ".parameters.reviewType": "可填 all、positive 或 negative，預設 all。",
+  ".parameters.language": "Steam API 語言代碼，例如 tchinese、english。預設 all。",
+  ".parameters.cursor": "下一頁使用上次的 nextCursor。第一頁可省略。",
+  ".parameters.limit": "每頁 1 到 100 筆，預設 20 筆。",
+  ".variables.result": "查詢結果"
 }

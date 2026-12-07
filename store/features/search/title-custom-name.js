@@ -347,7 +347,7 @@
     const startedAt = Date.now();
     log.info("title-custom-name-load-start", "开始读取商店标题中文名", { appid });
     try {
-      const body = await authedPost(namesUrl(true), { appids: [appid] }, edit ? editorOptions(edit) : {});
+      const body = await authedPost(namesUrl(Boolean(edit)), { appids: [appid] }, edit ? editorOptions(edit) : {});
       if (edit) await guardEditor(edit);
       const data = decorateName(Array.isArray(body?.data) ? body.data[0] : null);
       log.info("title-custom-name-load-success", "商店标题中文名读取完成", {

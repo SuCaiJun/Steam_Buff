@@ -16,6 +16,12 @@
   const name = (item) => tr(item.nameKey, item.name);
   const optionNames = (item) => (item.options || []).map(option => tr(option.labelKey, option.label));
 
+  const featureAliases = {
+    "library-sort-title": ["改名", "庫改名", "Rename"],
+    "store-title-custom-name": ["改名", "商店改名", "Rename"],
+    "download-auto-shutdown": ["下载关机", "下載關機"],
+  };
+
   function attr(attribute, key) {
     return `[${attribute}="${CSS.escape(String(key))}"]`;
   }
@@ -35,16 +41,6 @@
     add(title, selector);
     return (text, target, options = {}) => add(text, target, { ...options, path: [title] });
   }
-
-  const automationTabs = [
-    ["workflows", "workflow_ui_workflows", "工作流"],
-    ["prompts", "workflow_ui_prompts", "提示词"],
-    ["tools", "workflow_ai_tools_tab", "AI 工具"],
-    ["libraries", "workflow_libraries_tab", "自定义库"],
-    ["triggers", "workflow_ui_triggers", "触发器"],
-    ["site-permissions", "workflow_site_permissions", "域名授权"],
-    ["history", "workflow_ui_run_history", "运行记录"],
-  ];
 
   const taskScenes = {
     "game-name": ["seed_prompt_P_1_name", "手动游戏改名"],
@@ -80,7 +76,7 @@
 
   function panelFields(add, item, catalog) {
     if (item.panel === "search-suggestion") {
-      fields(add, catalog.searchSuggestionFields(), "data-search-suggestion");
+      fields(add, root.STSettingsDirectory.panel("search"), "data-search-suggestion");
     }
     if (item.panel === "game-links") {
       add(tr("gameLinks.layout", "排版"), ".game-links-layout", { fallback: "[data-game-links-panel]" });
@@ -110,18 +106,24 @@
 
   // 自绘表单沿用实际字段定义和 DOM 锚点；选择方式等条件不满足时定位到对应控件
   const custom = {
-    "extension-settings"(add) {
+    general(add) {
       section(add, "settings.uiLocale.title", "界面语言", ".ui-locale-card")(
         tr("settings.uiLocale.label", "显示语言"), "[data-ui-locale]", { row: true, aliases: ["语言 Language"] },
       );
       section(add, "settings.updateCheck.title", "扩展更新", ".update-check-card")(
         tr("settings.updateCheck.frequency", "检查更新频率"), "[data-update-hours]", { row: true, aliases: ["自动更新"] },
       );
+      add(tr("settings.theme.label", "主题"), "[data-theme-choice]", { row: true, aliases: ["浅色 深色 Theme"] });
+    },
+    "sync-backup"(add) {
       const title = tr("settings.cloud.title", "设置云同步");
       add(title, null, { cloud: "card", aliases: ["云备份 Cloud sync"] });
       for (const [id, key, label, aliases] of root.STSettingsCloudUi.searchFields) {
         add(tr(key, label), null, { cloud: id, path: [title], aliases });
       }
+      const backup = section(add, "about.card.backup.title", "设置备份", '[data-about-action="settings-backup"]');
+      backup(tr("common.export", "导出"), ".about-settings-export", { aliases: ["导出设置"] });
+      backup(tr("common.import", "导入"), ".about-settings-import", { aliases: ["导入设置"] });
     },
     "review-filter"(add, catalog) {
       const rules = section(add, "settings.reviewFilter.rule.title", "过滤规则", ".review-rule-card");
@@ -129,7 +131,7 @@
       rules(tr("settings.reviewFilter.rule.content", "屏蔽内容"), "[data-review-rule-value]", { aliases: ["关键词 正则"], fallback: "[data-review-reload]" });
       const conditions = tr("settings.reviewFilter.conditions.title", "附加条件");
       fields((label, selector, options) => add(label, selector, { ...options, path: [conditions], fallback: "[data-review-reload]" }),
-        catalog.reviewFilterFields(), "data-review-filter");
+        root.STSettingsDirectory.panel("review"), "data-review-filter");
     },
     translate(add, catalog) {
       const selection = new Set(["selection", "selectionTrigger", "selectionAction", "selectionClose", "selectionService"]);
@@ -139,7 +141,7 @@
         selection: tr("settings.translate.selection", "划词翻译"),
         news: tr("settings.translate.newsPopup", "Steam 新闻弹窗翻译"),
       };
-      for (const field of catalog.translateFields()) {
+      for (const field of root.STSettingsDirectory.panel("translate")) {
         const path = [titles[selection.has(field.key) ? "selection" : news.has(field.key) ? "news" : "page"]];
         fields((label, selector, options) => add(label, selector, { ...options, path }), [field], "data-translate-row", {
           fallback: (entry) => entry.showWhen?.key ? attr("data-translate-row", entry.showWhen.key)
@@ -165,7 +167,7 @@
       section(add, "settings_ai_entry_section", "对话入口", "[data-ai-chat-form]");
       const services = "[data-ai-card] section:has(> .ai-service-list)";
       const title = tr("settings_ai_services_section", "服务列表");
-      add(title, services, { fallback });
+      add(title, services, { fallback, jump: "ai-service-list" });
       add(tr("settings.ai.add", "＋ 添加 AI 服务"), '[data-ai-action="new"]', { fallback, path: [title] });
       // 编辑字段属于各自的连接和模型，由用户从服务列表选定编辑对象
       for (const [group, items] of aiEditorGroups) {
@@ -176,16 +178,15 @@
     },
     "third-party-services"(add, catalog) {
       const title = tr("settings.feature.third-party-services.name", "数据服务配置");
-      const all = catalog.thirdPartyServicesFields();
+      const all = root.STSettingsDirectory.panel("third-party");
       fields((label, selector, options) => add(label, selector, { ...options, path: [title] }),
         all.filter(field => field.key !== "steamWebApiKey"), "data-third-party-services");
       const steam = section(add, "settings.thirdParty.steamSection", "Steam 相关", "[data-steam-key-frame-host]");
       steam(root.STSettingsFields.label(all.find(field => field.key === "steamWebApiKey")),
         "[data-steam-key-frame-host]", { aliases: ["Steam API Key", "Steam 密钥"] });
-      add(tr("settings.thirdParty.title", "第三方扩展"), "[data-settings-search-third-party-extensions]");
     },
     automation(add) {
-      for (const [tab, key, label] of automationTabs) add(tr(key, label), `#aw-tab-${tab}`, { tab });
+      for (const [tab, key, label] of root.STSettingsDirectory.automationTabs()) add(tr(key, label), `#aw-tab-${tab}`, { tab });
     },
     about(add) {
       add(tr("about.update.checkTitle", "检查更新"), ".about-check");
@@ -193,9 +194,6 @@
       logs(tr("about.debug.title", "开启日志"), ".about-debug-toggle", { aliases: ["调试日志 诊断日志"] });
       logs(tr("about.card.logs.export", "导出日志"), ".about-log-export");
       logs(tr("about.card.logs.clear", "清空日志"), ".about-log-clear");
-      const backup = section(add, "about.card.backup.title", "设置备份", '[data-about-action="settings-backup"]');
-      backup(tr("common.export", "导出"), ".about-settings-export", { aliases: ["导出设置"] });
-      backup(tr("common.import", "导入"), ".about-settings-import", { aliases: ["导入设置"] });
       add(tr("about.card.versionLog.title", "版本日志"), '[data-about-action="version-log"]');
     },
   };
@@ -207,10 +205,7 @@
         : { selector: `[data-ai-chat-form] ${attr("name", item.id)}`, row: true, path: [tr("settings_ai_entry_section", "对话入口")] };
     }
     if (cat.kind === "review-filter") return { selector: feature(item.id), fallback: "[data-review-reload]" };
-    if (item.id === "purchase-history-classifier") {
-      return { selector: feature(item.id), path: [tr("settings.thirdParty.title", "第三方扩展")] };
-    }
-    return { selector: feature(item.id), fallback: item.visibleInLibraryNameMode && feature(root.STConfig.libraryNameMode.key) };
+    return { selector: feature(item.id) };
   }
 
   /** 从目录创建当前语言的搜索条目，仅使用显示名、选项文字和预先声明的定位目标 */
@@ -225,18 +220,21 @@
           search: [label, ...aliases, breadcrumb, ...path].join(" "), ...target });
       };
       add(title, null, { aliases: [cat.name] });
-      const visit = (items, path) => {
-        for (const item of items) {
+      for (const block of cat.blocks) {
+        const path = block.title ? [tr("settings.nav.block." + block.key, block.title)] : [];
+        for (const item of block.items) {
           const label = name(item);
-          const { selector, path: itemPath = path, ...target } = featureTarget(cat, item);
-          add(label, selector, { path: itemPath, aliases: [item.name, ...optionNames(item)], ...target });
-          const parents = [...itemPath, label];
+          const target = featureTarget(cat, item);
+          const itemPath = target.path || path;
+          const source = item.source;
+          const aliases = [item.name, item.searchName || "", tr(item.searchNameKey, item.searchName || ""),
+            source.name, tr(source.nameKey, source.name), ...optionNames(item), ...(featureAliases[item.id] || [])];
+          add(label, target.selector, { ...target, path: itemPath, aliases, jump: item.id });
           panelFields((text, selector, { path: nested = [], ...options } = {}) =>
-            add(text, selector, { ...options, path: [...parents, ...nested] }), item, catalog);
-          visit(item.children || [], parents);
+            add(text, selector, { ...options, path: [...itemPath, label, ...nested], aliases: [...aliases, ...(options.aliases || [])] }),
+          item, catalog);
         }
-      };
-      visit(cat.items || [], []);
+      }
       if (Object.hasOwn(custom, cat.id)) custom[cat.id](add, catalog);
     }
     return entries;

@@ -1,8 +1,13 @@
 {
-  ".name": "自分の Steam ライセンス履歴を調べる",
-  ".note": "ログイン中の Steam ストアアカウントのライセンス取得日、名前と取得方法を取得します。次のページには nextStart を使用します。",
-  ".description": "ログイン中の Steam ストアアカウントのライセンス取得日、名前と取得方法を取得します。次のページには nextStart を使用します。",
-  ".variables.result": "検索結果",
-  ".parameters.start": "0 始まりの取得位置。次のページには前回の nextStart を指定します。",
-  ".parameters.limit": "1 ページあたり 1～100 件。既定は 25 件です。"
+  ".name": "Steam 無料ライセンス",
+  ".note": "eligibility — Steam 無料ライセンスの取得可否を確認 · claim — Steam 無料ライセンスを取得",
+  ".description": "eligibility — Steam 無料ライセンスの取得可否を確認. 現在の Steam アカウントが無料ライセンスを取得できるか確認します。ログイン済みのストアのゲームページを開いてください。\nclaim — Steam 無料ライセンスを取得. 承認後に確認済みの無料パッケージを取得し、所有状態を確認します。",
+  ".parameters.operation": "eligibility / claim",
+  ".parameters.appId": "数値の AppID。無料ライセンスでは AppID または URL を指定します。",
+  ".parameters.url": "Steam ストアの公式商品ページの URL。",
+  ".parameters.packageId": "Steam のパッケージ ID。",
+  ".variables.operation": "操作",
+  ".eligibility.variables.result": "結果 · eligibility",
+  ".claim.variables.result": "結果 · claim",
+  ".error.operation": "有効な操作を選択してください。"
 }

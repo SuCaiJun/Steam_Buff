@@ -62,6 +62,40 @@
     await syncCloudCard();
   }
 
+  let systemAccountStarted = false;
+  async function systemAccount(shadow, ctx) {
+    const id = new URLSearchParams(root.location.search).get("systemAccount");
+    if (!id || systemAccountStarted) return;
+    systemAccountStarted = true;
+    const request = async (action, result) => {
+      const reply = await root.STMessageBus.request({ type: "SYSTEM_SETTINGS_ACCOUNT", id, action, result }, { expectSuccess: true });
+      return reply.value;
+    };
+    const { action, expectedAccount } = await request("read");
+    const { userId, auth: currentAuth } = await ctx.storage.getAuthIdentity({ strict: true });
+    if (expectedAccount.userId !== userId || expectedAccount.session !== await root.STAuthSession.fingerprint(currentAuth)) {
+      await request("done", "session-changed");
+      return;
+    }
+    if (action === "profile") {
+      await root.chrome.tabs.create({ url: api.urls.account, active: true });
+      await request("done", "ok");
+      return;
+    }
+    if (action === "logout") {
+      const result = await auth.logout(shadow, ctx, { stopPoll: deviceLogin.stopPoll, clearCopyTimer: deviceLogin.clearCopyTimer,
+        expectedAccount, refresh: () => ctx.refresh("account") });
+      const current = await ctx.storage.getAuthIdentity({ strict: true });
+      await request("done", root.STAuthSession.authKey(current.auth) || result === false ? "error"
+        : result?.remoteLogoutSucceeded === false ? "local-only" : "ok");
+      return;
+    }
+    if (action !== "login") throw new TypeError("账号操作无效");
+    await deviceLogin.start(shadow, ctx);
+    // 验证码留给账号页原有的登录生命周期。对话只确认授权步骤已打开。
+    await request("done", rt.device ? "opened" : "error");
+  }
+
   async function onOpen(shadow, ctx) {
     const before = JSON.stringify(rt.auth || null);
     await auth.load(ctx);
@@ -77,6 +111,7 @@
         });
       });
     }
+    await systemAccount(shadow, ctx);
   }
 
   pages.register({

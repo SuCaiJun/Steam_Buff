@@ -28,20 +28,30 @@
   ]);
   const log = STLoggerFactory.createLogger("settings", "ai-chat");
   const params = new URL(location.href).searchParams;
+  let requestedThread = params.get("thread");
   const desktop = params.get("layout") === "desktop";
   const web = params.get("layout") === "web";
   const pane = desktop || web;
   const welcome = byId("welcome");
+  const suggestions = byId("suggestions"), suggestionFailures = byId("suggestion-failures");
+  const welcomeStatus = byId("welcome-status");
+  const recommendationSurface = welcomeSurface();
+  const settingsPanel = recommendationSurface === "settings-center" && window.parent.location.pathname === "/settings/center.html";
+  const retainsDrafts = desktop || settingsPanel;
+  const historySwitchStatus = settingsPanel ? byId("history-switch-status") : null;
   const heading = document.querySelector("header > h1"), welcomeTitle = welcome.querySelector("h2");
   const drafts = new Map();
   let name = STConfig.aiChatName;
   let nicknameChanged = false;
   let userAvatar, avatarPort;
+  let suggestionPort, suggestionListener;
+  let guidance;
   document.documentElement.classList.toggle("desktop-chat", desktop);
   document.documentElement.classList.toggle("web-chat", web);
   const rawApp = Number(params.get("appId"));
   const appId = Number.isSafeInteger(rawApp) && rawApp > 0 && rawApp <= 0xffffffff ? rawApp : undefined;
   let port, pending, thread, sequence = 0;
+  let conversationLoad, canReloadConversation = false;
   let toolSyncVersion = 0, savingTool = false;
   let toolOptions = [];
   let sendShortcutChanged = false, sendWithCtrl = true;
@@ -51,7 +61,7 @@
   let servicesReadFailed = false;
   let modelSelection;
   let searchSettings = { provider: "", invalid: false }, searchSettingsChanged = false;
-  let failedTurn;
+  let failedTurn, resumeButton;
   let composerView, composerBusy = true;
   const preferenceSaves = new Map();
   let liveUsage, compressing = false;
@@ -112,6 +122,7 @@
     write: ["ai_chat_approval_steam_write", "Steam 修改"],
     network: ["workflow_ui_network", "网络"],
     script: ["workflow_ui_run_javascript", "运行 JavaScript"],
+    settings: ["ai_systemTool_approval", "管理扩展设置"],
   };
   const commerceActions = {
     add: ["ai_chat_approval_cart_add", "确认加购"],
@@ -134,10 +145,13 @@
   }
   function approvalRows(message, category) {
     const rows = [];
-    const { appIds, term, nickname, searchProvider, steamId, steamAccountId, country, estimatedSubtotal, walletBalance } = message.parameters;
+    const { appIds, term, nickname, searchProvider, steamId, steamAccountId, country, estimatedSubtotal, walletBalance, query,
+      tutorialPostId, tutorialPage, toolInputs } = message.parameters;
     if (searchProvider) rows.push([text("settings.ai.provider", "供应商"), searchProviderName(searchProvider)]);
     if (appIds?.length && !message.items.length) rows.push([text("ai_chat_approval_app_id", "当前查询 AppID"), appIds.join(", ")]);
     if (term) rows.push([text("ai_chat_approval_keyword", "搜索词"), term]);
+    if (tutorialPostId) rows.push([text("ai_chat_tutorial_post_id", "文章 ID"), String(tutorialPostId)]);
+    if (tutorialPage) rows.push([text("ai_chat_tutorial_page", "页码"), String(tutorialPage)]);
     if (nickname) rows.push([text("ai_chat_approval_friend_nickname", "好友昵称"), nickname]);
     if (steamId) rows.push(["SteamID64", steamId]);
     if (steamAccountId && steamAccountId !== steamId)
@@ -145,6 +159,16 @@
     if (country) rows.push([text("ai_chat_approval_store_region", "商店地区"), country]);
     if (estimatedSubtotal) rows.push([text("ai_chat_approval_checkout_estimate", "预计小计"), estimatedSubtotal]);
     if (walletBalance) rows.push([text("ai_chat_wallet_balance", "Steam 钱包余额"), walletBalance]);
+    const queryLabels = {
+      start: ["workflow_approval_page_start", "分页起点"], limit: ["workflow_query_limit", "数量"],
+      cardPage: ["workflow_approval_card_page", "卡牌页码"], sortBy: ["workflow_approval_sort_by", "排序"],
+      language: ["workflow_approval_language", "语言"], reviewType: ["workflow_approval_review_type", "评测类型"],
+      cursor: ["workflow_approval_cursor", "游标"],
+    };
+    for (const [key, value] of Object.entries(query ?? {}))
+      if (Object.hasOwn(queryLabels, key)) rows.push([text(...queryLabels[key]), String(value)]);
+    for (const [key, value] of Object.entries(toolInputs ?? {}))
+      rows.push([key, typeof value === "string" ? value : JSON.stringify(value)]);
     for (const operation of message.operations) {
       const title = operation.kind === category ? "" : text(...approvalLabels[operation.kind]);
       const detail = operation.kind === "network" ? operation.method + " " + operation.origin
@@ -198,17 +222,30 @@
     } else {
       detail = text("ai_chat_tool_approval_achievements", "保存 $count$ 条成就译文", { count: item.count }) + " · " + item.language;
     }
-    return ["AppID " + item.appId, detail];
+    return ["AppID " + item.appId, detail, undefined, item.translations];
   }
   function approvalList(rows) {
     const list = document.createElement("ul");
-    for (const [label, detail, code] of rows) {
+    for (const [label, detail, code, translations] of rows) {
       const row = document.createElement("li");
       for (const [tag, content] of [["strong", label], ["span", detail], ["code", code]]) {
         if (!content) continue;
         const element = document.createElement(tag);
         element.textContent = content;
         row.append(element);
+      }
+      if (translations?.length) {
+        const disclosure = document.createElement("details"), summary = document.createElement("summary");
+        summary.textContent = text("ai_chat_approval_write_details", "查看写入明细");
+        disclosure.className = "chat-approval-translations";
+        const source = text("achievementManager_source", "原文"), translated = text("achievementManager_translation", "译文");
+        const empty = text("workflow_ui_empty_text", "空文本");
+        disclosure.append(summary, approvalList(translations.map(entry => [
+          entry.id + " · " + text("ai_chat_approval_revision", "修订号") + " " + entry.revision,
+          [source, entry.title || empty, entry.description || empty, "", translated, entry.translatedTitle || empty,
+            entry.translatedDescription || empty].join("\n"),
+        ])));
+        row.append(disclosure);
       }
       list.append(row);
     }
@@ -220,6 +257,7 @@
     const name = message.toolName ?? toolName(message.toolId);
     const kinds = new Set(message.operations.map(operation => operation.kind));
     if (message.items.length && message.checkoutAction !== "openCart") kinds.add("write");
+    if (message.settings?.length) kinds.add("settings");
     const kind = kinds.size === 1 ? kinds.values().next().value : "mixed";
     const header = document.createElement("header"), category = document.createElement("span");
     const body = document.createElement("div"), actions = document.createElement("footer");
@@ -248,17 +286,73 @@
     } else if (writes.length) {
       body.append(approvalList(writes));
     }
+    if (message.settings?.length) {
+      const format = value => typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      const settingActions = {
+        create: ["common_create", "新建"], update: ["common_edit", "修改"], delete: ["common_delete", "删除"],
+        clear: ["common_clear", "清空"], import: ["common_import", "导入"], export: ["common_export", "导出"],
+        reset: ["workflow_ui_restore_defaults", "恢复初始化"], test: ["common_testConnection", "测试连接"],
+        configure: ["common_edit", "修改"], copy: ["common_copy", "复制"], login: ["settings.account.login", "登录"],
+        logout: ["settings.account.logout", "退出登录"],
+      };
+      body.append(approvalList(message.settings.map(({ label, target, action, before, after, note }) => [
+        target ? label + " · " + target : label,
+        [action && action !== "set" ? text(...(settingActions[action] ?? [undefined, action])) : undefined,
+          before !== undefined && text("ai_systemTool_previousValue", "当前值") + "  " + format(before),
+          after !== undefined && text("ai_systemTool_nextValue", "目标值") + "  " + format(after), note]
+          .filter(line => line !== false && line !== undefined && line !== "").join("\n"),
+      ])));
+    }
+    const inputs = new Map();
+    for (const field of message.settingInputs ?? []) {
+      const row = document.createElement("label"), label = document.createElement("span"), input = document.createElement("input");
+      row.className = "chat-settings-local-field";
+      label.textContent = field.label;
+      input.type = field.type === "file" ? "file" : "password";
+      if (input.type === "file") input.accept = ".json,application/json";
+      else input.autocomplete = "off";
+      input.required = !field.optional;
+      row.append(label, input);
+      body.append(row);
+      inputs.set(field.id, input);
+    }
+    if (message.settingOrigins?.length)
+      body.append(approvalList(message.settingOrigins.map(origin => [text("workflow_site_permissions", "域名授权"), origin])));
+    const inputError = document.createElement("p");
+    inputError.setAttribute("role", "alert");
+    inputError.hidden = true;
+    if (inputs.size || message.settingOrigins?.length) body.append(inputError);
     function updateBodyFocus() {
       if (body.scrollHeight > body.clientHeight) body.tabIndex = 0;
       else body.removeAttribute("tabindex");
     }
-    function decide(approved) {
+    let confirming = false;
+    async function decide(approved) {
       if (toolApproval?.card !== card) return;
+      let settingValues;
+      if (approved && (inputs.size || message.settingOrigins?.length)) {
+        if (confirming) return;
+        for (const input of inputs.values()) if (!input.reportValidity()) return;
+        confirming = true;
+        try {
+          if (message.settingOrigins?.length &&
+              !await chrome.permissions.request({ origins: message.settingOrigins })) {
+            approved = false;
+          }
+          if (approved) settingValues = Object.fromEntries(await Promise.all([...inputs].map(async ([id, input]) =>
+            [id, input.type === "file" ? await input.files[0]?.text() ?? "" : input.value])));
+        } catch (error) {
+          inputError.hidden = false;
+          inputError.textContent = error.message;
+          return;
+        } finally { confirming = false; }
+        if (toolApproval?.card !== card) return;
+      }
       clearApproval();
       notice.dataset.phase = "active";
       notice.textContent = approved ? text("ai_chat_approval_executing", "正在执行…") : text("ai_chat_approval_declined", "已拒绝本次操作");
       stop.focus({ preventScroll: true });
-      sendDecision(approved);
+      sendDecision(approved, settingValues);
     }
     for (const [approved, label, shortcut] of [
       [false, text("ai_chat_approval_reject", "拒绝"), "Esc"],
@@ -271,7 +365,7 @@
       key.textContent = shortcut;
       key.setAttribute("aria-hidden", "true");
       button.append(label, key);
-      button.addEventListener("click", () => decide(approved));
+      button.addEventListener("click", () => { void decide(approved); });
       actions.append(button);
     }
     const follow = atTranscriptEnd();
@@ -302,16 +396,30 @@
       // 连接保活消息不带请求序号，也不更新审批卡。
       if (!pending || message.sequence !== pending.sequence) return;
       const { progress, resolve, reject } = pending;
-      if (message.type === "tool-approval") return progress?.(message, approved => {
+      if (message.type === "settings-file") {
+        const { filename, data } = message.file ?? {};
+        if (typeof filename !== "string" || !/^[a-zA-Z0-9._-]+\.json$/.test(filename) || typeof data !== "string") return;
+        const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+      if (message.type === "tool-approval") return progress?.(message, (approved, settingValues) => {
         if (port === opened && pending?.sequence === message.sequence) opened.postMessage({
           action: "decide-tool", sequence: message.sequence, id: message.id, approved,
+          ...(settingValues && { settingValues }),
         });
       });
       if (["delta", "tools", "thinking", "reasoning", "usage", "compaction"].includes(message.type)) return progress?.(message);
       clearApproval();
       pending = null;
       if (message.type === "done") resolve(message.result);
-      else reject(Object.assign(new Error("AI chat operation failed"), { code: message.code, parameter: message.parameter }));
+      else reject(Object.assign(new Error("AI chat operation failed"), {
+        code: message.code, parameter: message.parameter, detail: message.detail, familyUrl: message.familyUrl,
+      }));
     });
     opened.onDisconnect.addListener(() => {
       const reason = chrome.runtime.lastError;
@@ -332,9 +440,30 @@
     const channel = connect();
     return new Promise((resolve, reject) => {
       pending = { sequence: ++sequence, resolve, reject, progress };
-      try { channel.postMessage({ action, sequence, ...payload }); }
+      try { channel.postMessage({ action, sequence, ...payload, turnProgress: true }); }
       catch (error) { pending = null; reject(error); }
     });
+  }
+
+  async function readToolDetail(id, detailId) {
+    const channel = chrome.runtime.connect({ name: "st-ai-chat-v1" });
+    try {
+      return await new Promise((resolve, reject) => {
+        channel.onMessage.addListener(message => {
+          if (message.sequence !== 1) return;
+          if (message.type === "done") resolve(message.result);
+          else reject(Object.assign(new Error("AI tool details could not be loaded"), {
+            code: message.code, parameter: message.parameter, detail: message.detail,
+          }));
+        });
+        channel.onDisconnect.addListener(() => reject(Object.assign(new Error("AI chat connection ended", {
+          cause: chrome.runtime.lastError,
+        }), { code: "CHAT_CONNECTION_LOST" })));
+        channel.postMessage({ action: "tool-detail", sequence: 1, id, detailId });
+      });
+    } finally {
+      channel.disconnect();
+    }
   }
 
   function showComposerSaveFailure(search) {
@@ -379,10 +508,49 @@
       !url.username && !url.password ? url.href : null;
   }
 
-  /** 根据解析 token 更新允许的节点，保留仍匹配的文本、链接和滚动容器。 */
-  function renderMarkdown(root, tokens) {
+  function tutorialImage(entry) {
+    if (!entry) return null;
+    const href = markdownLink(entry.url);
+    if (!href) return null;
+    const { origin, pathname } = new URL(href);
+    if (![STConfig.urls.siteOrigin, STConfig.urls.siteMediaOrigin].includes(origin) ||
+        !/\.(?:png|jpe?g|webp|gif|avif)$/i.test(pathname)) return null;
+    return { ...entry, href };
+  }
+
+  function showTutorialImage(figure, entry, description) {
+    if (figure.dataset.imageId === entry.id && figure.firstElementChild?.getAttribute("src") === entry.href) return;
+    const image = document.createElement("img");
+    const note = document.createElement("span");
+    note.className = "tutorial-image-error";
+    note.hidden = true;
+    note.textContent = text("ai_chat_tutorial_image_failed", "教程截图加载失败。");
+    image.alt = entry.alt || description || entry.caption || text("ai_chat_tutorial_image", "教程截图");
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("error", () => {
+      image.classList.add("tutorial-image-unavailable");
+      note.hidden = false;
+    }, { once: true });
+    figure.className = "tutorial-image";
+    figure.dataset.imageId = entry.id;
+    figure.setAttribute("role", "figure");
+    figure.replaceChildren(image, note);
+    if (entry.caption) {
+      const caption = document.createElement("span");
+      caption.className = "tutorial-image-caption";
+      caption.textContent = entry.caption;
+      figure.append(caption);
+    }
+    image.src = entry.href;
+  }
+
+  /** 根据解析 token 更新允许的节点，只有当前回复真实引用的教程图片可加载 */
+  function renderMarkdown(root, tokens, images = []) {
     let parent = root;
     let next = parent.firstChild;
+    const media = images.length ? new Map(images.map(item => [item.id, item])) : null;
 
     function place(tag) {
       const current = next;
@@ -408,6 +576,14 @@
         if (token.type === "inline") {
           render(token.children);
         } else if (["text", "text_special", "image"].includes(token.type)) {
+          if (token.type === "image" && media) {
+            const reference = /^tutorial-image:([1-9]\d*-[1-9]\d*)$/.exec(token.attrGet("src"))?.[1];
+            const entry = tutorialImage(media.get(reference));
+            if (entry) {
+              showTutorialImage(place("span"), entry, token.content);
+              continue;
+            }
+          }
           const node = place();
           if (node.data !== token.content) node.data = token.content;
         } else if (token.type === "softbreak" || token.type === "hardbreak") {
@@ -471,10 +647,10 @@
     return value != null && Number.isFinite(date.getTime()) ? date.toLocaleString(STI18n.intlLocale()) : "";
   };
 
-  function replyText(parent, value, before = null) {
+  function replyText(parent, value, before = null, images) {
     const prose = document.createElement("div");
     prose.className = "message-markdown";
-    renderMarkdown(prose, markdown.parse(value, {}));
+    renderMarkdown(prose, markdown.parse(value, {}), images);
     parent.insertBefore(prose, before);
   }
 
@@ -528,7 +704,9 @@
     const href = markdownLink(source.url);
     if (!href) return null;
     const url = new URL(href);
-    if (source.kind !== "web-search" && (url.protocol !== "https:" || !["store.steampowered.com", "isthereanydeal.com"].includes(url.hostname)))
+    if (source.kind === "tutorial") {
+      if (url.origin !== STConfig.urls.siteOrigin) return null;
+    } else if (source.kind !== "web-search" && (url.protocol !== "https:" || !["store.steampowered.com", "isthereanydeal.com"].includes(url.hostname)))
       return null;
     const link = document.createElement("a");
     STConfig.externalNavigation.applyToLink(link, href);
@@ -568,6 +746,36 @@
     return id === "bocha" ? text("settings_ai_search_bocha", "博查 Web Search") : STAI.searchProvider(id)?.name;
   }
 
+  function toolRecoveryLink({ errorCode: code, source, facts }) {
+    const { origin, cartPage, app, familyManagement, walletRedeemPage } = STConfig.vendors.steamStore;
+    let product;
+    if (facts?.license && (facts.license.nativeRequired || ["STEAM_LICENSE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED", "STEAM_LICENSE_READ_FAILED"].includes(code)) &&
+      URL.canParse(source?.url)) {
+      const url = new URL(source.url);
+      const appId = url.pathname.match(/^\/app\/([1-9]\d*)(?:\/|$)/)?.[1];
+      if (url.origin === origin && appId) product = app(appId);
+    }
+    const cart = code === "STEAM_CART_PAGE_REQUIRED" || source?.url === cartPage &&
+      ["STEAM_LOGIN_REQUIRED", "STEAM_CART_READ_PAGE_UNAVAILABLE", "STEAM_CART_UNCONFIRMED"].includes(code);
+    const family = ["STEAM_LOGIN_REQUIRED", "FAMILY_GROUP_MISSING", "FAMILY_STORE_PAGE_UNAVAILABLE"].includes(code) && source?.url === familyManagement();
+    const wallet = facts?.walletOutcome === "native_required" && source?.url === walletRedeemPage;
+    if (!product && !cart && !family && !wallet && !["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(code)) return null;
+    const url = product ?? (cart ? cartPage : family || wallet ? source.url : origin + "/");
+    const label = wallet ? text("ai_chat_wallet_open_steam", "打开 Steam 兑换页")
+      : family ? text("workflow_ui_family_library", "家庭库") : cart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
+      : text("ai_chat_steam_open_store", "打开 Steam 商店");
+    return desktop || STClientEnvironment.isSteamClientPage()
+      ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
+      : sourceLink({ url }, label);
+  }
+
+  function toolFailure(step) {
+    return (step.facts?.wishlist ?? step.facts?.commerce)?.reason ||
+      (step.errorCode === "CHAT_TOOL_INVALID" &&
+        (step.id === STAI.STORE_SEARCH_TOOL_ID || step.facts?.rejectedNativeCall) && step.errorDetail) ||
+      failureText(step.errorCode, step.errorParameter, step.errorDetail);
+  }
+
   function toolFacts(step, sources) {
     const facts = document.createElement("dl");
     const field = (label, value) => {
@@ -580,24 +788,24 @@
     };
     field("AppID", step.appId);
     field(text("ai_chat_tool_started", "开始时间"), localeTime(step.startedAt));
+    for (const item of step.facts?.settings ?? []) {
+      const status = { saved: "已保存", "restart-required": "已保存，待重启", completed: "已完成", unchanged: "已是目标值",
+        stopped: "已停止", skipped: "已取消", failed: "失败", partial: "部分完成", opened: "已打开",
+        waiting: text("ai_systemTool_pending", "待处理") }[item.status] ?? item.status;
+      field(item.target ? item.label + " · " + item.target : item.label,
+        [status, item.reason, typeof item.warning === "string" && item.warning].filter(Boolean).join(" · "));
+    }
     if (step.search) {
       field(text("settings.ai.provider", "供应商"), searchProviderName(step.search.provider));
       field(text("ai_chat_approval_keyword", "搜索词"), step.search.query);
     }
     const change = step.facts?.wishlist ?? step.facts?.commerce;
     if (change) field(text("ai_chat_tool_changed", "已修改"), change.saved.toLocaleString(STI18n.intlLocale()));
+    if (step.facts?.configurationIssue)
+      field(text("workflow_ui_editor", "编辑器"), failureText(step.facts.configurationIssue));
     if (step.state !== "done") {
-      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), change?.reason || failureText(step.errorCode, step.errorParameter));
-      const openCart = step.errorCode === "STEAM_CART_PAGE_REQUIRED";
-      if (openCart || ["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(step.errorCode)) {
-        const url = STConfig.vendors.steamStore.origin + (openCart ? "/cart/" : "/");
-        const label = openCart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
-          : text("ai_chat_steam_open_store", "打开 Steam 商店");
-        const link = desktop || STClientEnvironment.isSteamClientPage()
-          ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
-          : sourceLink({ url }, label);
-        field(text("ai_chat_tool_continue", "下一步"), link);
-      }
+      if (step.errorCode) field(text("ai_chat_tool_result", "结果"), toolFailure(step));
+      field(text("ai_chat_tool_continue", "下一步"), toolRecoveryLink(step));
       return facts;
     }
     const { source, facts: data } = step;
@@ -615,7 +823,8 @@
       else if (count > 0 && STAI.searchProvider(step.search.provider)?.transientSources)
         field(text("ai_chat_references", "参考资料"), text("ai_chat_search_transient_sources", "Brave 来源仅在本次回复中展示。"));
     }
-    if (step.id === STAI.PROVIDER_TOOL_IDS.game) field(text("ai_chat_tool_result", "结果"), data.found ? data.name : text("common_none", "暂无"));
+    if (step.id === STAI.PROVIDER_TOOL_IDS.game && typeof data.found === "boolean")
+      field(text("ai_chat_tool_result", "结果"), data.found ? data.name : text("common_none", "暂无"));
     if (step.id === STAI.PROVIDER_TOOL_IDS.players)
       field(text("ai_chat_tool_players", "Steam 在线人数"), data.players.toLocaleString(STI18n.intlLocale()));
     if (step.id === STAI.STORE_SEARCH_TOOL_ID) {
@@ -666,46 +875,175 @@
     redeemed: ["ai_chat_wallet_redeemed", "Steam 已确认兑换"],
     empty_cart: ["ai_chat_wallet_empty_cart", "购物车为空"],
   };
+  const walletFollowups = ["native_checkout", "native_required", "uncertain", "empty_cart"];
+  const walletRecoveryReasons = {
+    page_required: ["ai_chat_wallet_page_required", "未能打开 Steam 官方兑换页，请手动打开后回到聊天重试。"],
+    login_required: ["ai_chat_steam_store_login_required", "请在当前 Steam 商店登录后重试。"],
+    form_unavailable: ["ai_chat_wallet_form_unavailable", "Steam 官方兑换页未显示充值码兑换表单。"],
+    currency_unverified: ["ai_chat_wallet_currency_unverified", "未能核对当前 Steam 账号的钱包币种"],
+    native_required: ["ai_chat_wallet_native_required", "请在 Steam 完成地址或验证码核验"],
+    unavailable: ["ai_chat_wallet_unavailable", "请在 Steam 官方兑换页核对当前钱包后继续"],
+    refused: ["ai_chat_wallet_refused", "Steam 拒绝了这次兑换，请核对账号和充值码"],
+    rate_limited: ["ai_chat_wallet_rate_limited", "Steam 限制了请求频率"],
+  };
 
   function toolName(id) {
     if (id === STAI.WEB_SEARCH_TOOL_ID) return text("ai_chat_web_search", "联网搜索");
-    const definition = STAI.CHAT_TOOLS.find(item => item.id === id);
+    const system = globalThis.STSystemTools?.find(id);
+    if (system) return globalThis.STSystemTools.name(system);
+    const definition = STAI.steamProvider(id);
     return definition ? text(definition.label, definition.name) : text("ai_chat_tool_call", "工具调用");
   }
 
-  function showSteamToolIssue(step) {
-    return (STAI.storeTool(step.id) || step.id === STAI.PROVIDER_TOOL_IDS.wishlist_change) &&
-      (step.state === "failed" && step.errorCode || step.facts?.walletIssue ||
-        (step.facts?.wishlist ?? step.facts?.commerce)?.partial);
+  function showToolIssue(step) {
+    return step.errorCode === "CHAT_TOOL_UNCONFIRMED" ||
+      (step.state === "failed" || step.state === "blocked" && step.errorCode !== "CHAT_TOOL_DECLINED") && step.errorCode ||
+      step.facts?.walletIssue || step.facts?.configurationIssue || step.facts?.license?.nativeRequired ||
+      (step.facts?.wishlist ?? step.facts?.commerce)?.partial ||
+      walletFollowups.includes(step.facts?.walletOutcome) || Object.hasOwn(walletRecoveryReasons, step.facts?.walletResult);
   }
 
-  function replyTool(step, sources, tool = document.createElement("details")) {
-    if (!tool.firstChild) {
-      tool.className = "reply-tool";
-      const summary = document.createElement("summary");
-      const name = document.createElement("span");
-      const state = document.createElement("span");
-      name.textContent = toolName(step.id);
-      state.className = "reply-tool-state";
-      summary.append(name, state);
-      tool.append(summary);
-    }
-    if (tool.dataset.state !== step.state && showSteamToolIssue(step)) tool.open = true;
-    tool.dataset.state = step.state;
+  function toolDetails(step, message, threadId) {
+    const details = document.createElement("details");
+    details.className = "reply-tool-details";
+    const summary = document.createElement("summary");
+    summary.textContent = text("ai_chat_tool_detail_show", "查看详情");
+    const body = document.createElement("div");
+    body.className = "reply-tool-detail-body";
+    const status = document.createElement("span");
+    status.className = "reply-tool-detail-status";
+    status.setAttribute("role", "status");
+    details.append(summary, body);
+    body.append(status);
+
+    let loading = false, loaded = false;
+    details.addEventListener("toggle", async () => {
+      if (!details.open || loading || loaded) return;
+      loading = true;
+      status.textContent = text("common_loading", "加载中…");
+      try {
+        const saved = step.detailEntry ?? (step.detailId ? await readToolDetail(threadId, step.detailId) : null);
+        const previousError = step.errorDetail ?? (message?.steps?.at(-1) === step && message.interrupted === step.errorCode
+          ? message.interruptedDetail : undefined);
+        const entry = saved ?? {
+          execution: { toolId: step.id, state: step.state, startedAt: step.startedAt },
+          ...(step.errorCode && { error: { code: step.errorCode, message: previousError, parameter: step.errorParameter } }),
+        };
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "reply-tool-copy";
+        copy.textContent = text("ai_chat_tool_detail_copy", "复制 JSON");
+        copy.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(JSON.stringify(entry, null, 2));
+            status.textContent = text("ai_chat_tool_detail_copied", "已复制");
+          } catch (error) {
+            log.warn("chat-tool-detail-copy-failed", "复制工具调用详情失败", { error });
+            status.textContent = text("common_copyFailedManual", "复制失败，请手动复制");
+          }
+        });
+        const actions = document.createElement("div");
+        actions.className = "reply-tool-detail-actions";
+        status.textContent = "";
+        actions.append(copy, status);
+        body.append(actions);
+        const field = (key, label, value, missing) => {
+          const section = document.createElement("section");
+          section.dataset.field = key;
+          const title = document.createElement("div");
+          title.className = "reply-tool-detail-label";
+          title.textContent = label;
+          section.append(title);
+          if (key === "effective") {
+            const modes = [...new Set(value?.steamRequests?.map(request => request.query?.category3).filter(Boolean))];
+            if (modes.length) {
+              const applied = document.createElement("code");
+              applied.className = "reply-tool-detail-filter";
+              applied.textContent = "Steam · " + modes.map(mode => "category3=" + mode).join(" · ");
+              section.append(applied);
+            }
+          }
+          const block = document.createElement(value !== undefined ? "pre" : "p");
+          if (value !== undefined) {
+            block.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+            block.tabIndex = 0;
+            block.setAttribute("aria-label", label);
+          } else block.textContent = missing ?? text("ai_chat_tool_detail_unrecorded", "未记录");
+          section.append(block);
+          body.append(section);
+        };
+        if (entry.unavailable === "transient-search") {
+          const note = document.createElement("p");
+          note.textContent = text("ai_chat_tool_detail_transient", "相关搜索资料仅供本轮回复使用，明细只保存执行信息。");
+          body.append(note);
+        } else {
+          field("input", text("ai_chat_tool_detail_input", "传入参数"), entry.input);
+          field("effective", text("ai_chat_tool_detail_effective", "实际使用的值"), entry.effective);
+          field("output", text("ai_chat_tool_detail_output", "工具返回"), entry.output, saved?.error
+            ? text("ai_chat_tool_detail_no_output", "未产生返回") : undefined);
+          if (entry.error) field("error", text("ai_chat_tool_detail_error", "具体报错"), entry.error);
+          if (entry.modelOutput !== undefined) field("model-output", text("ai_chat_tool_detail_model", "发给模型"), entry.modelOutput);
+        }
+        field("execution", text("ai_chat_tool_detail_execution", "执行信息"), entry.execution);
+        loaded = true;
+      } catch (error) {
+        status.textContent = failureText(error.code, error.parameter, error.detail);
+      } finally {
+        loading = false;
+      }
+    });
+    return details;
+  }
+
+  function toolStateText(step) {
     const outcome = step.facts?.walletOutcome;
-    const label = step.state === "done" && Object.hasOwn(walletStates, outcome) ? walletStates[outcome] : toolStates[step.state];
-    tool.firstChild.lastChild.textContent = (step.facts?.wishlist ?? step.facts?.commerce)?.partial
+    const label = step.errorCode === "CHAT_TOOL_UNCONFIRMED" ? walletStates.uncertain
+      : step.state === "done" && Object.hasOwn(walletStates, outcome) ? walletStates[outcome] : toolStates[step.state];
+    return (step.facts?.wishlist ?? step.facts?.commerce)?.partial
       ? text("ai_chat_tool_partial", "部分完成") : text(...label);
-    if (tool.childElementCount > 1) tool.lastElementChild.remove();
-    tool.append(toolFacts(step, sources));
+  }
+
+  function toolRow(container, step) {
+    const name = document.createElement("span");
+    const state = document.createElement("span");
+    name.textContent = step.name || toolName(step.id);
+    state.className = "reply-tool-state";
+    state.textContent = toolStateText(step);
+    container.append(name, state);
+  }
+
+  function replyToolActivity(step, activity) {
+    if (activity) activity.lastChild.textContent = toolStateText(step);
+    else {
+      activity = document.createElement("div");
+      activity.className = "reply-tool-activity";
+      toolRow(activity, step);
+    }
+    activity.dataset.state = step.state;
+    return activity;
+  }
+
+  function replyTool(step, sources, message) {
+    const tool = document.createElement("details");
+    const summary = document.createElement("summary");
+    tool.className = "reply-tool";
+    tool.dataset.state = step.state;
+    tool.open = Boolean(showToolIssue(step));
+    toolRow(summary, step);
+    tool.append(summary, toolFacts(step, sources), toolDetails(step, message, thread.id));
     return tool;
   }
 
-  function replyProcess(content, before = null, open = false) {
+  function replyProcess(content, before, elapsedMs, open = false) {
     const details = document.createElement("details");
     details.className = "reply-process";
     details.open = open;
     const summary = document.createElement("summary");
+    const label = text("ai_chat_view_process", "查看过程");
+    summary.textContent = Number.isFinite(elapsedMs)
+      ? text("common_elapsedSeconds", "用时 $seconds$ 秒", { seconds: Math.max(1, Math.ceil(elapsedMs / 1000)).toLocaleString(STI18n.intlLocale()) })
+      : label;
+    if (Number.isFinite(elapsedMs)) summary.setAttribute("aria-label", label + " · " + summary.textContent);
     const body = document.createElement("div");
     body.className = "reply-process-body";
     let animation;
@@ -747,29 +1085,83 @@
     });
     details.append(summary, body);
     content.insertBefore(details, before);
-    return { details, summary, body, close: () => settle(false) };
+    return { summary, body };
   }
 
   function replyReasoning(parent, content = "") {
     const section = document.createElement("div");
     section.className = "reply-reasoning";
-    const title = document.createElement("div");
-    title.className = "reply-reasoning-title";
-    title.textContent = text("ai_chat_thinking_label", "深度思考");
     const copy = document.createElement("div");
     copy.className = "reply-reasoning-text";
     const value = copy.appendChild(document.createTextNode(content));
-    section.append(title, copy);
+    section.append(copy);
     parent.append(section);
     return value;
   }
 
-  function labelProcess(process, calls, onlyReasoning = false) {
-    process.details.toggleAttribute("data-reasoning-only", onlyReasoning);
-    const title = onlyReasoning ? text("ai_chat_thinking_label", "深度思考") : text("ai_chat_view_process", "查看过程");
-    process.summary.textContent = calls
-      ? title + " · " + text("ai_chat_tool_call_count", "$count$ 次工具调用", { count: calls })
-      : title;
+  function compactionActivity(phase) {
+    const row = document.createElement("div");
+    row.className = "reply-compaction";
+    row.textContent = compactionText(phase, true);
+    return row;
+  }
+
+  function appendContinue(content, message) {
+    if (!message?.resumable) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "reply-continue";
+    button.textContent = text("ai_chat_continue", "继续");
+    button.addEventListener("click", event => { void submit(event, true); });
+    resumeButton = button;
+    content.append(button);
+  }
+
+  function appendReceipts(content, message) {
+    if (message?.receiptSummary)
+      replyText(content, text("ai_chat_confirmed_receipts", "写入回执") + "\n\n" + message.receiptSummary);
+  }
+
+  function appendToolIssues(content, steps, interruption) {
+    for (const step of steps) {
+      if (!showToolIssue(step)) continue;
+      const { walletIssue, configurationIssue, walletOutcome, walletResult, license } = step.facts ?? {};
+      const walletReason = Object.hasOwn(walletRecoveryReasons, walletResult) ? text(...walletRecoveryReasons[walletResult]) : null;
+      const change = step.facts?.wishlist ?? step.facts?.commerce;
+      const reason = [
+        step.state !== "done" && step.errorCode && step.errorCode !== interruption ? toolFailure(step)
+          : change?.partial && !step.errorCode ? change.reason || toolStateText(step) : "",
+        step.state === "done" && license?.nativeRequired && license.reason,
+        walletIssue && failureText(walletIssue.code, walletIssue.httpStatus),
+        configurationIssue && failureText(configurationIssue),
+        walletOutcome === "native_checkout"
+          ? text("ai_chat_checkout_next", "已打开 Steam 购物车。请在 Steam 核对最终金额和支付方式后确认付款。")
+          : walletReason ?? (walletFollowups.includes(walletOutcome) && toolStateText(step)),
+      ].filter(Boolean).join(" · ");
+      const link = toolRecoveryLink(step);
+      if (!reason && !link) continue;
+      const row = document.createElement("div");
+      row.className = "reply-tool-issue";
+      if (walletOutcome) row.dataset.outcome = walletOutcome;
+      row.append((step.name || toolName(step.id)) + (reason ? " · " + reason : ""));
+      if (link) row.append(link);
+      content.append(row);
+    }
+  }
+
+  function appendSavedSteps(body, message, live = false) {
+    const steps = message.steps ?? [];
+    const reasoningSteps = message.reasoningSteps ?? [];
+    let reasoningIndex = 0;
+    for (const [index, step] of steps.entries()) {
+      while (reasoningSteps[reasoningIndex]?.beforeStep === index)
+        replyReasoning(body, reasoningSteps[reasoningIndex++].content);
+      if (step.type === "text") replyText(body, step.content);
+      else if (step.type === "compaction") body.append(compactionActivity(step.status));
+      else body.append(live ? replyToolActivity(step) : replyTool(step, message.sources ?? [], message));
+    }
+    for (; reasoningIndex < reasoningSteps.length; reasoningIndex++)
+      replyReasoning(body, reasoningSteps[reasoningIndex].content);
   }
 
   function addMessage(message) {
@@ -779,34 +1171,29 @@
       content.textContent = [message.content, attachments].filter(Boolean).join("\n");
     }
     else {
-      const steps = message.steps ?? [];
-      const reasoningSteps = message.reasoningSteps ?? [];
-      const hasProcess = steps.length || reasoningSteps.length;
+      const hasProcess = Boolean(message.steps?.length || message.reasoningSteps?.length);
       if (hasProcess) {
-        const process = replyProcess(content, null, steps.some(showSteamToolIssue));
-        let calls = 0, reasoningIndex = 0;
-        for (const [index, step] of steps.entries()) {
-          while (reasoningSteps[reasoningIndex]?.beforeStep === index)
-            replyReasoning(process.body, reasoningSteps[reasoningIndex++].content);
-          if (step.type === "text") replyText(process.body, step.content);
-          else {
-            process.body.append(replyTool(step, message.sources ?? []));
-            if (step.state !== "blocked") calls += 1;
-          }
-        }
-        for (; reasoningIndex < reasoningSteps.length; reasoningIndex++)
-          replyReasoning(process.body, reasoningSteps[reasoningIndex].content);
-        labelProcess(process, calls, !steps.length);
+        const { body } = replyProcess(content, null, message.elapsedMs, Boolean(message.interrupted));
+        appendSavedSteps(body, message);
       }
-      replyText(content, message.content);
+      if (message.content?.trim()) replyText(content, message.content, null, message.tutorialImages);
+      if (!message.interrupted) appendReceipts(content, message);
+      appendToolIssues(content, message.steps ?? [], message.interrupted);
+      if (message.interrupted) {
+        const notice = document.createElement("p");
+        notice.className = "reply-status";
+        failed({ code: message.interrupted, parameter: message.interruptedParameter, detail: message.interruptedDetail }, notice);
+        content.append(notice);
+      }
       appendSources(content, message.sources, !hasProcess);
+      appendContinue(content, message);
     }
     return row;
   }
 
   function renderHistory() {
     const titles = new Map(records.map(record => [record.id, record.title]));
-    if (desktop) {
+    if (retainsDrafts) {
       const untitled = text("ai_chat_untitled", "新会话");
       for (const [id, draft] of drafts) {
         if (!titles.has(id) && draft.unsaved)
@@ -873,24 +1260,27 @@
   }
 
   function renderControls() {
-    const draft = desktop ? drafts.get(thread.id) : undefined;
+    const draft = drafts.get(thread.id);
     renderHistory();
     renderServices();
     composerView?.setDraft(thread.id, draft?.files);
     busy(false);
     syncUsage();
+    syncSuggestionFailures();
   }
 
   function render() {
     failedTurn = null;
+    resumeButton = null;
     liveUsage = undefined;
-    if (web) {
+    if (pane) {
       welcome.hidden = thread.messages.length > 0;
       transcript.replaceChildren(welcome);
     } else transcript.replaceChildren();
     for (const message of thread.messages) addMessage(message);
     transcript.scrollTop = transcript.scrollHeight;
     renderControls();
+    if (pane) void refreshGuidance();
   }
 
   function updateSettingsLink() {
@@ -913,16 +1303,21 @@
     stop.hidden = !generating;
     stop.disabled = !generating;
     stop.removeAttribute("aria-busy");
-    if (web) for (const button of byId("suggestions").children) button.disabled = value;
+    if (pane) for (const button of suggestions.children) if (button.tagName === "BUTTON") button.disabled = value;
     if (!value) void refreshServices();
   }
 
   function syncComposer() {
+    if (!composerBusy && !pending && !savingTool && historySwitchStatus?.textContent) historySwitchStatus.textContent = "";
+    input.required = !composerView?.imageCount();
     send.disabled = !canSend();
+    resumeButton?.setAttribute("aria-disabled", String(!canRequest()));
     composerView?.syncSize();
   }
 
   const selectedService = () => services.find(item => item.id === service.value);
+
+  const canRequest = () => !composerBusy && !pending && !savingTool && !servicesChanged && !servicesReadFailed && Boolean(selectedService());
 
   function enabledSearchProvider() {
     const selected = selectedService();
@@ -931,12 +1326,13 @@
 
   function syncSearch() {
     composerView?.setSearchPreference(searchSettings, thread?.searchEnabled === true);
-    composerView?.setToolsEnabled(Boolean(enabledSearchProvider()) || toolOptions.some(tool => tool.enabled));
+    const model = selectedService();
+    composerView?.setToolsEnabled(Boolean(model && model.supportsTools !== false));
   }
 
   function canSend() {
     const selected = selectedService(), typed = Boolean(input.value.trim()), images = composerView?.imageCount() ?? 0;
-    return !composerBusy && !pending && !savingTool && !servicesChanged && !servicesReadFailed && Boolean(selected) && Boolean(typed || images) &&
+    return canRequest() && Boolean(typed || images) &&
       (!typed || selected.inputs?.text !== false) && (composerView?.imagesSendable() ?? true);
   }
 
@@ -950,7 +1346,7 @@
     const awaiting = !liveUsage?.completed && thread.awaitingUsage;
     const last = liveUsage && !liveUsage.completed && matches(thread.usage) ? thread.usage.last : report?.last;
     const waitingForSelected = matches(awaiting);
-    const phase = compressing ? "running" : !liveUsage && compression?.atRevision === thread.revision ? compression.status
+    const phase = compressing ? "running" : !liveUsage && compression?.atRevision === thread.revision && compression.awaitingUsage !== false ? compression.status
       : waitingForSelected ? "done" : undefined;
     composerView.setUsage({
       used: awaiting ? undefined : last?.total,
@@ -963,7 +1359,8 @@
     });
   }
 
-  function compactionText(phase) {
+  function compactionText(phase, inTurn = false) {
+    if (phase === "done" && inTurn) return text("ai_chat_turn_compacted", "已压缩较早的对话");
     const message = {
       running: ["ai_chat_compaction_running", "正在压缩上下文…"],
       done: ["ai_chat_compaction_done", "已压缩，等待新用量"],
@@ -1015,7 +1412,7 @@
   }
 
   function stashDraft() {
-    if (!desktop) return;
+    if (!retainsDrafts) return;
     const files = composerView?.draftFiles() ?? [];
     if (!input.value && !files.length && thread.revision !== 0) {
       drafts.delete(thread.id);
@@ -1059,8 +1456,8 @@
     send.setAttribute("aria-keyshortcuts", sendWithCtrl ? "Control+Enter" : "Enter");
   }
 
-  async function refreshServices() {
-    if (!servicesChanged || !thread || composerBusy || pending || savingTool) return;
+  async function refreshServices(retry = false) {
+    if ((!servicesChanged && !retry) || !thread || composerBusy || pending || savingTool) return;
     servicesChanged = false;
     const result = call("services");
     syncComposer();
@@ -1162,16 +1559,20 @@
       thread = next;
       const record = records.find(item => item.id === id);
       if (record && next.title) record.title = next.title;
+      if (settingsPanel && !record && next.revision > 0) {
+        records.unshift({ id: next.id, title: next.title, serviceId: next.serviceId });
+      }
       input.value = draft?.text || "";
       status.textContent = "";
     } catch (error) {
       renderHistory();
       busy(false);
       failed(error);
-      return;
+      return false;
     }
     render();
     if (focused) history.focus({ preventScroll: true });
+    return true;
   }
 
   function iconControl(control, label) {
@@ -1229,21 +1630,173 @@
     actions.hidden = settings.hidden = false;
     for (const control of [settings, close]) iconControl(control, control.textContent);
     close.addEventListener("click", requestClose);
-    byId("suggestions").addEventListener("click", event => {
-      if (event.target.tagName !== "BUTTON") return;
-      input.value = event.target.textContent;
-      syncComposer();
-      input.focus();
-    });
     if (window.parent !== window) window.parent.postMessage({ type: "st-ai-chat-ready" }, "*");
   }
 
-  function failureText(code, parameter) {
-    const caption = {
+  function welcomeSurface() {
+    const origin = location.ancestorOrigins?.[0];
+    const { steamLoopback, steamStore } = STConfig.hosts;
+    if (desktop && params.get("titlebar") === "hosted" && origin === STConfig.origin(steamLoopback)) return "steam-client";
+    if (!web || !origin || origin !== params.get("parentOrigin")) return;
+    if (origin === location.origin) return "settings-center";
+    if (origin === STConfig.origin(steamStore)) return STClientEnvironment.isSteamClientPage() ? "steam-client" : "steam-web";
+  }
+
+  async function refreshGuidance() {
+    const locale = STI18n.locale();
+    const key = recommendationSurface && thread && !welcome.hidden ? `${thread.id}:${locale}` : "";
+    if (guidance?.key === key) return;
+    const request = guidance = { key };
+    suggestions.replaceChildren();
+    suggestions.hidden = welcomeStatus.hidden = true;
+    if (!key) return;
+    try {
+      const result = await STAIRecommendations.load(recommendationSurface, locale, "welcome");
+      if (guidance !== request || welcome.hidden) return;
+      const visible = STAIRecommendations.sample(result.items);
+      STAIRecommendations.render(suggestions, visible, receiveSuggestion);
+      for (const button of suggestions.children) if (button.tagName === "BUTTON") button.disabled = composerBusy;
+      suggestions.hidden = visible.length === 0;
+    } catch (error) {
+      if (guidance !== request || welcome.hidden) return;
+      log.error("chat-welcome-recommendations-failed", "读取欢迎区推荐失败", { error });
+      welcomeStatus.textContent = STAIRecommendations.unavailable(error);
+      welcomeStatus.hidden = false;
+    }
+  }
+
+  function syncSuggestionFailures() {
+    let visible = false;
+    for (const row of suggestionFailures.children) {
+      if (!row.dataset.thread && thread) row.dataset.thread = thread.id;
+      row.hidden = row.dataset.thread !== (thread?.id ?? "");
+      visible ||= !row.hidden;
+    }
+    suggestionFailures.hidden = !visible;
+  }
+
+  function showSuggestionFailure(question, reason, existing) {
+    const row = existing ?? document.createElement("div");
+    const caption = document.createElement("span");
+    caption.textContent = `${question} · ${reason}`;
+    row.replaceChildren(caption);
+    if (thread || canReloadConversation) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = text("common_retry", "重试");
+      retry.addEventListener("click", async event => {
+        if (!event.isTrusted) return;
+        retry.disabled = true;
+        try {
+          if (!thread) await loadConversation();
+          else if (servicesReadFailed) await refreshServices(true);
+        } catch (error) {
+          log.error("chat-suggestion-reload-failed", "重试推荐问题时读取聊天状态失败", { error });
+          showSuggestionFailure(question, suggestionFailureText(error), row);
+          return;
+        }
+        await sendSuggestion(question, row);
+      });
+      row.append(retry);
+    }
+    if (!existing) {
+      row.dataset.thread = thread?.id ?? "";
+      suggestionFailures.append(row);
+    }
+    syncSuggestionFailures();
+  }
+
+  function suggestionFailureText(error) {
+    return failureText(error.code, error.parameter, error.detail ?? STLoggerSchema.redactText(error.message));
+  }
+
+  async function sendSuggestion(question, row) {
+    const model = selectedService();
+    const unavailable = !thread || servicesReadFailed || !model;
+    if (unavailable || model.inputs?.text === false || !canRequest()) {
+      const reason = unavailable
+        ? (servicesReadFailed ? failureText("CHAT_MODEL_LIST_READ_FAILED") :
+          status.textContent || text("ai_chat_no_available_models", "没有可用模型。请在「扩展设置 → AI 服务」配置或启用模型。"))
+        : model.inputs?.text === false
+          ? failureText("CHAT_INPUT_TYPE_UNAVAILABLE")
+          : text("ai_chat_suggestion_busy", "对话正在处理其他操作，请稍后重试。");
+      showSuggestionFailure(question, reason, row);
+      return;
+    }
+    row?.remove();
+    if (row) syncSuggestionFailures();
+    try {
+      const failure = await submit(null, false, question);
+      if (failure) showSuggestionFailure(question, suggestionFailureText(failure));
+    } catch (error) {
+      log.error("chat-suggestion-failed", "推荐问题发送失败", { error });
+      showSuggestionFailure(question, suggestionFailureText(error));
+    }
+  }
+
+  function receiveSuggestion(suggestion) {
+    if (suggestion?.action !== "send" && suggestion?.action !== "fill") return false;
+    const item = STAIRecommendations.item(suggestion);
+    if (item.action === "fill") {
+      input.value = input.value ? input.value + "\n\n" + item.text : item.text;
+      syncComposer();
+      input.focus();
+    } else void sendSuggestion(item.text);
+    return true;
+  }
+
+  async function receiveNativeRecommendation(reference) {
+    const reply = await chrome.runtime.sendMessage({ type: "AI_RECOMMENDATION_TAKE", reference });
+    if (reply?.success !== true || !receiveSuggestion(reply.item)) {
+      throw new Error(reply?.error || "聊天未接收推荐选择");
+    }
+  }
+
+  function connectSuggestions() {
+    if (window.parent === window) return;
+    const { steamLoopback, steamStore } = STConfig.hosts;
+    const ready = { type: "st-ai-chat-suggestions-ready" };
+    if (desktop && params.get("titlebar") === "hosted") {
+      // Steam 宿主只转交引用，正文由扩展后台验证并一次性交付。
+      const channel = new MessageChannel();
+      suggestionPort = channel.port1;
+      suggestionPort.onmessage = event => {
+        if (!event.isTrusted || typeof event.data?.reference !== "string") return;
+        void receiveNativeRecommendation(event.data.reference).catch(error => {
+          log.error("chat-recommendation-take-failed", "接收 Steam 推荐失败", { error });
+          failed(error);
+        });
+      };
+      window.parent.postMessage(ready, STConfig.origin(steamLoopback), [channel.port2]);
+      return;
+    }
+    const store = STConfig.origin(steamStore);
+    const parentOrigin = params.get("parentOrigin");
+    const settingsHost = parentOrigin === location.origin;
+    if (!web || (!settingsHost && parentOrigin !== store)) return;
+    // 同 URL 的其他聊天文档也会收到运行时消息，只让发出这次 ready 的文档消费
+    const instance = crypto.randomUUID();
+    suggestionListener = (message, sender, respond) => {
+      if (message?.type !== "st-ai-chat-suggestion" || message.instance !== instance ||
+          sender.id !== chrome.runtime.id || sender.origin !== parentOrigin ||
+          (settingsHost && sender.url?.split("?")[0] !== chrome.runtime.getURL("settings/center.html"))) return;
+      try { respond(receiveSuggestion(message.suggestion)); }
+      catch (error) {
+        log.error("chat-recommendation-invalid", "聊天推荐参数无效", { error });
+        respond(false);
+      }
+    };
+    chrome.runtime.onMessage.addListener(suggestionListener);
+    window.parent.postMessage({ ...ready, instance }, parentOrigin);
+  }
+
+  function failureText(code, parameter, detail) {
+    const captions = {
       CHAT_STOPPED: ["ai_chat_stopped", "已停止生成"],
       CHAT_TIMEOUT: ["ai_chat_timeout", "请求超时。可以重新发送。"],
       CHAT_CONNECTION_LOST: ["ai_chat_disconnected", "对话连接已断开。可以重新发送。"],
       CHAT_CONTEXT_LIMIT: ["ai_chat_context_too_large", "对话请求过长。可压缩上下文或新建对话。"],
+      CHAT_CONTEXT_ACTIVE_TOO_LARGE: ["ai_chat_active_context_too_large", "当前消息和本轮工具结果已超过长度上限。请把任务拆成多个问题。"],
       CHAT_PROMPT_UNAVAILABLE: ["ai_chat_prompt_unavailable", "关联提示词不可用，请在「AI 服务 → 对话入口」重新选择。"],
       CHAT_PROMPT_DISABLED: ["ai_chat_prompt_disabled", "关联提示词已停用，请启用或重新选择。"],
       CHAT_PROMPT_MESSAGE_MISSING: ["ai_chat_prompt_message_missing", "所选提示词的用户消息缺少「聊天消息」占位符。请在「自动化 → 提示词」中修改。"],
@@ -1254,8 +1807,18 @@
       PROMPT_INVALID: ["ai_chat_prompt_invalid", "所选提示词的请求格式无效，请在「自动化 → 提示词」中修改。"],
       CHAT_BUSY: ["ai_chat_busy", "此对话正在另一个窗口生成。"],
       CHAT_CHANGED: ["ai_chat_changed", "此对话已更新，请查看最新记录后重新发送。"],
+      CHAT_HISTORY_GONE: ["ai_chat_history_gone", "这条会话已清理或删除。"],
+      CHAT_HISTORY_LIMIT: ["ai_chat_history_limit", "此会话已达到存储上限，请新建会话。"],
       CHAT_SERVICE_CHANGED: ["ai_chat_service_changed", "AI 模型设置已更新，请重新选择后再试。"],
       CHAT_MODEL_LIST_READ_FAILED: ["ai_chat_model_list_read_failed", "读取模型列表失败。"],
+      CHAT_TUTORIAL_NOT_FOUND: ["ai_chat_tutorial_not_found", "找不到可公开读取的素材君教程。"],
+      CHAT_TUTORIAL_UNAVAILABLE: ["ai_chat_tutorial_unavailable", "素材君教程服务暂不可用。"],
+      CHAT_TUTORIAL_RESPONSE_INVALID: ["ai_chat_tutorial_response_invalid", "素材君教程接口返回格式异常。"],
+      CHAT_TUTORIAL_PAGE_INVALID: ["ai_chat_tutorial_page_invalid", "教程页码无效。"],
+      CHAT_TUTORIAL_PAGE_OUT_OF_RANGE: ["ai_chat_tutorial_page_out_of_range", "教程没有这一页。"],
+      CHAT_TUTORIAL_SUPPORT_UNAVAILABLE: ["ai_chat_tutorial_support_unavailable", "站点的 QQ Bot 支持库尚未就绪。"],
+      CHAT_TUTORIAL_CATEGORIES_UNAVAILABLE: ["ai_chat_tutorial_categories_unavailable", "站点尚未配置公开的教程分类。"],
+      CHAT_TUTORIAL_SEARCH_UNAVAILABLE: ["ai_chat_tutorial_search_unavailable", "站点的 Meilisearch 教程搜索暂不可用。"],
       CHAT_COMPACTION_UNAVAILABLE: ["ai_chat_compaction_unavailable", "当前没有可压缩的完整旧对话。"],
       CHAT_COMPACTION_TOO_LARGE: ["ai_chat_compaction_too_large", "旧对话超出单次摘要请求的长度限制。原记录已保留。"],
       CHAT_IMAGE_INVALID: ["ai_chat_image_invalid", "无法发送图片，请检查文件类型和大小。"],
@@ -1274,6 +1837,7 @@
       CHAT_SEARCH_NETWORK: ["ai_chat_search_network", "无法连接搜索服务，请检查网络。"],
       CHAT_SEARCH_HTTP: ["ai_chat_search_http", "搜索服务请求失败，请稍后重试。"],
       CHAT_SEARCH_RESPONSE: ["ai_chat_search_response", "搜索服务返回了无效或过大的响应。"],
+      CHAT_SEARCH_SENSITIVE_QUERY: ["ai_chat_search_sensitive_query", "搜索词含有访问密钥，本轮已停止。"],
       AI_HOST_PERMISSION_REQUIRED: ["ai_chat_permission", "请在「AI 服务」中编辑并保存当前服务，以授权 AI 网关。"],
       AI_CONFIG_UNAVAILABLE: desktop ? ["ai_chat_setup_service", "请前往「扩展设置 → AI 服务」配置可用的服务。"] :
         ["ai_chat_config", "当前 AI 服务不可用，请检查设置。"],
@@ -1281,6 +1845,20 @@
       PROVIDER_DISABLED: ["ai_chat_itad_key", "请先在第三方服务中配置 ITAD API Key。"],
       CHAT_TOOL_NOT_ALLOWED: ["ai_chat_tool_not_allowed", "蒸汽机请求了未启用的工具。"],
       CHAT_TOOL_INVALID: ["ai_chat_tool_invalid", "工具请求参数无效。"],
+      CHAT_WALLET_CODE_BINDING: ["ai_wallet_code_binding", "请启用兑换工具，并核对兑换指令中绑定的充值码参数。"],
+      CHAT_WALLET_RESULT_MISSING: ["ai_wallet_result_missing", "工具流程未完成兑换指令，请在编辑器核对执行路径。"],
+      CHAT_WALLET_RESULT_MISMATCH: ["ai_wallet_result_mismatch", "配置的返回值与 Steam 兑换结果不一致，请核对「返回工具结果」的绑定。"],
+      CHAT_TOOL_PROTOCOL_INVALID: ["ai_chat_deepseek_tool_response_invalid", "DeepSeek 返回了无效的工具调用响应，本轮已停止。"],
+      CHAT_RESUME_CHANGED: ["ai_chat_resume_changed", "原对话的模型、提示词或工具设置已变化，无法继续。"],
+      CHAT_INCOMPLETE: ["ai_chat_response_incomplete", "AI 响应未完整结束，本轮已停止。"],
+      CHAT_RESPONSE_TOO_LONG: ["ai_chat_response_too_long", "AI 响应超过长度上限，本轮已停止。"],
+      CHAT_STREAM_EVENT_TOO_LARGE: ["ai_chat_response_too_long", "AI 响应超过长度上限，本轮已停止。"],
+      AI_STREAM_EVENT_INVALID: ["ai_chat_stream_invalid", "AI 服务返回了无效的流式响应。"],
+      AI_STREAM_TEXT_EMPTY: ["ai_chat_stream_empty", "AI 服务没有返回正文或工具调用。"],
+      NETWORK_REQUEST_FAILED: ["ai_chat_service_network", "无法连接 AI 服务，请检查网络后重试。"],
+      CHAT_TOOL_ALREADY_HANDLED: ["ai_chat_tool_already_handled", "该操作已有执行记录，已跳过重复请求。"],
+      CHAT_TOOL_UNCONFIRMED: ["ai_chat_tool_unconfirmed", "工具执行中断，结果待核实。"],
+      ...(Number.isInteger(parameter) && { HTTP_STATUS_ERROR: ["ai_chat_service_http_failed", "AI 服务请求失败（HTTP $parameter$）。"] }),
       CHAT_TOOL_DECLINED: ["ai_chat_approval_declined", "已拒绝本次操作"],
       CHAT_APPROVAL_STALE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
       CHAT_APPROVAL_SCOPE: ["ai_chat_approval_scope", "操作超出本次工具的授权范围。请先确认目标，再发起新的工具调用。"],
@@ -1325,12 +1903,16 @@
       WORKFLOW_TOOL_UNAVAILABLE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
       WORKFLOW_LIBRARY_UNAVAILABLE: ["ai_chat_approval_stale", "操作范围已变化，本次授权已失效。请重新发送。"],
       CHAT_HISTORY_WRITE_FAILED: ["ai_chat_save_failed", "保存对话失败，请检查扩展存储空间。"],
-    }[code] || ["ai_chat_failed", "请求失败。可以再次发送或检查 AI 服务设置。"];
-    return text(...caption, { parameter });
+    };
+    if (Object.hasOwn(captions, code)) return text(...captions[code], { parameter });
+    const message = detail || text("ai_chat_failed", "请求失败。可以再次发送或检查 AI 服务设置。");
+    return code && code !== "CHAT_FAILED" ? message + " (" + code + ")" : message;
   }
 
   function failed(error, notice = status) {
-    notice.textContent = failureText(error.code, error.parameter);
+    notice.textContent = failureText(error.code, error.parameter, error.detail ?? STLoggerSchema.redactText(error.message));
+    const recovery = error.familyUrl && toolRecoveryLink({ errorCode: error.code, source: { url: error.familyUrl } });
+    if (recovery) notice.append(" ", recovery);
     if (["AI_HOST_PERMISSION_REQUIRED", "AI_CONFIG_UNAVAILABLE", "PROVIDER_CONFIG_MISSING", "PROVIDER_DISABLED", "CHAT_REASONING_INVALID",
       "CHAT_SEARCH_CONFIG", "CHAT_SEARCH_ACCESS", "CHAT_SEARCH_PERMISSION"].includes(error.code))
       needsSettings = true;
@@ -1342,21 +1924,28 @@
     }
   }
 
-  function startReply() {
+  function startReply(previous) {
     const { row, content } = messageFrame("assistant");
+    const earlier = document.createElement("div");
+    if (previous) {
+      earlier.className = "reply-live";
+      appendSavedSteps(earlier, previous, true);
+      appendReceipts(earlier, previous);
+      if (earlier.childElementCount) content.append(earlier);
+    }
+    const timeline = document.createElement("div");
+    timeline.className = "reply-live";
     const notice = document.createElement("p");
     notice.className = "reply-status";
     notice.setAttribute("role", "status");
-    content.append(notice);
+    content.append(timeline, notice);
     const waiting = text("ai_chat_waiting", "正在生成…");
     notice.textContent = waiting;
     notice.dataset.phase = "active";
     const updates = [];
     const tools = new Map();
     const sources = [];
-    let process;
-    let reasoning, hasToolSteps = false;
-    let calls = 0;
+    let reasoning, compaction;
     let previewTimer = 0;
     let liveText;
     let liveSource = "";
@@ -1373,18 +1962,18 @@
       previewSource = liveSource;
     }
 
-    function finishText(value = liveSource, parent = content) {
+    function finishText(value = liveSource, parent = content, images) {
       const prose = liveText;
       liveText = null;
       liveSource = previewSource = "";
       if (!value?.trim()) {
         prose?.remove();
       } else if (prose) {
-        renderMarkdown(prose, markdown.parse(value, {}));
+        renderMarkdown(prose, markdown.parse(value, {}), images);
         prose.classList.remove("reply-stream");
         if (parent !== content) parent.append(prose);
       } else {
-        replyText(parent, value, parent === content ? notice : null);
+        replyText(parent, value, parent === content ? notice : null, images);
       }
     }
 
@@ -1400,9 +1989,7 @@
         }
         if (update.type === "reasoning") {
           if (reasoning?.round !== update.round) {
-            process ??= replyProcess(content, liveText ?? notice, true);
-            reasoning = { round: update.round, node: replyReasoning(process.body) };
-            labelProcess(process, calls, !hasToolSteps);
+            reasoning = { round: update.round, node: replyReasoning(timeline) };
           }
           additions.set(reasoning.node, (additions.get(reasoning.node) ?? "") + update.text);
           continue;
@@ -1412,32 +1999,34 @@
           if (notice.textContent) notice.textContent = "";
           continue;
         }
-        const { index, step } = update;
-        const previous = step && tools.get(index);
-        if (!previous) {
-          if (step || liveSource.trim()) {
-            hasToolSteps = true;
-            process ??= replyProcess(content, liveText ?? notice, true);
-            finishText(undefined, process.body);
-            if (step && step.state !== "blocked") calls += 1;
-            labelProcess(process, calls);
-          }
+        if (update.type === "compaction") {
+          if (update.status === "running") {
+            finishText(undefined, timeline);
+            compaction = compactionActivity(update.status);
+            timeline.append(compaction);
+          } else compaction.textContent = compactionText(update.status, true);
+          notice.dataset.phase = "tool";
+          notice.textContent = compaction.textContent;
+          continue;
         }
+        const { index, step } = update;
         if (!step) {
           notice.dataset.phase = "active";
           notice.textContent = text(...toolStates.running);
           continue;
         }
-        if (step.source?.url && !sources.some(source => !source.kind && source.url === step.source.url)) sources.push(step.source);
+        if (step.source?.url && !sources.some(source => source.kind === step.source.kind && source.url === step.source.url)) sources.push(step.source);
         for (const source of update.webSources ?? [])
           if (!sources.some(item => item.kind === "web-search" && item.reference === source.reference)) sources.push(source);
-        const tool = replyTool(step, sources, previous?.tool);
-        if (!previous) process.body.append(tool);
-        tools.set(index, { step, tool });
-        notice.dataset.phase = step.state === "running" ? "tool" : "active";
-        notice.textContent = step.state === "running"
-          ? tool.firstChild.firstChild.textContent + " · " + text(...toolStates.running)
-          : step.state === "done" ? waiting : "";
+        const existing = tools.get(index)?.activity;
+        const activity = replyToolActivity(step, existing);
+        if (!existing) {
+          finishText(undefined, timeline);
+          timeline.append(activity);
+        }
+        tools.set(index, { step, activity });
+        notice.dataset.phase = "tool";
+        notice.textContent = activity.firstChild.textContent + " · " + activity.lastChild.textContent;
       }
       for (const [node, value] of additions) node.appendData(value);
       updates.length = 0;
@@ -1461,41 +2050,64 @@
         const follow = atTranscriptEnd();
         if (previewTimer) clearTimeout(previewTimer);
         flush(false);
+        const focused = timeline.contains(document.activeElement) ? document.activeElement : null;
+        const focusedEarlier = earlier.contains(document.activeElement);
+        earlier.remove();
+        const interruption = error?.code ?? answer?.interrupted;
+        const interrupted = Boolean(answer?.interrupted || error);
         notice.removeAttribute("data-phase");
-        if (answer?.interrupted) {
-          finishText();
-          replyText(content, answer.content, notice);
-        } else finishText(answer?.content);
-        if (error || answer?.interrupted) {
-          const code = error?.code ?? answer?.interrupted;
-          for (const { step, tool } of tools.values()) {
-            if (step.state === "running" || step.state === "waiting")
-              replyTool({
-                ...step, state: code === "CHAT_STOPPED" ? "stopped" : "failed", errorCode: code,
-              }, sources, tool);
-          }
-        }
-        if (error) failed(error, notice);
-        else {
-          notice.remove();
-          if (process && answer?.content?.trim() && !answer.interrupted && !process.details.contains(document.activeElement) &&
-              !Array.from(tools.values()).some(({ step }) => showSteamToolIssue(step)))
-            process.close();
-        }
-        const references = answer ? [...(answer.sources ?? []), ...sources.filter(source => source.transient)]
-          : sources;
+        if (interrupted) {
+          finishText(undefined, timeline.childElementCount ? timeline : content);
+          if (answer?.content?.trim()) replyText(content, answer.content, notice, answer.tutorialImages);
+        } else finishText(answer?.content, content, answer?.tutorialImages);
+        const references = answer ? [...(answer.sources ?? []), ...sources.filter(source => source.transient)] : sources;
         if (references.some(source => source.transient)) references.sort((a, b) => a.reference - b.reference);
+        const resumed = error ? undefined : previous;
+        const earlierSteps = resumed?.steps ?? [];
+        const restored = new Set(earlierSteps.map(step => step.detailId));
+        const unshown = new Map((answer?.steps ?? []).filter(step => step.detailId && !restored.has(step.detailId))
+          .map(step => [step.detailId, step]));
+        const toolSteps = [...earlierSteps];
+        for (const { step, activity } of tools.values()) {
+          const saved = unshown.get(step.detailId);
+          const final = interrupted && ["running", "waiting"].includes(step.state)
+            ? saved ?? { ...step, state: interruption === "CHAT_STOPPED" ? "stopped" : "failed", errorCode: interruption }
+            : step;
+          unshown.delete(step.detailId);
+          toolSteps.push(final);
+          activity.replaceWith(replyTool(final, references, answer));
+        }
+        for (const step of unshown.values()) {
+          toolSteps.push(step);
+          timeline.append(replyTool(step, references, answer));
+        }
+        if (timeline.childElementCount || earlierSteps.length || resumed?.reasoningSteps?.length) {
+          const process = replyProcess(content, timeline, answer?.elapsedMs, interrupted);
+          if (resumed) appendSavedSteps(process.body, resumed);
+          process.body.append(...timeline.childNodes);
+          if (focused || focusedEarlier) (interrupted && focused?.isConnected ? focused : process.summary).focus({ preventScroll: true });
+        }
+        timeline.remove();
+        if (interrupted)
+          failed(error ?? { code: answer.interrupted, parameter: answer.interruptedParameter, detail: answer.interruptedDetail }, notice);
+        else notice.remove();
+        if (!answer?.interrupted) appendReceipts(content, answer);
+        appendToolIssues(content, toolSteps, interruption);
         appendSources(content, references);
+        appendContinue(content, answer);
         if (follow) transcript.scrollTop = transcript.scrollHeight;
       },
     };
   }
 
-  async function submit(event) {
-    event.preventDefault();
-    if (!canSend()) return;
+  async function submit(event, continuing = false, suggestion) {
+    event?.preventDefault();
+    const direct = suggestion !== undefined;
+    if (!direct && (continuing ? !canRequest() || !thread.messages.at(-1)?.resumable : !canSend())) return;
+    const previous = continuing ? thread.messages.at(-1) : undefined;
+    const pausedRow = continuing ? resumeButton.closest(".message-assistant") : undefined;
     const draft = input.value;
-    const message = draft.trim();
+    const message = suggestion ?? draft.trim();
     const serviceId = service.value;
     const approvalMode = composerView?.getApprovalMode() ?? "ask";
     const reasoning = composerView?.getReasoning();
@@ -1508,9 +2120,9 @@
     const searchEnabled = thread.searchEnabled === true;
     const provider = enabledSearchProvider();
     const serviceRevision = model.revision;
-    if (desktop) stashDraft();
+    stashDraft();
     let images = [];
-    if (composerView?.imageCount()) {
+    if (!direct && !continuing && composerView?.imageCount()) {
       busy(true);
       try { images = await composerView.readImages(); }
       catch (error) {
@@ -1523,37 +2135,45 @@
     busy(true, true);
     failedTurn?.forEach(row => row.remove());
     failedTurn = null;
-    if (web) welcome.hidden = true;
+    if (pane) welcome.hidden = true;
     toolsMenu.open = false;
     status.textContent = "";
-    const question = addMessage({ role: "user", content: message, imageCount: images.length });
-    const reply = startReply();
-    input.value = "";
+    const question = continuing ? undefined : addMessage({ role: "user", content: message, imageCount: images.length });
+    const reply = startReply(previous);
+    if (pausedRow) {
+      const focused = pausedRow.contains(document.activeElement);
+      pausedRow.remove();
+      if (focused) stop.focus({ preventScroll: true });
+    }
+    if (!direct && !continuing) input.value = "";
     syncComposer();
     transcript.scrollTop = transcript.scrollHeight;
-    let failure;
+    let failure, refreshed = false;
     liveUsage = undefined;
-    const request = { id: thread.id, revision: thread.revision, serviceId, serviceRevision, text: message, appId, approvalMode,
-      approvalVersion: STAI.CHAT_APPROVAL_VERSION, supportsWishlistApproval: true, supportsCommerceApproval: true, supportsCheckoutApproval: true,
+    const request = { id: thread.id, revision: thread.revision, serviceId, serviceRevision, approvalMode,
+      ...(!continuing && { text: message, appId }),
+      approvalVersion: STAI.CHAT_APPROVAL_VERSION, supportsWishlistApproval: true, supportsCommerceApproval: true, supportsCheckoutApproval: true, supportsSettingsApproval: true,
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
       ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),
       ...(images.length && { images }) };
     try {
-      applyThreadUpdate(await call("send", request, (update, decide) => {
+      applyThreadUpdate(await call(continuing ? "resume" : "send", request, (update, decide) => {
         if (update.type === "usage") { liveUsage = update.usage; syncUsage(); }
-        else if (update.type === "compaction") beginCompaction();
+        else if (update.type === "compaction" && update.scope !== "turn") beginCompaction();
         else reply.progress(update, decide);
       }));
       liveUsage = undefined;
-      composerView?.clearImages();
+      if (!direct && !continuing) composerView?.clearImages();
       finishCompaction();
       records = [thread, ...records.filter(item => item.id !== thread.id)];
-      if (desktop) drafts.delete(thread.id);
+      if (retainsDrafts && !continuing && !direct) drafts.delete(thread.id);
       needsSettings = false;
+      resumeButton?.remove();
+      resumeButton = null;
     } catch (error) {
       if (compressing) finishCompaction();
-      input.value = draft;
+      if (!direct) input.value = draft;
       failure = error;
       if (error.code === "CHAT_CHANGED" || error.code === "CHAT_SEARCH_PREFERENCE_CHANGED") {
         try {
@@ -1562,16 +2182,51 @@
           thread = latest;
           modelSelection = undefined;
           render();
-          transcript.append(question, reply.row);
+          refreshed = true;
+          if (question) transcript.append(question);
+          transcript.append(reply.row);
         }
         catch (readError) { failure = readError; }
       }
     } finally {
-      if (failure) failedTurn = [question, reply.row];
+      if (pausedRow && failure && !refreshed) reply.row.before(pausedRow);
+      if (failure) failedTurn = question ? [question, reply.row] : [reply.row];
       reply.finish(failure ? null : thread.messages.at(-1), failure);
       renderControls();
       if (!document.activeElement?.closest(".reply-card")) input.focus();
     }
+    return failure;
+  }
+
+  function loadConversation() {
+    conversationLoad ??= (async () => {
+      const version = toolSyncVersion;
+      const [prefs, state] = await Promise.all([
+        STSettingsBus.rawGet([sendShortcutKey, chatNickname.storageKey], {
+          owner: "settings:ai-chat", reason: "chat-preferences", strict: true,
+        }),
+        call("state"),
+      ]);
+      if (version === toolSyncVersion) renderTools(state.tools);
+      if (!nicknameChanged) applyNickname(prefs[chatNickname.storageKey]);
+      if (!sendShortcutChanged) applySendShortcut(prefs[sendShortcutKey]);
+      if (!searchSettingsChanged && state.search) searchSettings = state.search;
+      ({ threads: records, services } = state);
+      servicesReadFailed = state.servicesError === "CHAT_MODEL_LIST_READ_FAILED";
+      const target = requestedThread;
+      requestedThread = null;
+      const chosen = target ? records.find(item => item.id === target) : records[0];
+      let saved;
+      try {
+        if (chosen) saved = await call("read", { id: chosen.id });
+      } catch (error) {
+        if (!settingsPanel || !target || error.code !== "CHAT_HISTORY_GONE") throw error;
+      }
+      thread = saved || newThread();
+      render();
+      if (target && !saved) failed({ code: "CHAT_HISTORY_GONE" });
+    })().finally(() => { conversationLoad = null; });
+    return conversationLoad;
   }
 
   async function init() {
@@ -1579,25 +2234,14 @@
     document.documentElement.lang = STI18n.intlLocale();
     for (const node of document.querySelectorAll("[data-text]")) node.textContent = text(node.dataset.text, node.textContent);
     iconControl(toolsTrigger, toolsTrigger.textContent);
-    if (pane) mountPane();
-    else stop.title = stop.textContent;
+    if (pane) {
+      mountPane();
+      window.addEventListener(STI18n.CHANGE_EVENT, refreshGuidance);
+    } else stop.title = stop.textContent;
     if (web) mountWeb();
     chrome.storage.onChanged.addListener(onPreferenceChanged);
-    const version = toolSyncVersion;
-    const [prefs, state] = await Promise.all([
-      STSettingsBus.rawGet([sendShortcutKey, chatNickname.storageKey], {
-        owner: "settings:ai-chat", reason: "chat-preferences", strict: true,
-      }),
-      call("state"),
-    ]);
-    if (version === toolSyncVersion) renderTools(state.tools);
-    if (!nicknameChanged) applyNickname(prefs[chatNickname.storageKey]);
-    if (!sendShortcutChanged) applySendShortcut(prefs[sendShortcutKey]);
-    if (!searchSettingsChanged && state.search) searchSettings = state.search;
-    ({ threads: records, services } = state);
-    servicesReadFailed = state.servicesError === "CHAT_MODEL_LIST_READ_FAILED";
-    thread = records.length ? await call("read", { id: records[0].id }) : newThread();
-    render();
+    canReloadConversation = true;
+    await loadConversation();
     if (web && document.hasFocus() && document.activeElement === document.body) history.focus();
   }
 
@@ -1657,11 +2301,32 @@
   window.addEventListener("pagehide", () => {
     clearApproval();
     composerView?.dispose();
+    guidance = undefined;
+    window.removeEventListener(STI18n.CHANGE_EVENT, refreshGuidance);
     chrome.storage.onChanged.removeListener(onPreferenceChanged);
     avatarPort?.close();
+    suggestionPort?.close();
+    if (suggestionListener) chrome.runtime.onMessage.removeListener(suggestionListener);
     port?.disconnect();
   }, { once: true });
   if (pane) connectAvatar();
   busy(true);
-  void init().catch(error => { failed(error); settings.hidden = desktop; });
+  const initialized = init().catch(error => { failed(error); settings.hidden = desktop; });
+  // 设置中心和聊天框同源，沿用当前聊天连接读取所选记录。
+  if (settingsPanel) window.STSettingsChat = Object.freeze({
+    async openThread(id) {
+      await initialized;
+      if (!thread) return false;
+      if (id === thread.id) return true;
+      if (composerBusy || pending || savingTool) {
+        historySwitchStatus.textContent = text("ai_chat_suggestion_busy", "对话正在处理其他操作，请稍后重试。");
+        return false;
+      }
+      return switchSession(id);
+    },
+  });
+  void initialized.then(connectSuggestions).catch(error => {
+    log.error("chat-suggestion-bridge-failed", "推荐问题接入对话失败", { error });
+    failed(error);
+  });
 })();

@@ -1,9 +1,835 @@
 {
+  "settings_account_benefits_title": {
+    "message": "捐贈權益"
+  },
+  "settings_account_benefits_intro": {
+    "message": "獨立名稱和遊戲備註各自跨頁面共用額度，商店搜尋建議按日計次。"
+  },
+  "settings_account_benefits_donate": {
+    "message": "瞭解捐贈"
+  },
+  "settings_account_benefits_disclaimer": {
+    "message": "本表為捐贈權益說明，實際可用功能及額度以目前帳號為準。"
+  },
+  "settings_account_benefits_normal": {
+    "message": "一般使用者"
+  },
+  "settings_account_benefits_supporter": {
+    "message": "支持者"
+  },
+  "settings_account_benefits_sponsor": {
+    "message": "贊助者"
+  },
+  "settings_account_benefits_freeAccount": {
+    "message": "免費帳號"
+  },
+  "settings_account_benefits_normalSummary": {
+    "message": "可使用 Steam 排序名稱"
+  },
+  "settings_account_benefits_supporterSummary": {
+    "message": "最多可為 $count$ 款遊戲設定獨立名稱",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_sponsorSummary": {
+    "message": "獨立名稱與備註無上限"
+  },
+  "settings_account_benefits_total": {
+    "message": "共 $total$ 項",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_showing": {
+    "message": "顯示 $count$ / $total$ 項",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_benefits_different": {
+    "message": "只看差異"
+  },
+  "settings_account_benefits_table": {
+    "message": "各等級捐贈權益對照"
+  },
+  "settings_account_benefits_category": {
+    "message": "類別"
+  },
+  "settings_account_benefits_feature": {
+    "message": "功能"
+  },
+  "settings_account_benefits_yes": {
+    "message": "可用"
+  },
+  "settings_account_benefits_unsupported": {
+    "message": "不支援"
+  },
+  "settings_account_benefits_names": {
+    "message": "$count$ 款",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_notes": {
+    "message": "$count$ 則",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_suggestions": {
+    "message": "$count$ 次/日",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_unlimited": {
+    "message": "不限"
+  },
+  "settings_account_benefits_unlimitedDaily": {
+    "message": "不限次數"
+  },
+  "settings_account_benefits_upcomingNote": {
+    "message": "功能與適用等級將另行公布。"
+  },
+  "settings_account_benefits_group_library": {
+    "message": "自訂名稱(收藏庫)"
+  },
+  "settings_account_benefits_group_store": {
+    "message": "自訂名稱(商店)"
+  },
+  "settings_account_benefits_group_wishlist": {
+    "message": "自訂名稱(願望清單)"
+  },
+  "settings_account_benefits_group_otherNames": {
+    "message": "自訂名稱(其他)"
+  },
+  "settings_account_benefits_group_games": {
+    "message": "遊戲管理"
+  },
+  "settings_account_benefits_group_automation": {
+    "message": "工具與自動化"
+  },
+  "settings_account_benefits_group_shopping": {
+    "message": "比價與選購"
+  },
+  "settings_account_benefits_group_inventory": {
+    "message": "物品庫管理(即將推出)"
+  },
+  "settings_account_benefits_row_independent": {
+    "message": "自訂名稱(獨立版)"
+  },
+  "settings_account_benefits_note_independent": {
+    "message": "按遊戲計數，收藏庫、商店與願望清單共用帳號額度。"
+  },
+  "settings_account_benefits_row_sortName": {
+    "message": "自訂名稱(Steam 自訂排序名稱)"
+  },
+  "settings_account_benefits_note_sortName": {
+    "message": "用於 Steam 用戶端收藏庫，可批次改名。"
+  },
+  "settings_account_benefits_row_libraryAlias": {
+    "message": "別名搜尋"
+  },
+  "settings_account_benefits_note_libraryAlias": {
+    "message": "使用已儲存的別名尋找收藏庫遊戲，適用於獨立版。"
+  },
+  "settings_account_benefits_row_libraryInitials": {
+    "message": "助記碼搜尋"
+  },
+  "settings_account_benefits_note_libraryInitials": {
+    "message": "用拼音首字母尋找收藏庫遊戲，兩種名稱方案皆可使用。"
+  },
+  "settings_account_benefits_row_libraryPinyin": {
+    "message": "拼音全拼搜尋"
+  },
+  "settings_account_benefits_note_libraryPinyin": {
+    "message": "輸入遊戲名稱的完整拼音尋找收藏庫遊戲，適用於獨立版。"
+  },
+  "settings_account_benefits_row_storeAlias": {
+    "message": "別名搜尋"
+  },
+  "settings_account_benefits_note_storeAlias": {
+    "message": "使用別名尋找商店遊戲。"
+  },
+  "settings_account_benefits_row_storeInitials": {
+    "message": "助記碼搜尋"
+  },
+  "settings_account_benefits_note_storeInitials": {
+    "message": "輸入遊戲名稱的拼音首字母尋找商店遊戲。"
+  },
+  "settings_account_benefits_row_storePinyin": {
+    "message": "拼音全拼搜尋"
+  },
+  "settings_account_benefits_note_storePinyin": {
+    "message": "輸入遊戲名稱的完整拼音尋找商店遊戲。"
+  },
+  "settings_account_benefits_row_gameNote": {
+    "message": "遊戲備註"
+  },
+  "settings_account_benefits_note_gameNote": {
+    "message": "商店與願望清單共用同一份備註和額度。"
+  },
+  "settings_account_benefits_row_storeSuggestions": {
+    "message": "商店搜尋建議（每日額度）"
+  },
+  "settings_account_benefits_note_storeSuggestions": {
+    "message": "Steam Buff 搜尋建議按帳號計次，名稱、別名、助記碼與全拼共用每日額度。"
+  },
+  "settings_account_benefits_row_batchNames": {
+    "message": "批次設定名稱"
+  },
+  "settings_account_benefits_note_batchNames": {
+    "message": "在目前可用的名稱方案中一次修改多款遊戲。"
+  },
+  "settings_account_benefits_row_transferNames": {
+    "message": "名稱匯入與匯出"
+  },
+  "settings_account_benefits_note_transferNames": {
+    "message": "批次匯入或匯出目前名稱方案的資料。"
+  },
+  "settings_account_benefits_row_communityNames": {
+    "message": "批次取得社群名稱"
+  },
+  "settings_account_benefits_note_communityNames": {
+    "message": "在 Steam 自訂排序名稱方案中，批次套用社群名稱。"
+  },
+  "settings_account_benefits_row_aiRename": {
+    "message": "手動 AI 遊戲改名"
+  },
+  "settings_account_benefits_note_aiRename": {
+    "message": "選取遊戲後使用已設定的 AI 模型產生名稱。"
+  },
+  "settings_account_benefits_row_collections": {
+    "message": "收藏分組增強"
+  },
+  "settings_account_benefits_note_collections": {
+    "message": "在用戶端按分組整理遊戲，可批次加入現有分組。"
+  },
+  "settings_account_benefits_row_wishlists": {
+    "message": "願望清單增強"
+  },
+  "settings_account_benefits_note_wishlists": {
+    "message": "查詢、篩選、新增或移除目前 Steam 帳號的願望清單遊戲。"
+  },
+  "settings_account_benefits_row_familyLibrary": {
+    "message": "家庭收藏庫增強"
+  },
+  "settings_account_benefits_note_familyLibrary": {
+    "message": "查看 Steam 家庭群組的遊戲、複本數量和持有人。"
+  },
+  "settings_account_benefits_row_downloads": {
+    "message": "下載佇列管理"
+  },
+  "settings_account_benefits_note_downloads": {
+    "message": "批次開始、暫停或移除下載，可在下載完成後關機。"
+  },
+  "settings_account_benefits_row_webTranslation": {
+    "message": "網頁翻譯"
+  },
+  "settings_account_benefits_note_webTranslation": {
+    "message": "翻譯整頁或所選文字。"
+  },
+  "settings_account_benefits_row_newsTranslation": {
+    "message": "Steam 新聞翻譯"
+  },
+  "settings_account_benefits_note_newsTranslation": {
+    "message": "翻譯 Steam 用戶端的新聞與更新公告。"
+  },
+  "settings_account_benefits_row_achievements": {
+    "message": "成就翻譯"
+  },
+  "settings_account_benefits_note_achievements": {
+    "message": "在用戶端手動或使用 AI 翻譯成就與分組，儲存自己的譯文。"
+  },
+  "settings_account_benefits_row_chat": {
+    "message": "AI 對話與工具呼叫"
+  },
+  "settings_account_benefits_note_chat": {
+    "message": "設定模型後可使用蒸汽姬查詢 Steam 資料、搜尋素材君教學或呼叫工具。"
+  },
+  "settings_account_benefits_row_workflows": {
+    "message": "自訂工作流程與 AI 工具"
+  },
+  "settings_account_benefits_note_workflows": {
+    "message": "組合指令建立工作流程或工具，工作流程可依事件或排程執行。"
+  },
+  "settings_account_benefits_row_advanced": {
+    "message": "進階自動化指令"
+  },
+  "settings_account_benefits_note_advanced": {
+    "message": "在自動化中使用 HTTP 請求與指令碼。"
+  },
+  "settings_account_benefits_row_backup": {
+    "message": "本機備份與還原"
+  },
+  "settings_account_benefits_note_backup": {
+    "message": "將設定備份為本機檔案，需要時還原。"
+  },
+  "settings_account_benefits_row_cloud": {
+    "message": "設定雲端同步"
+  },
+  "settings_account_benefits_note_cloud": {
+    "message": "透過 Steam Buff 雲端或 WebDAV 同步設定。"
+  },
+  "settings_account_benefits_row_gameDetails": {
+    "message": "遊戲資料與購買前檢查"
+  },
+  "settings_account_benefits_note_gameDetails": {
+    "message": "查看遊戲資料、語言、工作坊、家庭共享與訂閱服務收錄情況。"
+  },
+  "settings_account_benefits_row_reviews": {
+    "message": "遊戲評論篩選"
+  },
+  "settings_account_benefits_note_reviews": {
+    "message": "依關鍵字或玩家資料篩選 Steam 評論。"
+  },
+  "settings_account_benefits_row_history": {
+    "message": "歷史價格查詢"
+  },
+  "settings_account_benefits_note_history": {
+    "message": "查看歷史價格與最低價。"
+  },
+  "settings_account_benefits_row_compare": {
+    "message": "跨區與商店比價"
+  },
+  "settings_account_benefits_note_compare": {
+    "message": "比較不同地區或商店的報價。"
+  },
+  "settings_account_benefits_row_prediction": {
+    "message": "折扣預測"
+  },
+  "settings_account_benefits_note_prediction": {
+    "message": "查看遊戲的折扣預測。"
+  },
+  "settings_account_benefits_row_saleDates": {
+    "message": "Steam 特賣行事曆"
+  },
+  "settings_account_benefits_note_saleDates": {
+    "message": "查看 Steam 特賣時間。"
+  },
+  "settings_account_benefits_row_alerts": {
+    "message": "價格監控與降價通知"
+  },
+  "settings_account_benefits_note_alerts": {
+    "message": "達到目標價或折扣時，透過 QQ 或電子郵件通知。"
+  },
+  "settings_account_benefits_row_cart": {
+    "message": "購物車管理"
+  },
+  "settings_account_benefits_note_cart": {
+    "message": "管理購物車，可批次加入 DLC 及暫存商品。"
+  },
+  "settings_account_benefits_row_checkout": {
+    "message": "Steam 結帳"
+  },
+  "settings_account_benefits_note_checkout": {
+    "message": "勾選本次結帳的商品，預覽後前往 Steam 完成結帳。"
+  },
+  "settings_account_benefits_row_free": {
+    "message": "領取免費遊戲與 DLC"
+  },
+  "settings_account_benefits_note_free": {
+    "message": "登入 Steam 後可領取符合條件的免費內容。"
+  },
+  "settings_account_benefits_row_wallet": {
+    "message": "Steam 錢包儲值"
+  },
+  "settings_account_benefits_note_wallet": {
+    "message": "可自訂錢包儲值金額。"
+  },
+  "settings_account_benefits_row_walletCode": {
+    "message": "兌換錢包儲值碼"
+  },
+  "settings_account_benefits_note_walletCode": {
+    "message": "確認收款帳號後兌換 Steam 錢包儲值碼。"
+  },
+  "settings_account_benefits_row_spending": {
+    "message": "消費紀錄統計"
+  },
+  "settings_account_benefits_note_spending": {
+    "message": "依類別彙總目前帳號的 Steam 消費紀錄。"
+  },
+  "settings_nav_group_common": {
+    "message": "常用"
+  },
+  "settings_nav_group_games": {
+    "message": "遊戲"
+  },
+  "settings_nav_group_tools": {
+    "message": "工具與服務"
+  },
+  "settings_nav_group_my_data": {
+    "message": "我的資料"
+  },
+  "settings_nav_page_my_names": {
+    "message": "雲端自訂名稱"
+  },
+  "settings_nav_page_my_achievements": {
+    "message": "成就翻譯"
+  },
+  "settings_nav_page_my_chats": {
+    "message": "AI 聊天記錄"
+  },
+  "settings_nav_page_my_notes": {
+    "message": "遊戲備註"
+  },
+  "settings_nav_page_my_price_monitors": {
+    "message": "價格監控"
+  },
+  "settings_myData_search": {
+    "message": "搜尋記錄"
+  },
+  "settings_myData_pagination": {
+    "message": "分頁"
+  },
+  "settings_myData_previous": {
+    "message": "上一頁"
+  },
+  "settings_myData_next": {
+    "message": "下一頁"
+  },
+  "settings_myData_steamName": {
+    "message": "Steam 名稱"
+  },
+  "settings_myData_aliases": {
+    "message": "別名"
+  },
+  "settings_myData_mnemonic": {
+    "message": "助記符"
+  },
+  "settings_myData_pinyin": {
+    "message": "拼音"
+  },
+  "settings_myData_updated": {
+    "message": "更新時間"
+  },
+  "settings_myData_note": {
+    "message": "備註"
+  },
+  "settings_myData_discount": {
+    "message": "降價 $value$%",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_game": {
+    "message": "遊戲"
+  },
+  "settings_myData_package": {
+    "message": "購買套件"
+  },
+  "settings_myData_bundle": {
+    "message": "組合包"
+  },
+  "settings_myData_item": {
+    "message": "商品"
+  },
+  "settings_myData_email": {
+    "message": "電子郵件"
+  },
+  "settings_myData_reminder": {
+    "message": "提醒"
+  },
+  "settings_myData_reminderTime": {
+    "message": "提醒時間"
+  },
+  "settings_myData_original": {
+    "message": "成就原文"
+  },
+  "settings_myData_translation": {
+    "message": "已儲存譯文"
+  },
+  "settings_myData_language": {
+    "message": "目標語言"
+  },
+  "settings_myData_source": {
+    "message": "翻譯來源"
+  },
+  "settings_myData_manual": {
+    "message": "手動"
+  },
+  "settings_myData_readFailed": {
+    "message": "讀取記錄失敗"
+  },
+  "settings_myData_login": {
+    "message": "請先登入 Steam Buff。"
+  },
+  "settings_myData_accountChanged": {
+    "message": "帳號已切換，請重試。"
+  },
+  "settings_myData_retention": {
+    "message": "超過 7 天沒有傳送訊息或繼續生成的對話會永久清除。"
+  },
+  "settings_myData_expires": {
+    "message": "到期時間 $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_openChat": {
+    "message": "開啟對話"
+  },
+  "settings_myData_deleteChat": {
+    "message": "永久刪除對話"
+  },
+  "settings_myData_deleteNotice": {
+    "message": "對話內容和工具明細將永久刪除。"
+  },
+  "settings_myData_busy": {
+    "message": "對話正在生成回覆，請結束後再刪除。"
+  },
+  "settings_myData_achievementCount": {
+    "message": "$achievements$ 項成就 · $groups$ 個分組",
+    "placeholders": {
+      "achievements": {
+        "content": "$1"
+      },
+      "groups": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_myData_invalid": {
+    "message": "清單回應格式異常。"
+  },
+  "settings_myData_pageCount": {
+    "message": "第 $page$ / $last$ 頁，共 $total$ 筆",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "last": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "settings_myData_empty": {
+    "message": "目前沒有記錄。"
+  },
+  "settings_myData_noMatch": {
+    "message": "找不到符合搜尋條件的記錄。"
+  },
+  "settings_myData_forbidden": {
+    "message": "目前的帳號沒有權限讀取此類資料。"
+  },
+  "settings_myData_originalName": {
+    "message": "原名稱"
+  },
+  "settings_myData_customName": {
+    "message": "自訂名稱"
+  },
+  "settings_myData_itemId": {
+    "message": "商品 ID"
+  },
+  "settings_myData_itemName": {
+    "message": "商品名稱"
+  },
+  "settings_myData_target": {
+    "message": "監控目標"
+  },
+  "settings_myData_channels": {
+    "message": "提醒方式"
+  },
+  "settings_myData_editColumn": {
+    "message": "編輯"
+  },
+  "settings_myData_regularPrice": {
+    "message": "原價"
+  },
+  "settings_myData_currency": {
+    "message": "幣別"
+  },
+  "settings_myData_created": {
+    "message": "建立時間"
+  },
+  "settings_myData_deleteNameNotice": {
+    "message": "將刪除這筆雲端自訂名稱、別名、助記符和拼音。"
+  },
+  "settings_myData_deleteNoteNotice": {
+    "message": "將永久刪除這筆雲端備註。"
+  },
+  "settings_myData_deleteMonitorNotice": {
+    "message": "將刪除這筆價格監控並停止相關提醒。"
+  },
+  "settings_myData_aliasLines": {
+    "message": "每行一個別名"
+  },
+  "settings_myData_targetPrice": {
+    "message": "目標價"
+  },
+  "settings_myData_targetDiscount": {
+    "message": "降價百分比"
+  },
+  "settings_myData_selectChannel": {
+    "message": "請至少選擇一種提醒方式。"
+  },
+  "settings_myData_modify": {
+    "message": "修改"
+  },
+  "settings_myData_viewRecord": {
+    "message": "查看詳情 $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_deleteRecord": {
+    "message": "刪除記錄"
+  },
+  "settings_myData_recordSaved": {
+    "message": "已儲存。"
+  },
+  "settings_myData_recordDeleted": {
+    "message": "已刪除。"
+  },
+  "settings_myData_savedCloudOnly": {
+    "message": "雲端記錄已更新，本機名稱同步失敗。"
+  },
+  "settings_myData_recordWriteFailed": {
+    "message": "記錄操作失敗。"
+  },
+  "settings_myData_invalidReceipt": {
+    "message": "記錄操作回應異常，請重新整理後確認。"
+  },
+  "ai_chat_history_gone": {
+    "message": "這個對話已清除或刪除。"
+  },
+  "ai_chat_history_limit": {
+    "message": "此對話已達儲存上限，請開啟新對話。"
+  },
+  "settings_nav_group_data": {
+    "message": "資料與支援"
+  },
+  "settings_nav_page_general": {
+    "message": "一般"
+  },
+  "settings_nav_page_account": {
+    "message": "帳號"
+  },
+  "settings_nav_page_custom_names": {
+    "message": "自訂名稱"
+  },
+  "settings_nav_page_game_info": {
+    "message": "遊戲資料"
+  },
+  "settings_nav_page_prices": {
+    "message": "價格與活動"
+  },
+  "settings_nav_page_purchases": {
+    "message": "購買與錢包"
+  },
+  "settings_nav_page_review_filter": {
+    "message": "評論篩選"
+  },
+  "settings_nav_page_downloads": {
+    "message": "下載管理"
+  },
+  "settings_nav_page_translate": {
+    "message": "翻譯"
+  },
+  "settings_nav_page_ai_services": {
+    "message": "AI 服務"
+  },
+  "settings_nav_page_automation": {
+    "message": "自動化"
+  },
+  "settings_nav_page_third_party_services": {
+    "message": "第三方服務"
+  },
+  "settings_nav_page_sync_backup": {
+    "message": "同步與備份"
+  },
+  "settings_nav_page_about": {
+    "message": "關於"
+  },
+  "settings_nav_block_appearance": {
+    "message": "外觀"
+  },
+  "settings_nav_block_client_display": {
+    "message": "用戶端介面"
+  },
+  "settings_nav_block_library_names": {
+    "message": "遊戲庫命名"
+  },
+  "settings_nav_block_store_names": {
+    "message": "商店與社群命名"
+  },
+  "settings_nav_block_name_search": {
+    "message": "名稱搜尋"
+  },
+  "settings_nav_block_detail_layout": {
+    "message": "詳細資料版面"
+  },
+  "settings_nav_block_stats": {
+    "message": "評分與統計"
+  },
+  "settings_nav_block_game_links": {
+    "message": "相關連結"
+  },
+  "settings_nav_block_collections": {
+    "message": "收藏分組"
+  },
+  "settings_nav_block_notes": {
+    "message": "遊戲備註"
+  },
+  "settings_nav_block_price_history": {
+    "message": "歷史價格"
+  },
+  "settings_nav_block_price_forecast": {
+    "message": "價格預測與比價"
+  },
+  "settings_nav_block_wishlist": {
+    "message": "願望清單卡片"
+  },
+  "settings_nav_block_events": {
+    "message": "活動"
+  },
+  "settings_nav_block_checks": {
+    "message": "入手前檢查"
+  },
+  "settings_nav_block_subscriptions": {
+    "message": "第三方會員"
+  },
+  "settings_nav_block_family_library": {
+    "message": "家庭群組已有遊戲"
+  },
+  "settings_nav_block_cart": {
+    "message": "購物車與 DLC"
+  },
+  "settings_nav_block_wallet": {
+    "message": "錢包與消費"
+  },
+  "settings_nav_block_achievements": {
+    "message": "Steam 成就"
+  },
+  "settings_nav_label_store_links": {
+    "message": "商店詳細資料顯示相關連結"
+  },
+  "settings_nav_label_library_links": {
+    "message": "遊戲庫顯示相關連結"
+  },
+  "settings_nav_label_store_online": {
+    "message": "商店目前上線人數"
+  },
+  "settings_nav_label_library_stats": {
+    "message": "遊戲庫玩家統計"
+  },
+  "settings_nav_label_client_news": {
+    "message": "用戶端新聞翻譯入口"
+  },
+  "settings_nav_label_news_enabled": {
+    "message": "允許新聞彈出視窗翻譯"
+  },
+  "settings_theme_label": {
+    "message": "主題"
+  },
+  "settings_theme_light": {
+    "message": "淺色"
+  },
+  "settings_theme_dark": {
+    "message": "深色"
+  },
+  "settings_theme_readFailed": {
+    "message": "無法套用已儲存的主題。"
+  },
+  "settings_theme_saveFailed": {
+    "message": "無法儲存主題。"
+  },
+  "settings_center_back": {
+    "message": "返回設定"
+  },
+  "settings_center_loading": {
+    "message": "正在讀取設定…"
+  },
+  "settings_center_unknownCategory": {
+    "message": "找不到要求的分類，已開啟一般設定。"
+  },
+  "settings_apply_aiJobUpdateFailed": {
+    "message": "AI 模組已關閉，更新相關任務狀態失敗。$error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_failed": {
+    "message": "未套用 · $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_bindingInvalid": {
+    "message": "$error$。請選擇相容的 AI 服務與提示詞。",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_center_openFailed": {
+    "message": "無法開啟設定中心。"
+  },
+  "settings_center_connectionInvalidated": {
+    "message": "擴充功能連線已失效，請重新整理目前頁面後再試。"
+  },
+  "settings_center_cloudRegistrationFailed": {
+    "message": "無法向背景程序登記設定頁。"
+  },
+  "settings_center_refreshFailed": {
+    "message": "無法讀取更新後的設定。"
+  },
+  "settings_center_savedEditTitle": {
+    "message": "此項已在另一處更新"
+  },
+  "settings_center_savedEditBody": {
+    "message": "請核對目前儲存的內容。"
+  },
+  "settings_center_savedEditReview": {
+    "message": "確認已核對"
+  },
+  "settings_center_savedEditDeleted": {
+    "message": "這項設定已被刪除。關閉編輯前可複製草稿。"
+  },
+  "settings_center_editConflict": {
+    "message": "這項設定已在另一處更新。請核對新內容後再儲存。"
+  },
+  "settings_center_storeNameLocation": {
+    "message": "前往商店自訂名稱"
+  },
+  "settings_center_aiServiceLocation": {
+    "message": "前往 AI 服務設定"
+  },
   "ai_chat_tool_checkout_preview": {
     "message": "預覽 Steam 結帳"
   },
   "ai_chat_tool_wallet_checkout": {
-    "message": "使用 Steam 錢包結帳"
+    "message": "前往 Steam 結帳"
   },
   "ai_chat_tool_wallet_redeem": {
     "message": "兌換 Steam 錢包儲值碼"
@@ -44,9 +870,6 @@
   "ai_chat_wallet_amount_notice": {
     "message": "此操作會將儲值碼充入上述帳號。實際入帳金額由 Steam 確認。"
   },
-  "ai_chat_wallet_edit": {
-    "message": "返回修改"
-  },
   "ai_chat_wallet_confirm": {
     "message": "確認兌換"
   },
@@ -55,6 +878,9 @@
   },
   "ai_chat_wallet_native_checkout": {
     "message": "已開啟 Steam 購物車"
+  },
+  "ai_chat_checkout_next": {
+    "message": "已開啟 Steam 購物車。請在 Steam 核對最終金額和付款方式後確認付款。"
   },
   "ai_chat_wallet_follow_steam": {
     "message": "需在 Steam 繼續"
@@ -86,9 +912,6 @@
   "ai_chat_wallet_cancelled": {
     "message": "已取消兌換"
   },
-  "ai_chat_wallet_code_required": {
-    "message": "請輸入一組 Steam 錢包儲值碼"
-  },
   "ai_chat_wallet_submitting": {
     "message": "Steam 正在處理兌換…"
   },
@@ -102,7 +925,204 @@
     "message": "查看 Steam 購買紀錄"
   },
   "ai_chat_wallet_currency_unverified": {
-    "message": "Steam 未單獨標示幣別"
+    "message": "未能核對目前 Steam 帳號的錢包幣別"
+  },
+  "ai_chat_wallet_page_required": {
+    "message": "無法開啟 Steam 官方兌換頁，請手動開啟後回到聊天重試。"
+  },
+  "ai_chat_wallet_form_unavailable": {
+    "message": "Steam 官方兌換頁未顯示儲值碼兌換表單。"
+  },
+  "ai_chat_wallet_account_changed": {
+    "message": "Steam 帳號、地區、錢包幣別或兌換頁面已變更，請重新核對。"
+  },
+  "ai_wallet_code_binding": {
+    "message": "請啟用兌換工具，並核對兌換指令中綁定的儲值碼參數。"
+  },
+  "ai_wallet_result_missing": {
+    "message": "工具流程未完成兌換指令，請在編輯器核對執行路徑。"
+  },
+  "ai_wallet_result_mismatch": {
+    "message": "設定的傳回值與 Steam 兌換結果不一致，請核對「傳回工具結果」的綁定。"
+  },
+  "workflow_tool_reselect_preset": {
+    "message": "出廠工具已更新，請重新選擇"
+  },
+  "workflow_builtin_saved_workflows": {
+    "message": "已為你建立新的「$name$」，原內建工作流程已停用。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_tools": {
+    "message": "已為你建立新的「$name$」，原內建工具已停用。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_libraries": {
+    "message": "已為你建立新的「$name$」，原內建自訂函式庫已停用。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_workflow_title": {
+    "message": "已另存為使用者工作流程"
+  },
+  "workflow_builtin_saved_tool_title": {
+    "message": "已另存為使用者 AI 工具"
+  },
+  "workflow_builtin_saved_library_title": {
+    "message": "已另存為使用者自訂函式庫"
+  },
+  "workflow_builtin_copy_and_save": {
+    "message": "複製並儲存"
+  },
+  "workflow_builtin_confirm": {
+    "message": "確認"
+  },
+  "workflow_builtin_delete_locked": {
+    "message": "內建項目無法刪除，可停用"
+  },
+  "workflow_builtin_save_plan": {
+    "message": "將另存為使用者項目並停用原內建項目。"
+  },
+  "workflow_builtin_copy_required": {
+    "message": "請將內建項目另存為使用者項目"
+  },
+  "workflow_builtin_conflict": {
+    "message": "項目已在另一個視窗修改，請重新開啟後儲存"
+  },
+  "workflow_builtin_copy_missing": {
+    "message": "儲存結果中找不到新的使用者項目"
+  },
+  "workflow_ui_workflow_paused": {
+    "message": "工作流程已停用"
+  },
+  "workflow_library_paused": {
+    "message": "自訂函式庫已停用"
+  },
+  "workflow_tool_operation_binding": {
+    "message": "請檢查「操作」參數與對應 IF 分支的繫結"
+  },
+  "workflow_query_edit_fixed_condition": {
+    "message": "編輯手動條件"
+  },
+  "workflow_cart_unused_inputs": {
+    "message": "目前操作不接受以下參數的非空值：$fields$",
+    "placeholders": {
+      "fields": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_no_extra_condition": {
+    "message": "不新增條件"
+  },
+  "workflow_query_no_binding": {
+    "message": "未繫結清單"
+  },
+  "workflow_query_ai_input": {
+    "message": "AI 參數 $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_binding_invalid": {
+    "message": "請為篩選欄位繫結清單變數"
+  },
+  "ai_chat_approval_revision": {
+    "message": "修訂號"
+  },
+  "workflow_sample_empty_translation": {
+    "message": "儲存單筆時，留空會傳入空文字"
+  },
+  "workflow_query_extra_condition_list": {
+    "message": "附加條件清單"
+  },
+  "workflow_tool_chat_only": {
+    "message": "僅可在蒸汽姬對話中呼叫"
+  },
+  "workflow_tool_current_cart": {
+    "message": "此工具依目前登入帳號讀取購物車，無需填寫參數。"
+  },
+  "workflow_tool_workflow_only": {
+    "message": "此工具可從工作流程使用。獨立蒸汽姬使用內建工具目錄。"
+  },
+  "workflow_tool_preview_parameters": {
+    "message": "預覽參數"
+  },
+  "workflow_tool_preview_notice": {
+    "message": "在此檢查參數。正式操作請從蒸汽姬對話發起。"
+  },
+  "workflow_tool_preview_inputs_only": {
+    "message": "已檢查入口參數。依執行步驟產生的值請在蒸汽姬對話中核對。"
+  },
+  "workflow_tool_argument_source": {
+    "message": "參數來源"
+  },
+  "workflow_tool_arguments_from_ai": {
+    "message": "使用 AI 原始參數"
+  },
+  "workflow_tool_arguments_configured": {
+    "message": "手動繫結參數"
+  },
+  "workflow_wallet_parameter_binding": {
+    "message": "AI 傳參 · 儲值碼 (code)"
+  },
+  "workflow_error_wallet_binding": {
+    "message": "請繫結 AI 傳入的儲值碼參數"
+  },
+  "workflow_query_default_value": {
+    "message": "預設 $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_error_tool_argument_source": {
+    "message": "請在呼叫工具中明確選擇並填寫參數來源"
+  },
+  "workflow_tool_unbound_input": {
+    "message": "請繫結或移除未使用的工具參數「$name$」",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_cart_inputs_hint": {
+    "message": "加購請填 AppID 或套件，組合包須單獨指定。移除請填購物車項目 ID。清空只需選擇操作。"
+  },
+  "workflow_free_inputs_hint": {
+    "message": "AppID 與 Steam 商店連結擇一，套件 ID 選填。"
+  },
+  "workflow_approval_page_start": {
+    "message": "分頁起點"
+  },
+  "workflow_approval_card_page": {
+    "message": "卡牌頁碼"
+  },
+  "workflow_approval_sort_by": {
+    "message": "排序"
+  },
+  "workflow_approval_language": {
+    "message": "語言"
+  },
+  "workflow_approval_review_type": {
+    "message": "評論類型"
+  },
+  "workflow_approval_cursor": {
+    "message": "游標"
   },
   "ai_wallet_title": {
     "message": "兌換 Steam 錢包儲值碼"
@@ -717,12 +1737,6 @@
   "settings_category_client_desc": {
     "message": "Steam 用戶端收藏庫和下載頁增強，此頁面功能開啟或關閉需要重新啟動 Steam 用戶端。"
   },
-  "settings_feature_settings_startup_animation_name": {
-    "message": "設定中心啟動動畫"
-  },
-  "settings_feature_settings_startup_animation_desc": {
-    "message": "開啟後，設定中心首次開啟時播放 Logo 啟動動畫"
-  },
   "settings_feature_store_detail_reminders_name": {
     "message": "商店詳細資料提醒與檢查"
   },
@@ -829,13 +1843,13 @@
     "message": "自訂遊戲名稱"
   },
   "settings_feature_library_sort_title_desc": {
-    "message": "收藏庫清單優先顯示自訂排序名稱，並在 Steam 自訂頁提供名稱管理工具"
+    "message": "收藏庫清單優先顯示自訂排序名稱，並在 Steam 自訂頁提供名稱管理工具。"
   },
   "settings_feature_library_sort_title_original_search_name": {
     "message": "最佳化 Steam 原名搜尋"
   },
   "settings_feature_library_sort_title_original_search_desc": {
-    "message": "存在自訂排序名稱時，將 Steam 原名加入執行階段搜尋欄位"
+    "message": "存在自訂排序名稱時，將 Steam 原名加入執行階段搜尋欄位。適用於免費版自訂名稱方案。"
   },
   "settings_feature_library_group_labels_name": {
     "message": "群組顯示在名稱後方"
@@ -1254,12 +2268,6 @@
   },
   "settings_drawer_expand": {
     "message": "展開"
-  },
-  "settings_drawer_collapseChildren": {
-    "message": "收合子功能"
-  },
-  "settings_drawer_expandChildren": {
-    "message": "展開子功能"
   },
   "settings_field_translate_scope_label": {
     "message": "作用範圍"
@@ -4069,6 +5077,67 @@
   "steam_libraryCustomName_fetchCloud": {
     "message": "取得社群名稱"
   },
+  "steam_nameBatch_aiProgress": {
+    "message": "已處理 $current$ / $total$ 款",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_aiResult": {
+    "message": "成功 $success$ 款、失敗 $failed$ 款、未處理 $remaining$ 款。",
+    "placeholders": {
+      "success": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_aiMissingOriginal": {
+    "message": "部分遊戲缺少 Steam 原始名稱。"
+  },
+  "steam_nameBatch_savingLocal": {
+    "message": "正在儲存 $n$ 款自訂名稱…",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_savedLocal": {
+    "message": "已儲存 $n$ 款自訂名稱。",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_sortSaveResult": {
+    "message": "排序名稱已儲存 $saved$ 款、失敗 $failed$ 款、未確認 $remaining$ 款。",
+    "placeholders": {
+      "saved": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_stoppingSave": {
+    "message": "正在停止儲存…"
+  },
   "steam_libraryCustomName_fetchCloudProgress": {
     "message": "正在取得社群名稱 $current$/$total$",
     "placeholders": {
@@ -5454,6 +6523,23 @@
   "store_familySharing_unsupported": {
     "message": "此遊戲不支援家庭共享功能"
   },
+  "store_runtime_startFailed": {
+    "message": "Steam Buff 商店功能載入失敗"
+  },
+  "steam_librarySortTitle_snapshotFailed": {
+    "message": "遊戲庫名稱讀取失敗"
+  },
+  "steam_librarySortTitle_snapshotTimeout": {
+    "message": "名稱後端快照沒有回應"
+  },
+  "steam_librarySortTitle_snapshotMissing": {
+    "message": "有 $count$ 項遊戲庫名稱資料仍無法取得",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "store_runtime_featureStartFailed": {
     "message": "商店增強功能啟動失敗，其他功能已繼續載入"
   },
@@ -6353,7 +7439,7 @@
     "message": "雲端名稱已更新，這行還有未儲存的修改"
   },
   "steam_independentName_saved": {
-    "message": "已儲存在本機"
+    "message": "已同步至雲端"
   },
   "steam_independentName_syncUploadPaused": {
     "message": "名稱已儲存在本機，雲端同步受阻"
@@ -8711,9 +9797,6 @@
   },
   "setup_failed": {
     "message": "無法完成設定，請重試。"
-  },
-  "setup_centerClosed": {
-    "message": "設置中心已關閉，請關閉當前標籤頁。"
   },
   "settings_field_translate_aiTarget_label": {
     "message": "AI 翻譯目標"
@@ -11568,6 +12651,9 @@
   "ai_chat_tool_licenses": {
     "message": "查詢我的授權記錄"
   },
+  "ai_chat_tool_family_library": {
+    "message": "家庭庫查詢"
+  },
   "workflow_query_app_ids": {
     "message": "AppID 清單"
   },
@@ -11948,14 +13034,17 @@
   "ai_chat_switch_session": {
     "message": "切換會話"
   },
-  "ai_chat_suggest_coop": {
-    "message": "推薦幾款適合雙人連線的 Steam 遊戲"
+  "ai_chat_suggestions_title": {
+    "message": "猜你想問"
   },
-  "ai_chat_suggest_price": {
-    "message": "怎麼判斷一款遊戲現在是不是史低？"
+  "ai_chat_recommendation_unavailable": {
+    "message": "推薦暫時無法使用"
   },
-  "ai_chat_suggest_players": {
-    "message": "在哪裡可以查看 Steam 遊戲的上線人數？"
+  "ai_chat_suggestion_delivery_failed": {
+    "message": "無法確認推薦問題是否送達，請查看聊天視窗。"
+  },
+  "ai_chat_suggestion_busy": {
+    "message": "對話正在處理其他操作，請稍後重試。"
   },
   "ai_chat_untitled": {
     "message": "新對話"
@@ -12416,6 +13505,9 @@
   "ai_chat_compaction_done": {
     "message": "已壓縮，等待新用量"
   },
+  "ai_chat_turn_compacted": {
+    "message": "已壓縮較早的對話"
+  },
   "ai_chat_compaction_failed": {
     "message": "壓縮未完成，已保留原上下文。"
   },
@@ -12438,6 +13530,9 @@
   },
   "ai_chat_compaction_too_large": {
     "message": "舊對話超出單次摘要請求的長度限制。原始記錄已保留。"
+  },
+  "ai_chat_active_context_too_large": {
+    "message": "目前訊息和本輪工具結果已超過長度上限。請將任務拆成多個問題。"
   },
   "ai_chat_context_too_large": {
     "message": "對話請求過長。可壓縮上下文或新增對話。"
@@ -12689,6 +13784,42 @@
   "ai_chat_tool_started": {
     "message": "開始時間"
   },
+  "ai_chat_tool_detail_show": {
+    "message": "查看詳情"
+  },
+  "ai_chat_tool_detail_copy": {
+    "message": "複製 JSON"
+  },
+  "ai_chat_tool_detail_copied": {
+    "message": "已複製"
+  },
+  "ai_chat_tool_detail_input": {
+    "message": "傳入參數"
+  },
+  "ai_chat_tool_detail_effective": {
+    "message": "實際使用的值"
+  },
+  "ai_chat_tool_detail_output": {
+    "message": "工具回傳"
+  },
+  "ai_chat_tool_detail_error": {
+    "message": "詳細錯誤"
+  },
+  "ai_chat_tool_detail_model": {
+    "message": "傳給模型"
+  },
+  "ai_chat_tool_detail_execution": {
+    "message": "執行資訊"
+  },
+  "ai_chat_tool_detail_unrecorded": {
+    "message": "未記錄"
+  },
+  "ai_chat_tool_detail_no_output": {
+    "message": "沒有回傳"
+  },
+  "ai_chat_tool_detail_transient": {
+    "message": "相關搜尋資料僅供本輪回覆使用，詳細記錄只儲存執行資訊。"
+  },
   "ai_chat_tool_result": {
     "message": "結果"
   },
@@ -12716,6 +13847,50 @@
   "ai_chat_tool_invalid": {
     "message": "工具請求參數無效。"
   },
+  "ai_chat_deepseek_tool_response_invalid": {
+    "message": "DeepSeek 傳回了無效的工具呼叫回應，本輪已停止。"
+  },
+  "ai_chat_continue": {
+    "message": "繼續"
+  },
+  "ai_chat_confirmed_receipts": {
+    "message": "寫入回執"
+  },
+  "ai_chat_resume_changed": {
+    "message": "原對話的模型、提示詞或工具設定已變更，無法繼續。"
+  },
+  "ai_chat_search_sensitive_query": {
+    "message": "搜尋詞含有存取金鑰，本輪已停止。"
+  },
+  "ai_chat_stream_invalid": {
+    "message": "AI 服務傳回無效的串流回應。"
+  },
+  "ai_chat_stream_empty": {
+    "message": "AI 服務沒有傳回正文或工具呼叫。"
+  },
+  "ai_chat_service_network": {
+    "message": "無法連線至 AI 服務，請檢查網路後重試。"
+  },
+  "ai_chat_response_incomplete": {
+    "message": "AI 回應未完整結束，本輪已停止。"
+  },
+  "ai_chat_response_too_long": {
+    "message": "AI 回應超過長度上限，本輪已停止。"
+  },
+  "ai_chat_tool_already_handled": {
+    "message": "此操作已有執行記錄，已略過重複請求。"
+  },
+  "ai_chat_tool_unconfirmed": {
+    "message": "工具執行中斷，結果待確認。"
+  },
+  "ai_chat_service_http_failed": {
+    "message": "AI 服務請求失敗（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_open_failed": {
     "message": "無法開啟 Steam AI 對話視窗，請再試一次。"
   },
@@ -12729,7 +13904,7 @@
     "message": "用戶端 AI 對話入口"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "在 Steam 收藏庫的首頁、收藏和下載頁面右下角顯示 AI 對話入口"
+    "message": "在 Steam 收藏庫的首頁、收藏、下載和遊戲詳情頁右下角顯示 AI 對話入口"
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "傳送快捷鍵"
@@ -15750,6 +16925,96 @@
   },
   "workflow_ai_tools_tab": {
     "message": "AI 工具"
+  },
+  "workflow_system_tool_badge": {
+    "message": "系統"
+  },
+  "workflow_system_tool_readonly": {
+    "message": "系統工具禁止修改"
+  },
+  "workflow_user_tools": {
+    "message": "使用者 AI 工具"
+  },
+  "workflow_tool_chat_enabled": {
+    "message": "可在聊天中使用"
+  },
+  "workflow_builtin_badge": {
+    "message": "內建"
+  },
+  "ai_systemTool_tutorialsName": {
+    "message": "搜尋素材君教學"
+  },
+  "ai_systemTool_tutorialsDescription": {
+    "message": "依關鍵字或文章 ID 查詢素材君的公開教學與操作截圖。"
+  },
+  "ai_chat_tutorial_post_id": {
+    "message": "文章 ID"
+  },
+  "ai_chat_tutorial_page": {
+    "message": "頁碼"
+  },
+  "ai_chat_tutorial_image": {
+    "message": "教學截圖"
+  },
+  "ai_chat_tutorial_not_found": {
+    "message": "找不到可公開閱讀的素材君教學。"
+  },
+  "ai_chat_tutorial_unavailable": {
+    "message": "素材君教學服務暫時無法使用。"
+  },
+  "ai_chat_tutorial_response_invalid": {
+    "message": "素材君教學服務傳回的格式有誤。"
+  },
+  "ai_chat_tutorial_page_invalid": {
+    "message": "教學頁碼有誤。"
+  },
+  "ai_chat_tutorial_page_out_of_range": {
+    "message": "教學沒有這一頁。"
+  },
+  "ai_chat_tutorial_support_unavailable": {
+    "message": "網站的 QQ Bot 支援庫尚未就緒。"
+  },
+  "ai_chat_tutorial_categories_unavailable": {
+    "message": "網站尚未設定公開的教學分類。"
+  },
+  "ai_chat_tutorial_search_unavailable": {
+    "message": "網站的 Meilisearch 教學搜尋暫時無法使用。"
+  },
+  "ai_chat_tutorial_image_failed": {
+    "message": "教學截圖載入失敗。"
+  },
+  "ai_systemTool_settingsName": {
+    "message": "設定中心管理"
+  },
+  "ai_systemTool_settingsDescription": {
+    "message": "查詢及修改設定中心的設定。"
+  },
+  "ai_systemTool_approval": {
+    "message": "管理擴充功能設定"
+  },
+  "ai_systemTool_pause": {
+    "message": "暫停"
+  },
+  "ai_systemTool_enabled": {
+    "message": "已啟用"
+  },
+  "ai_systemTool_paused": {
+    "message": "已暫停"
+  },
+  "ai_systemTool_localInput": {
+    "message": "由使用者在本機輸入"
+  },
+  "ai_systemTool_previousValue": {
+    "message": "目前值"
+  },
+  "ai_systemTool_nextValue": {
+    "message": "目標值"
+  },
+  "ai_systemTool_pending": {
+    "message": "待處理"
+  },
+  "ai_systemTool_disableAiImpact": {
+    "message": "依賴 AI 服務的進行中自動化工作將過期"
   },
   "workflow_libraries_tab": {
     "message": "自訂庫"

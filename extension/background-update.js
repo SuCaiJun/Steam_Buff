@@ -151,7 +151,7 @@
   function senderAllowed(sender) {
     if (sender?.id !== chrome.runtime.id || typeof sender.url !== "string" || (sender.frameId !== undefined && sender.frameId !== 0)) return false;
     const url = new URL(sender.url);
-    return url.href === chrome.runtime.getURL("settings/center.html")
+    return (url.protocol === "chrome-extension:" && url.hostname === chrome.runtime.id && url.pathname === "/settings/center.html")
       || (url.protocol === "https:" && CFG.matchers.isSteamTranslateHost(url.hostname));
   }
 
@@ -328,6 +328,12 @@
   }
 
   /** UPDATE_CHECK 的默认请求只读缓存，只有 manual=true 才联网；静默动作写入共享本机状态 */
+  async function checkNow() {
+    disconnectActive();
+    const plan = planOf(await read());
+    return fetchUpdate(true, plan?.cycleId || "");
+  }
+
   async function updateCheck(request, sender, sendResponse) {
     try {
       if (!senderAllowed(sender)) throw new Error("更新检查只允许扩展设置和 Steam 顶层页面访问");
@@ -336,9 +342,7 @@
       }
       if (request.action) throw new Error("未知的更新检查操作");
       if (request.manual === true) {
-        disconnectActive();
-        const plan = planOf(await read());
-        sendResponse({ success: true, data: await fetchUpdate(true, plan?.cycleId || "") }); return;
+        sendResponse({ success: true, data: await checkNow() }); return;
       }
       sendResponse({ success: true, data: cached(await read()) });
     } catch (error) {
@@ -360,5 +364,5 @@
     reconcile().catch(fail);
   }
 
-  root.STBackgroundUpdate = Object.freeze({ ready: true, CACHE_KEY, PLAN_KEY, MUTE_KEY, PORT, ALARM, updateCheck, start, reconcile, runDue, installed });
+  root.STBackgroundUpdate = Object.freeze({ ready: true, CACHE_KEY, PLAN_KEY, MUTE_KEY, PORT, ALARM, updateCheck, checkNow, start, reconcile, runDue, installed });
 })(globalThis);

@@ -400,7 +400,7 @@
       return rankedRows("library", selected, request, args, unavailable);
     }
 
-    async function wishlist(args, items, query, signal, checkOwner, withDetails) {
+    async function wishlist(args, items, queryNames, signal, checkOwner, withDetails) {
       const rules = queryRules(), request = rules.validate("wishlist", args), unavailable = new Set();
       const onPrice = ({ field }) => rules.priceFields.includes(field);
       const prices = request.conditions.filter(onPrice);
@@ -409,7 +409,7 @@
       const nameConditions = request.conditions.filter(condition => condition.field === "name");
       rows = await selectRows("wishlist", rows, request.conditions.filter(condition => condition.field !== "name" && !onPrice(condition)), unavailable, signal);
       const readNames = async (candidates, complete = false) => {
-        const names = await query("wishlist-names", { appIds: candidates.map(row => row.appId) });
+        const names = await queryNames(candidates.map(row => row.appId));
         const byId = new Map(names.map(row => [row.appId, row.name]));
         if (complete) {
           const missing = candidates.filter(row => !byId.get(row.appId));
@@ -461,19 +461,19 @@
       return finish({ country, currency });
     }
 
-    async function wishlistGame(appId, items, query, signal) {
+    async function wishlistGame(appId, items, queryNames, signal) {
       const item = items.get(appId);
       if (!item) return { appId, found: false };
       const config = await storage.getThirdPartyServices({ strict: true });
       const country = config.isthereanydeal.country;
-      const nativeName = async () => {
-        const [row] = await query("wishlist-names", { appIds: [appId] });
+      const gameName = async () => {
+        const [row] = await queryNames([appId]);
         if (row?.name) return row.name;
         const game = await deps.steamGame(appId, signal);
         return game.found ? game.name : null;
       };
       const [current, low, name] = await Promise.all([deps.wishlistPrices([appId], country, signal),
-        deps.wishlistLows([appId], config, country, signal), nativeName()]);
+        deps.wishlistLows([appId], config, country, signal), gameName()]);
       return { ...item, found: true, name, country,
         current: current.prices[appId] ?? null, priceStatus: current.status,
         historicalLow: low.prices[appId] ?? null, historicalLowStatus: low.status, url: root.STConfig.vendors.steamStore.app(appId) };
@@ -481,6 +481,14 @@
 
     async function execute(tool, args, signal, options = {}) {
       return root.STNetworkRequest.run(45_000, async operationSignal => {
+        const action = accountAction(tool);
+        const result = data => ({ ...data, source: "Steam", checkedAt: new Date().toISOString() });
+        const wish = (items, queryNames, checkOwner) => action === "wishlist"
+          ? wishlist(args, items, queryNames, operationSignal, checkOwner, options.withDetails)
+          : wishlistGame(args.appId, items, queryNames, operationSignal);
+        // 旧原生 provider 保持可用。产品后台通过同源商店服务读取愿望单。
+        if (deps.withWishlist && (action === "wishlist" || action === "wishlist_game"))
+          return result(await deps.withWishlist(operationSignal, options, wish));
         const native = async (action, value) => {
           operationSignal.throwIfAborted();
           const result = await deps.native(action, value, { signal: operationSignal, checkFrame: options.checkFrame });
@@ -495,7 +503,6 @@
           if (await readOwner() !== steamId) throw toolError("Steam 账号已切换，操作已停止", "ACCOUNT_CHANGED");
         };
         const query = (action, args) => native("account-query", { steamId, action, args });
-        const action = accountAction(tool);
         let data;
         if (action === "library") data = await library(args, query, operationSignal, options.personalNames);
         else if (action === "library_game") {
@@ -516,12 +523,11 @@
             if (items.size !== data.items.length) throw toolError("Steam 愿望单包含重复 AppID", "AI_TOOL_RESPONSE_INVALID");
           }
           if (snapshot) Object.assign(snapshot, { steamId, items });
-          data = action === "wishlist" ? await wishlist(args, items, query, operationSignal, checkOwner, options.withDetails)
-            : await wishlistGame(args.appId, items, query, operationSignal);
+          data = await wish(items, appIds => query("wishlist-names", { appIds }), checkOwner);
         }
         else throw new TypeError("未登记的 Steam 账号工具");
         await checkOwner();
-        return { ...data, source: "Steam", checkedAt: new Date().toISOString() };
+        return result(data);
       }, signal);
     }
     return Object.freeze({ execute, batchPlan });

@@ -3,23 +3,59 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
     {
-      "name": "appIds",
-      "type": "array",
-      "required": true,
-      "description": "$text:.parameters.appIds",
-      "variableId": "var-appIds"
+      "name": "appId",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.appId",
+      "variableId": "var-appId"
+    },
+    {
+      "name": "term",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.term",
+      "variableId": "var-term"
+    },
+    {
+      "name": "start",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.start",
+      "variableId": "var-start"
+    },
+    {
+      "name": "limit",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.limit",
+      "variableId": "var-limit"
     }
   ],
   "variables": [
     {
-      "id": "var-appIds",
-      "name": "appIds",
-      "type": "list"
+      "id": "var-appId",
+      "name": "appId",
+      "type": "number"
+    },
+    {
+      "id": "var-term",
+      "name": "term",
+      "type": "text"
+    },
+    {
+      "id": "var-start",
+      "name": "start",
+      "type": "number"
+    },
+    {
+      "id": "var-limit",
+      "name": "limit",
+      "type": "number"
     },
     {
       "id": "var-result",
@@ -31,10 +67,25 @@
     {
       "id": "step-query",
       "kind": "action",
-      "action": "steam-store-game-batch",
-      "appIds": {
+      "action": "steam-family-library",
+      "appId": {
         "source": "variable",
-        "id": "var-appIds",
+        "id": "var-appId",
+        "path": []
+      },
+      "term": {
+        "source": "variable",
+        "id": "var-term",
+        "path": []
+      },
+      "start": {
+        "source": "variable",
+        "id": "var-start",
+        "path": []
+      },
+      "limit": {
+        "source": "variable",
+        "id": "var-limit",
         "path": []
       },
       "output": "var-result"
@@ -50,5 +101,6 @@
       }
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-22",
+  "presetVersion": 1
 }

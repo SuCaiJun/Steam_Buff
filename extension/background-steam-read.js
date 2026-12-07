@@ -11,7 +11,7 @@
 ((root) => {
   "use strict";
   const TIMEOUT_MS = 12000;
-  const PAGE_SIZE = 25;
+  const { start: PAGE_START, limit: PAGE_SIZE } = root.STAI.STEAM_QUERY_DEFAULTS.accountPage;
   const SUMMARY_BATCH_SIZE = 100;
   const { steamApi, steamStore, steamCommunity } = root.STConfig.vendors;
   const steamId64 = value => typeof value === "string" && /^\d{17}$/.test(value);
@@ -22,6 +22,7 @@
   const changed = () => fault("ACCOUNT_CHANGED", "Steam 账号已变化，请重新发起查询");
   const valueObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const privateFriends = Symbol("private friends");
+  const privateStoreAccount = { started: 0, checked: 0, lastConflictingCheck: 0, binding: null };
   const usesSession = (kind, args) => {
     if (root.STAI.ACCOUNT_TOOLS[kind]?.required.includes("steamId")) return false;
     return kind === "licenses" || !args.steamId || kind === "badges" && args.cardPage !== undefined;
@@ -44,7 +45,7 @@
     return input;
   }
 
-  function page(items, start = 0, limit = PAGE_SIZE) {
+  function page(items, start = PAGE_START, limit = PAGE_SIZE) {
     const next = start < items.length ? start + Math.min(limit, items.length - start) : items.length;
     return { start, total: items.length, nextStart: next < items.length ? next : null, items: items.slice(start, next) };
   }
@@ -97,13 +98,13 @@
     return data;
   }
 
-  async function testKey(candidate) {
+  async function testKey(candidate, signal) {
     return root.STNetworkRequest.run(TIMEOUT_MS, async signal => {
       const credential = await key(candidate);
       // 使用 Steamworks 文档的示例 ID，测试结果只返回鉴权状态。
       const data = await api(steamApi.playerSummaries(["77561197978236369"]), credential, signal);
       if (!Array.isArray(data?.response?.players)) throw invalid("Steam 档案列表结构无效");
-    });
+    }, signal);
   }
 
   const info = (source, url) => ({ source, url, checkedAt: new Date().toISOString() });
@@ -329,24 +330,109 @@
     }
   }
 
-  async function confirmOwner(steamId, snapshot, signal) {
-    await bind(signal, steamId);
+  async function confirmOwner(steamId, snapshot, signal, read) {
+    await bind(signal, steamId, read);
     if (!root.STBackgroundSteamAccount.accountCurrent(snapshot, steamId)) throw changed();
   }
 
-  async function bind(signal, expectedSteamId) {
-    const snapshot = await sessionRequest(() => root.STBackgroundSteamAccount.bindAccount(TIMEOUT_MS, signal));
+  async function bind(signal, expectedSteamId, read) {
+    const snapshot = await sessionRequest(() => root.STBackgroundSteamAccount.bindAccount(TIMEOUT_MS, signal, read));
     // 先记录已核对的实际账号，再判定该账号能否使用原授权
     if (expectedSteamId && expectedSteamId !== snapshot.steamAccountId) throw changed();
     return { steamId: snapshot.steamAccountId, snapshot };
   }
 
   /** 审批等待前绑定当前商店账号，查询时用同一身份重新核对 */
-  async function captureAccount(signal) {
-    try { return await bind(signal); }
+  async function captureAccount(signal, expectedSteamId, family = false, sourceTab) {
+    try {
+      if (family) return await withFamilySession({ sourceTab, expectedSteamId }, signal, binding => binding);
+      return await bind(signal, expectedSteamId);
+    }
     catch (error) {
       signal?.throwIfAborted();
       log().error("steam-account-approval-identity-failed", "Steam 查询审批未能绑定当前账号", { error });
+      throw error;
+    }
+  }
+
+  async function bindPrivateStore(signal, expected, read) {
+    const check = ++privateStoreAccount.started;
+    const { accountSteamId } = await sessionRequest(() => read(TIMEOUT_MS, signal));
+    signal?.throwIfAborted();
+    // 无痕商店的账号代次与普通窗口的账号观察者隔离。
+    if (check < privateStoreAccount.checked) {
+      if (privateStoreAccount.binding?.steamId !== accountSteamId)
+        privateStoreAccount.lastConflictingCheck = Math.max(privateStoreAccount.lastConflictingCheck, check);
+    } else {
+      privateStoreAccount.checked = check;
+      if (privateStoreAccount.binding?.steamId !== accountSteamId) privateStoreAccount.binding = { steamId: accountSteamId };
+    }
+    if (check <= privateStoreAccount.lastConflictingCheck || privateStoreAccount.binding?.steamId !== accountSteamId ||
+      expected && accountSteamId !== expected) throw changed();
+    return { steamId: accountSteamId, privateBinding: privateStoreAccount.binding, accountCheck: check };
+  }
+
+  async function bindPageAccount(sourceTab, expected, signal, request) {
+    const read = (timeoutMs, active) => request(steamStore.familyManagement(), null, timeoutMs, active);
+    const binding = await (sourceTab?.incognito ? bindPrivateStore : bind)(signal, expected, read);
+    return { binding, read };
+  }
+
+  function requireSameStoreSession(approved, current) {
+    const same = current.privateBinding ? approved.privateBinding === current.privateBinding &&
+      approved.accountCheck > privateStoreAccount.lastConflictingCheck :
+      root.STBackgroundSteamAccount.accountCurrent(approved.snapshot, current.steamId);
+    if (!same) throw changed();
+  }
+
+  async function withLicenseSession(options, signal, consume) {
+    const { webApproval, sourceTab, expectedSteamId } = options;
+    const expected = webApproval?.steamId ?? expectedSteamId;
+    const incognito = sourceTab?.incognito === true;
+    if (webApproval?.licenseIncognito !== undefined && webApproval.licenseIncognito !== incognito) throw changed();
+    const finish = (binding, read, requestPage) => {
+      if (webApproval) requireSameStoreSession(webApproval, binding);
+      return consume(binding, read, requestPage);
+    };
+    const fromPage = async owner => {
+      try {
+        return await root.STBackgroundFamilyStore.withPage(null, TIMEOUT_MS, signal, async requestPage => {
+          const { binding, read } = await bindPageAccount(sourceTab, owner, signal, requestPage);
+          return finish(binding, read, requestPage);
+        }, sourceTab);
+      } catch (error) {
+        if (error.code === "FAMILY_RESPONSE_INVALID") throw fault("AI_TOOL_RESPONSE_INVALID", "Steam 许可证会话或页面响应格式异常", { cause: error });
+        if (error.code === "FAMILY_HTTP_FAILED") throw fault("STEAM_PAGE_HTTP_FAILED", error.message, { status: error.status, cause: error });
+        if (error.code === "ACCOUNT_CHANGED" && !error.aiToolFailure)
+          throw fault("ACCOUNT_CHANGED", "Steam 商店页面或账号已变化，请重新查询许可证", { cause: error });
+        if (["FAMILY_STORE_PAGE_UNAVAILABLE", "STEAM_NETWORK_FAILED"].includes(error.code)) error.aiToolFailure = true;
+        throw error;
+      }
+    };
+    if (incognito || webApproval?.licensePage || sourceTab?.url?.startsWith(steamStore.origin + "/"))
+      return fromPage(expected);
+
+    const read = (timeoutMs, active) => root.STBackgroundSteamAccount.readSession(timeoutMs, active, { backgroundOnly: true });
+    let owner = expected;
+    try {
+      const binding = await bind(signal, expected, read);
+      owner = binding.steamId;
+      return await finish(binding, read);
+    } catch (error) {
+      // 后台登录失效时只在商店页重新核对一次，已绑定账号仍须与原查询一致
+      if (error.code !== "STEAM_LOGIN_REQUIRED") throw error;
+      return fromPage(owner);
+    }
+  }
+
+  /** 许可证审批前只核验账号，取表留到获准后 */
+  async function captureLicenseAccount(signal, sourceTab, expectedSteamId) {
+    try {
+      return await root.STNetworkRequest.run(TIMEOUT_MS, active => withLicenseSession({ sourceTab, expectedSteamId }, active,
+        (binding, _read, requestPage) => ({ ...binding, licensePage: Boolean(requestPage), licenseIncognito: sourceTab?.incognito === true })), signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      log().error("steam-account-approval-identity-failed", "许可证查询未能核对当前 Steam 账号", { error, phase: "licenses" });
       throw error;
     }
   }
@@ -376,11 +462,35 @@
     return result;
   }
 
-  async function licenses(steamId, args, signal, snapshot) {
-    const { document } = await html(steamStore.accountLicenses, signal);
+  async function licenses(binding, args, signal, read, requestPage) {
+    const { steamId, snapshot, privateBinding } = binding;
+    let document;
+    if (requestPage) {
+      const source = await sessionRequest(() => requestPage(steamStore.accountLicenses, null, TIMEOUT_MS, signal));
+      if (typeof source !== "string") throw invalid("Steam 许可证页面响应格式异常");
+      document = root.STSteamSearchHTML.parseDocument(source);
+    } else ({ document } = await html(steamStore.accountLicenses, signal));
+    const config = find(document, node => node.attribs?.id === "application_config");
+    const userInfo = config?.attribs["data-userinfo"];
+    if (typeof userInfo !== "string") throw invalid("Steam 许可证页缺少可核对的账号信息");
+    let accountSteamId;
+    try {
+      ({ accountSteamId } = await sessionRequest(() => root.STFamilyLibrary.userSession(JSON.parse(userInfo))));
+    } catch (cause) {
+      if (cause.name === "SyntaxError") root.STLoggerSchema.markJsonError(cause);
+      else if (cause.code !== "FAMILY_RESPONSE_INVALID") throw cause;
+      throw fault("AI_TOOL_RESPONSE_INVALID", "Steam 许可证页的账号信息格式异常", { cause });
+    }
+    if (accountSteamId !== steamId) throw changed();
     const table = find(document, node => node.name === "table" && hasClass(node, "account_table") &&
       find(node, cell => cell.name === "th" && hasClass(cell, "license_date_col")));
     if (!table) throw invalid("Steam 许可证表格不可用");
+    const header = find(table, node => node.name === "tr" && node.children.some(cell => cell.name === "th" && hasClass(cell, "license_date_col")));
+    const columns = header?.children.filter(cell => cell.name === "th") ?? [];
+    const dateColumn = columns.findIndex(cell => hasClass(cell, "license_date_col"));
+    const acquisitionColumn = columns.findIndex(cell => hasClass(cell, "license_acquisition_col"));
+    if (dateColumn < 0 || acquisitionColumn !== dateColumn + 2 || !label(columns[dateColumn + 1]))
+      throw invalid("Steam 许可证表格的列结构已变化");
     const rows = [];
     for (const tr of elements(table)) {
       if (tr.name !== "tr") continue;
@@ -393,11 +503,60 @@
       if (!row.date || !row.name || !row.acquisition) throw invalid("Steam 许可证记录字段缺失");
       rows.push(row);
     }
-    await confirmOwner(steamId, snapshot, signal);
+    if (!privateBinding) await confirmOwner(steamId, snapshot, signal, read);
+    else requireSameStoreSession(binding, await bindPrivateStore(signal, steamId, read));
     return { ...info("Steam 许可证记录", steamStore.accountLicenses), steamId, ...page(rows, args.start, args.limit) };
   }
 
   const log = () => root.STLoggerFactory.createLogger("background", "steam-account-tools");
+
+  async function withFamilySession({ webApproval, expectedSteamId, sourceTab }, signal, consume) {
+    if (webApproval && Boolean(webApproval.privateBinding) !== Boolean(sourceTab?.incognito)) throw changed();
+    const familyUrl = steamStore.familyManagement();
+    let ready = false;
+    try {
+      return await root.STBackgroundFamilyStore.withPage(null, TIMEOUT_MS, signal, async request => {
+        ready = true;
+        const { binding, read } = await bindPageAccount(sourceTab, webApproval?.steamId ?? expectedSteamId, signal, request);
+        if (webApproval) requireSameStoreSession(webApproval, binding);
+        return consume(binding, request, read);
+      }, sourceTab);
+    } catch (cause) {
+      signal?.throwIfAborted();
+      if (!ready && (!cause.code || cause.code === "ACCOUNT_CHANGED"))
+        throw fault("FAMILY_STORE_PAGE_UNAVAILABLE", "无法打开当前会话的 Steam 商店，请打开家庭库页面后重试", { familyUrl, cause });
+      if (cause.code === "FAMILY_LOGIN_REQUIRED")
+        throw fault("STEAM_LOGIN_REQUIRED", "请在当前 Steam 商店登录后重试", { familyUrl, cause });
+      if (["STEAM_LOGIN_REQUIRED", "FAMILY_GROUP_MISSING", "FAMILY_STORE_PAGE_UNAVAILABLE"].includes(cause.code))
+        cause.familyUrl = familyUrl;
+      if (cause.familyResult || ["ACCOUNT_CHANGED", "FAMILY_STORE_PAGE_UNAVAILABLE", "FAMILY_HTTP_FAILED", "FAMILY_RESPONSE_INVALID",
+        "STEAM_NETWORK_FAILED"].includes(cause.code)) cause.aiToolFailure = true;
+      throw cause;
+    }
+  }
+
+  async function familyLibrary(binding, args, signal, request, read) {
+    const { steamId, snapshot, privateBinding } = binding;
+    const cache = await root.STBackgroundFamily.query(steamId, signal, request);
+    if (privateBinding) requireSameStoreSession(binding, await bindPrivateStore(signal, steamId, read));
+    else await confirmOwner(steamId, snapshot, signal, read);
+    const keyword = args.term?.trim().toLowerCase();
+    const apps = Object.values(cache.appsById);
+    const matched = apps.filter(app => (args.appId === undefined || app.appid === args.appId) &&
+      (!keyword || app.name?.toLowerCase().includes(keyword)));
+    const result = page(matched, args.start, args.limit);
+    const items = result.items.map(app => {
+      const counts = new Map();
+      for (const id of app.ownerSteamids) counts.set(id, (counts.get(id) ?? 0) + 1);
+      const owners = [...counts].map(([id, copies]) => {
+        const member = cache.membersBySteamId[id];
+        return { steamId: id, name: member?.name || null, memberNumber: member?.number ?? null, copies };
+      });
+      return { appId: app.appid, name: app.name ?? null, copyCount: app.ownerSteamids.length, owners };
+    });
+    return { ...info("Steam 家庭库", steamStore.familyManagement()), steamId, familyName: cache.familyName,
+      updatedAt: new Date(cache.updatedAt * 1000).toISOString(), libraryCount: apps.length, ...result, items };
+  }
 
   /** 已登记的只读工具。密钥仅用于 Steam Web API，页面读取仅使用对应 Steam 会话 */
   async function execute(kind, args, signal, options = {}) {
@@ -406,19 +565,27 @@
       if (tool?.steamWeb !== kind) throw new TypeError("Steam 查询工具未登记");
       argumentsFor(tool, args);
       return await root.STNetworkRequest.run(TIMEOUT_MS, async active => {
-        const credential = kind === "licenses" ? null : await key();
+        const credential = ["licenses", "family_library"].includes(kind) ? null : await key();
         if (kind === "friend_library") return friendLibrary(args.steamId, args, credential, active);
         if (kind === "friend_achievements") return friendAchievements(args.steamId, args, credential, active);
-        const { expectedSteamId, webApproval } = options;
+        const { expectedSteamId, webApproval, bindStoreOwner } = options;
         const own = usesSession(kind, args);
         if (own && webApproval === null) throw fault("CHAT_APPROVAL_SCOPE", "本次工具授权未覆盖当前 Steam 账号");
         if (own && webApproval && expectedSteamId && webApproval.steamId !== expectedSteamId) throw changed();
+        if (kind === "licenses") return withLicenseSession(options, active, (binding, read, requestPage) => {
+          bindStoreOwner?.(binding.steamId, false, true);
+          return licenses(binding, args, active, read, requestPage);
+        });
+        if (kind === "family_library") return withFamilySession(options, active, (binding, request, read) => {
+          bindStoreOwner?.(binding.steamId, true);
+          return familyLibrary(binding, args, active, request, read);
+        });
         const binding = own ? webApproval ?? await bind(active, expectedSteamId) : null;
         const steamId = binding?.steamId ?? args.steamId;
         const snapshot = binding?.snapshot;
         if (own && webApproval) await confirmOwner(steamId, snapshot, active);
+        if (own) bindStoreOwner?.(steamId);
         if (args.steamId && args.steamId !== steamId) throw fault("CHAT_TOOL_INVALID", "只能读取当前 Steam 账号的卡牌进度");
-        if (kind === "licenses") return licenses(steamId, args, active, snapshot);
         if (kind === "badges") return badges(steamId, args, credential, active, own, snapshot);
         const result = kind === "profile" ? await profile(steamId, credential, active) : await friends(steamId, args, credential, active);
         if (own) await confirmOwner(steamId, snapshot, active);
@@ -431,5 +598,5 @@
     }
   }
 
-  root.STBackgroundSteamRead = Object.freeze({ execute, usesSession, captureAccount, testKey });
+  root.STBackgroundSteamRead = Object.freeze({ execute, usesSession, captureAccount, captureLicenseAccount, testKey });
 })(globalThis);

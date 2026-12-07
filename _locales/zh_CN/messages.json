@@ -1,9 +1,835 @@
 {
+  "settings_account_benefits_title": {
+    "message": "捐赠权益"
+  },
+  "settings_account_benefits_intro": {
+    "message": "独立名称和游戏备注各自跨页面共用额度，商店搜索联想按日计次。"
+  },
+  "settings_account_benefits_donate": {
+    "message": "了解捐赠"
+  },
+  "settings_account_benefits_disclaimer": {
+    "message": "本表为捐赠权益说明，实际可用功能及额度以当前账号为准。"
+  },
+  "settings_account_benefits_normal": {
+    "message": "普通用户"
+  },
+  "settings_account_benefits_supporter": {
+    "message": "支持者"
+  },
+  "settings_account_benefits_sponsor": {
+    "message": "赞助者"
+  },
+  "settings_account_benefits_freeAccount": {
+    "message": "免费账号"
+  },
+  "settings_account_benefits_normalSummary": {
+    "message": "可用 Steam 排序名称"
+  },
+  "settings_account_benefits_supporterSummary": {
+    "message": "独立名称最多 $count$ 款",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_sponsorSummary": {
+    "message": "独立名称和备注不限量"
+  },
+  "settings_account_benefits_total": {
+    "message": "全部 $total$ 项",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_showing": {
+    "message": "显示 $count$ / $total$ 项",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_benefits_different": {
+    "message": "只看差异"
+  },
+  "settings_account_benefits_table": {
+    "message": "各等级捐赠权益对照"
+  },
+  "settings_account_benefits_category": {
+    "message": "类别"
+  },
+  "settings_account_benefits_feature": {
+    "message": "功能"
+  },
+  "settings_account_benefits_yes": {
+    "message": "可用"
+  },
+  "settings_account_benefits_unsupported": {
+    "message": "不支持"
+  },
+  "settings_account_benefits_names": {
+    "message": "$count$ 款",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_notes": {
+    "message": "$count$ 条",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_suggestions": {
+    "message": "$count$ 次/日",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_unlimited": {
+    "message": "不限"
+  },
+  "settings_account_benefits_unlimitedDaily": {
+    "message": "不限次"
+  },
+  "settings_account_benefits_upcomingNote": {
+    "message": "功能与适用档位待公布。"
+  },
+  "settings_account_benefits_group_library": {
+    "message": "自定义名称(库)"
+  },
+  "settings_account_benefits_group_store": {
+    "message": "自定义名称(商店)"
+  },
+  "settings_account_benefits_group_wishlist": {
+    "message": "自定义名称(愿望单)"
+  },
+  "settings_account_benefits_group_otherNames": {
+    "message": "自定义名称(其他)"
+  },
+  "settings_account_benefits_group_games": {
+    "message": "游戏管理"
+  },
+  "settings_account_benefits_group_automation": {
+    "message": "工具与自动化"
+  },
+  "settings_account_benefits_group_shopping": {
+    "message": "比价与选购"
+  },
+  "settings_account_benefits_group_inventory": {
+    "message": "库存管理(即将上线)"
+  },
+  "settings_account_benefits_row_independent": {
+    "message": "自定义名称(独立版)"
+  },
+  "settings_account_benefits_note_independent": {
+    "message": "按游戏计数，库、商店和愿望单共用账号额度。"
+  },
+  "settings_account_benefits_row_sortName": {
+    "message": "自定义名称(Steam自定义排序名称)"
+  },
+  "settings_account_benefits_note_sortName": {
+    "message": "仅用于 Steam 客户端游戏库，可批量改名。"
+  },
+  "settings_account_benefits_row_libraryAlias": {
+    "message": "别名搜索"
+  },
+  "settings_account_benefits_note_libraryAlias": {
+    "message": "按自己为游戏保存的别名查找库内游戏，适用于独立版。"
+  },
+  "settings_account_benefits_row_libraryInitials": {
+    "message": "助记符搜索"
+  },
+  "settings_account_benefits_note_libraryInitials": {
+    "message": "按拼音首字母查找库内游戏，两种名称方案均可使用。"
+  },
+  "settings_account_benefits_row_libraryPinyin": {
+    "message": "拼音全拼搜索"
+  },
+  "settings_account_benefits_note_libraryPinyin": {
+    "message": "输入游戏名的完整拼音查找库内游戏，适用于独立版。"
+  },
+  "settings_account_benefits_row_storeAlias": {
+    "message": "别名搜索"
+  },
+  "settings_account_benefits_note_storeAlias": {
+    "message": "按别名查找商店游戏。"
+  },
+  "settings_account_benefits_row_storeInitials": {
+    "message": "助记符搜索"
+  },
+  "settings_account_benefits_note_storeInitials": {
+    "message": "输入游戏名的拼音首字母查找商店游戏。"
+  },
+  "settings_account_benefits_row_storePinyin": {
+    "message": "拼音全拼搜索"
+  },
+  "settings_account_benefits_note_storePinyin": {
+    "message": "输入游戏名的完整拼音查找商店游戏。"
+  },
+  "settings_account_benefits_row_gameNote": {
+    "message": "游戏备注"
+  },
+  "settings_account_benefits_note_gameNote": {
+    "message": "商店与愿望单共用同一份备注和额度。"
+  },
+  "settings_account_benefits_row_storeSuggestions": {
+    "message": "商店搜索联想（日额度）"
+  },
+  "settings_account_benefits_note_storeSuggestions": {
+    "message": "Steam Buff 联想按账号计次，名称、别名、助记符及全拼共用每日额度。"
+  },
+  "settings_account_benefits_row_batchNames": {
+    "message": "批量设置名称"
+  },
+  "settings_account_benefits_note_batchNames": {
+    "message": "在当前可用的名称方案中一次修改多个游戏。"
+  },
+  "settings_account_benefits_row_transferNames": {
+    "message": "名称导入与导出"
+  },
+  "settings_account_benefits_note_transferNames": {
+    "message": "批量导入或导出当前名称方案的数据。"
+  },
+  "settings_account_benefits_row_communityNames": {
+    "message": "批量获取社区名称"
+  },
+  "settings_account_benefits_note_communityNames": {
+    "message": "在 Steam 自定义排序名称方案中，批量套用社区名称。"
+  },
+  "settings_account_benefits_row_aiRename": {
+    "message": "手动 AI 游戏改名"
+  },
+  "settings_account_benefits_note_aiRename": {
+    "message": "选定游戏后用已配置的 AI 模型生成名称。"
+  },
+  "settings_account_benefits_row_collections": {
+    "message": "收藏分组增强"
+  },
+  "settings_account_benefits_note_collections": {
+    "message": "在客户端按分组整理游戏，支持批量加入已有分组。"
+  },
+  "settings_account_benefits_row_wishlists": {
+    "message": "愿望单增强"
+  },
+  "settings_account_benefits_note_wishlists": {
+    "message": "查询、筛选、添加或移除当前 Steam 账号的愿望单游戏。"
+  },
+  "settings_account_benefits_row_familyLibrary": {
+    "message": "家庭库增强"
+  },
+  "settings_account_benefits_note_familyLibrary": {
+    "message": "查看 Steam 家庭组的游戏、副本数和持有人。"
+  },
+  "settings_account_benefits_row_downloads": {
+    "message": "下载队列管理"
+  },
+  "settings_account_benefits_note_downloads": {
+    "message": "批量开始、暂停或移除下载，可在下载完成后关机。"
+  },
+  "settings_account_benefits_row_webTranslation": {
+    "message": "网页翻译"
+  },
+  "settings_account_benefits_note_webTranslation": {
+    "message": "翻译整页或选中的文字。"
+  },
+  "settings_account_benefits_row_newsTranslation": {
+    "message": "Steam 新闻翻译"
+  },
+  "settings_account_benefits_note_newsTranslation": {
+    "message": "翻译 Steam 客户端中的新闻和更新公告。"
+  },
+  "settings_account_benefits_row_achievements": {
+    "message": "成就翻译"
+  },
+  "settings_account_benefits_note_achievements": {
+    "message": "在客户端手动或用 AI 翻译成就及分组，保存自己的译文。"
+  },
+  "settings_account_benefits_row_chat": {
+    "message": "AI 对话与工具调用"
+  },
+  "settings_account_benefits_note_chat": {
+    "message": "配置模型后可用蒸汽姬查 Steam 资料、搜索素材君教程或调用工具。"
+  },
+  "settings_account_benefits_row_workflows": {
+    "message": "自定义工作流与 AI 工具"
+  },
+  "settings_account_benefits_note_workflows": {
+    "message": "组合指令创建工作流或工具，工作流可按事件或定时运行。"
+  },
+  "settings_account_benefits_row_advanced": {
+    "message": "高级自动化指令"
+  },
+  "settings_account_benefits_note_advanced": {
+    "message": "在自动化中使用 HTTP 请求和脚本。"
+  },
+  "settings_account_benefits_row_backup": {
+    "message": "本地备份与恢复"
+  },
+  "settings_account_benefits_note_backup": {
+    "message": "将设置备份为本地文件，需要时恢复。"
+  },
+  "settings_account_benefits_row_cloud": {
+    "message": "设置云同步"
+  },
+  "settings_account_benefits_note_cloud": {
+    "message": "通过 Steam Buff 云端或 WebDAV 同步设置。"
+  },
+  "settings_account_benefits_row_gameDetails": {
+    "message": "游戏资料与购买前检查"
+  },
+  "settings_account_benefits_note_gameDetails": {
+    "message": "查看游戏资料、语言、创意工坊、家庭共享和订阅服务收录情况。"
+  },
+  "settings_account_benefits_row_reviews": {
+    "message": "游戏评测过滤"
+  },
+  "settings_account_benefits_note_reviews": {
+    "message": "按关键词或玩家资料筛选 Steam 评测。"
+  },
+  "settings_account_benefits_row_history": {
+    "message": "历史价格查询"
+  },
+  "settings_account_benefits_note_history": {
+    "message": "查看历史价格和最低价。"
+  },
+  "settings_account_benefits_row_compare": {
+    "message": "跨区与商店比价"
+  },
+  "settings_account_benefits_note_compare": {
+    "message": "比较不同地区或商店的报价。"
+  },
+  "settings_account_benefits_row_prediction": {
+    "message": "折扣预测"
+  },
+  "settings_account_benefits_note_prediction": {
+    "message": "查看游戏的折扣预测。"
+  },
+  "settings_account_benefits_row_saleDates": {
+    "message": "Steam 特卖日历"
+  },
+  "settings_account_benefits_note_saleDates": {
+    "message": "查看 Steam 特卖时间。"
+  },
+  "settings_account_benefits_row_alerts": {
+    "message": "价格监控与降价提醒"
+  },
+  "settings_account_benefits_note_alerts": {
+    "message": "达到目标价或折扣时，通过 QQ 或邮件提醒。"
+  },
+  "settings_account_benefits_row_cart": {
+    "message": "购物车管理"
+  },
+  "settings_account_benefits_note_cart": {
+    "message": "管理购物车，支持批量加购 DLC 和暂存商品。"
+  },
+  "settings_account_benefits_row_checkout": {
+    "message": "Steam 结账"
+  },
+  "settings_account_benefits_note_checkout": {
+    "message": "勾选本次结账的商品，预览后前往 Steam 完成结账。"
+  },
+  "settings_account_benefits_row_free": {
+    "message": "免费游戏与 DLC 领取"
+  },
+  "settings_account_benefits_note_free": {
+    "message": "登录 Steam 后可领取符合条件的免费内容。"
+  },
+  "settings_account_benefits_row_wallet": {
+    "message": "Steam 钱包充值"
+  },
+  "settings_account_benefits_note_wallet": {
+    "message": "可自定义钱包充值金额。"
+  },
+  "settings_account_benefits_row_walletCode": {
+    "message": "钱包充值码兑换"
+  },
+  "settings_account_benefits_note_walletCode": {
+    "message": "核对收款账号后兑换 Steam 钱包充值码。"
+  },
+  "settings_account_benefits_row_spending": {
+    "message": "消费记录统计"
+  },
+  "settings_account_benefits_note_spending": {
+    "message": "分类汇总当前账号的 Steam 消费记录。"
+  },
+  "settings_nav_group_common": {
+    "message": "常用"
+  },
+  "settings_nav_group_games": {
+    "message": "游戏"
+  },
+  "settings_nav_group_tools": {
+    "message": "工具与服务"
+  },
+  "settings_nav_group_my_data": {
+    "message": "我的数据"
+  },
+  "settings_nav_page_my_names": {
+    "message": "云端自定义名称"
+  },
+  "settings_nav_page_my_achievements": {
+    "message": "成就翻译"
+  },
+  "settings_nav_page_my_chats": {
+    "message": "AI 聊天记录"
+  },
+  "settings_nav_page_my_notes": {
+    "message": "游戏备注"
+  },
+  "settings_nav_page_my_price_monitors": {
+    "message": "价格监控"
+  },
+  "settings_myData_search": {
+    "message": "搜索记录"
+  },
+  "settings_myData_pagination": {
+    "message": "分页"
+  },
+  "settings_myData_previous": {
+    "message": "上一页"
+  },
+  "settings_myData_next": {
+    "message": "下一页"
+  },
+  "settings_myData_steamName": {
+    "message": "Steam 名称"
+  },
+  "settings_myData_aliases": {
+    "message": "别名"
+  },
+  "settings_myData_mnemonic": {
+    "message": "助记符"
+  },
+  "settings_myData_pinyin": {
+    "message": "拼音"
+  },
+  "settings_myData_updated": {
+    "message": "更新时间"
+  },
+  "settings_myData_note": {
+    "message": "备注"
+  },
+  "settings_myData_discount": {
+    "message": "降价 $value$%",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_game": {
+    "message": "游戏"
+  },
+  "settings_myData_package": {
+    "message": "购买包"
+  },
+  "settings_myData_bundle": {
+    "message": "捆绑包"
+  },
+  "settings_myData_item": {
+    "message": "商品"
+  },
+  "settings_myData_email": {
+    "message": "邮件"
+  },
+  "settings_myData_reminder": {
+    "message": "提醒"
+  },
+  "settings_myData_reminderTime": {
+    "message": "提醒时间"
+  },
+  "settings_myData_original": {
+    "message": "成就原文"
+  },
+  "settings_myData_translation": {
+    "message": "已保存译文"
+  },
+  "settings_myData_language": {
+    "message": "目标语言"
+  },
+  "settings_myData_source": {
+    "message": "翻译来源"
+  },
+  "settings_myData_manual": {
+    "message": "手动"
+  },
+  "settings_myData_readFailed": {
+    "message": "读取记录失败"
+  },
+  "settings_myData_login": {
+    "message": "请先登录 Steam Buff。"
+  },
+  "settings_myData_accountChanged": {
+    "message": "账号已切换，请重试。"
+  },
+  "settings_myData_retention": {
+    "message": "超过 7 天没有发送消息或继续生成的会话会永久清理。"
+  },
+  "settings_myData_expires": {
+    "message": "到期时间 $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_openChat": {
+    "message": "打开会话"
+  },
+  "settings_myData_deleteChat": {
+    "message": "永久删除会话"
+  },
+  "settings_myData_deleteNotice": {
+    "message": "会话内容和工具明细将永久删除。"
+  },
+  "settings_myData_busy": {
+    "message": "会话正在生成回复，请结束后再删除。"
+  },
+  "settings_myData_achievementCount": {
+    "message": "$achievements$ 项成就 · $groups$ 个分组",
+    "placeholders": {
+      "achievements": {
+        "content": "$1"
+      },
+      "groups": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_myData_invalid": {
+    "message": "列表响应格式异常。"
+  },
+  "settings_myData_pageCount": {
+    "message": "第 $page$ / $last$ 页，共 $total$ 条",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "last": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "settings_myData_empty": {
+    "message": "暂无记录。"
+  },
+  "settings_myData_noMatch": {
+    "message": "没有符合搜索条件的记录。"
+  },
+  "settings_myData_forbidden": {
+    "message": "当前账号没有读取这类数据的权限。"
+  },
+  "settings_myData_originalName": {
+    "message": "原名称"
+  },
+  "settings_myData_customName": {
+    "message": "自定义名称"
+  },
+  "settings_myData_itemId": {
+    "message": "商品 ID"
+  },
+  "settings_myData_itemName": {
+    "message": "商品名称"
+  },
+  "settings_myData_target": {
+    "message": "监控目标"
+  },
+  "settings_myData_channels": {
+    "message": "提醒方式"
+  },
+  "settings_myData_editColumn": {
+    "message": "编辑"
+  },
+  "settings_myData_regularPrice": {
+    "message": "原价"
+  },
+  "settings_myData_currency": {
+    "message": "币种"
+  },
+  "settings_myData_created": {
+    "message": "创建时间"
+  },
+  "settings_myData_deleteNameNotice": {
+    "message": "将删除这条云端自定义名称、别名、助记符和拼音。"
+  },
+  "settings_myData_deleteNoteNotice": {
+    "message": "将永久删除这条云端备注。"
+  },
+  "settings_myData_deleteMonitorNotice": {
+    "message": "将删除这条价格监控并停止相应提醒。"
+  },
+  "settings_myData_aliasLines": {
+    "message": "每行一个别名"
+  },
+  "settings_myData_targetPrice": {
+    "message": "目标价"
+  },
+  "settings_myData_targetDiscount": {
+    "message": "降价百分比"
+  },
+  "settings_myData_selectChannel": {
+    "message": "请至少选择一种提醒方式。"
+  },
+  "settings_myData_modify": {
+    "message": "修改"
+  },
+  "settings_myData_viewRecord": {
+    "message": "查看详情 $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_deleteRecord": {
+    "message": "删除记录"
+  },
+  "settings_myData_recordSaved": {
+    "message": "已保存。"
+  },
+  "settings_myData_recordDeleted": {
+    "message": "已删除。"
+  },
+  "settings_myData_savedCloudOnly": {
+    "message": "云端记录已更新，本地名称同步失败。"
+  },
+  "settings_myData_recordWriteFailed": {
+    "message": "记录操作失败。"
+  },
+  "settings_myData_invalidReceipt": {
+    "message": "记录操作回执异常，请刷新核对。"
+  },
+  "ai_chat_history_gone": {
+    "message": "这条会话已清理或删除。"
+  },
+  "ai_chat_history_limit": {
+    "message": "此会话已达到存储上限，请新建会话。"
+  },
+  "settings_nav_group_data": {
+    "message": "数据与支持"
+  },
+  "settings_nav_page_general": {
+    "message": "常规"
+  },
+  "settings_nav_page_account": {
+    "message": "账号"
+  },
+  "settings_nav_page_custom_names": {
+    "message": "自定义名称"
+  },
+  "settings_nav_page_game_info": {
+    "message": "游戏资料"
+  },
+  "settings_nav_page_prices": {
+    "message": "价格与活动"
+  },
+  "settings_nav_page_purchases": {
+    "message": "购买与钱包"
+  },
+  "settings_nav_page_review_filter": {
+    "message": "评论过滤"
+  },
+  "settings_nav_page_downloads": {
+    "message": "下载管理"
+  },
+  "settings_nav_page_translate": {
+    "message": "翻译"
+  },
+  "settings_nav_page_ai_services": {
+    "message": "AI 服务"
+  },
+  "settings_nav_page_automation": {
+    "message": "自动化"
+  },
+  "settings_nav_page_third_party_services": {
+    "message": "第三方服务"
+  },
+  "settings_nav_page_sync_backup": {
+    "message": "同步与备份"
+  },
+  "settings_nav_page_about": {
+    "message": "关于"
+  },
+  "settings_nav_block_appearance": {
+    "message": "外观"
+  },
+  "settings_nav_block_client_display": {
+    "message": "客户端界面"
+  },
+  "settings_nav_block_library_names": {
+    "message": "游戏库命名"
+  },
+  "settings_nav_block_store_names": {
+    "message": "商店与社区命名"
+  },
+  "settings_nav_block_name_search": {
+    "message": "名称搜索"
+  },
+  "settings_nav_block_detail_layout": {
+    "message": "详情布局"
+  },
+  "settings_nav_block_stats": {
+    "message": "评分与统计"
+  },
+  "settings_nav_block_game_links": {
+    "message": "相关链接"
+  },
+  "settings_nav_block_collections": {
+    "message": "收藏分组"
+  },
+  "settings_nav_block_notes": {
+    "message": "游戏备注"
+  },
+  "settings_nav_block_price_history": {
+    "message": "历史价格"
+  },
+  "settings_nav_block_price_forecast": {
+    "message": "价格预测与比价"
+  },
+  "settings_nav_block_wishlist": {
+    "message": "愿望单卡片"
+  },
+  "settings_nav_block_events": {
+    "message": "活动"
+  },
+  "settings_nav_block_checks": {
+    "message": "入手前检查"
+  },
+  "settings_nav_block_subscriptions": {
+    "message": "第三方会员"
+  },
+  "settings_nav_block_family_library": {
+    "message": "家庭组已有游戏"
+  },
+  "settings_nav_block_cart": {
+    "message": "购物车与 DLC"
+  },
+  "settings_nav_block_wallet": {
+    "message": "钱包与消费"
+  },
+  "settings_nav_block_achievements": {
+    "message": "Steam 成就"
+  },
+  "settings_nav_label_store_links": {
+    "message": "商店详情显示相关链接"
+  },
+  "settings_nav_label_library_links": {
+    "message": "游戏库显示相关链接"
+  },
+  "settings_nav_label_store_online": {
+    "message": "商店当前在线"
+  },
+  "settings_nav_label_library_stats": {
+    "message": "游戏库玩家统计"
+  },
+  "settings_nav_label_client_news": {
+    "message": "客户端新闻翻译入口"
+  },
+  "settings_nav_label_news_enabled": {
+    "message": "允许新闻弹窗翻译"
+  },
+  "settings_theme_label": {
+    "message": "主题"
+  },
+  "settings_theme_light": {
+    "message": "浅色"
+  },
+  "settings_theme_dark": {
+    "message": "深色"
+  },
+  "settings_theme_readFailed": {
+    "message": "无法应用已保存的主题。"
+  },
+  "settings_theme_saveFailed": {
+    "message": "无法保存主题。"
+  },
+  "settings_center_back": {
+    "message": "返回设置"
+  },
+  "settings_center_loading": {
+    "message": "正在读取设置…"
+  },
+  "settings_center_unknownCategory": {
+    "message": "找不到请求的分类，已打开常规设置。"
+  },
+  "settings_apply_aiJobUpdateFailed": {
+    "message": "AI 模块已关闭，更新相关任务状态失败。$error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_failed": {
+    "message": "未应用 · $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_bindingInvalid": {
+    "message": "$error$。请选择匹配的 AI 服务与提示词。",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_center_openFailed": {
+    "message": "无法打开设置中心。"
+  },
+  "settings_center_connectionInvalidated": {
+    "message": "扩展连接已失效，请刷新当前页面后重试。"
+  },
+  "settings_center_cloudRegistrationFailed": {
+    "message": "无法向后台登记设置页。"
+  },
+  "settings_center_refreshFailed": {
+    "message": "无法读取更新后的设置。"
+  },
+  "settings_center_savedEditTitle": {
+    "message": "此项在另一处已更新"
+  },
+  "settings_center_savedEditBody": {
+    "message": "请核对当前保存的内容。"
+  },
+  "settings_center_savedEditReview": {
+    "message": "确认已核对"
+  },
+  "settings_center_savedEditDeleted": {
+    "message": "这项设置已被删除。关闭编辑前可复制草稿。"
+  },
+  "settings_center_editConflict": {
+    "message": "这项设置已在另一处更新。请核对新内容后再保存。"
+  },
+  "settings_center_storeNameLocation": {
+    "message": "前往商店自定义名称"
+  },
+  "settings_center_aiServiceLocation": {
+    "message": "前往 AI 服务配置"
+  },
   "ai_chat_tool_checkout_preview": {
     "message": "预览 Steam 结账"
   },
   "ai_chat_tool_wallet_checkout": {
-    "message": "使用 Steam 钱包结账"
+    "message": "前往 Steam 结账"
   },
   "ai_chat_tool_wallet_redeem": {
     "message": "兑换 Steam 钱包充值码"
@@ -44,9 +870,6 @@
   "ai_chat_wallet_amount_notice": {
     "message": "此操作会把充值码充入上述账号。实际到账金额由 Steam 确认。"
   },
-  "ai_chat_wallet_edit": {
-    "message": "返回修改"
-  },
   "ai_chat_wallet_confirm": {
     "message": "确认兑换"
   },
@@ -55,6 +878,9 @@
   },
   "ai_chat_wallet_native_checkout": {
     "message": "已打开 Steam 购物车"
+  },
+  "ai_chat_checkout_next": {
+    "message": "已打开 Steam 购物车。请在 Steam 核对最终金额和支付方式后确认付款。"
   },
   "ai_chat_wallet_follow_steam": {
     "message": "需在 Steam 继续"
@@ -86,9 +912,6 @@
   "ai_chat_wallet_cancelled": {
     "message": "已取消兑换"
   },
-  "ai_chat_wallet_code_required": {
-    "message": "请输入一个 Steam 钱包充值码"
-  },
   "ai_chat_wallet_submitting": {
     "message": "Steam 正在处理兑换…"
   },
@@ -102,7 +925,204 @@
     "message": "查看 Steam 购买记录"
   },
   "ai_chat_wallet_currency_unverified": {
-    "message": "Steam 未单独显示币种"
+    "message": "未能核对当前 Steam 账号的钱包币种"
+  },
+  "ai_chat_wallet_page_required": {
+    "message": "未能打开 Steam 官方兑换页，请手动打开后回到聊天重试。"
+  },
+  "ai_chat_wallet_form_unavailable": {
+    "message": "Steam 官方兑换页未显示充值码兑换表单。"
+  },
+  "ai_chat_wallet_account_changed": {
+    "message": "Steam 账号、地区、钱包币种或兑换页已变化，请重新核对。"
+  },
+  "ai_wallet_code_binding": {
+    "message": "请启用兑换工具，并核对兑换指令中绑定的充值码参数。"
+  },
+  "ai_wallet_result_missing": {
+    "message": "工具流程未完成兑换指令，请在编辑器核对执行路径。"
+  },
+  "ai_wallet_result_mismatch": {
+    "message": "配置的返回值与 Steam 兑换结果不一致，请核对「返回工具结果」的绑定。"
+  },
+  "workflow_tool_reselect_preset": {
+    "message": "出厂工具已更新，请重新选择"
+  },
+  "workflow_builtin_saved_workflows": {
+    "message": "已为你创建新的「$name$」，原内置工作流已停用。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_tools": {
+    "message": "已为你创建新的「$name$」，原内置工具已停用。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_libraries": {
+    "message": "已为你创建新的「$name$」，原内置自定义库已停用。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_workflow_title": {
+    "message": "已另存为用户工作流"
+  },
+  "workflow_builtin_saved_tool_title": {
+    "message": "已另存为用户 AI 工具"
+  },
+  "workflow_builtin_saved_library_title": {
+    "message": "已另存为用户自定义库"
+  },
+  "workflow_builtin_copy_and_save": {
+    "message": "复制并保存"
+  },
+  "workflow_builtin_confirm": {
+    "message": "确认"
+  },
+  "workflow_builtin_delete_locked": {
+    "message": "内置条目不可删除，可停用"
+  },
+  "workflow_builtin_save_plan": {
+    "message": "将另存为用户条目并停用原内置条目。"
+  },
+  "workflow_builtin_copy_required": {
+    "message": "内置条目请另存为用户条目"
+  },
+  "workflow_builtin_conflict": {
+    "message": "条目已在另一窗口修改，请重新打开后保存"
+  },
+  "workflow_builtin_copy_missing": {
+    "message": "保存结果中找不到新的用户条目"
+  },
+  "workflow_ui_workflow_paused": {
+    "message": "工作流已停用"
+  },
+  "workflow_library_paused": {
+    "message": "自定义库已停用"
+  },
+  "workflow_tool_operation_binding": {
+    "message": "请检查「操作」参数与对应 IF 分支的绑定"
+  },
+  "workflow_query_edit_fixed_condition": {
+    "message": "编辑手工条件"
+  },
+  "workflow_cart_unused_inputs": {
+    "message": "当前操作不接受以下参数的非空值：$fields$",
+    "placeholders": {
+      "fields": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_no_extra_condition": {
+    "message": "不添加条件"
+  },
+  "workflow_query_no_binding": {
+    "message": "未绑定列表"
+  },
+  "workflow_query_ai_input": {
+    "message": "AI 参数 $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_binding_invalid": {
+    "message": "请为筛选字段绑定列表变量"
+  },
+  "ai_chat_approval_revision": {
+    "message": "修订号"
+  },
+  "workflow_sample_empty_translation": {
+    "message": "保存单条时，留空传入空文本"
+  },
+  "workflow_query_extra_condition_list": {
+    "message": "附加条件列表"
+  },
+  "workflow_tool_chat_only": {
+    "message": "仅可在蒸汽机对话中调用"
+  },
+  "workflow_tool_current_cart": {
+    "message": "此工具按当前登录账号读取购物车，无需填写参数。"
+  },
+  "workflow_tool_workflow_only": {
+    "message": "此工具可从工作流使用。独立蒸汽机使用内置工具目录。"
+  },
+  "workflow_tool_preview_parameters": {
+    "message": "预览参数"
+  },
+  "workflow_tool_preview_notice": {
+    "message": "此处检查参数。正式操作请在蒸汽机对话中发起。"
+  },
+  "workflow_tool_preview_inputs_only": {
+    "message": "入口参数已检查。依赖执行步骤的值在蒸汽机对话中核对。"
+  },
+  "workflow_tool_argument_source": {
+    "message": "参数来源"
+  },
+  "workflow_tool_arguments_from_ai": {
+    "message": "使用 AI 原参数"
+  },
+  "workflow_tool_arguments_configured": {
+    "message": "手动绑定参数"
+  },
+  "workflow_wallet_parameter_binding": {
+    "message": "AI 传参 · 充值码 (code)"
+  },
+  "workflow_error_wallet_binding": {
+    "message": "请绑定 AI 传入的充值码参数"
+  },
+  "workflow_query_default_value": {
+    "message": "默认 $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_error_tool_argument_source": {
+    "message": "请在调用工具中明确选择并填写参数来源"
+  },
+  "workflow_tool_unbound_input": {
+    "message": "请绑定或移除未使用的工具参数「$name$」",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_cart_inputs_hint": {
+    "message": "加购填写 AppID 或套餐，捆绑包单独指定。移除填写购物车行 ID。清空只选择操作。"
+  },
+  "workflow_free_inputs_hint": {
+    "message": "AppID 与 Steam 商店链接二选一，套餐 ID 选填。"
+  },
+  "workflow_approval_page_start": {
+    "message": "分页起点"
+  },
+  "workflow_approval_card_page": {
+    "message": "卡牌页码"
+  },
+  "workflow_approval_sort_by": {
+    "message": "排序"
+  },
+  "workflow_approval_language": {
+    "message": "语言"
+  },
+  "workflow_approval_review_type": {
+    "message": "评测类型"
+  },
+  "workflow_approval_cursor": {
+    "message": "游标"
   },
   "ai_wallet_title": {
     "message": "兑换 Steam 钱包充值码"
@@ -717,12 +1737,6 @@
   "settings_category_client_desc": {
     "message": "Steam 客户端库和下载页增强，此页面功能开启或关闭需要重启steam客户端。"
   },
-  "settings_feature_settings_startup_animation_name": {
-    "message": "设置中心启动动画"
-  },
-  "settings_feature_settings_startup_animation_desc": {
-    "message": "开启后，设置中心首次打开时播放 Logo 启动动画"
-  },
   "settings_feature_store_detail_reminders_name": {
     "message": "商店详情的提醒与检查"
   },
@@ -829,13 +1843,13 @@
     "message": "自定义游戏名称"
   },
   "settings_feature_library_sort_title_desc": {
-    "message": "库列表优先显示自定义排序名称，并在 Steam 自定义页提供名称管理工具"
+    "message": "库列表优先显示自定义排序名称，并在 Steam 自定义页提供名称管理工具。"
   },
   "settings_feature_library_sort_title_original_search_name": {
     "message": "优化 Steam 原名搜索"
   },
   "settings_feature_library_sort_title_original_search_desc": {
-    "message": "存在自定义排序名称时，将 Steam 原名加入运行时搜索字段"
+    "message": "存在自定义排序名称时，将 Steam 原名加入运行时搜索字段。适用于免费版自定义名称方案。"
   },
   "settings_feature_library_group_labels_name": {
     "message": "分组显示在名称后面"
@@ -1254,12 +2268,6 @@
   },
   "settings_drawer_expand": {
     "message": "展开"
-  },
-  "settings_drawer_collapseChildren": {
-    "message": "收起子功能"
-  },
-  "settings_drawer_expandChildren": {
-    "message": "展开子功能"
   },
   "settings_field_translate_scope_label": {
     "message": "作用范围"
@@ -4069,6 +5077,67 @@
   "steam_libraryCustomName_fetchCloud": {
     "message": "获取社区名称"
   },
+  "steam_nameBatch_aiProgress": {
+    "message": "已处理 $current$ / $total$ 款",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_aiResult": {
+    "message": "成功 $success$ 款，失败 $failed$ 款，未处理 $remaining$ 款。",
+    "placeholders": {
+      "success": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_aiMissingOriginal": {
+    "message": "部分游戏缺少 Steam 原名称。"
+  },
+  "steam_nameBatch_savingLocal": {
+    "message": "正在保存 $n$ 款自定义名称…",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_savedLocal": {
+    "message": "已保存 $n$ 款自定义名称。",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_sortSaveResult": {
+    "message": "排序名称已保存 $saved$ 款，失败 $failed$ 款，未确认 $remaining$ 款。",
+    "placeholders": {
+      "saved": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_stoppingSave": {
+    "message": "正在停止保存…"
+  },
   "steam_libraryCustomName_fetchCloudProgress": {
     "message": "正在获取社区名称 $current$/$total$",
     "placeholders": {
@@ -5454,6 +6523,23 @@
   "store_familySharing_unsupported": {
     "message": "此游戏不支持家庭共享功能"
   },
+  "store_runtime_startFailed": {
+    "message": "Steam Buff 商店功能加载失败"
+  },
+  "steam_librarySortTitle_snapshotFailed": {
+    "message": "库名称读取失败"
+  },
+  "steam_librarySortTitle_snapshotTimeout": {
+    "message": "名称后台快照没有响应"
+  },
+  "steam_librarySortTitle_snapshotMissing": {
+    "message": "有 $count$ 项库名称数据仍不可用",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "store_runtime_featureStartFailed": {
     "message": "商店增强功能启动失败，其他功能已继续加载"
   },
@@ -6353,7 +7439,7 @@
     "message": "云端名称已更新，这行还有未保存的修改"
   },
   "steam_independentName_saved": {
-    "message": "本地已保存"
+    "message": "已同步到云端"
   },
   "steam_independentName_syncUploadPaused": {
     "message": "名称已保存在本机，云端同步受阻"
@@ -8711,9 +9797,6 @@
   },
   "setup_failed": {
     "message": "未能完成设置，请重试。"
-  },
-  "setup_centerClosed": {
-    "message": "设置中心已关闭，请关闭当前标签页。"
   },
   "settings_field_translate_aiTarget_label": {
     "message": "AI 翻译目标"
@@ -11568,6 +12651,9 @@
   "ai_chat_tool_licenses": {
     "message": "查询我的许可证记录"
   },
+  "ai_chat_tool_family_library": {
+    "message": "家庭库查询"
+  },
   "workflow_query_app_ids": {
     "message": "AppID 列表"
   },
@@ -11948,14 +13034,17 @@
   "ai_chat_switch_session": {
     "message": "切换会话"
   },
-  "ai_chat_suggest_coop": {
-    "message": "推荐几款适合双人联机的 Steam 游戏"
+  "ai_chat_suggestions_title": {
+    "message": "猜你想问"
   },
-  "ai_chat_suggest_price": {
-    "message": "怎么判断一款游戏现在是不是史低？"
+  "ai_chat_recommendation_unavailable": {
+    "message": "推荐暂不可用"
   },
-  "ai_chat_suggest_players": {
-    "message": "Steam 游戏的在线人数在哪里看？"
+  "ai_chat_suggestion_delivery_failed": {
+    "message": "无法确认推荐问题是否送达，请查看聊天窗口。"
+  },
+  "ai_chat_suggestion_busy": {
+    "message": "对话正在处理其他操作，请稍后重试。"
   },
   "ai_chat_untitled": {
     "message": "新会话"
@@ -12416,6 +13505,9 @@
   "ai_chat_compaction_done": {
     "message": "已压缩，等待新用量"
   },
+  "ai_chat_turn_compacted": {
+    "message": "已压缩较早的对话"
+  },
   "ai_chat_compaction_failed": {
     "message": "压缩未完成，已保留原上下文。"
   },
@@ -12438,6 +13530,9 @@
   },
   "ai_chat_compaction_too_large": {
     "message": "旧对话超出单次摘要请求的长度限制。原记录已保留。"
+  },
+  "ai_chat_active_context_too_large": {
+    "message": "当前消息和本轮工具结果已超过长度上限。请把任务拆成多个问题。"
   },
   "ai_chat_context_too_large": {
     "message": "对话请求过长。可压缩上下文或新建对话。"
@@ -12689,6 +13784,42 @@
   "ai_chat_tool_started": {
     "message": "开始时间"
   },
+  "ai_chat_tool_detail_show": {
+    "message": "查看详情"
+  },
+  "ai_chat_tool_detail_copy": {
+    "message": "复制 JSON"
+  },
+  "ai_chat_tool_detail_copied": {
+    "message": "已复制"
+  },
+  "ai_chat_tool_detail_input": {
+    "message": "传入参数"
+  },
+  "ai_chat_tool_detail_effective": {
+    "message": "实际使用的值"
+  },
+  "ai_chat_tool_detail_output": {
+    "message": "工具返回"
+  },
+  "ai_chat_tool_detail_error": {
+    "message": "具体报错"
+  },
+  "ai_chat_tool_detail_model": {
+    "message": "发给模型"
+  },
+  "ai_chat_tool_detail_execution": {
+    "message": "执行信息"
+  },
+  "ai_chat_tool_detail_unrecorded": {
+    "message": "未记录"
+  },
+  "ai_chat_tool_detail_no_output": {
+    "message": "未产生返回"
+  },
+  "ai_chat_tool_detail_transient": {
+    "message": "相关搜索资料仅供本轮回复使用，明细只保存执行信息。"
+  },
   "ai_chat_tool_result": {
     "message": "结果"
   },
@@ -12716,6 +13847,50 @@
   "ai_chat_tool_invalid": {
     "message": "工具请求参数无效。"
   },
+  "ai_chat_deepseek_tool_response_invalid": {
+    "message": "DeepSeek 返回了无效的工具调用响应，本轮已停止。"
+  },
+  "ai_chat_continue": {
+    "message": "继续"
+  },
+  "ai_chat_confirmed_receipts": {
+    "message": "写入回执"
+  },
+  "ai_chat_resume_changed": {
+    "message": "原对话的模型、提示词或工具设置已变化，无法继续。"
+  },
+  "ai_chat_search_sensitive_query": {
+    "message": "搜索词含有访问密钥，本轮已停止。"
+  },
+  "ai_chat_stream_invalid": {
+    "message": "AI 服务返回了无效的流式响应。"
+  },
+  "ai_chat_stream_empty": {
+    "message": "AI 服务没有返回正文或工具调用。"
+  },
+  "ai_chat_service_network": {
+    "message": "无法连接 AI 服务，请检查网络后重试。"
+  },
+  "ai_chat_response_incomplete": {
+    "message": "AI 响应未完整结束，本轮已停止。"
+  },
+  "ai_chat_response_too_long": {
+    "message": "AI 响应超过长度上限，本轮已停止。"
+  },
+  "ai_chat_tool_already_handled": {
+    "message": "该操作已有执行记录，已跳过重复请求。"
+  },
+  "ai_chat_tool_unconfirmed": {
+    "message": "工具执行中断，结果待核实。"
+  },
+  "ai_chat_service_http_failed": {
+    "message": "AI 服务请求失败（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_open_failed": {
     "message": "无法打开 Steam AI 对话窗口，请重试。"
   },
@@ -12729,7 +13904,7 @@
     "message": "客户端 AI 对话入口"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "在 Steam 库的主页、收藏和下载页面右下角显示 AI 对话入口"
+    "message": "在 Steam 库的主页、收藏、下载和游戏详情页右下角显示 AI 对话入口"
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "发送快捷键"
@@ -15750,6 +16925,96 @@
   },
   "workflow_ai_tools_tab": {
     "message": "AI 工具"
+  },
+  "workflow_system_tool_badge": {
+    "message": "系统"
+  },
+  "workflow_system_tool_readonly": {
+    "message": "系统工具禁止修改"
+  },
+  "workflow_user_tools": {
+    "message": "用户 AI 工具"
+  },
+  "workflow_tool_chat_enabled": {
+    "message": "可在聊天中使用"
+  },
+  "workflow_builtin_badge": {
+    "message": "内置"
+  },
+  "ai_systemTool_tutorialsName": {
+    "message": "搜索素材君教程"
+  },
+  "ai_systemTool_tutorialsDescription": {
+    "message": "按关键词或文章 ID 查询素材君的公开教程与操作截图。"
+  },
+  "ai_chat_tutorial_post_id": {
+    "message": "文章 ID"
+  },
+  "ai_chat_tutorial_page": {
+    "message": "页码"
+  },
+  "ai_chat_tutorial_image": {
+    "message": "教程截图"
+  },
+  "ai_chat_tutorial_not_found": {
+    "message": "找不到可公开读取的素材君教程。"
+  },
+  "ai_chat_tutorial_unavailable": {
+    "message": "素材君教程服务暂不可用。"
+  },
+  "ai_chat_tutorial_response_invalid": {
+    "message": "素材君教程接口返回格式异常。"
+  },
+  "ai_chat_tutorial_page_invalid": {
+    "message": "教程页码无效。"
+  },
+  "ai_chat_tutorial_page_out_of_range": {
+    "message": "教程没有这一页。"
+  },
+  "ai_chat_tutorial_support_unavailable": {
+    "message": "站点的 QQ Bot 支持库尚未就绪。"
+  },
+  "ai_chat_tutorial_categories_unavailable": {
+    "message": "站点尚未配置公开的教程分类。"
+  },
+  "ai_chat_tutorial_search_unavailable": {
+    "message": "站点的 Meilisearch 教程搜索暂不可用。"
+  },
+  "ai_chat_tutorial_image_failed": {
+    "message": "教程截图加载失败。"
+  },
+  "ai_systemTool_settingsName": {
+    "message": "设置中心管理"
+  },
+  "ai_systemTool_settingsDescription": {
+    "message": "查询和修改设置中心的设置。"
+  },
+  "ai_systemTool_approval": {
+    "message": "管理扩展设置"
+  },
+  "ai_systemTool_pause": {
+    "message": "暂停"
+  },
+  "ai_systemTool_enabled": {
+    "message": "已启用"
+  },
+  "ai_systemTool_paused": {
+    "message": "已暂停"
+  },
+  "ai_systemTool_localInput": {
+    "message": "由用户在本机输入"
+  },
+  "ai_systemTool_previousValue": {
+    "message": "当前值"
+  },
+  "ai_systemTool_nextValue": {
+    "message": "目标值"
+  },
+  "ai_systemTool_pending": {
+    "message": "待处理"
+  },
+  "ai_systemTool_disableAiImpact": {
+    "message": "依赖 AI 服务的活动自动化任务会过期"
   },
   "workflow_libraries_tab": {
     "message": "自定义库"

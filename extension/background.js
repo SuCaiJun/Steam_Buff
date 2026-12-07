@@ -35,16 +35,23 @@
   importScripts(chrome.runtime.getURL("shared/i18n.js"));
   importScripts(chrome.runtime.getURL("shared/settings-bus.js"));
   importScripts(chrome.runtime.getURL("shared/utils/network-request.js"));
+  importScripts(chrome.runtime.getURL("shared/utils/steam-protobuf.js"));
   importScripts(chrome.runtime.getURL("extension/background-cart.js"));
   importScripts(chrome.runtime.getURL("shared/lifecycle-prompt-contract.js"));
   importScripts(chrome.runtime.getURL("extension/background-lifecycle.js"));
   importScripts(chrome.runtime.getURL("vendor/fflate/fflate.js"));
   importScripts(chrome.runtime.getURL("ai/config.js"));
+  importScripts(chrome.runtime.getURL("ai/system-tools.js"));
   importScripts(chrome.runtime.getURL("vendor/htmlparser2/parser.js"));
   importScripts(chrome.runtime.getURL("extension/steam-store-search.js"));
   importScripts(chrome.runtime.getURL("extension/background-ai-search.js"));
+  importScripts(chrome.runtime.getURL("extension/background-tutorial-tool.js"));
+  importScripts(chrome.runtime.getURL("extension/background-chat-tool-directory.js"));
   importScripts(chrome.runtime.getURL("extension/background-ai-chat.js"));
+  importScripts(chrome.runtime.getURL("ai/recommendations.js"));
+  importScripts(chrome.runtime.getURL("extension/background-recommendations.js"));
   importScripts(chrome.runtime.getURL("shared/price-comparison-catalog.js"));
+  importScripts(chrome.runtime.getURL("shared/review-regex.js"));
   importScripts(chrome.runtime.getURL("shared/game-links.js"));
   importScripts(chrome.runtime.getURL("shared/auth-session.js"));
   importScripts(chrome.runtime.getURL("settings/catalog.js"));
@@ -72,6 +79,8 @@
   importScripts(chrome.runtime.getURL("extension/background-steam-wallet.js"));
   importScripts(chrome.runtime.getURL("extension/background-steam-checkout.js"));
   importScripts(chrome.runtime.getURL("extension/background-account-tools.js"));
+  importScripts(chrome.runtime.getURL("extension/background-family-protobuf.js"));
+  importScripts(chrome.runtime.getURL("extension/background-family-store.js"));
   importScripts(chrome.runtime.getURL("extension/background-family.js"));
   importScripts(chrome.runtime.getURL("extension/automation-store.js"));
   importScripts(chrome.runtime.getURL("extension/automation-schedule.js"));
@@ -86,6 +95,15 @@
   importScripts(chrome.runtime.getURL("extension/settings-cloud-remotes.js"));
   importScripts(chrome.runtime.getURL("extension/background-settings-sync.js"));
   importScripts(chrome.runtime.getURL("extension/background-user-names-sync.js"));
+  importScripts(chrome.runtime.getURL("shared/styles/theme.js"));
+  importScripts(chrome.runtime.getURL("settings/menu/navigation.js"));
+  importScripts(chrome.runtime.getURL("settings/directory.js"));
+  importScripts(chrome.runtime.getURL("settings/credential-tests.js"));
+  importScripts(chrome.runtime.getURL("settings/settings-backup.js"));
+  importScripts(chrome.runtime.getURL("extension/background-settings-values.js"));
+  importScripts(chrome.runtime.getURL("extension/background-settings-resources.js"));
+  importScripts(chrome.runtime.getURL("extension/background-settings-management.js"));
+  importScripts(chrome.runtime.getURL("extension/background-settings-tool.js"));
 
   const CFG = globalThis.STConfig;
   const ONBOARDING = globalThis.STOnboardingContract;
@@ -143,23 +161,6 @@
   const STEAM_LOOPBACK_GUARD_FILES = Object.freeze([
     "shared/runtime/surface-manager.js",
     "extension/runtime/steamloopback-guard.js",
-  ]);
-  const WEB_BOOT_FILES = Object.freeze([
-    "shared/client-environment.js",
-    "shared/config.js",
-    "extension/runtime/injector.js",
-    "shared/logger-schema.js",
-    "extension/runtime/logger.js",
-    "shared/logger-factory.js",
-    "shared/error-boundary.js",
-    "shared/runtime/kernel.js",
-    "shared/page-context.js",
-    "shared/runtime/message-bus.js",
-    "shared/settings-bus.js",
-    "shared/auth-session.js",
-    "shared/auth-client.js",
-    "shared/user-names-snapshot.js",
-    "extension/content.js",
   ]);
   const STEAM_CONTENT_SHARED_SCRIPTS = Object.freeze([
     "shared/client-environment.js",
@@ -226,9 +227,11 @@
     "shared/styles/components.js",
     "shared/ui-feedback.js",
     "settings/ui/assets.js",
-    "settings/ui/styles.js",
+    "settings/ui/rail-styles.js",
+    "settings/ui/filtered-reviews.js",
     "settings/ui/scroll-targets.js",
     "settings/ui/page-translate.js",
+    "ai/recommendations.js",
     "ai/chat-launcher.js",
     "settings/floating-rail.js",
     "settings/api/request.js",
@@ -238,66 +241,6 @@
     "settings/membership.js",
     "settings/lifecycle-prompts.js",
     "settings/update-reminder.js",
-  ]);
-  const SETTINGS_UI_SCRIPTS = Object.freeze([
-    "shared/styles/theme.js",
-    "shared/styles/components.js",
-    "shared/ui-feedback.js",
-    "settings/api/request.js",
-    "settings/update-log-renderer.js",
-    "settings/update-checker.js",
-    "shared/lifecycle-prompt-contract.js",
-    "settings/lifecycle-prompts.js",
-    "settings/settings-backup.js",
-    "vendor/fflate/fflate.js",
-    "settings/diagnostics-export.js",
-    "settings/pages/registry.js",
-    "vendor/catalog.js",
-    "settings/pages/about.js",
-    "settings/update-reminder.js",
-    "shared/account-profile.js",
-    "settings/pages/account/style.js",
-    "settings/pages/account/state.js",
-    "settings/pages/account/api.js",
-    "settings/pages/account/auth.js",
-    "settings/pages/account/device-login.js",
-    "settings/pages/account/center.js",
-    "settings/pages/account/view.js",
-    "settings/pages/account/actions.js",
-    "settings/pages/account.js",
-    "settings/startup-animation.js",
-    "shared/utils/html.js",
-    "shared/ui/search-combo.js",
-    "settings/ui/assets.js",
-    "settings/ui/styles.js",
-    "shared/dialog-lifecycle.js",
-    "settings/ui/dialogs.js",
-    "settings/pages/automation-instructions.js",
-    "settings/pages/workflow-tools.js", "settings/pages/workflow-values.js", "settings/pages/automation-editor.js",
-    "settings/pages/workflow.js",
-    "settings/settings-cloud-prompt.js",
-    "settings/settings-cloud-ui.js",
-    "settings/ui/toast.js",
-    "settings/ui/fields.js",
-    "settings/ui/feature-row.js",
-    "settings/ui/scroll-targets.js",
-    "settings/ui/page-translate.js",
-    "shared/review-regex.js",
-    "settings/panels/review-filter.js",
-    "settings/panels/search-suggestions.js",
-    "settings/panels/ai.js",
-    "settings/panels/translate.js",
-    "settings/panels/third-party-services.js",
-    "settings/panels/store-price-chart.js",
-    "settings/panels/game-links.js",
-    "settings/menu/dependencies.js",
-    "settings/menu/panels.js",
-    "settings/menu/search-index.js",
-    "settings/menu/search.js",
-    "settings/menu/shell.js",
-    "settings/menu/controller.js",
-    "settings/menu/events.js",
-    "settings/floating-menu.js",
   ]);
   const STORE_BASE_SCRIPTS = Object.freeze([
     "shared/client-environment.js",
@@ -345,10 +288,6 @@
     "settings/membership.js",
     "settings/storage.js",
     "shared/utils/html.js",
-    "settings/ui/styles.js",
-    "shared/dialog-lifecycle.js",
-    "settings/ui/dialogs.js",
-    "settings/ui/toast.js",
     "store/api/request.js",
   ]);
   const STORE_FEATURE_CHUNKS = Object.freeze({
@@ -483,10 +422,7 @@
     "settings/catalog.js": ["shared/client-environment.js", "shared/price-comparison-catalog.js", "shared/game-links.js"],
     "settings/membership.js": ["shared/logger-factory.js"],
     "settings/storage.js": ["settings/catalog.js", "settings/membership.js", "shared/auth-session.js", "shared/logger-factory.js", "shared/i18n.js", "shared/settings-bus.js"],
-    "settings/ui/styles.js": ["shared/styles/components.js"],
     "shared/ui/search-combo.js": ["shared/utils/html.js"],
-    "settings/ui/dialogs.js": ["shared/logger-factory.js"],
-    "settings/ui/toast.js": ["shared/logger-factory.js"],
     "store/api/request.js": ["store/runtime/cache.js", "shared/config.js", "shared/runtime/message-bus.js", "shared/logger-factory.js"],
     "store/features/player-stats/feature.js": ["shared/utils/player-stats.js", "shared/utils/player-stats-ui.js"],
     "store/features/game-links/feature.js": ["shared/game-links.js", "shared/utils/game-links-ui.js", "extension/runtime/qrcode.js", "store/runtime/styles.js"],
@@ -571,14 +507,7 @@
   const STEAM_ROOT_MENU_BROWSER_FALLBACK = "https://sucaijun.com/";
   const STEAM_ROOT_MENU_EXTENSIONS_URL = "chrome://extensions/";
   const STEAM_ROOT_MENU_SETTINGS_PAGE = "settings/center.html";
-  const CLOUD_CARD_PAGE = "settings/cloud-card.html";
   const STEAM_KEY_FORM_PAGE = "settings/steam-key-form.html";
-  const CLOUD_CARD_ACTIONS = ["select-provider", "authorize-webdav", "test-webdav", "configure-webdav", "enable", "disable", "sync"];
-  const CLOUD_CARD_CONFIRMED_ACTIONS = ["device-status", "pair-request", "approve-device", "new-recovery", "recovery-saved",
-    "recover-device", "export-archive", "restore-archive", "restore-remote", "reset", "use-cloud", "use-local"];
-  const CLOUD_CONFIRMATIONS = ["devices", "restore", "reset", "conflict", "recovery"];
-  const cloudConfirmations = new Map();
-  const cardConfirmations = new Map();
   const STEAM_ROOT_MENU_REFOCUS_DELAY_MS = 200;
   const AI_PERMISSION_PAGE = "permissions/ai/index.html";
   const AI_PERMISSION_SESSION_PREFIX = "st.aiGatewayPermission.session.v1.";
@@ -1115,32 +1044,51 @@
     pendingTabInjects.set(tabId, handles);
   }
 
-  function openSettings(tab) {
+  async function openSettingsTab(tab, category) {
+    const url = new URL(chrome.runtime.getURL(STEAM_ROOT_MENU_SETTINGS_PAGE));
+    if (category) url.searchParams.set("category", category);
+    const windowId = tab?.windowId;
+    const opened = await chrome.tabs.create({
+      url: url.href,
+      active: true,
+      ...(Number.isInteger(windowId) && windowId >= 0 && { windowId }),
+    });
+    if (!Number.isInteger(opened?.id)) throw new Error("浏览器未返回设置标签页");
+    return opened.id;
+  }
+
+  async function openSettings(tab) {
     const tabId = tab?.id;
-    if (typeof tabId !== "number") {
+    let title = chrome.i18n.getMessage("extName");
+    try {
+      await openSettingsTab(tab);
+    } catch (error) {
+      logError("settings", "settings-toolbar-open-failed", "工具栏打开设置中心失败", error, { tabId });
+      title = error.message;
+    }
+    if (!Number.isInteger(tabId) || tabId < 0) return;
+    try {
+      await chrome.action.setTitle({ tabId, title });
+    } catch (error) {
+      logError("settings", "settings-toolbar-title-failed", "设置中心工具栏标题更新失败", error, { tabId });
+    }
+  }
+
+  async function openSettingsFromWeb(_request, sender, sendResponse) {
+    if (!isWebSettingsSender(sender) || !Number.isInteger(sender.tab?.id)) {
+      sendResponse({ success: false, error: "设置中心打开请求来源无效" });
       return;
     }
-    const sendOpen = () => {
-      chrome.tabs.sendMessage(tabId, { type: SETTINGS_OPEN_MESSAGE }, () => {
-        const err = chrome.runtime.lastError;
-        if (err) {
-          logError("settings", "settings-open-message-failed", "设置中心打开消息发送失败", err, { tabId });
-        }
-      });
-    };
-    chrome.scripting.executeScript(
-      {
-        target: { tabId, allFrames: false },
-        files: WEB_BOOT_FILES,
-      },
-      () => {
-        const err = chrome.runtime.lastError;
-        if (err) {
-          logError("settings", "settings-open-boot-failed", "设置中心轻入口补注入失败", err, { tabId });
-        }
-        sendOpen();
-      },
-    );
+    try {
+      if (sender.tab.windowId === chrome.windows.WINDOW_ID_NONE && globalThis.STClientEnvironment.isSteamClientRuntime()) {
+        openChromiumWindow(chrome.runtime.getURL(STEAM_ROOT_MENU_SETTINGS_PAGE), sendResponse);
+        return;
+      }
+      sendResponse({ success: true, tabId: await openSettingsTab(sender.tab) });
+    } catch (error) {
+      logError("settings", "settings-web-open-failed", "网页打开设置中心失败", error, { tabId: sender.tab.id });
+      sendResponse({ success: false, error: error.message });
+    }
   }
 
   function openOnboardingPage() {
@@ -1199,22 +1147,17 @@
     });
   }
 
-  function openOnboardingSettings(request, sender, sendResponse) {
-    void request;
-    if (!isOnboardingSender(sender)) {
+  async function openOnboardingSettings(_request, sender, sendResponse) {
+    if (!isTopOnboardingSender(sender)) {
       sendResponse({ success: false, error: "引导页来源无效" });
       return;
     }
-    chrome.tabs.create({ url: chrome.runtime.getURL(STEAM_ROOT_MENU_SETTINGS_PAGE) }, (tab) => {
-      const err = chrome.runtime.lastError;
-      const tabId = tab?.id;
-      if (err || typeof tabId !== "number") {
-        sendResponse({ success: false, error: err?.message || "无法打开 Steam 商店页" });
-        return;
-      }
-
-      sendResponse({ success: true, tabId });
-    });
+    try {
+      sendResponse({ success: true, tabId: await openSettingsTab(sender.tab) });
+    } catch (error) {
+      logError("onboarding", "onboarding-settings-open-failed", "引导页打开设置中心失败", error);
+      sendResponse({ success: false, error: error.message });
+    }
   }
 
   // 后台代理是跨域访问边界，只允许业务需要的少量请求头，避免调用方透传浏览器敏感头。
@@ -1888,155 +1831,48 @@
     chrome.permissions.request({ origins: [pattern] }, granted => done(granted === true, chrome.runtime.lastError));
   }
 
-  function isCloudCardSender(sender) {
-    return isWebSettingsTab(embeddedSettingsTab(sender, CLOUD_CARD_PAGE));
-  }
-
-  function embeddedSettingsTab(sender, page) {
-    const origin = "chrome-extension://" + chrome.runtime.id;
-    const source = senderUrlObject(sender);
-    if (sender?.id !== chrome.runtime.id || !Number.isInteger(sender.frameId) || sender.frameId <= 0 || sender.origin !== origin
-      || source?.protocol !== "chrome-extension:" || source.hostname !== chrome.runtime.id || source.pathname !== "/" + page) return null;
-    return senderUrlObject({ url: sender.tab?.url });
-  }
-
-  function isWebSettingsTab(tab) {
-    return tab?.protocol === "https:" && (MATCH.isSteamPoweredLikeHost(tab.hostname) || MATCH.isSteamCommunityLikeHost(tab.hostname));
-  }
-
   function isSteamKeySettingsSender(sender) {
-    if (sender?.id !== chrome.runtime.id) return false;
-    if (sender.frameId === 0) return senderUrlObject(sender)?.protocol === "chrome-extension:" && isSettingsSender(sender);
-    const tab = embeddedSettingsTab(sender, STEAM_KEY_FORM_PAGE);
-    return isWebSettingsTab(tab) || (tab?.protocol === "chrome-extension:" && isSettingsSender({ url: tab.href }));
+    if (isSettingsSender(sender)) return true;
+    const source = senderUrlObject(sender);
+    const parent = senderUrlObject({ url: sender.tab?.url });
+    return sender?.id === chrome.runtime.id && Number.isInteger(sender.frameId) && sender.frameId > 0
+      && sender.origin === "chrome-extension://" + chrome.runtime.id
+      && source?.protocol === "chrome-extension:" && source.hostname === chrome.runtime.id
+      && source.pathname === "/" + STEAM_KEY_FORM_PAGE
+      && parent?.protocol === "chrome-extension:" && parent.hostname === chrome.runtime.id
+      && parent.pathname === "/" + STEAM_ROOT_MENU_SETTINGS_PAGE;
   }
 
-  function openPrivateCloudSettings(request, embedded, sendResponse) {
-    const url = new URL(chrome.runtime.getURL(STEAM_ROOT_MENU_SETTINGS_PAGE));
-    url.searchParams.set("category", "extension-settings");
-    let id;
-    if (Object.hasOwn(request, "intent")) {
-      const { intent, channelId, expectedSession, recoveryId } = request;
-      const hash = globalThis.STSettingsCloud.HASH;
-      if (!embedded || !CLOUD_CONFIRMATIONS.includes(intent) || (channelId !== null && typeof channelId !== "string")
-        || !(hash.test(expectedSession) || (intent === "restore" && expectedSession === ""))
-        || (intent === "recovery" && !hash.test(recoveryId))) {
-        sendResponse({ success: false, code: "cloud-sender", error: "云同步确认请求无效" });
-        return;
-      }
-      const now = Date.now();
-      for (const [key, entry] of cloudConfirmations) if (entry.expires <= now) cloudConfirmations.delete(key);
-      id = crypto.randomUUID();
-      cloudConfirmations.set(id, { intent, channelId, expectedSession, expires: now + 60000, ...(intent === "recovery" && { recoveryId }) });
-      url.searchParams.set("cloudRequest", id);
+  async function openCloudSettingsTab(tab, sendResponse) {
+    try {
+      sendResponse({ success: true, tabId: await openSettingsTab(tab, "sync-backup") });
+    } catch (error) {
+      logError("settings-cloud", "settings-cloud-open-private-settings-failed", "打开云同步设置页失败", error);
+      sendResponse({ success: false, code: "cloud-open", error: error.message });
     }
-    chrome.tabs.create({ url: url.href }, () => {
-      const error = chrome.runtime.lastError;
-      if (error) {
-        if (id) cloudConfirmations.delete(id);
-        globalThis.STLoggerFactory.reportError(new Error(error.message), {
-          domain: "background", feature: "settings-cloud", event: "settings-cloud-open-private-settings-failed",
-          message: "打开独立云同步设置页失败", operationId: request.operationId,
-        });
-      }
-      sendResponse(error ? { success: false, code: "cloud-open", error: "无法打开独立设置页" } : { success: true });
-    });
   }
 
-  function cloudCardDocument(sender) {
-    return Number.isInteger(sender.tab?.id) && sender.tab.id >= 0 && typeof sender.documentId === "string" && sender.documentId
-      ? `${sender.tab.id}:${sender.frameId}:${sender.documentId}` : null;
-  }
-
-  function prepareCloudCardOperation(request, sender) {
-    const key = cloudCardDocument(sender);
-    const { operation, channelId, expectedSession } = request;
-    const hash = globalThis.STSettingsCloud.HASH;
-    if (!key || !CLOUD_CARD_CONFIRMED_ACTIONS.includes(operation)
-      || (channelId !== null && (typeof channelId !== "string" || !channelId))
-      || typeof expectedSession !== "string"
-      || !(hash.test(expectedSession) || (operation === "restore-archive" && expectedSession === ""))) {
-      return { success: false, code: "cloud-card-context" };
+  async function settingsCenterReady(_request, sender, sendResponse) {
+    if (!isSettingsSender(sender) || !Number.isInteger(sender.tab?.id) || typeof sender.documentId !== "string") {
+      sendResponse({ success: false, error: "设置页来源无效" });
+      return;
     }
-    const now = Date.now();
-    for (const [document, entry] of cardConfirmations) {
-      if (entry.expires <= now) cardConfirmations.delete(document);
-    }
-    const id = crypto.randomUUID();
-    const code = operation === "reset" ? String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0") : undefined;
-    // 确认只属于发起操作的扩展文档，后台重启或超时后需重新确认
-    cardConfirmations.set(key, { id, code, operation, channelId, expectedSession, expires: now + 60000 });
-    return { success: true, confirmationId: id, ...(code && { confirmationCode: code }) };
-  }
-
-  function takeCloudCardOperation(request, sender) {
-    const key = cloudCardDocument(sender);
-    const confirmation = cardConfirmations.get(key);
-    if (!confirmation || confirmation.expires <= Date.now() || confirmation.id !== request.confirmationId
-      || confirmation.operation !== request.action || confirmation.channelId !== request.channelId
-      || confirmation.expectedSession !== request.expectedSession) return "cloud-card-confirmation-expired";
-    // 在调用可能写入数据的业务前消费确认，重复提交无法到达业务层
-    cardConfirmations.delete(key);
-    if (confirmation.code !== undefined && confirmation.code !== request.confirmationCode) return "cloud-card-confirmation-code";
-    return null;
+    await globalThis.STBackgroundSettingsSync.registerSettingsPage(sender.tab.id, sender.documentId);
+    sendResponse({ success: true });
   }
 
   function settingsCloudMessage(request, sender, sendResponse) {
+    if (request.action === "open-private-settings" && !Object.hasOwn(request, "intent")
+        && (isSettingsSender(sender) || isWebSettingsSender(sender))) {
+      return openCloudSettingsTab(sender.tab, sendResponse);
+    }
     const loginSync = request.action === "sync" && request.reason === "login";
-    const embedded = isCloudCardSender(sender);
-    if (sender?.id !== chrome.runtime.id || (!embedded && (sender.frameId !== 0
-      || !(isSettingsSender(sender) || (loginSync && isOnboardingSender(sender)))))) {
-      sendResponse({ success: false, code: "cloud-sender", error: "云同步操作来源无效" });
-      return;
-    }
-    if (request.action === "take-private-confirmation") {
-      const source = senderUrlObject(sender);
-      const id = request.requestId;
-      const entry = cloudConfirmations.get(id);
-      if (embedded || source?.protocol !== "chrome-extension:" || source.searchParams.get("cloudRequest") !== id) {
-        sendResponse({ success: false, code: "cloud-sender", error: "云同步确认请求来源无效" });
-        return;
-      }
-      cloudConfirmations.delete(id);
-      if (!entry || entry.expires <= Date.now()) {
-        sendResponse({ success: false, code: "stale-prompt", error: "云同步确认请求已失效" });
-        return;
-      }
-      const { expires, ...confirmation } = entry;
-      sendResponse({ success: true, confirmation });
-      return;
-    }
-    if (request.action === "open-private-settings") {
-      return openPrivateCloudSettings(request, embedded, sendResponse);
-    }
-    if (request.action === "prepare-card-operation" || Object.hasOwn(request, "confirmationId")) {
-      if (!embedded || request.reason !== "manual" || Object.hasOwn(request, "settingsClosed")) {
-        sendResponse({ success: false, code: "cloud-sender" });
-        return;
-      }
-      if (request.action === "prepare-card-operation") {
-        sendResponse(prepareCloudCardOperation(request, sender));
-        return;
-      }
-      const code = takeCloudCardOperation(request, sender);
-      if (code) {
-        sendResponse({ success: false, code });
-        return;
-      }
-    } else if (embedded && (!CLOUD_CARD_ACTIONS.includes(request.action) || request.reason !== "manual"
-      || Object.hasOwn(request, "settingsClosed"))) {
-      sendResponse({ success: false, code: "cloud-sender", error: "请在扩展独立页确认此操作" });
-      return;
-    }
-    // 保留登录与面板生命周期触发的后台同步。用户操作与冲突选择来自独立扩展页
-    const panelLifecycle = request.action === "sync" && (request.reason === "open-settings"
-      || (request.reason === "debounce" && request.settingsClosed === true));
-    if (!loginSync && !panelLifecycle && senderUrlObject(sender)?.protocol !== "chrome-extension:") {
+    if (!(isSettingsSender(sender) || (loginSync && isTopOnboardingSender(sender)))) {
       sendResponse({ success: false, code: "cloud-sender", error: "请在扩展设置中心操作云同步" });
       return;
     }
     if (request.action !== "authorize-webdav") {
-      return globalThis.STBackgroundSettingsSync.handleMessage(request, sender, sendResponse, { embedded });
+      return globalThis.STBackgroundSettingsSync.handleMessage(request, sender, sendResponse);
     }
     const url = globalThis.STSettingsCloud.webdavDirectory(request.directory);
     const pattern = globalThis.STAI.hostPermissionPattern(url.origin);
@@ -3307,6 +3143,23 @@
     });
   }
 
+  const CHAT_HISTORY_ALARM = "steam-buff-chat-history-cleanup";
+
+  async function cleanChatHistory() {
+    try {
+      const removed = await globalThis.STBackgroundAiChat.cleanupExpired();
+      if (removed) backgroundLogger("ai-chat").info("chat-history-expired", "已清理过期 AI 会话", { removedCount: removed });
+    } catch (error) {
+      logError("ai-chat", "chat-history-cleanup-failed", "清理过期 AI 会话失败", error);
+    }
+  }
+
+  async function ensureChatHistoryAlarm() {
+    if (await getAlarm(CHAT_HISTORY_ALARM)) return;
+    await chrome.alarms.create(CHAT_HISTORY_ALARM, { delayInMinutes: 24 * 60, periodInMinutes: 24 * 60 });
+    await cleanChatHistory();
+  }
+
   function translateTarget(sender) {
     const tabId = sender?.tab?.id;
     const frameId = sender?.frameId;
@@ -3404,20 +3257,19 @@
 
   function isSettingsSender(sender) {
     const url = senderUrlObject(sender);
-    if (!url) {
-      return false;
-    }
-    if (url.protocol === "chrome-extension:") {
-      return url.hostname === chrome.runtime.id
-        && url.pathname.replace(/^\/+/, "") === STEAM_ROOT_MENU_SETTINGS_PAGE;
-    }
-    if (!["http:", "https:"].includes(url.protocol)) {
-      return false;
-    }
-    return MATCH.isSteamPoweredLikeHost?.(url.hostname) === true ||
-      MATCH.isSteamCommunityLikeHost?.(url.hostname) === true;
+    return sender?.id === chrome.runtime.id && sender.frameId === 0 &&
+      url?.protocol === "chrome-extension:" && url.hostname === chrome.runtime.id &&
+      url.pathname === "/" + STEAM_ROOT_MENU_SETTINGS_PAGE;
   }
 
+  function isWebSettingsUrl(url) {
+    return ["http:", "https:"].includes(url?.protocol) &&
+      (MATCH.isSteamPoweredLikeHost(url.hostname) || MATCH.isSteamCommunityLikeHost(url.hostname));
+  }
+
+  function isWebSettingsSender(sender) {
+    return sender?.id === chrome.runtime.id && sender.frameId === 0 && isWebSettingsUrl(senderUrlObject(sender));
+  }
   function isOnboardingSender(sender) {
     const url = senderUrlObject(sender);
     return !!url
@@ -3431,7 +3283,7 @@
   }
 
   function isStoreFetchSender(request, sender) {
-    if (isStoreSender(sender) || isSettingsSender(sender)) return true;
+    if (isStoreSender(sender) || isSettingsSender(sender) || isWebSettingsUrl(senderUrlObject(sender))) return true;
     if (!isOnboardingSender(sender)) return isSteamRuntimeSender(sender);
 
     // 引导页的账号请求只允许已登记的方法和完整地址
@@ -3553,7 +3405,7 @@
       sender?.id !== chrome.runtime.id ||
       !(isSettingsSender(sender) || isSteamRuntimeSender(sender) || onboardingAiSave) ||
       (nativeActions.includes(request.action) && !isSteamRuntimeSender(sender)) ||
-      (["test-instruction", "test-tool", "test-library", "test-workflow", "tool-credential", "tool-credential-length", "cancel-instruction-test", "site-permissions", "remove-site-permission", "save-chat-preferences", "filter-options"].includes(request.action) && !isSettingsSender(sender))
+      (["test-instruction", "test-tool", "test-library", "test-workflow", "tool-credential", "tool-credential-length", "cancel-instruction-test", "site-permissions", "remove-site-permission", "save-chat-preferences", "save-ai-preferences", "save-task-binding", "filter-options"].includes(request.action) && !isSettingsSender(sender))
     )
       throw new Error("自动化请求来源无效");
     try {
@@ -3578,6 +3430,7 @@
         success: false,
         error: error.name === "SyntaxError" ? "JSON 格式无效，请检查高级配置" : error.message,
         ...(error.code ? { errorCode: error.code } : {}),
+        ...(request.action === "save-config" && error.code === "WORKFLOW_SAVED_SYNC_FAILED" && { savedWorkflow: error.savedWorkflow }),
         ...(error.code === "WORKFLOW_HTTP_PERMISSION_REQUIRED" && error.origin ? { origin: error.origin } : {}),
       });
     }
@@ -3625,12 +3478,8 @@
         return Number.isSafeInteger(request.meta?.appId) && request.meta.appId > 0 && isSteamLoopbackAppDetailsSender(sender, request.meta.appId, request.meta.route) ? { files: [
           ...SETTINGS_SHARED_SCRIPTS,
         ] } : null;
-      case "settings-shared":
-        return isSettingsSender(sender) ? { files: SETTINGS_SHARED_SCRIPTS } : null;
-      case "settings-ui":
-        return isSettingsSender(sender) ? { files: SETTINGS_UI_SCRIPTS } : null;
       case "settings-rail":
-        return isSettingsSender(sender) ? { files: SETTINGS_RAIL_SCRIPTS } : null;
+        return isWebSettingsSender(sender) ? { files: SETTINGS_RAIL_SCRIPTS } : null;
       case "store-runtime":
         return isStoreSender(sender) ? storeFiles(request.meta, sender) : null;
       case "community-title-name":
@@ -3703,9 +3552,8 @@
     const target = manual && typeof sender?.documentId === "string"
       ? { tabId: sender.tab?.id, documentIds: [sender.documentId] }
       : translateTarget(sender);
-    const url = manual ? senderUrlObject(sender) : null;
     if (!target || (manual && (typeof sender.documentId !== "string" || typeof sender.tab?.id !== "number"
-      || !isSettingsSender(sender) || sender.frameId !== 0 || !["http:", "https:"].includes(url?.protocol)))) {
+      || !isWebSettingsSender(sender)))) {
       sendResponse({ success: false, error: "无法定位翻译页面" });
       return;
     }
@@ -4168,7 +4016,7 @@
   }
 
   function authCommitSender(sender) {
-    if (isSettingsSender(sender) || isOnboardingSender(sender) || isSteamRuntimeSender(sender)) {
+    if (isSettingsSender(sender) || isWebSettingsUrl(senderUrlObject(sender)) || isOnboardingSender(sender) || isSteamRuntimeSender(sender)) {
       return true;
     }
     const url = senderUrlObject(sender);
@@ -4223,7 +4071,8 @@
   }
 
   function commitUserNames(request, sender, sendResponse) {
-    if (!isSteamRuntimeSender(sender)) {
+    const cloudEdit = request?.op?.op === "cloud-edit";
+    if (!(cloudEdit ? isSettingsSender(sender) : isSteamRuntimeSender(sender))) {
       backgroundLogger("library-independent-name").warn(
         "user-names-commit-rejected",
         "独立名称写入入口拒绝该页面",
@@ -4391,7 +4240,7 @@
     FAMILY_LIBRARY: async (request, sender, sendResponse) => {
       if (sender.id !== chrome.runtime.id || !isStoreSender(sender) || senderUrlObject(sender).protocol !== "https:" || sender.frameId !== 0) throw new Error("家庭库请求来源无效");
       try {
-        const value = await globalThis.STBackgroundFamily.execute(request);
+        const value = await globalThis.STBackgroundFamily.execute(request, sender);
         sendResponse({ success: true, value });
       } catch (error) {
         globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "family-library", event: "family-request-failed", message: "家庭库操作失败" });
@@ -4416,6 +4265,15 @@
     [STEAM_ROOT_MENU_OPEN_CHROMIUM]: openSteamRootMenuChromiumRequest,
     [AI_GATEWAY_PERMISSION_COMPLETE]: completeAiGatewayPermission,
     AI_CHAT_COMPLETIONS: networkRoute(aiChat),
+    async AI_RECOMMENDATIONS_GET(request, sender, respond) {
+      respond({ success: true, ...await globalThis.STBackgroundRecommendations.get(request, sender, fetchDiagnosticText) });
+    },
+    async AI_RECOMMENDATION_SELECT(request, sender, respond) {
+      respond({ success: true, reference: await globalThis.STBackgroundRecommendations.select(request, sender) });
+    },
+    async AI_RECOMMENDATION_TAKE(request, sender, respond) {
+      respond({ success: true, item: await globalThis.STBackgroundRecommendations.take(request, sender) });
+    },
     AI_SEARCH_TEST: networkRoute(testAiSearch),
     async STEAM_WEB_API_KEY_TEST(request, sender, respond) {
       if (!isSteamKeySettingsSender(sender)) {
@@ -4451,6 +4309,31 @@
       respond({ success: true });
     },
     [ONBOARDING_OPEN_SETTINGS_MESSAGE]: openOnboardingSettings,
+    [SETTINGS_OPEN_MESSAGE]: openSettingsFromWeb,
+    SETTINGS_CENTER_READY: settingsCenterReady,
+    async SETTINGS_LOCAL_DATA(request, sender, respond) {
+      if (!isSettingsSender(sender)) throw new Error("我的数据请求来源无效");
+      const { action, page, search, appId } = request;
+      try {
+        let value;
+        if (action === "chat-remove") await globalThis.STBackgroundAiChat.remove(request.id);
+        else {
+          if (!Number.isSafeInteger(page) || page < 1 || typeof search !== "string") throw new TypeError("数据列表参数无效");
+          if (action === "chat-list") value = await globalThis.STBackgroundAiChat.historyList(page, search);
+          else if (action === "achievements" && (appId === undefined || (Number.isSafeInteger(appId) && appId > 0)))
+            value = await globalThis.STAchievementTranslationStore.listPage(page, search, appId);
+          else throw new TypeError("数据列表请求无效");
+        }
+        respond({ success: true, value });
+      } catch (error) {
+        logError("settings", "my-data-local-failed", "本机数据操作失败", error);
+        respond({ success: false, code: error.code, error: error.message });
+      }
+    },
+    async SYSTEM_SETTINGS_ACCOUNT(request, sender, respond) {
+      if (!isSettingsSender(sender)) throw new Error("账号操作来源无效");
+      respond({ success: true, value: await globalThis.STBackgroundSettingsManagement.accountMessage(request, sender) });
+    },
     SETTINGS_CLOUD_SYNC: settingsCloudMessage,
     USER_NAMES_COMMIT: commitUserNames,
     AUTH_COMMIT: commitAuthMessage,
@@ -4561,6 +4444,7 @@
   }
   const accountTools = globalThis.STBackgroundAccountTools.create({
     native: nativeAutomationCommand,
+    withWishlist: globalThis.STBackgroundSteamWishlist.withQuery,
     steamGame: (appId, signal) => steamGameDetails(appId, signal, { extended: false }),
     async wishlistPrices(ids, country, signal) {
       const url = CFG.vendors.steamStore.appDetailsForCountry(ids.join(","), country);
@@ -4588,6 +4472,27 @@
     },
   });
   const aiTools = {
+    systemSettings: {
+      async discoverAi(service, signal) {
+        const request = globalThis.STAI.modelListRequest(service);
+        if (!await hasAiGatewayPermission(request.url)) throw new Error("当前 AI 网关未获得浏览器授权");
+        return fetchAiModels(request, 15_000, signal);
+      },
+      async testAi(service, signal) {
+        const stream = globalThis.STBackgroundAiChat.collector(() => {}, false);
+        await aiTools.round({ ...service, enabled: true }, [{ role: "user", content: "请回复 OK。" }], [], signal, stream);
+        return { connected: true };
+      },
+      async testSearch(config, signal) {
+        const ai = globalThis.STAI, provider = ai.searchProvider(config?.provider);
+        if (!provider || !ai.isSearchKey(config?.apiKey)) throw new TypeError("请配置搜索服务和 API 密钥");
+        if (!await hasAiGatewayPermission(provider.endpoint)) throw new Error("搜索服务域名未授权");
+        const results = await globalThis.STBackgroundAiSearch.search(provider, config.apiKey, "Steam Buff", signal);
+        return { count: results.length };
+      },
+      automationHistory: (id, before) => globalThis.STBackgroundAutomation.execute(id ? { action: "get", id } : { action: "list", before }),
+      checkUpdates: () => globalThis.STBackgroundUpdate.checkNow(),
+    },
     accountTool: accountTools.execute,
     steamRead: globalThis.STBackgroundSteamRead.execute,
     steamStoreTool(tool, args, signal, options) {
@@ -4621,7 +4526,7 @@
     itadPrices(appId, signal) {
       return chatPricePack(appId, signal);
     },
-    steamStoreSearch(args, signal) {
+    steamStoreSearch(args, signal, recordRequest) {
       return globalThis.STSteamStoreSearch.search(args, (url, parent, accept) =>
         globalThis.STNetworkRequest.run(STORE_FETCH_TIMEOUT_MS, async requestSignal => {
           let response;
@@ -4635,7 +4540,7 @@
           if (!(response.headers.get("content-type") || "").toLowerCase().startsWith(accept))
             throw Object.assign(new TypeError("Steam 商店搜索响应类型异常"), { code: "AI_TOOL_RESPONSE_INVALID" });
           return response.text();
-        }, parent), signal);
+        }, parent), signal, recordRequest);
     },
   };
   chrome.runtime.onConnect.addListener(globalThis.STBackgroundAiChat.connect(aiTools));
@@ -4716,8 +4621,12 @@
   });
   chrome.runtime.onStartup.addListener(() => {
     injectSoon();
+    void cleanChatHistory();
   });
   chrome.alarms?.onAlarm?.addListener(handleAiForecastSessionCleanupAlarm);
+  chrome.alarms?.onAlarm?.addListener(alarm => {
+    if (alarm.name === CHAT_HISTORY_ALARM) void cleanChatHistory();
+  });
   chrome.tabs?.onCreated?.addListener(injectTabSoon);
   chrome.tabs?.onUpdated?.addListener((_tabId, _changeInfo, tab) => injectTabSoon(tab));
   chrome.tabs?.onRemoved?.addListener(handleAiPermissionTabRemoved);
@@ -4726,6 +4635,9 @@
   bindGlobalLoggers();
   ensureAiForecastSessionCleanupAlarm().catch((error) => {
     logError("ai", "ai-forecast-session-cleanup-alarm-failed", "AI 预测会话清理任务创建失败", error);
+  });
+  ensureChatHistoryAlarm().catch(error => {
+    logError("ai-chat", "chat-history-alarm-failed", "AI 会话清理任务创建失败", error);
   });
   // 日志初始化只影响诊断能力，原有启动注入仍继续执行
   globalThis.STBackgroundLogger.initialize()

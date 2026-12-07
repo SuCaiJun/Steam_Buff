@@ -249,13 +249,13 @@
     };
   }
 
-  async function importPackage(input) {
+  async function importPackage(input, diagnostics = {}) {
     const preview = inspectPackage(input);
     const target = storage();
     if (typeof target?.setPanelSettings !== "function") {
       throw new Error(text("about.backup.writeUnavailable", "设置备份写入接口不可用"));
     }
-    const ok = await snapshot().write(preview.normalized, { reportSections: true });
+    const ok = await snapshot().write(preview.normalized, { ...diagnostics, reportSections: true });
     if (ok !== true) {
       throw new Error(text("about.backup.writeFailed", "设置备份写入失败"));
     }

@@ -29,10 +29,18 @@
       return response.text();
     }, parentSignal);
   }
-  /** 复用已验证的 Steam 页面配置解析；每个业务请求独立读取，不更新全局快照 */
-  async function readSession(timeoutMs, signal) {
-    try { return root.STFamilyLibrary.session(await request(root.STConfig.vendors.steamStore.familyManagement(), true, timeoutMs, signal)); }
-    catch (error) {
+  /** 每次独立读取。业务也在后台取数时可固定后台会话，避免混用商店页 */
+  async function readSession(timeoutMs, signal, { backgroundOnly = false } = {}) {
+    try {
+      try { return root.STFamilyLibrary.session(await request(root.STConfig.vendors.steamStore.familyManagement(), true, timeoutMs, signal)); }
+      catch (error) {
+        if (backgroundOnly || error.code !== "FAMILY_LOGIN_REQUIRED" || !root.STClientEnvironment.isSteamClientRuntime()) throw error;
+        // Steam 可能只在原生商店视图中持有会话；身份核验只复用已打开的页面。
+        const session = await root.STBackgroundFamilyStore.readOpenSession(timeoutMs, signal);
+        if (session) return session;
+        throw error;
+      }
+    } catch (error) {
       if (["STEAM_NETWORK_FAILED", "FAMILY_LOGIN_REQUIRED", "FAMILY_RESPONSE_INVALID"].includes(error.code) ||
         ["TimeoutError", "SyntaxError"].includes(error.name) || Number.isInteger(error.status)) error.accountUnavailable = true;
       throw error;
@@ -50,8 +58,8 @@
     catch (error) { log.warn("steam-identity-signal-failed", "账号状态同步失败，保留已核验的会话结果", { error }); }
     return binding;
   }
-  async function verifyAccount(checkId, timeoutMs, signal) {
-    const { accountSteamId } = await readSession(timeoutMs, signal);
+  async function verifyAccount(checkId, timeoutMs, signal, read = readSession) {
+    const { accountSteamId } = await read(timeoutMs, signal);
     signal?.throwIfAborted();
     // 同账号的较新核验也能拦住乱序返回的旧账号
     if (checkId < latestCheck) {
@@ -69,9 +77,9 @@
   }
 
   /** 核对当前会话并取得账号代次，已绑定的操作继续使用其原有快照 */
-  async function bindAccount(timeoutMs, signal) {
+  async function bindAccount(timeoutMs, signal, read) {
     const accountCheck = ++nextCheck;
-    const binding = await verifyAccount(accountCheck, timeoutMs, signal);
+    const binding = await verifyAccount(accountCheck, timeoutMs, signal, read);
     signal?.throwIfAborted();
     if (accountCheck <= lastConflictingCheck || !current(binding)) throw changed();
     return { ...binding, accountCheck };

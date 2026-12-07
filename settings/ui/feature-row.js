@@ -30,16 +30,8 @@
     const optionLockText = typeof options.optionLockText === "function" ? options.optionLockText : (option) => option.lock || "";
     const tipIconUrl = options.tipIconUrl;
     const helpIconUrl = options.helpIconUrl;
-    const drawerIconUrl = options.drawerIconUrl;
     const featureIconHtml = options.featureIconHtml;
     const externalNavigation = globalThis.STConfig.externalNavigation;
-    const helpUrl = typeof options.helpUrl === "function"
-      ? options.helpUrl
-      : (item, key) => {
-          const search = globalThis.STConfig?.urls?.helpSearch;
-          return search?.(key || item?.name || "") || "";
-        };
-
     function tr(key, fallback, params) {
       return globalThis.STI18n.text(key, fallback, params);
     }
@@ -64,7 +56,7 @@
       const checked = item.disabled === true ? false : state(item.id) !== false;
       const enabled = available(item);
       const name = itemName(item);
-      const tip = enabled ? name : lockText(item);
+      const tip = enabled ? name : lockText(item) || name;
       return `
         <button class="switch" type="button" role="switch" aria-checked="${checked ? "true" : "false"}" data-feature="${escAttr(item.id)}" aria-label="${escAttr(name)}" title="${escAttr(tip)}" ${enabled ? "" : "disabled"}>
           <span class="knob"></span>
@@ -83,42 +75,12 @@
       `;
     }
 
-    function helpKey(value, item) {
-      if (value === true) {
-        return String(itemName(item) || item?.id || "").trim();
-      }
-      return String(value || "").trim();
-    }
-
-    function customUrl(value, key, item) {
-      if (typeof value === "function") {
-        return value(key, item);
-      }
-      return value;
-    }
-
-    function helpMeta(item) {
-      const help = item?.help;
-      const helpObj = help && typeof help === "object" ? help : null;
-      const raw = helpObj
-        ? helpObj.key
-        : help;
-      const key = helpKey(raw, item);
-      const url = customUrl(helpObj?.url, key, item);
-      return Object.freeze({
-        key: key || (url ? helpKey(true, item) : ""),
-        url: String(url || "").trim(),
-      });
-    }
-
-    function helpLinkHtml(item) {
-      const meta = helpMeta(item);
-      if (!meta.key && !meta.url) return "";
-      const href = String(meta.url || helpUrl(item, meta.key) || "").trim();
+    function helpLinkHtml(item, kind = "feature") {
+      const href = globalThis.STSettingsNavigation.tutorialUrl(kind, item.id);
       if (!href) return "";
       const navigation = externalNavigation.resolve(href);
       const target = navigation.target ? ` target="${escAttr(navigation.target)}"` : "";
-      const label = tr("settings.tutorial.view", "查看教程：$name$", { name: meta.key || itemName(item) || tr("settings.tutorial.name", "教程") });
+      const label = tr("settings.tutorial.view", "查看教程：$name$", { name: itemName(item) });
       return `
         <a class="feature-tutorial" href="${escAttr(navigation.href)}"${target} rel="${escAttr(navigation.rel)}" title="${escAttr(label)}" aria-label="${escAttr(label)}">
           <img class="feature-tutorial-icon" src="${escAttr(helpIconUrl())}" alt="" aria-hidden="true">
@@ -131,6 +93,9 @@
       const tip = enabled ? "" : lockText(item);
       const badgeClass = item.member === true ? "feature-badge member" : "feature-badge";
       const badge = item.badge ? itemBadge(item) : "";
+      const aiServiceLink = item.aiTasks
+        ? ` <button class="setting-jump" type="button" data-settings-jump="ai-service-list">${esc(tr("settings.center.aiServiceLocation", "前往 AI 服务配置"))} <span aria-hidden="true">›</span></button>`
+        : "";
       return `
         <article class="feature toggle-row${enabled ? "" : " disabled"}" data-settings-search-feature="${escAttr(item.id)}"${visible(item) ? "" : " hidden"}${tip ? ` title="${escAttr(tip)}"` : ""}>
           <div class="feature-main row-info">
@@ -138,9 +103,10 @@
               <span>${esc(itemName(item))}</span>
               ${badge ? `<span class="${badgeClass}">${esc(badge)}</span>` : ""}
               ${helpLinkHtml(item)}
-              ${enabled ? "" : `<span class="feature-lock">${esc(tip)}</span>`}
+              ${tip ? `<span class="feature-lock">${esc(tip)}</span>` : ""}
             </div>
-            <div class="feature-desc row-desc">${sourceTipHtml(item)}<span>${esc(itemDesc(item))}</span></div>
+            <div class="feature-desc row-desc">${sourceTipHtml(item)}<span>${esc(itemDesc(item))}${aiServiceLink}</span></div>
+            ${item.id === "game-notes" ? `<button class="setting-jump" type="button" data-settings-jump="store-title-custom-name">${esc(tr("settings.center.storeNameLocation", "前往商店自定义名称"))}</button>` : ""}
           </div>
           ${controlHtml(item)}
         </article>
@@ -254,43 +220,7 @@
       return switchHtml(item);
     }
 
-    function drawerItemHtml(item, bodyHtml) {
-      const enabled = available(item);
-      const tip = enabled ? "" : lockText(item);
-      const open = false;
-      const badgeClass = item.member === true ? "feature-badge member" : "feature-badge";
-      const badge = item.badge ? itemBadge(item) : "";
-      const drawerId = `settings-drawer-${String(item.id || "").replace(/[^a-z0-9_-]/gi, "-")}`;
-      return `
-        <section class="settings-drawer${open ? " open" : ""}" data-settings-drawer="${escAttr(item.id)}">
-          <article class="feature master-toggle settings-drawer-head${enabled ? "" : " disabled"}" data-settings-drawer-head data-settings-search-feature="${escAttr(item.id)}"${tip ? ` title="${escAttr(tip)}"` : ""}>
-            <div class="icon-pad">${featureIconHtml(item.id)}</div>
-            <div class="feature-main row-info">
-              <div class="feature-title row-name">
-                <span>${esc(itemName(item))}</span>
-                ${badge ? `<span class="${badgeClass}">${esc(badge)}</span>` : ""}
-                ${helpLinkHtml(item)}
-                ${enabled ? "" : `<span class="feature-lock">${esc(tip)}</span>`}
-              </div>
-              <div class="feature-desc row-desc">${sourceTipHtml(item)}<span>${esc(itemDesc(item))}</span></div>
-            </div>
-            <div class="settings-drawer-actions">
-              <button class="settings-drawer-toggle" type="button" data-settings-drawer-toggle="${escAttr(item.id)}" aria-controls="${escAttr(drawerId)}" aria-expanded="${open ? "true" : "false"}" title="${escAttr(open ? tr("settings.drawer.collapse", "收起") : tr("settings.drawer.expand", "展开"))}" aria-label="${escAttr(open ? tr("settings.drawer.collapseChildren", "收起子功能") : tr("settings.drawer.expandChildren", "展开子功能"))}">
-                <img class="settings-drawer-icon" src="${escAttr(drawerIconUrl())}" alt="" aria-hidden="true">
-              </button>
-              ${switchHtml(item)}
-            </div>
-          </article>
-          <div class="settings-drawer-content" id="${escAttr(drawerId)}">
-            <div class="settings-drawer-body">
-              ${bodyHtml || ""}
-            </div>
-          </div>
-        </section>
-      `;
-    }
-
-    return Object.freeze({ itemHtml, masterItemHtml, drawerItemHtml, sourceTipHtml, switchHtml, modeHtml, orderHtml, controlHtml, helpLinkHtml });
+    return Object.freeze({ itemHtml, masterItemHtml, sourceTipHtml, switchHtml, modeHtml, orderHtml, controlHtml, helpLinkHtml });
   }
 
   const api = Object.freeze({ create });

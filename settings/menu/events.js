@@ -11,22 +11,9 @@
 ((root) => {
   "use strict";
 
-  const DEFAULTS = Object.freeze({
-    dragThreshold: 10,
-    minTop: 24,
-    margin: 24,
-    openEvent: "STSettingsOpen",
-    openCatDataset: "steamBuffOpenCat",
-    openAckDataset: "steamBuffOpenAck",
-    reviewUpdateEvent: "STReviewFilterUpdate",
-  });
-
   function bind(options = {}) {
-    const cfg = { ...DEFAULTS, ...(options.config || {}) };
     const api = options.api || root.STSettings || {};
     const shadow = options.shadow;
-    const btn = options.btn;
-    const panel = options.panel;
     const shell = options.shell;
     const deps = options.deps;
     const panels = options.panels;
@@ -77,58 +64,23 @@
     };
     chrome.storage.onChanged.addListener(syncToolPage);
     addDisposer(() => chrome.storage.onChanged.removeListener(syncToolPage));
-    const translateView = root.STSettingsPageTranslate.mount(shadow.querySelector(".page-translate-slot"));
-    addDisposer(translateView.dispose);
-    const search = root.STSettingsMenuSearch.bind({
-      shadow, shell,
-      navigate: navigateCategory,
-      openDrawer: setDrawerOpen,
-      async confirmNavigation(signal) {
-        if (!shell.hasDraft(shadow)) return true;
-        const tr = (key, fallback) => root.STI18n.text(key, fallback);
-        const result = await root.STSettingsDialogs.dialog(shadow, {
-          native: true,
-          title: tr("settings.search.unsavedTitle", "有未保存的更改"),
-          message: tr("settings.search.unsavedBody", "切换分类可能会丢失未保存的更改。"),
-          actions: [{ id: "cancel", label: tr("common.cancel", "取消") },
-            { id: "leave", label: tr("settings.search.leave", "切换分类"), primary: true }],
-          signal,
-        });
-        return result === "leave";
-      },
-    });
+    const workspace = shadow.querySelector("[data-settings-dialog-host]");
+    const search = root.STSettingsMenuSearch.bind({ shadow, shell, navigate: navigateCategory, confirmNavigation });
     addDisposer(search.dispose);
-    const controller = root.STSettingsMenuController.create({
-      shadow,
-      btn,
-      panel,
-      rail: shadow.querySelector(".rail"),
-      topBtn: shadow.querySelector(".top"),
-      translateBtn: translateView.button,
-      reviewBtn: shadow.querySelector(".comment-filter"),
-      closeBtn: shadow.querySelector(".close"),
-      storage: options.storage || api.storage,
-      initialTop: options.initialTop ?? null,
-      initialSide: options.initialSide || "right",
-      config: cfg,
-      allCategories: shell.allCategories,
-      getActiveCat: shell.getActiveCat,
-      setActiveCat(id) {
-        search.cancelLocation();
-        shell.setActiveCat(id);
-      },
-      render: shell.render,
-      setupPending: options.setupPending,
-      callPanelOpen: shell.callPanelOpen,
-      callPanelClose(targetShadow) {
-        search.reset();
-        shell.callPanelClose(targetShadow);
-      },
-      callPageOpen: shell.callPageOpen,
-      playStartupAnimation: options.playStartupAnimation,
-      openFilteredReviews: (targetShadow) => panels.review().openFilteredReviews(targetShadow),
-    });
-    addDisposer(controller?.bind?.());
+
+    async function confirmNavigation(signal) {
+      await root.STSettingsFields.waitForAutoApply(shadow);
+      if (signal?.aborted) return false;
+      if (!shell.hasDraft(shadow)) return true;
+      return await root.STSettingsDialogs.dialog(shadow, {
+        native: true,
+        title: tr("settings.search.unsavedTitle", "有未保存的更改"),
+        message: tr("settings.search.unsavedBody", "切换分类可能会丢失未保存的更改。"),
+        actions: [{ id: "cancel", label: tr("common.cancel", "取消") },
+          { id: "leave", label: tr("settings.search.leave", "切换分类"), primary: true }],
+        signal,
+      }) === "leave";
+    }
 
     function dispose() {
       pendingSwitches.clear();
@@ -154,18 +106,11 @@
       });
     }
 
-    function syncModule(id) {
-      if (["translate", "review-filter"].includes(id)) {
-        shell.syncModuleNav(shadow);
-      }
-    }
-
     function applySwitchState(id, enabled) {
       setState(id, enabled);
       const sw = switchById(id);
       sw?.setAttribute("aria-checked", enabled ? "true" : "false");
       deps.updateFeature(shadow, id);
-      syncModule(id);
     }
 
     function tr(key, fallback, params) {
@@ -413,33 +358,35 @@
       }
     }
 
-    function setDrawerOpen(drawer, nextOpen) {
-      if (!drawer) {
-        return false;
-      }
-      const drawerToggle = drawer.querySelector(":scope > [data-settings-drawer-head] [data-settings-drawer-toggle]");
-      drawer.classList.toggle("open", nextOpen);
-      drawerToggle?.setAttribute("aria-expanded", nextOpen ? "true" : "false");
-      const tr = (key, fallback) => root.STI18n.text(key, fallback);
-      drawerToggle?.setAttribute("title", nextOpen ? tr("settings.drawer.collapse", "收起") : tr("settings.drawer.expand", "展开"));
-      drawerToggle?.setAttribute("aria-label", nextOpen ? tr("settings.drawer.collapseChildren", "收起子功能") : tr("settings.drawer.expandChildren", "展开子功能"));
-      return true;
-    }
-
-    function toggleDrawer(drawer) {
-      return setDrawerOpen(drawer, !drawer?.classList.contains("open"));
-    }
-
-    function isDrawerHeadClick(event, head) {
-      const interactive = event.target.closest("a, button, input, select, textarea, label, .switch, .source-tip, .setting-mode, .setting-order");
-      return !interactive || !head.contains(interactive);
-    }
-
     function navigateCategory(id) {
-      shell.setActiveCat(id);
-      shell.render(shadow);
-      shadow.querySelector(".body")?.scrollTo({ top: 0 });
-      shell.callPageOpen(shadow);
+      const fromNavigation = workspace.dataset.view === "navigation";
+      workspace.dataset.view = "content";
+      if (shell.getActiveCat() !== id) {
+        root.STSettingsToast.dismiss(workspace);
+        shell.setActiveCat(id);
+        shell.render(shadow);
+        shadow.querySelector(".body").scrollTop = 0;
+        shell.callPageOpen(shadow);
+      }
+      if (fromNavigation) {
+        const heading = shadow.querySelector(".body .page-title, .body h2");
+        (heading || shadow.querySelector(".center-back")).focus({ preventScroll: true });
+      }
+    }
+
+    /** 在当前独立页选中一个分类，保留已有的未保存更改确认 */
+    function openCat(id) {
+      if (options.setupPending() || !shell.allCategories().some(cat => cat.id === id)) return false;
+      search.cancelLocation();
+      void (async () => {
+        const current = shell.getActiveCat();
+        if (current !== id && !(await confirmNavigation())) return;
+        navigateCategory(id);
+      })().catch(error => {
+        log.error("setting-navigation-failed", "设置分类打开失败", { categoryId: id, error });
+        notifySaveFailed(error.message);
+      });
+      return true;
     }
 
     listen(shadow, "click", (event) => {
@@ -447,14 +394,23 @@
       const ctx = shell.pageCtx(shadow);
       const nav = event.target.closest(".nav-item");
       if (nav) {
-        search.cancelLocation();
-        navigateCategory(nav.dataset.cat || shell.getActiveCat());
+        openCat(nav.dataset.cat);
         return;
       }
 
-      const drawerToggle = event.target.closest("[data-settings-drawer-toggle]");
-      if (drawerToggle) {
-        toggleDrawer(drawerToggle.closest("[data-settings-drawer]"));
+      if (event.target.closest(".center-back")) {
+        workspace.dataset.view = "navigation";
+        shadow.querySelector(".nav-item[aria-current]")?.focus({ preventScroll: true });
+        return;
+      }
+      const jump = event.target.closest("[data-settings-jump]");
+      if (jump) {
+        search.jump(jump.dataset.settingsJump, jump);
+        return;
+      }
+      const theme = event.target.closest("[data-theme-choice]");
+      if (theme) {
+        void options.saveTheme(theme.dataset.themeChoice);
         return;
       }
 
@@ -481,24 +437,10 @@
         return;
       }
 
-      const drawerHead = event.target.closest("[data-settings-drawer-head]");
-      if (drawerHead && isDrawerHeadClick(event, drawerHead)) {
-        toggleDrawer(drawerHead.closest("[data-settings-drawer]"));
-        return;
-      }
-
       if (panels.gameLinks().handleClick(event, shadow)) {
         return;
       }
       if (panels.review().handleClick(event, shadow)) {
-        return;
-      }
-
-      if (panels.translate().handleClick(event, shadow)) {
-        return;
-      }
-
-      if (panels.searchSuggestion().handleClick(event, shadow)) {
         return;
       }
 
@@ -539,7 +481,7 @@
       try {
         await api.storage.setUpdateCheck({ hours: Number(control.value) }, { operationId: root.STLoggerFactory.createOperationId() });
         const note = shadow.querySelector("#st-update-check-note");
-        if (note) note.textContent = root.STI18n.text("settings.updateCheck.desc", "扩展运行期间在后台检查；选择不检查后仍可手动检查更新。");
+        if (note) note.hidden = true;
       } catch (error) {
         log.error("setting-save-failed", "检查更新频率保存失败", { error, kind: "update-check" });
         notifySaveFailed(error.message);
@@ -616,10 +558,6 @@
       }
 
       if (panels.ai().handleChange(event, shadow)) {
-        return;
-      }
-
-      if (panels.translate().handleChange(event, shadow)) {
         return;
       }
 
@@ -771,37 +709,22 @@
       next.click();
     });
 
-    listen(root, cfg.reviewUpdateEvent, (event) => {
-      panels.review().setHiddenReviews(event.detail?.items);
-      panels.review().updateButton(shadow);
-      panels.review().syncFilteredDialog(shadow);
-    });
-    root.STRuntime?.current?.()?.registerResource?.({
-      owner: "settings:floating-menu:events",
-      key: "listeners",
-      type: "listener",
-      dispose,
-    });
+    function syncSavedFeatures(next) {
+      const changes = Object.entries(next).filter(([id, value]) =>
+        !pendingSwitches.has(id) && JSON.stringify(getStates()[id]) !== JSON.stringify(value));
+      const update = new Set();
+      for (const [id, value] of changes) {
+        if (api.catalog.valueControl(id) === "order") applyOrderState(id, value);
+        else setState(id, value);
+        update.add(id);
+        for (const child of deps.dependentIds(id)) update.add(child);
+      }
+      update.forEach(id => deps.updateFeature(shadow, id));
+    }
 
-    if (!options.setupPending?.()) panels.review().updateButton(shadow);
-
-    api.open = controller.open;
-    api.openCat = controller.openCat;
-    api.close = controller.close;
-    api.toggle = controller.toggle;
-    root.STSettingsMenu = {
-      open: controller.open,
-      openCat: controller.openCat,
-      close: controller.close,
-      toggle: controller.toggle,
-      dispose,
-      host: shadow.host,
-    };
-
-    return Object.freeze({
-      ...controller,
-      dispose,
-    });
+    api.openCat = openCat;
+    root.STSettingsMenu = { openCat, dispose, host: shadow.host };
+    return Object.freeze({ openCat, refreshSearch: search.refresh, syncSavedFeatures, dispose });
   }
 
   const api = Object.freeze({ bind });

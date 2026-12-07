@@ -33,7 +33,7 @@
     cron: { mode: "cron", expression: "" },
   };
   const weekdays = () => [[1, tr("workflow_ui_mon", "周一")], [2, tr("workflow_ui_tue", "周二")], [3, tr("workflow_ui_wed", "周三")], [4, tr("workflow_ui_thu", "周四")], [5, tr("workflow_ui_fri", "周五")], [6, tr("workflow_ui_sat", "周六")], [0, tr("workflow_ui_sun", "周日")]];
-  const tabs = () => [["workflows", tr("workflow_ui_workflows", "工作流")], ["prompts", tr("workflow_ui_prompts", "提示词")], ["tools", tr("workflow_ai_tools_tab", "AI 工具")], ["libraries", tr("workflow_libraries_tab", "自定义库")], ["triggers", tr("workflow_ui_triggers", "触发器")], ["site-permissions", tr("workflow_site_permissions", "域名授权")], ["history", tr("workflow_ui_run_history", "运行记录")]];
+  const tabs = () => root.STSettingsDirectory.automationTabs().map(([id, key, name]) => [id, tr(key, name)]);
   const variableTypes = { get any() { return tr("workflow_ui_any_type", "任意数据"); }, get text() { return tr("steam_independentName_bulk_text", "文本"); }, get number() { return tr("steam_independentName_bulk_number", "数字"); }, get boolean() { return tr("workflow_ui_boolean", "布尔值"); }, get list() { return tr("seed_variable_list", "列表"); }, get object() { return tr("seed_variable_record", "字典"); }, get result() { return tr("workflow_ui_action_result", "指令结果"); } };
   const style = css.compose(
     css.button(".aw button:where(:not([data-st-combo-toggle])):where(:not([data-st-combo-option]))", { density: "compact" }), css.button(".aw button.aw-primary", { variant: "primary", density: "compact" }),
@@ -50,11 +50,14 @@
     .aw .aw-tabs [role=tab]{position:relative;flex:none;padding:8px 12px;min-height:40px;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--st-color-text-secondary);font-size:var(--st-font-size-body-small);font-weight:var(--st-font-weight-medium);white-space:nowrap;transition:color var(--st-motion-fast)}
     .aw .aw-tabs [role=tab]:hover{background:transparent;color:var(--st-color-text-primary)}.aw .aw-tabs [role=tab]:focus-visible{outline:2px solid var(--st-color-steam-blue);outline-offset:-4px;box-shadow:none}.aw .aw-tabs [role=tab][aria-selected=true]{color:var(--st-color-steam-blue)}.aw-tabs [aria-selected=true]::after{content:"";position:absolute;inset:auto 12px 0;border-block-end:2px solid currentColor}
     .aw-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.aw-card{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--st-dialog-border);border-radius:var(--st-radius-md);background:var(--st-color-surface-subtle)}.aw-card>div:first-child{flex:1;min-width:0}.aw-card>.aw-tools{flex:none;max-inline-size:50%;justify-content:flex-end}.aw-card strong,.aw-card small{display:block;overflow-wrap:anywhere}.aw-card small{margin-top:4px;color:var(--st-color-text-secondary)}.aw-icon{display:inline-grid;place-items:center;width:28px;height:28px;padding:0!important;flex:none}.aw-icon>.aw-command-icon{width:16px;height:16px}.aw-icon[aria-pressed=true]{color:var(--st-color-success)}
+    .aw .aw-card button.aw-icon[aria-disabled=true]{cursor:default;background:transparent;color:var(--st-color-text-muted)}.aw .aw-card button.aw-icon[aria-disabled=true]>.aw-command-icon{opacity:.65}
     .aw-card .aw-item-summary{display:flex;gap:4px;align-items:baseline}.aw-item-summary>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     .aw-item-summary>span[aria-hidden],.aw-item-meta{flex:none}.aw-item-meta{max-inline-size:100%}.aw-item-meta:has(~.aw-item-note){max-inline-size:calc(100% - 3em)}
     .aw-item-note{flex:0 1 auto}.aw-item-note:focus-visible{outline:1px solid var(--st-color-steam-blue);outline-offset:1px}
     .aw-item-note-tip{position:fixed;inset:auto;margin:0;box-sizing:border-box;inline-size:max-content;max-inline-size:min(400px,calc(100vw - 16px));max-block-size:min(280px,var(--aw-note-space,calc(100vh - 16px)));padding:8px 12px;border:1px solid var(--st-dialog-border);border-radius:var(--st-radius-md);background:var(--st-dialog-surface);color:var(--st-color-text-primary);box-shadow:var(--st-shadow-lg);font:inherit;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;overscroll-behavior:contain}
     .aw-icon[data-has-note]{color:var(--st-color-steam-blue)}
+    .aw .aw-editor-top .aw-chat-tool-option{display:inline-flex;flex:none;align-items:center;gap:var(--st-spacing-sm);min-block-size:var(--st-control-height);white-space:nowrap;cursor:pointer}
+    .aw .aw-editor-top .aw-chat-tool-option input[type=checkbox]{inline-size:1em;block-size:1em;min-block-size:0;margin:0;padding:0;accent-color:var(--st-color-steam-blue)}
     .aw-trigger-name{display:flex;align-items:center;gap:8px;min-width:0}.aw-param-dialog .aw-trigger-name>label{flex:1;grid-template-columns:112px minmax(0,1fr);gap:16px;align-items:center}
     @media(max-width:480px){.aw-trigger-name{align-items:end}.aw-param-dialog .aw-trigger-name>label{grid-template-columns:minmax(0,1fr);gap:8px}}
     .aw-empty{padding:32px 16px;text-align:center;color:var(--st-color-text-secondary);border:1px dashed var(--st-dialog-border);border-radius:var(--st-radius-md)}.aw-error{color:var(--st-color-danger-text);white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}.aw-error:empty{display:none}.aw-note{color:var(--st-color-text-secondary);font-size:var(--st-font-size-caption)}
@@ -124,19 +127,22 @@
     .aw-record-fields[data-all-required] .aw-record-entry>.aw-icon{grid-column:3}
     .aw-param-dialog .aw-record-entry>.aw-value{display:block;min-width:0}
     .aw-record-entry .aw-value-label{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-    .aw-query-controls{display:grid;gap:12px;min-width:0}.aw-query-group{border-top:1px solid var(--st-dialog-divider);padding-block:8px}
-    .aw-query-group summary{cursor:pointer;padding-block:4px;color:var(--st-color-text-secondary)}
-    .aw-query-row{display:grid;grid-template-columns:minmax(88px,1fr) minmax(104px,1fr) minmax(0,2fr);gap:8px;align-items:center;margin-block:6px}
-    .aw-query-row>.aw-value,.aw-param-dialog .aw-query-row>.aw-value{display:block;min-width:0}
-    .aw-query-row .aw-value-label{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-    .aw-query-row [data-prop]{min-width:0;width:100%}.aw-query-row>label{min-width:0}
+    .aw-query-controls,.aw-query-group{display:grid;gap:16px;min-width:0}
+    .aw-query-group+.aw-query-group{border-block-start:1px solid var(--st-dialog-divider);padding-block-start:12px}
+    .aw-query-group h5{margin:0;color:var(--st-color-text-secondary);font-size:var(--st-font-size-body-small)}
+    .aw .aw-input-shell>.aw-fixed-filter{max-inline-size:55%;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;padding-inline:8px;border:0;border-radius:0;background:transparent;color:var(--st-color-steam-blue);white-space:nowrap}
+    .aw :is([data-filter-list],[data-value="conditions"]) .aw-collection-edit{justify-content:space-between}
+    .aw-query-editor{display:grid;gap:8px;margin-inline-start:128px;padding:0 0 8px}
+    .aw-query-operator{display:grid;grid-template-columns:minmax(0,1fr) 28px;align-items:center;gap:8px}
+    .aw-query-operator>label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:8px;align-items:center}
+    .aw-param-dialog .aw-query-editor>.aw-value{grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:8px}
     .aw-query-value,.aw-query-bounds{display:grid;gap:6px;min-width:0}.aw-query-bounds{grid-template-columns:repeat(2,minmax(0,1fr))}
     .aw-query-bounds label{display:grid;gap:4px;min-width:0;color:var(--st-color-text-secondary)}.aw-query-value input,.aw-query-value select{min-width:0;width:100%}
-    .aw-query-row>.aw-query-pick{text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+    .aw-query-editor>.aw-query-pick{text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
     .aw-query-picker-list{display:grid;gap:4px;max-block-size:min(40vh,320px);min-block-size:48px;overflow:auto;overscroll-behavior:contain}
     .aw-query-picker-list label{display:flex;align-items:center;gap:8px;min-block-size:32px;padding-inline:6px;overflow-wrap:anywhere}
     .aw-query-picker-list input{flex:none;accent-color:var(--st-color-steam-blue)}
-    @media(max-width:480px){.aw-query-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.aw-query-row>:nth-child(3){grid-column:1/-1}}
+    @media(max-width:600px){.aw-query-editor{margin-inline-start:0}}
     @media(max-width:590px){.aw-record-columns{display:none}.aw-record-entry{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px}.aw-record-entry>[data-prop$=".omitIfUnset"]{grid-column:2;grid-row:1}.aw-record-entry>.aw-value{grid-column:1/3;grid-row:2}.aw-record-entry>.aw-icon{grid-column:3;grid-row:1/3}}
     .aw-module-tabs[hidden]{display:none}
     .aw-trigger-parameter>small{grid-column:1/-1}
@@ -257,6 +263,7 @@
     .aw .aw-standalone-note .aw-node-icon{flex:none;width:24px;height:24px;color:inherit}
     .aw-instruction-disabled .aw-standalone-note{opacity:.45}.aw-instruction-disabled .aw-standalone-note .aw-node-icon{opacity:1}
     .aw-name-badge{display:inline-block;margin-inline-start:6px;padding-inline:4px;border:1px solid var(--st-dialog-divider);border-radius:var(--st-radius-sm);font-size:var(--st-font-size-caption);color:var(--st-color-text-secondary);white-space:nowrap}
+    .aw-card strong>.aw-name-badge{margin-inline-start:0}
     @media(max-width:600px){.aw-trigger-form .aw-trigger-row{grid-template-columns:1fr;gap:8px}.aw-param-dialog .aw-trigger-form .aw-grid{gap:12px}}
     @media(max-width:600px){.aw-trigger-options{padding:0}.aw-trigger-options legend{position:static;margin-bottom:8px}.aw-trigger-form .aw-note{padding-inline-start:0}}
     @media(min-width:481px) and (max-width:600px){
@@ -309,7 +316,7 @@
   }
   const { icon, commandIcon } = instructions;
   const button = (action, label, attrs = "", iconName = "") => `<button type="button" data-aw="${action}" ${attrs}>${iconName ? icon(iconName) + `<span class="aw-button-label">${esc(label)}</span>` : esc(label)}</button>`;
-  const iconButton = (action, label, name, attrs = "") => `<button type="button" class="aw-icon" data-aw="${action}" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${icon(name)}</button>`;
+  const iconButton = (action, label, name, attrs = "", title = label) => `<button type="button" class="aw-icon"${action ? ` data-aw="${action}"` : ""} aria-label="${esc(label)}" title="${esc(title)}" ${attrs}>${icon(name)}</button>`;
   const options = (rows, value) => rows.map(([id, label, disabled]) => `<option value="${esc(id)}" ${String(id) === String(value) ? "selected" : ""} ${disabled ? "disabled" : ""}>${esc(label)}</option>`).join("");
   const prop = (label, path, value, rows = null, kind = "text") => `<label>${esc(label)}${rows ? `<select data-prop="${path}">${options(rows, value)}</select>` : `<input data-prop="${path}" type="${kind}" value="${esc(value)}">`}</label>`;
   const parameterProp = (label, path, value, rows, kind) => rows
@@ -349,13 +356,22 @@
     view().reportFailure(error, element);
   }
   async function save(state, bundle, creation) {
-    let steamPending = false;
-    const saved = await state.ctx.storage.setWorkflow(bundle, { creation, onSteamPending: () => { steamPending = true; } });
-    if (state.bundle.epoch === saved.epoch && state.bundle.revision > saved.revision) return;
-    state.bundle = saved;
-    state.steamPending = steamPending;
-    state.resetStatus = "";
-    renderPage(state);
+    let saved, warning, steamPending = false;
+    try {
+      saved = await state.ctx.storage.setWorkflow(bundle, { creation, onSteamPending: () => { steamPending = true; } });
+    } catch (error) {
+      if (error.code !== "WORKFLOW_SAVED_SYNC_FAILED" || !error.savedWorkflow) throw error;
+      saved = error.savedWorkflow;
+      warning = error;
+    }
+    if (state.bundle.epoch !== saved.epoch || state.bundle.revision <= saved.revision) {
+      state.bundle = saved;
+      state.steamPending = steamPending;
+      state.resetStatus = "";
+      renderPage(state);
+    }
+    if (warning) throw warning;
+    return saved;
   }
   function downloadJson(value, name, suffix) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
@@ -363,18 +379,32 @@
     link.click(); root.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function exportFlow(workflow) {
-    downloadJson({ schemaVersion: 1, workflow }, workflow.name, ".workflow.json");
+    downloadJson(model.definitionPackage("workflows", workflow), workflow.name, model.definitionFiles.workflows.suffix);
   }
   function toolReferences(bundle, id) {
     return [...bundle.workflows, ...bundle.tools, ...bundle.libraries].flatMap(workflow => [...flow.walk(workflow.steps)].filter(node =>
-      flow.toolIds(node).includes(id)).map(node => ({ workflow, node })));
+      flow.availableToolIds(node).includes(id)).map(node => ({ workflow, node })));
+  }
+  const reselectTool = () => tr("workflow_tool_reselect_preset", "出厂工具已更新，请重新选择");
+  function markToolSelection(node, id, selected) {
+    const marked = new Set(node.factoryToolReferences ?? []);
+    if (selected && root.STAI.isPresetChatTool(id)) marked.add(id);
+    else marked.delete(id);
+    if (marked.size) node.factoryToolReferences = [...marked];
+    else delete node.factoryToolReferences;
   }
   function toolIssues(workflow, library) {
     const issues = [];
     for (const node of flow.walk(workflow.steps)) {
-      for (const id of flow.toolIds(node)) if (flow.isToolId(id) && !library.some(tool => tool.id === id))
-        issues.push(Object.assign(new Error(tr("workflow_tool_missing", "找不到工具 $id$，请导入或重新选择。", { id })),
-          { nodeId: node.id, field: node.action === "ai-call" ? "toolIds" : "toolId" }));
+      for (const id of flow.toolIds(node)) {
+        const field = node.action === "ai-call" ? "toolIds" : "toolId";
+        if (flow.staleToolIds(node).includes(id))
+          issues.push(Object.assign(new Error(reselectTool()), { nodeId: node.id, field }));
+        else if (model.requiresChat(library.find(tool => tool.id === id)))
+          issues.push(Object.assign(new Error(tr("workflow_tool_chat_only", "仅可在蒸汽机对话中调用")), { nodeId: node.id, field }));
+        else if (flow.isToolId(id) && !library.some(tool => tool.id === id))
+          issues.push(Object.assign(new Error(tr("workflow_tool_missing", "找不到工具 $id$，请导入或重新选择。", { id })), { nodeId: node.id, field }));
+      }
     }
     return issues;
   }
@@ -382,13 +412,16 @@
     const library = state.bundle.tools || [];
     return [...library, ...selected.filter(id => !library.some(tool => tool.id === id)).map(id => ({ id, name: id, enabled: false }))];
   }
-  function toolChoices(state, selected = []) {
+  function toolChoices(state, selected = [], stale = []) {
     const library = availableTools(state, selected), search = tr("workflow_tool_search", "搜索工具");
     return `<fieldset class="aw-tool-options"><legend>${esc(tr("workflow_ui_available_tools", "可用工具"))}</legend>
       ${library.length > 3 ? `<input type="search" data-tool-search placeholder="${esc(search)}" aria-label="${esc(search)}">` : ""}
       ${library.map(tool => {
         const checked = selected.includes(tool.id);
-        return `<label data-tool-choice><input type="checkbox" data-allowed-tool="${esc(tool.id)}" ${checked ? "checked" : !tool.enabled ? "disabled" : ""}>${esc(tool.name)}${tool.enabled ? "" : " · " + esc(tr("workflow_tool_unavailable", "不可用"))}</label>`;
+        const outdated = stale.includes(tool.id), chatOnly = model.requiresChat(tool);
+        const detail = outdated ? reselectTool() : chatOnly ? tr("workflow_tool_chat_only", "仅可在蒸汽机对话中调用")
+          : tool.enabled ? "" : tr("workflow_tool_unavailable", "不可用");
+        return `<label data-tool-choice><input type="checkbox" data-allowed-tool="${esc(tool.id)}" ${checked ? "checked" : !tool.enabled || chatOnly ? "disabled" : ""}>${esc(outdated ? tool.id : tool.name)}${detail ? " · " + esc(detail) : ""}</label>`;
       }).join("")}</fieldset>`;
   }
   const chosenTools = container => [...container.querySelectorAll("[data-allowed-tool]:checked")].map(input => input.dataset.allowedTool);
@@ -524,6 +557,7 @@
     }
     const next = flow.clone(state.bundle);
     workflow.id = flow.numericId("wf-", next.workflows); workflow.revision = 1;
+    delete workflow.presetVersion;
     next.workflows.push(workflow);
     await save(state, next, { section: "workflows", id: workflow.id });
   }
@@ -715,7 +749,7 @@
     return commands;
   }
   function commandComboHtml(editor) {
-    const items = pickerCatalog(editor.context, editor.draft.id).map(item => {
+    const items = pickerCatalog(editor.context, editor.draft).map(item => {
       const label = instructions.name(item.id), category = instructions.schemaLabel(item.category), hint = instructions.hint(item.id);
       return { value: item.id, label, category, hint, search: [label, category, instructions.schemaLabel(item.group), hint, item.id].join(" ") };
     });
@@ -892,7 +926,7 @@
   }
   async function addInstruction(state, editor, key, drop) {
     const entry = key === tools.entryKey(editor.draft);
-    if (!flow.instructionAvailable(key, editor.context, editor.draft.id))
+    if (!flow.instructionAvailable(key, editor.context, editor.draft))
       throw insertionError(tr("workflow_error_tool_instruction", "此处不能使用该指令"));
     const selected = editor.rows.find(row => row.key === editor.selected) || editor.rows.at(-1);
     const repairRow = drop ? editor.rows.find(row => row.key === drop.rowKey) : selected;
@@ -1463,8 +1497,11 @@
       to.push(flow.clone(editor.draft));
       if (!Object.hasOwn(previous, "note")) delete editor.draft.note;
       if (!Object.hasOwn(previous, "entryGroups")) delete editor.draft.entryGroups;
+      if (!Object.hasOwn(previous, "chatEnabled")) delete editor.draft.chatEnabled;
       Object.assign(editor.draft, previous); editor.diagnostics = null; editor.cursor = null;
       editor.insertionIssue = null; editor.saveIssue = null;
+      const chatOption = editor.root.querySelector("[data-tool-chat-enabled]");
+      if (chatOption) chatOption.checked = editor.draft.chatEnabled === true;
       editor.root.querySelector("[data-name]").value = editor.draft.name; paintEditor(editor); focusSelection(editor);
     } else if (action === "fold" || action === "unfold") {
       action === "fold" ? editor.collapsed.add(row.node.id) : editor.collapsed.delete(row.node.id); paintEditor(editor); focusSelection(editor);
@@ -1585,7 +1622,10 @@
           render();
           values.bind(node, first, workspace, { dialog: state.ctx.dialog, shadow: state.shadow, render, signal: lifetime.signal });
           node.addEventListener("change", event => {
-            if (event.target.hasAttribute("data-allowed-tool")) first.toolIds = chosenTools(node);
+            if (event.target.hasAttribute("data-allowed-tool")) {
+              first.toolIds = chosenTools(node);
+              markToolSelection(first, event.target.dataset.allowedTool, event.target.checked);
+            }
             if (!["serviceId", "promptId"].includes(event.target.dataset.prop)) return;
             try {
               collectForm();
@@ -1765,12 +1805,18 @@
     const nameLabel = tr("workflow_tool_parameter_name", "参数名"), typeLabel = tr("common_type", "类型");
     const detailLabel = tr("workflow_tool_parameter_description", "参数说明"), requiredLabel = tr("workflow_tool_required", "必填");
     const addParameterLabel = tr("workflow_tool_add_parameter", "添加参数");
-    const ids = root.STAI.PROVIDER_TOOL_IDS, filterGroups = new Map();
-    if (inTool && editor.draft.providerInputVersion === 1 && !original.some(parameter => parameter.name === "conditions")) {
-      if (editor.draft.id === ids.library) {
+    const direct = inTool && model.directStoreInstruction(editor.draft);
+    const noInput = direct && flow.providerQueries[direct.action].fields.length === 0;
+    const contextNote = noInput ? tr("workflow_tool_current_cart", "此工具按当前登录账号读取购物车，无需填写参数。")
+      : direct ? tr("workflow_tool_chat_only", "仅可在蒸汽机对话中调用")
+        : inTool && editor.context !== "library" && !root.STAI.CHAT_TOOLS.some(tool => tool.id === editor.draft.id)
+          ? tr("workflow_tool_workflow_only", "此工具可从工作流使用。独立蒸汽机使用内置工具目录。") : "";
+    const operations = model.toolOperations(editor.draft), filterGroups = new Map();
+    if (inTool && operations?.filter) {
+      if (operations.filter === "library") {
         for (const [title, entries] of root.STWorkflowFields.groups)
           for (const [field] of entries) filterGroups.set(field, instructions.schemaLabel(title));
-      } else if (editor.draft.id === ids.wishlist) {
+      } else if (operations.filter === "wishlist") {
         for (const field of Object.keys(root.STWorkflowFields.query.fields.wishlist))
           filterGroups.set(field, tr("workflow_query_conditions", "筛选条件"));
       }
@@ -1815,14 +1861,15 @@
       for (const row of rows) (grouped[position.get(row.parameter.rowKey)] ?? free).push(row);
       formHtml(container, `<div class="aw aw-form aw-entry-form">
       <label class="aw-entry-description-field">${esc(editor.context === "library" ? tr("workflow_library_description", "描述") : inTool ? toolDescriptionLabel() : tr("workflow_parameter_description", "工作流描述"))}<textarea data-entry-description rows="3">${esc(draft.description)}</textarea></label>
+      ${contextNote ? `<p>${esc(contextNote)}</p>` : ""}
       <div class="aw-entry-list"${inTool ? " data-tool-entry" : ""}>
-        <div class="aw-toolbar">${button("parameter-add", addParameterLabel, "", "plus")}
-          ${button("parameter-group-add", tr("workflow_entry_group_add", "添加分组"), "", "folder-plus")}</div>
+        <div class="aw-toolbar">${button("parameter-add", addParameterLabel, noInput ? "disabled" : "", "plus")}
+          ${button("parameter-group-add", tr("workflow_entry_group_add", "添加分组"), noInput ? "disabled" : "", "folder-plus")}</div>
         ${draft.parameters.length ? `<div class="aw-entry-fields aw-entry-head" aria-hidden="true"><span>${esc(nameLabel)}</span><span>${esc(typeLabel)}</span>${inTool ? `<span>${esc(detailLabel)}</span><span>${esc(requiredLabel)}</span>` : ""}</div>` : ""}
         ${free.map(parameterRow).join("")}
         ${draft.groups.map(({ name }, index) => `<section class="aw-entry-section" data-entry-group="${index}" aria-label="${esc(name)}">
           <header class="aw-entry-group"><h3>${esc(name)}</h3><div class="aw-entry-group-actions">
-            ${button("parameter-add", addParameterLabel, `data-group="${index}" aria-label="${esc(addParameterLabel + " · " + name)}"`, "plus")}
+            ${button("parameter-add", addParameterLabel, `${noInput ? "disabled " : ""}data-group="${index}" aria-label="${esc(addParameterLabel + " · " + name)}"`, "plus")}
             ${iconButton("parameter-group-edit", tr("workflow_entry_group_edit", "编辑分组") + " · " + name, "pencil", `data-group="${index}"`)}
             ${iconButton("parameter-group-delete", tr("workflow_entry_group_delete", "删除分组") + " · " + name, "trash", `data-group="${index}"`)}
           </div></header>${grouped[index].map(parameterRow).join("")}</section>`).join("")}
@@ -2012,10 +2059,17 @@
       request: { libraryVersions, toolVersions, confirmNetwork: requests.length > 0 || network.used } };
   }
   function toolSampleFields(tool) {
-    return tool.parameters.map(({ name, type, required }) => `<label>${esc(name)} · ${esc(toolTypeLabel(type))}${required ? " *" : ""}
-      ${type === "boolean" ? `<select data-tool-sample>${options([["", ""], ["true", tr("common_yes", "是")], ["false", tr("common_no", "否")]], "")}</select>`
+    const wallet = model.isWalletTool(tool), operations = model.toolOperations(tool);
+    const operationChoices = typeof operations === "object" ? Object.keys(operations).map(operation => [operation, operation]) : [];
+    return tool.parameters.map(({ name, type, required }) => {
+      const empty = operations?.save === "achievements" && type === "string" && ["description", "translatedDescription"].includes(name);
+      return `<label>${esc(name)} · ${esc(toolTypeLabel(type))}${required ? " *" : ""}
+      ${name === "operation" && operationChoices.length ? `<select data-tool-sample>${options([["", ""], ...operationChoices], "")}</select>`
+        : type === "boolean" ? `<select data-tool-sample>${options([["", ""], ["true", tr("common_yes", "是")], ["false", tr("common_no", "否")]], "")}</select>`
         : type === "object" || type === "array" ? '<textarea data-tool-sample></textarea>'
-          : `<input data-tool-sample type="${["number", "integer"].includes(type) ? "number" : "text"}" step="${type === "number" ? "any" : "1"}">`}</label>`).join("");
+          : `<input data-tool-sample ${empty ? `data-single-translation="${name}" placeholder="${esc(tr("workflow_sample_empty_translation", "保存单条时，留空传入空文本"))}"` : ""}
+            type="${["number", "integer"].includes(type) ? "number" : wallet && name === "code" ? "password" : "text"}" step="${type === "number" ? "any" : "1"}">`}</label>`;
+    }).join("");
   }
   function readToolSamples(container, tool) {
     const inputs = Object.fromEntries([...container.querySelectorAll("[data-tool-sample]")].flatMap((control, index) => {
@@ -2023,6 +2077,10 @@
       if (!control.value && (type !== "string" || !required)) return [];
       return [[name, type === "string" ? control.value : JSON.parse(control.value)]];
     }));
+    if (inputs.operation === "save" && !Object.hasOwn(inputs, "changes") && Object.hasOwn(inputs, "appId")) {
+      for (const control of container.querySelectorAll("[data-single-translation]"))
+        inputs[control.dataset.singleTranslation] = control.value;
+    }
     model.toolArguments(tool, inputs);
     return inputs;
   }
@@ -2038,10 +2096,12 @@
   async function editorToolSamples(state, tool, plan) {
     if (!tool.parameters.length && !plan.request.confirmNetwork && !plan.providers.length) return {};
     let inputs;
-    const title = flow.isLibraryId(tool.id) ? tr("workflow_library_test", "试运行自定义库") : tr("workflow_tool_test", "测试工具");
+    const preview = model.isDirectTool(tool);
+    const title = preview ? tr("workflow_tool_preview_parameters", "预览参数")
+      : flow.isLibraryId(tool.id) ? tr("workflow_library_test", "试运行自定义库") : tr("workflow_tool_test", "测试工具");
     const answer = await state.ctx.dialog(state.shadow, { title, className: "aw-param-dialog", form: true,
-      render: node => formHtml(node, `<div class="aw aw-form">${toolSampleNotice(plan)}${toolSampleFields(tool)}<div class="aw-error" role="alert"></div></div>`),
-      actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "run", label: tr("workflow_ui_run", "运行"), primary: true }],
+      render: node => formHtml(node, `<div class="aw aw-form">${toolSampleNotice(plan)}${preview ? `<p>${esc(tr("workflow_tool_preview_notice", "此处检查参数。正式操作请在蒸汽机对话中发起。"))}</p>` : ""}${toolSampleFields(tool)}<div class="aw-error" role="alert"></div></div>`),
+      actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "run", label: preview ? title : tr("workflow_ui_run", "运行"), primary: true }],
       onAction(action, node) {
         if (action !== "run") return true;
         try { inputs = readToolSamples(node, tool); return true; }
@@ -2054,9 +2114,11 @@
     const control = editor.root.querySelector('[data-aw="editor-run"]');
     const running = editor.run?.running, busy = editor.preparingRun || editor.run?.stopping;
     control.setAttribute("aria-disabled", String(!!busy));
-    const label = running ? tr("workflow_ui_stop_test", "停止试运行") : tr("workflow_ui_run", "运行");
+    const label = running ? tr("workflow_ui_stop_test", "停止试运行") : runLabel(editor.draft);
     html(control, icon(running ? "player-stop" : "player-play") + `<span class="aw-button-label">${esc(label)}</span>`);
   }
+  const runLabel = draft => model.isDirectTool(draft)
+    ? tr("workflow_tool_preview_parameters", "预览参数") : tr("workflow_ui_run", "运行");
   function refreshEditorLibraries(editor, libraries, recheck = false) {
     const previous = new Map(editor.customLibraries.map(library => [library.id, library]));
     const current = new Map(libraries.map(library => [library.id, library]));
@@ -2213,10 +2275,13 @@
         const entry = { ...result.error, at: Date.now(), level: "error" };
         if (entry.code === "WORKFLOW_PREVIEW_UNSUPPORTED") entry.message = tr("workflow_ui_preview_unsupported", "草稿试运行已停在此指令。此指令需要正式运行。");
         append([entry]);
-      } else if (inTool && !result.cancelled) append([{ level: "success", text: JSON.stringify(result.value, null, 2) }]);
+      } else if (inTool && !result.cancelled) append([{ level: result.value?.status === "preview" ? "info" : "success", text: JSON.stringify(result.value, null, 2) }]);
       run.status = result.uncertain ? tr("workflow_script_preview_uncertain", "试运行已停止，已发送的写请求结果待核实")
         : result.cancelled ? tr("workflow_ui_test_stopped", "试运行已停止")
           : result.error ? tr("workflow_ui_run_failed", "运行失败")
+            : result.value?.status === "preview" ? result.value.entryOnly
+              ? tr("workflow_tool_preview_inputs_only", "入口参数已检查。依赖执行步骤的值在蒸汽机对话中核对。")
+              : tr("workflow_tool_preview_notice", "此处检查参数。正式操作请在蒸汽机对话中发起。")
             : result.steps?.some(step => step.status === "failed") ? tr("workflow_ui_failed_continued_as_configured", "失败，已按配置继续")
               : tr("workflow_ui_run_completed", "运行完成");
     } catch (error) {
@@ -2274,14 +2339,19 @@
     const inLibrary = flow.isLibraryId(original?.id) || newTool === "library";
     const context = inLibrary ? "library" : newTool || flow.isToolId(original?.id) ? "tool" : "workflow";
     const inTool = context !== "workflow";
+    const section = inLibrary ? "libraries" : inTool ? "tools" : "workflows";
+    const builtin = !importIssue && model.isBuiltinDefinition(section, original, state.presetPaths);
     const draft = original ? tools.openDraft(original)
       : inLibrary ? model.newLibrary(tr("workflow_library_untitled", "未命名自定义库"))
         : inTool ? model.newTool(tr("workflow_tool_untitled", "未命名工具"))
           : model.newWorkflow(flow.numericId("wf-", state.bundle.workflows), tr("workflow_ui_untitled_workflow", "未命名工作流"));
+    if (builtin && context === "tool") draft.chatEnabled = root.STAI.isChatTool(original);
     const legacy = inTool ? null : openWorkflowParameters(draft);
     tools.ensureEntryRow(draft, inLibrary && !draft.steps.some(tools.isEntryRow) ? { list: draft.steps, index: 0 } : undefined);
     const initial = JSON.stringify(draft), controller = new AbortController(), nameLabel = inLibrary ? tr("workflow_library_name", "自定义库名称") : inTool ? toolNameLabel() : tr("workflow_ui_workflow_name", "工作流名称");
-    let editor;
+    const chatOption = context === "tool" && (builtin || !root.STAI.isPresetChatTool(draft.id))
+      ? `<label class="aw-chat-tool-option"><input type="checkbox" name="chatEnabled" data-tool-chat-enabled${draft.chatEnabled ? " checked" : ""}>${esc(tr("workflow_tool_chat_enabled", "可在聊天中使用"))}</label>` : "";
+    let editor, savedCopy;
     const [registry, membership] = await Promise.all([state.ctx.storage.getAi(), state.ctx.storage.getMembership()]);
     try {
       const title = inLibrary ? original ? tr("workflow_library_edit", "编辑自定义库") : tr("workflow_library_new", "新建自定义库")
@@ -2300,23 +2370,27 @@
         render: node => {
           html(node, `<div class="aw aw-editor"><div class="aw-editor-top"><label class="aw-workflow-name">${icon("binary-tree")}<input data-name aria-label="${esc(nameLabel)}" placeholder="${esc(nameLabel)}" value="${esc(draft.name)}"></label>
             <div class="aw-editor-toolbar" role="toolbar" aria-label="${esc(tr("workflow_ui_workflow_tools", "工作流工具"))}" focusgroup="toolbar wrap">${itemNoteButton(draft.note)}${iconButton("expand-all", tr("workflow_ui_expand_all", "全部展开"), "chevrons-down")}${iconButton("collapse-all", tr("workflow_ui_collapse_all", "全部折叠"), "chevrons-up")}<span class="aw-tool-separator" role="separator" aria-orientation="vertical"></span>${iconButton("undo", tr("workflow_ui_undo", "撤销"), "arrow-back-up")}${iconButton("redo", tr("workflow_ui_redo", "重做"), "arrow-forward-up")}<span class="aw-tool-separator" role="separator" aria-orientation="vertical"></span>${iconButton("variables", tr("workflow_ui_variables", "变量列表"), "variable")}${iconButton("validate", tr("workflow_ui_validate_again", "重新校验"), "list-check", 'aria-controls="aw-inspector-panel"')}</div>
-            ${button("editor-run", tr("workflow_ui_run", "运行"), 'class="aw-primary aw-editor-run"', "player-play")}
+            ${chatOption}${button("editor-run", runLabel(draft), 'class="aw-primary aw-editor-run"', "player-play")}
             </div><div class="aw-editor-main"><aside class="aw-palette" aria-label="${esc(tr("workflow_ui_action_library", "指令库"))}"><input type="search" data-search aria-label="${esc(tr("workflow_ui_search_actions", "搜索指令"))}" placeholder="${esc(tr("workflow_ui_search_actions", "搜索指令"))}">
-            ${palette(context, draft.id)}
+            ${palette(context, draft)}
             </aside><div class="aw-canvas" role="listbox" aria-label="${esc(tr("workflow_ui_workflow_actions", "工作流指令"))}" aria-multiselectable="false"></div></div>
             <section class="aw-inspector" aria-label="${esc(tr("workflow_ui_workflow_checks", "工作流检查"))}"><div class="aw-inspector-head"><div class="aw-tabs" role="tablist" aria-label="${esc(tr("workflow_ui_workflow_checks_panel", "工作流检查面板"))}">
               <button type="button" role="tab" id="aw-inspector-debug" data-inspector-tab="debug" aria-controls="aw-inspector-panel">${esc(tr("workflow_ui_debug_log", "调试日志"))}</button>
               <button type="button" role="tab" id="aw-inspector-errors" data-inspector-tab="errors" aria-controls="aw-inspector-panel">${esc(tr("workflow_ui_errors", "错误列表"))}</button>
               <button type="button" role="tab" id="aw-inspector-variables" data-inspector-tab="variables" aria-controls="aw-inspector-panel">${esc(tr("workflow_ui_variables", "变量列表"))}</button>
             </div><span data-count></span>${iconButton("panel-toggle", tr("workflow_ui_toggle_inspector", "折叠或展开检查面板"), "layout-bottombar", 'aria-expanded="true" aria-controls="aw-inspector-panel"')}</div><div class="aw-inspector-panel" id="aw-inspector-panel" role="tabpanel" tabindex="-1"></div></section></div>`);
-          editor = { draft, root: node, registry, membership, plans: state.bundle.prompts, inTool, context, customLibraries: state.bundle.libraries ?? [], toolLibrary: state.bundle.tools || [], importing: !!importIssue && importIssue.importing !== false, undo: [], redo: [], selected: "root-gap", rows: [], collapsed: new Set(), cursor: null, insertion: null, panel: "errors", panelClosed: false, diagnostics: null, signal: controller.signal, siteIssues: [], runtimeSites: new Map(), originalId: !importIssue && original?.id, epoch: state.bundle.epoch,
+          editor = { draft, root: node, registry, membership, plans: state.bundle.prompts, inTool, context, builtin, customLibraries: state.bundle.libraries ?? [], toolLibrary: state.bundle.tools || [], importing: !!importIssue && importIssue.importing !== false, undo: [], redo: [], selected: "root-gap", rows: [], collapsed: new Set(), cursor: null, insertion: null, panel: "errors", panelClosed: false, diagnostics: null, signal: controller.signal, siteIssues: [], runtimeSites: new Map(), originalId: !importIssue && original?.id, epoch: state.bundle.epoch,
             searches: { debug: { open: false, query: "" }, errors: { open: false, query: "" }, variables: { open: false, query: "" } },
             savedRequests: original && !importIssue ? new Map([...flow.walk(original.steps)].map(item => [item.id, requestFingerprint(item)])) : null };
           paintEditor(editor); bindEditor(state, editor, controller.signal);
         },
-        actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "save", label: tr("common_save", "保存"), primary: true }],
+        actions: [
+          { id: "cancel", label: tr("common_cancel", "取消") },
+          { id: "save", label: builtin ? tr("workflow_builtin_copy_and_save", "复制并保存") : tr("common_save", "保存"), primary: true }
+        ],
         onAction: async (action, node) => {
           if (action !== "save") return true;
+          if (builtin && JSON.stringify(draft) === initial) return true;
           editor.saveIssue = null;
           try {
             if (!inTool && [...flow.walk(draft.steps)].some(node => node.action === "ai-call")) {
@@ -2327,6 +2401,19 @@
             const errors = editorDiagnostics(editor).filter(issue => issue.severity !== "warning");
             if (errors.length) { await showSaveIssues(state, editor, errors); return false; }
             const workflow = tools.forStorage(draft);
+            if (builtin) {
+              if (!inTool) flow.validate(workflow);
+              const { copy, warning } = await saveBuiltinDefinition(state, section, original, inLibrary ? model.validateLibrary(workflow) : workflow);
+              savedCopy = copy;
+              const title = inLibrary ? tr("workflow_builtin_saved_library_title", "已另存为用户自定义库")
+                : inTool ? tr("workflow_builtin_saved_tool_title", "已另存为用户 AI 工具")
+                  : tr("workflow_builtin_saved_workflow_title", "已另存为用户工作流");
+              const message = model.builtinSavedMessage(section, copy.name);
+              await root.STSettingsDialogs.notice(state.shadow, { title,
+                message: warning ? message + "\n\n" + warning.message : message, confirmLabel: tr("workflow_builtin_confirm", "确认"),
+                signal: controller.signal });
+              return true;
+            }
             if (inLibrary) return await saveLibraryDefinition(state, model.validateLibrary(workflow));
             if (inTool) {
               const current = original && !importIssue ? state.bundle.tools.find(tool => tool.id === original.id) : null;
@@ -2338,12 +2425,17 @@
             const next = flow.clone(state.bundle), index = next.workflows.findIndex(item => item.id === workflow.id);
             if (editor.importing) {
               workflow.id = flow.numericId("wf-", next.workflows); workflow.revision = 1;
+              delete workflow.presetVersion;
               next.workflows.push(workflow);
             } else if (index < 0) next.workflows.push(workflow); else next.workflows[index] = workflow;
             if (!await reconcileTriggerParameters(state, next, workflow, legacy)) return false;
             await save(state, next, editor.importing || index < 0 ? { section: "workflows", id: workflow.id } : undefined);
             return true;
           } catch (error) {
+            if (savedCopy) {
+              reportFailure(error, state.node.querySelector("[data-page-error]"));
+              return true;
+            }
             if (error.code !== "WORKFLOW_CONFIG_INVALID") view().reportFailure(error, null);
             if (!controller.signal.aborted) {
               editor.saveIssue = error;
@@ -2357,6 +2449,10 @@
         void editIssue(state, editor, importIssue, true).catch(error => reportFailure(error, null, editor));
       }
       await closed;
+      if (savedCopy && state.tab === section) {
+        const edit = state.node.querySelector(`[data-id="${CSS.escape(savedCopy.id)}"] [data-aw="${context}-edit"]`);
+        edit?.focus();
+      }
     } finally { editor?.closeMenu?.(); controller.abort(); }
   }
   function locateError(editor, error) {
@@ -2441,6 +2537,14 @@
       }, () => closeInsertion(editor));
     }
     node.addEventListener("input", event => {
+      if (event.target.hasAttribute("data-tool-chat-enabled")) {
+        snapshot(editor);
+        if (event.target.checked || editor.builtin) editor.draft.chatEnabled = event.target.checked;
+        else delete editor.draft.chatEnabled;
+        node.querySelector('[data-aw="undo"]').setAttribute("aria-disabled", "false");
+        node.querySelector('[data-aw="redo"]').setAttribute("aria-disabled", "true");
+        return;
+      }
       if (event.target.matches(".aw-inspector-search")) {
         const pane = event.target.closest("[data-inspector-search]").dataset.inspectorSearch;
         editor.searches[pane].query = event.target.value;
@@ -2868,10 +2972,7 @@
     });
     return answer === "run" ? result : null;
   }
-  function unboundLibraryInput(type) {
-    const value = { text: "", number: 0, boolean: false, list: [], object: {} }[flow.parameterVariableType(type)];
-    return { ...flow.inputValue(flow.literal(value)), unset: true };
-  }
+  const cartInputs = new Map([["add", ["appId", "packageId", "bundleId"]], ["remove", ["lineId"]], ["clear", []]]);
   async function editNode(state, editor, row, issue = null, insertionOwner = null) {
     if (tools.isEntryRow(row.node)) return editEntryParameters(state, editor, { inserting: !!insertionOwner });
     if (row.node.action === "library-return") return editLibraryOutputs(state, editor, row);
@@ -2904,9 +3005,28 @@
     }
     if (query?.filter) {
       working.filterRows ??= {};
+      working.filterBindings ??= {};
       working.conditionMode ??= "";
+      if (!working.conditionMode) delete working.conditions;
     }
-    const queryGroups = new Map();
+    let editingFilter = null, shownCartOperation, cartRefreshQueued = false;
+    const cartOperation = () => flow.activeValue(working.operation)?.literal;
+    const hasCartInput = value => {
+      const active = flow.activeValue(value);
+      return active && !value.unset && (!Object.hasOwn(active, "literal") ||
+        (typeof active.literal === "string" ? !!active.literal.trim() : active.literal != null));
+    };
+    const hasFilterBinding = value => !!value && !value.unset && flow.activeValue(value)?.literal !== "";
+    function refreshCartOperation() {
+      if (query?.provider !== "cart_change" || parameterTab !== "general") return false;
+      const operation = cartOperation();
+      if (shownCartOperation === operation || !cartInputs.has(shownCartOperation) && !cartInputs.has(operation)) return false;
+      collectAll();
+      render();
+      const control = container.querySelector('[data-value="operation"]');
+      (control.querySelector("[data-value-text],.cm-content") ?? control.querySelector("[data-variable-toggle]")).focus({ preventScroll: true });
+      return true;
+    }
     const http = working.action === "http-request";
     let recordValue = working.value, recordEntries = working.entries, recordExpanded = false;
     const toolParameters = editor.context === "tool" && working.action === "record" ? workspace.parameters : [];
@@ -2922,14 +3042,14 @@
       delete working.entries;
       working.value = recordValue ?? flow.literal({});
     }
-    function queryValue(label, value, path, type, choices = [], typePicker = false) {
-      const explicit = type === "number" || type === "boolean";
+    function queryValue(label, value, path, type, choices = [], typePicker = false, clearable = false) {
+      const explicit = clearable || type === "number" || type === "boolean";
       if (explicit && flow.activeValue(value)?.literal === "") {
         value = flow.inputValue(value);
-        value.text = flow.literal(type === "number" ? 0 : false);
+        value.text = flow.literal(type === "number" ? 0 : type === "boolean" ? false : "");
         value.unset = true;
       }
-      return valueField(label, value, path, workspace, choices, type, false, [], typePicker, explicit);
+      return valueField(label, value, path, workspace, choices, type, false, [], typePicker, explicit, { clearable });
     }
     function filterValueType(spec, op) {
       if (op === "between") return "list";
@@ -2980,60 +3100,96 @@
       return queryBounds(field, spec, op, flow.activeValue(value)) ||
         queryValue(filterValueLabel(), value, "filterRows." + field + ".value", multi ? "any" : type, [], multi);
     }
+    const queryOperatorLabel = op => tr("steam.independentName.filterOp" + op[0].toUpperCase() + op.slice(1), queryRules.opLabels[op]);
+    function queryConditionSummary(field, spec) {
+      const rule = working.filterRows[field];
+      if (!rule?.op) return "";
+      if (!spec.ops.includes(rule.op)) return tr("workflow_query_operator_obsolete", "请重新选择比较方式");
+      if (queryRules.unaryOps.includes(rule.op)) return queryOperatorLabel(rule.op);
+      const active = flow.activeValue(rule.value);
+      if (spec.type === "boolean" && typeof active?.literal === "boolean") {
+        const yes = rule.op === "notEquals" ? !active.literal : active.literal;
+        return yes ? tr("common_yes", "是") : tr("common_no", "否");
+      }
+      const preset = spec.type === "date" && queryRules.datePresets(tr).find(([id]) => id !== "custom" && id === active?.literal);
+      const value = !active ? "" : preset ? preset[1] : spec.type === "set" ? selectedQueryLabels(field, rule.value) : values.text(rule.value, workspace);
+      return [queryOperatorLabel(rule.op), value].filter(Boolean).join(" ");
+    }
+    function queryConditionEditor(field, spec, name) {
+      const item = working.filterRows[field], op = item?.op ?? "";
+      const empty = ["", tr("workflow_query_no_extra_condition", "不添加条件")];
+      const id = "aw-query-condition-" + field;
+      const close = iconButton("query-edit", tr("settings_drawer_collapse", "收起"), "chevron-up", `data-field="${field}"`);
+      if (spec.type === "boolean") {
+        const value = flow.activeValue(item?.value)?.literal;
+        const selection = op === "unknown" ? op : typeof value === "boolean" ? String(op === "notEquals" ? !value : value) : op ? "bound" : "";
+        const entries = [empty, ["true", tr("common_yes", "是")], ["false", tr("common_no", "否")],
+          ["unknown", queryOperatorLabel("unknown")]];
+        if (selection === "bound") entries.push(["bound", values.text(item.value, workspace), true]);
+        return `<div id="${id}" class="aw-query-editor"><div class="aw-query-operator"><label>${esc(tr("workflow_ui_comparison_value", "比较值"))}<select data-query-flag="${field}">${options(entries, selection)}</select></label>${close}</div></div>`;
+      }
+      const entries = [empty, ...spec.ops.map(id => [id, queryOperatorLabel(id)])];
+      const invalid = op && !spec.ops.includes(op);
+      if (invalid) entries.push([op, tr("workflow_query_operator_obsolete", "请重新选择比较方式"), true]);
+      return `<div id="${id}" class="aw-query-editor">
+        <div class="aw-query-operator"><label>${esc(tr("workflow_ui_operator", "关系"))}<select data-query-field="${field}" ${invalid ? 'aria-invalid="true"' : ""}>${options(entries, op)}</select></label>${close}</div>
+        ${filterComparison(field, spec, item, name)}</div>`;
+    }
     function filterQueryInputs() {
       const kind = query.filter, fields = queryRules.fields[kind];
-      const custom = tr("steam_independentName_datePresetcustom", "自定义");
-      const label = tr("workflow_query_conditions", "筛选条件");
-      const choices = field => [
-        ["", skipQuery()], ...fields[field].ops.map(id => [id, tr("steam.independentName.filterOp" + id[0].toUpperCase() + id.slice(1), queryRules.opLabels[id])]),
-        ...(["set", "boolean"].includes(fields[field].type) ? [] : [["custom", custom]]),
-      ];
-      const conditionRow = ([field, fallback]) => {
-        const item = working.filterRows[field], op = item?.op ?? "", name = queryFieldLabel(field, fallback), spec = fields[field];
-        if (spec.type === "boolean") {
-          const value = flow.activeValue(item?.value)?.literal;
-          const selection = op === "unknown" ? op : typeof value === "boolean" ? String(op === "notEquals" ? !value : value) : op ? "bound" : "";
-          const entries = [["", skipQuery()], ["true", tr("common_yes", "是")], ["false", tr("common_no", "否")],
-            ["unknown", tr("steam.independentName.filterOpUnknown", "未提供")]];
-          if (selection === "bound") entries.push(["bound", values.text(item.value, workspace), true]);
-          return `<div class="aw-query-row"><label for="aw-query-${field}">${esc(name)}</label><select id="aw-query-${field}" data-query-flag="${field}">${options(entries, selection)}</select></div>`;
-        }
-        const invalid = op && !spec.ops.includes(op);
-        const rows = choices(field);
-        if (invalid) rows.push([op, tr("workflow_query_operator_obsolete", "请重新选择比较方式"), true]);
-        return `<div class="aw-query-row"><label for="aw-query-${field}">${esc(name)}</label>
-          <select id="aw-query-${field}" data-query-field="${field}" ${invalid ? 'aria-invalid="true"' : ""} aria-label="${esc(name + " · " + tr("workflow_ui_operator", "关系"))}">${options(rows, op)}</select>
-          ${filterComparison(field, spec, item, name)}</div>`;
+      const conditionRow = ([field, label]) => {
+        const spec = fields[field], name = queryFieldLabel(field, label), open = editingFilter === field;
+        const input = valueField(name, working.filterBindings[field], "filterBindings." + field,
+          workspace, [], "list", false, [], false, true, { filter: { field, text: queryConditionSummary(field, spec), open } });
+        return input + (open ? queryConditionEditor(field, spec, name) : "");
       };
-      const modeRow = `<div class="aw-query-row"><label for="aw-query-mode">${esc(label)}</label>
-        <select id="aw-query-mode" data-prop="conditionMode">${options([["", skipQuery()], ["custom", custom]], working.conditionMode)}</select>
-        ${working.conditionMode === "custom" ? queryValue(filterValueLabel(), working.conditions, "conditions", "list") : ""}</div>`;
-      const groups = kind === "wishlist" ? Object.entries(fields).map(([key, spec]) => [key, spec.label]).map(conditionRow).join("") :
-        root.STWorkflowFields.groups.map(([title, entries], index) => {
-          const open = queryGroups.get(title) ?? (index === 0 && working.conditionMode !== "custom" || entries.some(([field]) => working.filterRows[field]));
-          return `<details class="aw-query-group" data-query-group="${esc(title)}"${open ? " open" : ""}>
-            <summary>${esc(instructions.schemaLabel(title))}</summary>${entries.map(conditionRow).join("")}</details>`;
-        }).join("");
-      return `<div class="aw-query-controls">${modeRow}<div>${groups}</div></div>`;
+      const groups = kind === "wishlist" ? Object.entries(fields).map(([key, spec]) => conditionRow([key, spec.label])).join("") :
+        root.STWorkflowFields.groups.map(([title, entries]) => `<section class="aw-query-group">
+          <h5>${esc(instructions.schemaLabel(title))}</h5>${entries.map(conditionRow).join("")}</section>`).join("");
+      const conditions = valueField(tr("workflow_query_extra_condition_list", "附加条件列表"), working.conditions,
+        "conditions", workspace, [], "list", false, [], false, true, { clearable: true });
+      return `<div class="aw-query-controls">${groups}${conditions}</div>`;
+    }
+    function editQueryCondition(field, open = editingFilter !== field) {
+      const key = CSS.escape(field);
+      editingFilter = open ? field : null;
+      render();
+      const selector = open ? `[data-query-field="${key}"],[data-query-flag="${key}"]` : `[data-filter-list="${key}"] [data-variable-toggle]`;
+      container.querySelector(selector)?.focus({ preventScroll: true });
     }
     function focusQueryIssue(error) {
       if (!query?.filter) return;
-      if (error.input === "conditions") {
-        const control = container.querySelector('[data-value="conditions"] .cm-content,[data-value="conditions"] .aw-collection-edit,[data-value="conditions"] [data-value-text]');
-        control?.setAttribute("aria-invalid", "true");
-        control?.focus();
-        return;
+      let input;
+      if (error.input === "conditions") input = container.querySelector('[data-value="conditions"] :is(.cm-content,.aw-collection-edit,[data-value-text])');
+      else if (Object.hasOwn(queryRules.fields[query.filter], error.field)) {
+        const field = CSS.escape(error.field);
+        if (error.input === "filterRows" || error.code === "WORKFLOW_FORM_INVALID_NUMBER") {
+          if (editingFilter !== error.field) {
+            editQueryCondition(error.field, true);
+            root.requestAnimationFrame(() => {
+              if (!lifetime.signal.aborted && editingFilter === error.field) focusQueryIssue(error);
+            });
+            return true;
+          }
+          input = container.querySelector(`[data-query-typed="${field}"] input:invalid`)
+            ?? container.querySelector(`[data-query-typed="${field}"] input,[data-value="filterRows.${field}.value"] :is(.cm-content,.aw-collection-edit,[data-value-text]),[data-aw="query-pick"][data-field="${field}"]`)
+            ?? container.querySelector(`[data-query-field="${field}"],[data-query-flag="${field}"]`);
+        } else input = container.querySelector(`[data-filter-list="${field}"] :is(.cm-content,.aw-collection-edit,[data-variable-toggle])`);
       }
-      if (!Object.hasOwn(queryRules.fields[query.filter], error.field)) return;
-      const field = CSS.escape(error.field);
-      const input = container.querySelector(`[data-query-field="${field}"][aria-invalid="true"],[data-query-flag="${field}"]`) ??
-        container.querySelector(`[data-aw="query-pick"][data-field="${field}"],[data-query-typed="${field}"] input,[data-value="filterRows.${field}.value"] input`) ??
-        container.querySelector(`[data-query-field="${field}"]`);
       if (!input) return;
-      const group = input.closest("[data-query-group]");
-      if (group) group.open = true;
       input.setAttribute("aria-invalid", "true");
       input.focus();
+      return true;
+    }
+    function showParameterError(error, saving = false) {
+      const focused = focusQueryIssue(error), status = container.querySelector(".aw-error");
+      if (!focused && !(saving && insertionOwner)) {
+        reportFailure(error, status);
+        return;
+      }
+      if (error.code !== "WORKFLOW_CONFIG_INVALID" && error.code !== "WORKFLOW_FORM_INVALID_NUMBER") view().reportFailure(error, null);
+      status.textContent = view().validationCaption(error);
+      if (saving && insertionOwner) markParameterInsertionError(error);
     }
     working.onError ||= "throw";
     const initialValue = flow.activeValue(working.value);
@@ -3167,20 +3323,49 @@
               ["result", tr("workflow_ui_tool_use_result", "传入已有结果")], ["skipped", tr("workflow_ui_tool_skip_request", "跳过 AI 的工具请求")],
               ["failed", tr("workflow_ui_tool_record_failure", "记录工具失败")],
             ]);
-            if (working.toolMode === "registered") content += prop(tr("ai_chat_tools", "工具"), "toolId", working.toolId || "", [
-              ["", tr("workflow_ui_select_tool", "请选择工具"), true], ...availableTools(state, working.toolId ? [working.toolId] : [])
-                .map(tool => [tool.id, tool.name, !tool.enabled && tool.id !== working.toolId]),
+            if (working.toolMode === "request") content += prop(tr("workflow_tool_argument_source", "参数来源"), "toolArgsSource", working.toolArgsSource ?? "request", [
+              ["request", tr("workflow_tool_arguments_from_ai", "使用 AI 原参数")], ["configured", tr("workflow_tool_arguments_configured", "手动绑定参数")],
             ]);
+            if (working.toolMode === "registered") {
+              const stale = flow.staleToolIds(working)[0];
+              content += prop(tr("ai_chat_tools", "工具"), "toolId", stale ? "old:" + stale : working.toolId || "", [
+                ["", tr("workflow_ui_select_tool", "请选择工具"), true], ...(stale ? [["old:" + stale, reselectTool(), true]] : []),
+                ...availableTools(state, working.toolId && !stale ? [working.toolId] : []).map(tool => {
+                  const chatOnly = model.requiresChat(tool);
+                  return [tool.id, tool.name + (chatOnly ? " · " + tr("workflow_tool_chat_only", "仅可在蒸汽机对话中调用") : ""),
+                    (chatOnly || !tool.enabled) && (stale || tool.id !== working.toolId)];
+                }),
+              ]);
+            }
           }
+          const cart = query?.provider === "cart_change", cartConflicts = [];
+          const relevantCartInputs = cart ? cartInputs.get(shownCartOperation = cartOperation()) : undefined;
+          if (cart && !relevantCartInputs) content += `<p>${esc(tr("workflow_cart_inputs_hint", "加购填写 AppID 或套餐，捆绑包单独指定。移除填写购物车行 ID。清空只选择操作。"))}</p>`;
+          if (["free_claim", "free_eligibility"].includes(query?.provider)) content += `<p>${esc(tr("workflow_free_inputs_hint", "AppID 与 Steam 商店链接二选一，套餐 ID 选填。"))}</p>`;
           const toolLabels = { toolRequest: "workflow_seed_tool_requests", toolArgs: "workflow_ui_tool_arguments", toolData: "workflow_output_tool_call", toolReason: "workflow_ui_tool_reason" };
           if (query?.filter) content += filterQueryInputs();
           content += flow.actionFields(working).filter(field => !query?.filter || field.key !== "conditions").map(field => {
-            const label = field.labelKey ? tr(field.labelKey, field.label) : toolLabels[field.key] ? tr(toolLabels[field.key], field.label)
+            const irrelevant = relevantCartInputs && field.key !== "operation" && !relevantCartInputs.includes(field.key);
+            if (irrelevant && !hasCartInput(working[field.key])) return "";
+            let label = field.labelKey ? tr(field.labelKey, field.label) : toolLabels[field.key] ? tr(toolLabels[field.key], field.label)
               : query ? queryFieldLabel(field.key, field.label) : instructions.schemaLabel(field.label);
+            if (Object.hasOwn(field, "fallback")) label += " · " + tr("workflow_query_default_value", "默认 $value$", { value: String(field.fallback) });
+            if (irrelevant) cartConflicts.push(label);
+            if (field.variableOnly) {
+              const parameter = workspace.parameters?.find(item => item.name === field.key && item.type === "string" && item.required);
+              const active = flow.activeValue(working[field.key]);
+              const valid = active?.source === "variable" && active.id === parameter?.variableId && active.path?.length === 0;
+              const binding = valid ? active.id : "";
+              const candidates = [["", tr("workflow_error_wallet_binding", "请绑定 AI 传入的充值码参数"), true]];
+              if (parameter) candidates.push([parameter.variableId, tr("workflow_wallet_parameter_binding", "AI 传参 · 充值码 (code)")]);
+              return `<label>${esc(label)}<select data-wallet-binding>${options(candidates, binding)}</select></label>`;
+            }
             const choices = instructions.schemaChoices(field.choices || []);
-            return query && field.optional ? queryValue(label, working[field.key], field.key, field.type, choices.length ? [["", skipQuery()], ...choices] : [])
+            return query && field.optional ? queryValue(label, working[field.key], field.key, field.type, choices.length ? [["", skipQuery()], ...choices] : [], false, cart)
               : valueField(label, working[field.key], field.key, workspace, choices, key === "set" ? working.valueType : field.type, false, [], field.selectLiteralType);
           }).join("");
+          if (cartConflicts.length) content += `<p class="aw-hint" role="status">${esc(tr("workflow_cart_unused_inputs",
+            "当前操作不接受以下参数的非空值：$fields$", { fields: cartConflicts.join("、") }))}</p>`;
         }
         if (key === "log") content += prop(tr("workflow_ui_log_level", "日志级别"), "level", working.level, instructions.schemaChoices(Object.entries(model.NOTICE_TYPES)));
         if (["raise", "log"].includes(key)) content += valueField(key === "log" ? tr("workflow_ui_log_message", "日志内容") : tr("workflow_ui_error_message_or_variable", "异常消息或异常变量"), working.value, "value", workspace, [], "any", true);
@@ -3191,13 +3376,10 @@
             [["", tr("common_select", "请选择")], ...libraries.map(item => [item.id, item.name])]);
           for (const field of library?.parameters ?? []) {
             const fieldId = field.variableId, path = "libraryInputs." + fieldId;
-            if (!field.required) content += `<label class="aw-trigger-check"><input type="checkbox" data-library-input="${esc(fieldId)}" ${Object.hasOwn(working.libraryInputs, fieldId) ? "checked" : ""}>${esc(field.name)}</label>`;
-            if (field.required || Object.hasOwn(working.libraryInputs, fieldId)) {
-              const type = flow.parameterVariableType(field.type);
-              content += valueField(field.name + (field.required ? " *" : ""), working.libraryInputs[fieldId] ?? unboundLibraryInput(field.type),
-                path, workspace, [], type, false, [], false, true);
-              if (field.description) content += `<small title="${esc(field.description)}">${esc(field.description)}</small>`;
-            }
+            const type = flow.parameterVariableType(field.type);
+            content += valueField(field.name + (field.required ? " *" : ""), working.libraryInputs[fieldId],
+              path, workspace, [], type, false, [], false, true, { clearable: !field.required });
+            if (field.description) content += `<small title="${esc(field.description)}">${esc(field.description)}</small>`;
           }
           output = (library?.outputs ?? []).map(field => outputField(field.name, working.libraryOutputs[field.id],
             "libraryOutputs." + field.id, workspace, flow.parameterVariableType(field.type))).join("");
@@ -3237,7 +3419,7 @@
         if (working.action === "ai-call") {
           content += valueField(tr("workflow_ui_conversation_history_input", "传入对话历史"), working.context, "context", workspace, [], "list");
           content += valueField(tr("workflow_ui_tool_results_input", "传入工具结果"), working.toolResults, "toolResults", workspace, [], "list");
-          content += toolChoices(state, working.toolIds);
+          content += toolChoices(state, working.toolIds, flow.staleToolIds(working));
           output = outputField(tr("workflow_ui_save_updated_conversation_history_to", "保存对话历史至"), working.contextOutput, "contextOutput", workspace, "list") +
             outputField(tr("workflow_ui_save_tool_requests_to", "保存工具请求至"), working.toolRequestsOutput, "toolRequestsOutput", workspace, "list");
         }
@@ -3263,11 +3445,18 @@
         }).catch(error => reportFailure(error, container.querySelector(".aw-error")));
       }
     }
-    function collectAll() {
+    function collectAll(clearedFilter) {
       collect(container, working, workspace);
+      const wallet = container.querySelector("[data-wallet-binding]");
+      if (wallet && wallet.value !== "invalid") working.code = wallet.value ? flow.reference("variable", wallet.value, []) : flow.literal("");
       if (query) {
+        if (query.filter) {
+          working.conditionMode = working.conditions && !working.conditions.unset ? "custom" : "";
+          for (const [field, binding] of Object.entries(working.filterBindings)) if (!hasFilterBinding(binding)) delete working.filterBindings[field];
+        }
         for (const control of container.querySelectorAll("[data-query-typed]")) {
           const field = control.dataset.queryTyped, row = working.filterRows[field];
+          if (field === clearedFilter) continue;
           if (control.querySelector("input:invalid"))
             throw Object.assign(new TypeError(queryFieldLabel(field, queryRules.fields[query.filter][field].label) + " · " +
               tr("workflow_ui_enter_a_valid_number", "请填写有效的数字")), {
@@ -3296,6 +3485,7 @@
         if (selected.length) working.toolIds = selected;
         else delete working.toolIds;
       }
+      if (working.action === "tool-call" && working.toolId?.startsWith("old:")) working.toolId = working.toolId.slice(4);
       if (working.action === "notify") {
         if (working.messageType === "notification") { delete working.buttons; delete working.timeout; }
         else {
@@ -3316,10 +3506,16 @@
       delete config._timeout; delete config._timeoutSeconds;
       if (working.action === "record") { delete config.value; delete config.entries; }
       for (const [key, value] of flow.inputs(working)) {
-        if (!key.startsWith("inputs.") && !key.startsWith("libraryInputs.") && !key.startsWith("entries.") && !key.startsWith("filterRows.")) config[key] = values.comparable(value);
+        if (!key.startsWith("inputs.") && !key.startsWith("libraryInputs.") && !key.startsWith("entries.") &&
+            !key.startsWith("filterRows.") && !key.startsWith("filterBindings.")) config[key] = values.comparable(value);
       }
-      if (query?.filter) config.filterRows = Object.fromEntries(Object.entries(working.filterRows).map(([field, row]) =>
-        [field, { ...row, value: values.comparable(row.value) }]));
+      if (query?.filter) {
+        if (!working.conditionMode) delete config.conditions;
+        config.filterBindings = Object.fromEntries(Object.entries(working.filterBindings).map(([field, source]) =>
+          [field, values.comparable(source)]));
+        config.filterRows = Object.fromEntries(Object.entries(working.filterRows).map(([field, row]) =>
+          [field, row.value ? { ...row, value: values.comparable(row.value) } : row]));
+      }
       if (working.action === "record" && working.entries) config.entries = working.entries.map(entry => ({ ...entry, value: values.comparable(entry.value) }));
       if (working.action === "library-call") config.libraryInputs = Object.fromEntries(Object.entries(working.libraryInputs)
         .filter(([, value]) => !value.unset).map(([id, value]) => [id, values.comparable(value)]));
@@ -3352,6 +3548,7 @@
         for (const field of query.fields) if (target[field.key]?.unset) delete target[field.key].unset;
         if (query.filter && !target.conditionMode) { delete target.conditionMode; target.conditions = flow.literal([]); }
         if (!Object.keys(target.filterRows ?? {}).length) delete target.filterRows;
+        if (!Object.keys(target.filterBindings ?? {}).length) delete target.filterBindings;
         for (const item of Object.values(target.filterRows ?? {})) if (item.value?.unset) delete item.value.unset;
       }
       if (target.action === "library-call") {
@@ -3374,7 +3571,15 @@
         if (!target.contextOutput) delete target.contextOutput;
         if (!target.toolRequestsOutput) delete target.toolRequestsOutput;
       }
-      if (target.action === "tool-call" && target.toolMode !== "registered") delete target.toolId;
+      if (target.action === "tool-call") {
+        if (target.toolMode !== "registered") delete target.toolId;
+        if (target.toolMode !== "request") delete target.toolArgsSource;
+        if (target.toolMode !== "registered" && target.toolArgsSource !== "configured") delete target.toolArgs;
+      }
+      if (target.factoryToolReferences) {
+        target.factoryToolReferences = target.factoryToolReferences.filter(id => flow.toolIds(target).includes(id));
+        if (!target.factoryToolReferences.length) delete target.factoryToolReferences;
+      }
       if (http) {
         if (editor.inTool) target.origin = flow.staticHttpOrigin(target.url) || target.origin || "";
         else delete target.origin;
@@ -3498,14 +3703,16 @@
     const testLabel = working.action === "ai-call" ? tr("workflow_ui_preview_request", "预览请求") : tr("workflow_ui_run_action", "运行指令");
     try { return await state.ctx.dialog(state.shadow, { title: instructions.name(instructionKey), titleBadge, subtitle, icon: instructions.iconUrl(instructionKey), iconClass: instructions.iconTone(instructionKey), className: "aw-param-dialog", form: true,
       isDirty: hasUnsavedChanges,
-      initial: () => issue?.field && working.action === "ai-call" ? promptErrorControl(issue) : null,
+      initial: () => issue?.field && working.action === "ai-call" ? promptErrorControl(issue)
+        : query?.filter ? container.querySelector('[data-filter-list] [data-variable-toggle]') : null,
       render: node => {
         container = node; render(); initial = draftSignature();
         if (issue?.field && working.action === "ai-call") {
           node.querySelector(".aw-error").textContent = view().errorCaption(issue);
           promptErrorControl(issue)?.setAttribute("aria-invalid", "true");
         }
-        values.bind(node, working, workspace, { dialog: state.ctx.dialog, shadow: state.shadow, render, scriptEditor: () => codeEditor,
+        values.bind(node, working, workspace, { dialog: state.ctx.dialog, shadow: state.shadow, render, scriptEditor: () => codeEditor, collectDraft: collectAll,
+          editFilter: field => editQueryCondition(field, true),
           selectValue(value) { useWholeDictionaryValue(); working.value = flow.inputValue(value); }, signal: lifetime.signal });
         node.addEventListener("input", event => {
           if (event.target.matches("[data-tool-search]")) {
@@ -3521,6 +3728,16 @@
             }
           }
           if (previewId) void stopPreview().catch(error => reportFailure(error, node.querySelector(".aw-error")));
+          if (query?.provider === "cart_change" && event.target === node && !cartRefreshQueued) {
+            cartRefreshQueued = true;
+            // 由表达式编辑器改动操作时，等它完成本次更新再重绘参数行
+            queueMicrotask(() => {
+              cartRefreshQueued = false;
+              if (lifetime.signal.aborted) return;
+              try { refreshCartOperation(); }
+              catch (error) { reportFailure(error, node.querySelector(".aw-error")); }
+            });
+          }
         }, { signal: lifetime.signal });
         node.addEventListener("keydown", event => {
           const tab = event.target.closest("[data-parameter-tab]");
@@ -3532,24 +3749,34 @@
         node.addEventListener("change", event => {
           try {
             if (previewId) void stopPreview().catch(error => reportFailure(error, node.querySelector(".aw-error")));
-            if (query?.filter) for (const group of node.querySelectorAll("[data-query-group]")) queryGroups.set(group.dataset.queryGroup, group.open);
-            collectAll();
+            const filter = event.target.dataset.queryField;
+            collectAll(filter && !event.target.value ? filter : undefined);
+            if (event.target.hasAttribute("data-allowed-tool")) {
+              markToolSelection(working, event.target.dataset.allowedTool, event.target.checked);
+              render(); node.querySelector(`[data-allowed-tool="${CSS.escape(event.target.dataset.allowedTool)}"]`)?.focus();
+              return;
+            }
+            if (working.action === "tool-call" && event.target.matches('[data-prop="toolId"]')) {
+              delete working.factoryToolReferences;
+              markToolSelection(working, working.toolId, true);
+            }
             const flag = event.target.dataset.queryFlag;
             if (flag) {
               const selection = event.target.value;
               if (!selection) delete working.filterRows[flag];
-              else working.filterRows[flag] = { op: selection === "unknown" ? "unknown" : "equals", value: flow.literal(selection === "true") };
+              else if (selection === "unknown") working.filterRows[flag] = { op: "unknown" };
+              else if (selection !== "bound") working.filterRows[flag] = { op: "equals", value: flow.literal(selection === "true") };
+              render(); node.querySelector(`[data-query-flag="${CSS.escape(flag)}"]`)?.focus({ preventScroll: true });
               return;
             }
             if (event.target.matches("[data-query-date-preset]")) {
               const field = event.target.closest("[data-query-typed]").dataset.queryTyped;
               render(); node.querySelector(`[data-query-typed="${field}"] [data-query-date-preset]`)?.focus(); return;
             }
-            const filter = event.target.dataset.queryField;
             if (filter) {
               const op = event.target.value, previous = working.filterRows[filter];
-              if (op === "custom") working.conditionMode = "custom";
-              else if (!op) delete working.filterRows[filter];
+              if (!op) delete working.filterRows[filter];
+              else if (queryRules.unaryOps.includes(op)) working.filterRows[filter] = { op };
               else {
                 const spec = queryRules.fields[query.filter][filter], type = filterValueType(spec, op);
                 const value = previous?.value && !queryRules.unaryOps.includes(previous.op) && filterValueType(spec, previous.op) === type
@@ -3557,29 +3784,16 @@
                 working.filterRows[filter] = { op, value };
               }
               render();
-              const focus = op === "custom" ? '[data-value="conditions"] [data-variable-toggle]' : `[data-query-field="${filter}"]`;
-              node.querySelector(focus)?.focus();
+              node.querySelector(`[data-query-field="${CSS.escape(filter)}"]`)?.focus({ preventScroll: true });
               return;
             }
-            if (event.target.matches('[data-prop="conditionMode"]')) {
-              render(); node.querySelector('[data-prop="conditionMode"]')?.focus(); return;
-            }
+            if (refreshCartOperation()) return;
             if (working.action === "library-call" && event.target.matches('[data-prop="libraryId"]') && selectedLibrary !== working.libraryId) {
               selectedLibrary = working.libraryId;
               working.libraryInputs = {}; working.libraryOutputs = {};
               values.clearOutputs(workspace, "libraryOutputs.");
               render();
               node.querySelector('[data-prop="libraryId"]')?.focus({ preventScroll: true });
-              return;
-            }
-            if (event.target.hasAttribute("data-library-input")) {
-              const key = event.target.dataset.libraryInput;
-              if (event.target.checked) {
-                const field = editor.customLibraries.find(item => item.id === working.libraryId).parameters.find(item => item.variableId === key);
-                working.libraryInputs[key] = unboundLibraryInput(field.type);
-              } else delete working.libraryInputs[key];
-              render();
-              node.querySelector('[data-library-input="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
               return;
             }
             if (event.target.matches("[data-record-mode]")) {
@@ -3594,7 +3808,15 @@
               render(); node.querySelector("[data-record-mode]").focus(); return;
             }
             if (event.target.matches("[data-record-policy]")) syncRecordPolicies();
-            if (http && event.target.matches('[data-prop="method"]') || event.target.matches('[data-prop="toolMode"]')) { render(); return; }
+            if (event.target.matches('[data-prop="toolMode"],[data-prop="toolArgsSource"]')) {
+              if (working.toolMode === "request") working.toolArgsSource ??= "request";
+              if (working.toolMode === "registered" || working.toolArgsSource === "configured") working.toolArgs ??= flow.literal({});
+              const path = event.target.dataset.prop;
+              render();
+              node.querySelector(`[data-prop="${path}"]`)?.focus({ preventScroll: true });
+              return;
+            }
+            if (http && event.target.matches('[data-prop="method"]')) { render(); return; }
             if (event.target.matches('[data-prop="valueType"]') && Object.hasOwn(flow.activeValue(working.value), "literal")) {
               const type = working.valueType, old = flow.activeValue(working.value).literal;
               if (type !== "any" && !(type === "text" && typeof old === "string" || type === "number" && typeof old === "number" || type === "boolean" && typeof old === "boolean" || type === "list" && Array.isArray(old) || type === "object" && old && typeof old === "object" && !Array.isArray(old))) {
@@ -3623,6 +3845,10 @@
               return;
             }
             if (event.target.matches('[data-prop="onError"]')) { render(); return; }
+            if (editingFilter) {
+              const summary = node.querySelector(`.aw-fixed-filter[data-field="${CSS.escape(editingFilter)}"]`);
+              if (summary) summary.title = summary.textContent = queryConditionSummary(editingFilter, queryRules.fields[query.filter][editingFilter]);
+            }
             if (event.target.matches('[data-prop="_timeout"],[data-prop$=".op"]') || event.target.closest('[data-value$=".left"]')) render();
           } catch (error) { reportFailure(error, node.querySelector(".aw-error")); }
         });
@@ -3642,14 +3868,17 @@
           event.stopPropagation();
           void (async () => {
             collectAll(); const action = control.dataset.aw;
+            if (action === "query-edit") {
+              editQueryCondition(control.dataset.field);
+              return;
+            }
             if (action === "query-pick") {
               const field = control.dataset.field, spec = queryRules.fields[query.filter][field];
               const selected = await chooseQueryOptions(state, field, queryFieldLabel(field, spec.label),
                 flow.activeValue(working.filterRows[field].value)?.literal, lifetime.signal);
               if (selected && !lifetime.signal.aborted) {
                 working.filterRows[field].value = flow.constant(selected.map(([id]) => id), selected.map(([, label]) => label).join("、"));
-                for (const group of node.querySelectorAll("[data-query-group]")) queryGroups.set(group.dataset.queryGroup, group.open);
-                render(); node.querySelector(`[data-aw="query-pick"][data-field="${field}"]`)?.focus();
+                render(); node.querySelector(`[data-aw="query-pick"][data-field="${CSS.escape(field)}"]`)?.focus({ preventScroll: true });
               }
               return;
             }
@@ -3691,9 +3920,9 @@
           })().catch(error => reportFailure(error, node.querySelector(".aw-error")));
         });
       }, actions: [...(flow.previewable(working) ? [{ id: "test", label: testLabel }] : []), { id: "cancel", label: tr("common_cancel", "取消") }, { id: "save", label: tr("common_confirm", "确定"), primary: true }],
-      onAction: async (action, node) => {
+      onAction: async action => {
         if (action === "test") {
-          void runPreview().catch(error => { focusQueryIssue(error); reportFailure(error, node.querySelector(".aw-error")); });
+          void runPreview().catch(showParameterError);
           return false;
         }
         if (action !== "save") return true;
@@ -3707,13 +3936,7 @@
           snapshot(editor); Object.assign(editor.draft, clean); return true;
         }
         catch (error) {
-          focusQueryIssue(error);
-          const target = node.querySelector(".aw-error");
-          if (insertionOwner) {
-            if (error.code !== "WORKFLOW_CONFIG_INVALID") view().reportFailure(error, null);
-            target.textContent = view().validationCaption(error);
-            markParameterInsertionError(error);
-          } else reportFailure(error, target);
+          showParameterError(error, true);
           return false;
         }
       },
@@ -4249,6 +4472,7 @@
     if (!trigger.enabled) throw new Error(tr("workflow_ui_enable_the_manual_trigger_first", "请先启用手动触发器"));
     const workspace = { variables: [], literalOnly: true, compactTypes: true };
     const workflow = state.bundle.workflows.find(item => item.id === trigger.workflowId);
+    if (workflow?.paused === true) throw new Error(tr("workflow_ui_workflow_paused", "工作流已停用"));
     const parameters = workflow?.inputParameters;
     const values = parameters ? parameters.map(({ name, type, variableId: key }) => {
       const binding = flow.activeValue(trigger.inputs[key]);
@@ -4326,6 +4550,25 @@
       return workflow.name + " · " + tr("workflow_format_line", "第 $count$ 行", { count: line });
     });
   }
+  async function saveBuiltinDefinition(state, section, original, edited) {
+    const next = flow.clone(state.bundle), items = next[section];
+    const index = items.findIndex(item => item.id === original.id);
+    if (JSON.stringify(model.canonicalConfig(items[index])) !== JSON.stringify(model.canonicalConfig(original)))
+      throw Object.assign(new Error(tr("workflow_builtin_conflict", "条目已在另一窗口修改，请重新打开后保存")), { code: "WORKFLOW_REVISION_CONFLICT" });
+    const existingIds = new Set(items.map(item => item.id));
+    const fork = model.forkBuiltinDefinition(next, section, index, edited);
+    let saved, warning;
+    try { saved = await save(state, next, { section, id: fork.id }); }
+    catch (error) {
+      if (error.code !== "WORKFLOW_SAVED_SYNC_FAILED" || !error.savedWorkflow) throw error;
+      saved = error.savedWorkflow;
+      warning = error;
+    }
+    const copy = saved[section].find(item => !existingIds.has(item.id));
+    if (!copy) throw new Error(tr("workflow_builtin_copy_missing", "保存结果中找不到新的用户条目"));
+    return { copy, warning };
+  }
+
   async function saveToolDefinition(state, tool, { confirmed = false, imported = false, bundle = state.bundle } = {}) {
     const next = flow.clone(bundle);
     next.tools ??= [];
@@ -4369,6 +4612,7 @@
       return;
     }
     const existing = (bundle.tools || []).find(item => item.id === tool.id);
+    const factory = model.isPresetId("tools", tool.id);
     const refs = toolReferences(bundle, tool.id);
     const { sites, providers } = await toolPreview(tool, bundle);
     const details = [tool.name, tool.description, ...dependencyDetails, ...sites,
@@ -4380,7 +4624,8 @@
     const answer = await state.ctx.dialog(state.shadow, {
       title: importLabel, message: details.join("\n"),
       actions: [{ id: "cancel", label: tr("common_cancel", "取消") },
-        ...(existing ? [{ id: "update", label: tr("workflow_tool_update", "更新工具") },
+        ...(factory ? [{ id: "copy", label: tr("workflow_tool_import_copy", "另存副本"), primary: true }]
+          : existing ? [{ id: "update", label: tr("workflow_tool_update", "更新工具") },
           { id: "copy", label: tr("workflow_tool_import_copy", "另存副本"), primary: true }] :
           [{ id: "import", label: importLabel, primary: true }])],
     });
@@ -4388,8 +4633,10 @@
     if (answer === "copy") {
       tool.id = model.newTool(tool.name).id;
       tool.name = tools.copyName(tool.name);
+      delete tool.presetVersion;
     }
     tool.enabled = false;
+    delete tool.chatEnabled;
     await saveToolDefinition(state, tool, { confirmed: true, imported: answer !== "copy", bundle });
   }
   async function editToolCredential(state, tool) {
@@ -4442,26 +4689,53 @@
       },
     });
   }
-  function toolList(bundle, inLibrary = false) {
-    const library = (inLibrary ? bundle.libraries : bundle.tools) ?? [];
+  const builtinDeleteReason = () => tr("workflow_builtin_delete_locked", "内置条目不可删除，可停用");
+  const builtinBadge = () => ` <span class="aw-name-badge">${esc(tr("workflow_builtin_badge", "内置"))}</span>`;
+  function lockedIcon(label, name, reason) {
+    return iconButton("", label, name, `aria-disabled="true" aria-description="${esc(reason)}"`, reason);
+  }
+  function definitionToggle(action, name, enabled, system = false) {
+    const label = enabled ? system ? tr("ai_systemTool_pause", "暂停") : tr("common_disable", "停用") : tr("common_enable", "启用");
+    return iconButton(action, label + " " + name, enabled ? "circle-check" : "circle-off", `aria-pressed="${enabled}"`);
+  }
+  const definitionStatus = enabled => enabled ? tr("ai_systemTool_enabled", "已启用") : tr("common_disabled", "已停用");
+
+  function toolList({ bundle, presetPaths }, inLibrary = false, systemTools = []) {
+    const definitions = (inLibrary ? bundle.libraries : bundle.tools) ?? [];
+    const items = [...systemTools.map(tool => ({ tool, system: true })), ...definitions.map(tool => ({ tool, system: false }))];
     const prefix = inLibrary ? "library-" : "tool-";
     const importLabel = inLibrary ? tr("workflow_library_import", "导入自定义库") : tr("workflow_tool_import", "导入 AI 工具");
     const newLabel = inLibrary ? tr("workflow_library_new", "新建自定义库") : tr("workflow_tool_new", "新建 AI 工具");
     const editLabel = inLibrary ? tr("workflow_library_edit", "编辑自定义库") : tr("workflow_tool_edit", "编辑 AI 工具");
-    const count = inLibrary ? tr("workflow_library_count", "$count$ 个库项", { count: library.length }) : tr("workflow_tool_count", "$count$ 个 AI 工具", { count: library.length });
-    return `<div class="aw-toolbar"><span>${esc(count)}</span>
+    const count = inLibrary ? tr("workflow_library_count", "$count$ 个库项", { count: items.length }) : tr("workflow_tool_count", "$count$ 个 AI 工具", { count: items.length });
+    const lockedReason = tr("workflow_system_tool_readonly", "系统工具禁止修改");
+    return `<section aria-labelledby="aw-tool-list-heading"><div class="aw-toolbar"><strong id="aw-tool-list-heading">${esc(count)}</strong>
       <div class="aw-tools">${button(prefix + "import", importLabel)}${button(prefix + "new", newLabel, 'class="aw-primary"', "plus")}</div></div><div class="aw-list">
-      ${library.map(tool => `<div class="aw-card" data-id="${esc(tool.id)}"><div><strong>${esc(tool.name)}</strong>
-        ${view().itemSummary(inLibrary ? "" : [flow.isProviderToolId(tool.id) && tr("workflow_tool_builtin", "内置"),
-          tool.enabled ? tr("common_enable", "启用") : tr("common_disable", "停用")].filter(Boolean).join(" · "), tool.note)}</div>
-        <div class="aw-tools">
-          ${iconButton(prefix + "edit", editLabel + " " + tool.name, "pencil")}
-          ${!inLibrary && [...flow.walk(tool.steps, true)].some(node => node.keyHeader) ? iconButton("tool-key", tr("workflow_tool_credentials", "本机密钥") + " " + tool.name, "key") : ""}
-          ${inLibrary ? "" : iconButton("tool-toggle", (tool.enabled ? tr("common_disable", "停用") : tr("common_enable", "启用")) + " " + tool.name, tool.enabled ? "circle-check" : "circle-off", `aria-pressed="${tool.enabled}"`)}
-          ${iconButton(prefix + "copy", tr("common_copy", "复制") + " " + tool.name, "copy")}
-          ${iconButton(prefix + "export", tr("common_export", "导出") + " " + tool.name, "download")}
-          ${iconButton(prefix + "delete", tr("common_delete", "删除") + " " + tool.name, "trash")}
-        </div></div>`).join("")}</div>`;
+      ${items.map(({ tool, system }) => {
+        const builtin = !system && model.isBuiltinDefinition(inLibrary ? "libraries" : "tools", tool, presetPaths);
+        const enabled = system ? tool.enabled : model.definitionEnabled(tool);
+        const toolAction = (action, label, name) => {
+          const accessibleLabel = label + " " + tool.name;
+          if (system) return lockedIcon(accessibleLabel, name, lockedReason);
+          if (builtin && action === "delete") return lockedIcon(accessibleLabel, name, builtinDeleteReason());
+          return iconButton(prefix + action, accessibleLabel, name);
+        };
+        const status = system
+          ? (tool.enabled ? tr("ai_systemTool_enabled", "已启用") : tr("ai_systemTool_paused", "已暂停"))
+          : [definitionStatus(enabled),
+            tool.enabled && tool.chatEnabled && tr("workflow_tool_chat_enabled", "可在聊天中使用")].filter(Boolean).join(" · ");
+        const badge = system ? ` <span class="aw-name-badge">${esc(tr("workflow_system_tool_badge", "系统"))}</span>` : builtin ? builtinBadge() : "";
+        return `<div class="aw-card" ${system ? "data-system-tool" : "data-id"}="${esc(tool.id)}"><div><strong><span>${esc(tool.name)}</span>${badge}</strong>
+          ${view().itemSummary(status, system ? tool.description : tool.note)}</div>
+          <div class="aw-tools">
+            ${toolAction("edit", editLabel, "pencil")}
+            ${!inLibrary && !system && [...flow.walk(tool.steps, true)].some(node => node.keyHeader) ? iconButton("tool-key", tr("workflow_tool_credentials", "本机密钥") + " " + tool.name, "key") : ""}
+            ${definitionToggle(system ? "system-tool-toggle" : prefix + "toggle", tool.name, enabled, system)}
+            ${toolAction("copy", tr("common_copy", "复制"), "copy")}
+            ${toolAction("export", tr("common_export", "导出"), "download")}
+            ${toolAction("delete", tr("common_delete", "删除"), "trash")}
+          </div></div>`;
+      }).join("")}</div></section>`;
   }
   async function toolPageAction(state, action, id) {
     if (action === "tool-new") return editWorkflow(state, null, null, true);
@@ -4471,14 +4745,18 @@
     const tool = next.tools[index];
     if (action === "tool-edit") return editWorkflow(state, tool);
     if (action === "tool-key") return editToolCredential(state, tool);
-    if (action === "tool-export") return downloadJson({ type: "steam-buff-tool", schemaVersion: 1, tool }, tool.name, ".tool.json");
+    if (action === "tool-export")
+      return downloadJson(model.definitionPackage("tools", tool), tool.name, model.definitionFiles.tools.suffix);
     if (action === "tool-copy") {
       tool.id = model.newTool(tool.name).id;
       tool.name = tools.copyName(tool.name); tool.enabled = false; tool.revision = 1;
+      delete tool.presetVersion;
+      delete tool.chatEnabled;
       return saveToolDefinition(state, tool);
     }
     if (action === "tool-toggle") tool.enabled = !tool.enabled;
     else if (action === "tool-delete") {
+      if (model.isBuiltinDefinition("tools", tool, state.presetPaths)) throw new Error(builtinDeleteReason());
       const references = toolReferences(next, id).map(({ workflow }) => workflow.name);
       let message = tr("workflow_tool_delete_confirm", "将删除「$name$」。", { name: tool.name });
       if ([...flow.walk(tool.steps)].some(node => node.action === "http-request" && node.keyHeader))
@@ -4516,14 +4794,17 @@
     if (data?.type !== "steam-buff-library" || data.schemaVersion !== 1)
       throw new TypeError(tr("workflow_library_invalid_file", "自定义库文件类型或版本无效"));
     const library = model.validateLibrary(data.library);
-    const existing = state.bundle.libraries?.some(item => item.id === library.id);
+    const existing = state.bundle.libraries?.find(item => item.id === library.id);
+    const builtin = existing ? model.isBuiltinDefinition("libraries", existing, state.presetPaths)
+      : model.isBuiltinId("libraries", library.id, state.presetPaths);
     const { sites } = await toolPreview(library, state.bundle);
     const choice = await state.ctx.dialog(state.shadow, {
       title: tr("workflow_library_import", "导入自定义库"),
       message: [library.name, library.description, ...sites,
         ...(existing ? referencesText(libraryReferences(state.bundle, library.id)) : [])].filter(Boolean).join("\n"),
       actions: [{ id: "cancel", label: tr("common_cancel", "取消") },
-        ...(existing ? [{ id: "update", label: tr("workflow_library_update", "更新自定义库") },
+        ...(builtin ? [{ id: "copy", label: tr("workflow_tool_import_copy", "另存副本"), primary: true }]
+          : existing ? [{ id: "update", label: tr("workflow_library_update", "更新自定义库") },
           { id: "copy", label: tr("workflow_tool_import_copy", "另存副本"), primary: true }] :
           [{ id: "import", label: tr("workflow_library_import", "导入自定义库"), primary: true }])],
     });
@@ -4532,6 +4813,7 @@
       library.id = model.newLibrary(library.name).id;
       library.name = tools.copyName(library.name);
     }
+    if (choice !== "update") delete library.presetVersion;
     return saveLibraryDefinition(state, library, { imported: choice !== "copy" });
   }
   async function libraryPageAction(state, action, id) {
@@ -4541,13 +4823,20 @@
     if (index < 0) return;
     const library = next.libraries[index];
     if (action === "library-edit") return editWorkflow(state, library);
-    if (action === "library-export") return downloadJson({ type: "steam-buff-library", schemaVersion: 1, library }, library.name, ".library.json");
+    if (action === "library-export")
+      return downloadJson(model.definitionPackage("libraries", library), library.name, model.definitionFiles.libraries.suffix);
     if (action === "library-copy") {
       library.id = model.newLibrary(library.name).id; library.name = tools.copyName(library.name);
       library.revision = 1;
+      delete library.presetVersion;
       return saveLibraryDefinition(state, library);
     }
+    if (action === "library-toggle") {
+      model.setDefinitionEnabled("libraries", library, !model.definitionEnabled(library));
+      return save(state, next);
+    }
     if (action !== "library-delete") return;
+    if (model.isBuiltinDefinition("libraries", library, state.presetPaths)) throw new Error(builtinDeleteReason());
     const refs = libraryReferences(next, id);
     if (refs.length) {
       return state.ctx.dialog(state.shadow, { title: tr("workflow_library_in_use", "自定义库正在使用"),
@@ -4566,8 +4855,11 @@
       anchor = tip = lifetime = null;
     };
     const open = event => {
-      const note = event.target.closest(".aw-item-note");
-      if (!note || note === anchor || note.scrollWidth <= note.clientWidth) return;
+      const note = event.target.closest(".aw-item-note, .aw-card .aw-icon[aria-disabled=true][aria-description]");
+      if (!note || note === anchor) return;
+      const reason = note.getAttribute("aria-description");
+      // Disabled actions use their native title on hover and the existing tooltip on keyboard focus.
+      if (reason ? event.type !== "focusin" || !note.matches(":focus-visible") : note.scrollWidth <= note.clientWidth) return;
       close();
       anchor = note;
       tip = node.ownerDocument.createElement("div");
@@ -4575,7 +4867,7 @@
       tip.popover = "auto";
       tip.tabIndex = -1;
       tip.setAttribute("aria-hidden", "true");
-      tip.textContent = note.textContent;
+      tip.textContent = reason ?? note.textContent;
       note.closest("[data-aw-panel]").append(tip);
       tip.showPopover();
       const { left, top, bottom } = note.getBoundingClientRect();
@@ -4636,13 +4928,32 @@
         const detail = event.type === "schedule" ? scheduleLabel(event) :
           event.type === "installed" ? installStages().find(([id]) => id === event.phase)?.[1] : gameEvents[event.type];
         const label = [triggerModes[triggerMode(event.type)], detail].filter(Boolean).join(" · ");
-        return `<div class="aw-card" data-id="${esc(trigger.id)}"><div><strong>${esc(trigger.name)}</strong>${view().itemSummary(label + " → " + (workflow?.name || tr("workflow_ui_missing_reference", "引用已失效：") + trigger.workflowId), trigger.note)}</div><div class="aw-tools">${trigger.event.type === "manual" ? iconButton("trigger-run", tr("workflow_ui_run", "运行") + " " + trigger.name, "player-play", trigger.enabled ? "" : "disabled") : ""}${iconButton("trigger-toggle", (trigger.enabled ? tr("common_disable", "停用") + " " : tr("common_enable", "启用") + " ") + trigger.name, trigger.enabled ? "circle-check" : "circle-off", `aria-pressed="${trigger.enabled}"`)}${iconButton("trigger-edit", tr("store_titleCustomName_edit", "编辑") + " " + trigger.name, "pencil")}${iconButton("trigger-delete", tr("common_delete", "删除") + " " + trigger.name, "trash")}</div></div>`;
+        const paused = workflow?.paused === true ? tr("workflow_ui_workflow_paused", "工作流已停用") : "";
+        const runLabel = tr("workflow_ui_run", "运行") + " " + trigger.name;
+        const run = event.type !== "manual" ? "" : paused ? lockedIcon(runLabel, "player-play", paused)
+          : iconButton("trigger-run", runLabel, "player-play", trigger.enabled ? "" : "disabled");
+        const reference = workflow?.name || tr("workflow_ui_missing_reference", "引用已失效：") + trigger.workflowId;
+        const status = [label + " → " + reference, paused].filter(Boolean).join(" · ");
+        return `<div class="aw-card" data-id="${esc(trigger.id)}"><div><strong>${esc(trigger.name)}</strong>${view().itemSummary(status, trigger.note)}</div><div class="aw-tools">${run}${definitionToggle("trigger-toggle", trigger.name, trigger.enabled)}${iconButton("trigger-edit", tr("store_titleCustomName_edit", "编辑") + " " + trigger.name, "pencil")}${iconButton("trigger-delete", tr("common_delete", "删除") + " " + trigger.name, "trash")}</div></div>`;
       }).join("")}</div>` : `<div class="aw-empty">${esc(tr("workflow_ui_no_triggers_yet", "暂无触发器"))}</div>`);
     else if (tab === "workflows") content = `<div class="aw-toolbar"><span>${esc(tr("workflow_format_workflows", "$count$ 个工作流", { count: bundle.workflows.length }))}</span><div class="aw-tools">${button("workflow-import", tr("workflow_ui_import_workflow", "导入工作流"))}${button("workflow-new", tr("workflow_ui_new_workflow", "新建工作流"), 'class="aw-primary"', "plus")}</div></div>` +
-      (bundle.workflows.length ? `<div class="aw-list">${bundle.workflows.map(workflow => `<div class="aw-card" data-id="${esc(workflow.id)}"><div><strong>${esc(workflow.name)}</strong>${view().itemSummary(tr("workflow_format_action_triggers", "$actions$ 条指令 · $count$ 个触发器引用", { actions: [...flow.walk(workflow.steps)].length, count: bundle.triggers.filter(item => item.workflowId === workflow.id).length }), workflow.note)}</div><div class="aw-tools">${iconButton("workflow-edit", tr("store_titleCustomName_edit", "编辑") + " " + workflow.name, "pencil")}${iconButton("workflow-copy", tr("common_copy", "复制") + " " + workflow.name, "copy")}${iconButton("workflow-export", tr("common_export", "导出") + " " + workflow.name, "download")}${iconButton("workflow-delete", tr("common_delete", "删除") + " " + workflow.name, "trash")}</div></div>`).join("")}</div>` : `<div class="aw-empty">${esc(tr("workflow_ui_no_workflows_yet", "暂无工作流"))}</div>`);
+      (bundle.workflows.length ? `<div class="aw-list">${bundle.workflows.map(workflow => {
+        const builtin = model.isBuiltinDefinition("workflows", workflow, state.presetPaths), enabled = model.definitionEnabled(workflow);
+        const details = tr("workflow_format_action_triggers", "$actions$ 条指令 · $count$ 个触发器引用", {
+          actions: [...flow.walk(workflow.steps)].length, count: bundle.triggers.filter(item => item.workflowId === workflow.id).length,
+        });
+        const deleteLabel = tr("common_delete", "删除") + " " + workflow.name;
+        const remove = builtin ? lockedIcon(deleteLabel, "trash", builtinDeleteReason()) : iconButton("workflow-delete", deleteLabel, "trash");
+        return `<div class="aw-card" data-id="${esc(workflow.id)}"><div><strong><span>${esc(workflow.name)}</span>${builtin ? builtinBadge() : ""}</strong>
+          ${view().itemSummary(definitionStatus(enabled) + " · " + details, workflow.note)}</div><div class="aw-tools">
+          ${iconButton("workflow-edit", tr("store_titleCustomName_edit", "编辑") + " " + workflow.name, "pencil")}
+          ${definitionToggle("workflow-toggle", workflow.name, enabled)}
+          ${iconButton("workflow-copy", tr("common_copy", "复制") + " " + workflow.name, "copy")}
+          ${iconButton("workflow-export", tr("common_export", "导出") + " " + workflow.name, "download")}${remove}</div></div>`;
+      }).join("")}</div>` : `<div class="aw-empty">${esc(tr("workflow_ui_no_workflows_yet", "暂无工作流"))}</div>`);
     else if (tab === "prompts") content = view().promptsHtml(bundle);
-    else if (tab === "tools") content = toolList(bundle);
-    else if (tab === "libraries") content = toolList(bundle, true);
+    else if (tab === "tools") content = toolList(state, false, state.systemTools);
+    else if (tab === "libraries") content = toolList(state, true);
     else if (tab === "site-permissions") {
       content = `<div class="aw-toolbar"><span>${esc(tr("workflow_site_grants", "已授权站点"))}</span>${button("site-add", tr("workflow_site_add", "新增域名"), 'class="aw-primary"', "plus")}</div>` +
         (state.sites ? state.sites.length ? `<div class="aw-list">${state.sites.map(pattern =>
@@ -4693,9 +5004,10 @@
       const tab = control.dataset.tab, request = ++state.tabRequest;
       if (state.tab === tab) return;
       if (tab === "tools") {
-        const latest = await state.ctx.storage.getWorkflow();
+        const [latest, systemTools] = await Promise.all([state.ctx.storage.getWorkflow(), root.STSystemTools.list()]);
         if (request !== state.tabRequest || !state.node.isConnected) return;
         if (latest.epoch !== state.bundle.epoch || latest.revision >= state.bundle.revision) state.bundle = latest;
+        state.systemTools = systemTools;
       }
       state.tab = tab;
       if (state.tab === "history") await history(state);
@@ -4715,6 +5027,17 @@
         const result = await view().rpc("remove-site-permission", { pattern: id });
         state.sites = result.removable;
         if (state.tab === "site-permissions") renderPage(state);
+      }
+      return;
+    }
+    if (action === "system-tool-toggle") {
+      const systemId = control.closest("[data-system-tool]").dataset.systemTool;
+      const tool = state.systemTools.find(item => item.id === systemId);
+      if (!tool) throw new Error("系统 AI 工具不存在");
+      tool.enabled = await root.STSystemTools.setEnabled(tool.id, !tool.enabled);
+      if (state.tab === "tools" && state.node.isConnected) {
+        renderPage(state);
+        state.node.querySelector(`[data-system-tool="${CSS.escape(tool.id)}"] [data-aw="system-tool-toggle"]`)?.focus({ preventScroll: true });
       }
       return;
     }
@@ -4762,9 +5085,11 @@
       copied.id = flow.numericId("wf-", next.workflows);
       copied.name = tools.copyName(item.name);
       copied.revision = 1;
+      delete copied.presetVersion;
       next.workflows.push(copied);
       return save(state, next, { section, id: copied.id });
     }
+    else if (action === "workflow-toggle") model.setDefinitionEnabled(section, item, !model.definitionEnabled(item));
     else if (action === "trigger-toggle") {
       if (!item.enabled) {
         const workflow = next.workflows.find(row => row.id === item.workflowId);
@@ -4782,6 +5107,7 @@
     }
     else if (action.endsWith("-delete")) {
       const workflow = section === "workflows";
+      if (workflow && model.isBuiltinDefinition(section, item, state.presetPaths)) throw new Error(builtinDeleteReason());
       const title = workflow ? tr("workflow_ui_delete_workflow", "删除工作流") : tr("workflow_ui_delete_trigger", "删除触发器");
       const references = workflow ? next.triggers.filter(trigger => trigger.workflowId === id).map(trigger => trigger.name) : [];
       if (!await confirmDelete(state, title,
@@ -4793,12 +5119,13 @@
   }
   async function mount(node, shadow, ctx) {
     let bundle, configError;
+    const { paths: presetPaths } = await model.loadPresetCatalog();
     try { bundle = await ctx.storage.getWorkflow(); }
     catch (error) {
       if (error.code !== "WORKFLOW_CONFIG_INVALID") throw error;
       configError = error;
     }
-    const state = { node, shadow, ctx, tab: "workflows", tabRequest: 0, bundle, jobs: [], next: null, historyRequest: 0, historyLoading: false };
+    const state = { node, shadow, ctx, tab: "workflows", tabRequest: 0, bundle, presetPaths, systemTools: [], jobs: [], next: null, historyRequest: 0, historyLoading: false };
     if (!node.isConnected) return;
     pageStates.set(node, state);
     state.render = () => renderPage(state);
@@ -4846,6 +5173,7 @@
     if (before.length === after.length && before.every((tool, i) =>
       tool.id === after[i].id && tool.revision === after[i].revision && tool.executionId === after[i].executionId &&
       tool.name === after[i].name && tool.enabled === after[i].enabled && tool.note === after[i].note &&
+      tool.chatEnabled === after[i].chatEnabled &&
       JSON.stringify(tool.entryRow) === JSON.stringify(after[i].entryRow) &&
       JSON.stringify(tool.entryGroups) === JSON.stringify(after[i].entryGroups))) return;
     state.bundle = model.normalize(bundle, { structureOnly: true });

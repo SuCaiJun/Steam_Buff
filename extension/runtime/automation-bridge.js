@@ -11,7 +11,7 @@
 ((root) => {
   "use strict";
   root.STAutomationBridge?.stop();
-  const SOURCE = "steam-buff-automation-v1",
+  const SOURCE = root.STConfig.nativeAutomation.channel,
     NATIVE = "STEAM_AUTOMATION_NATIVE";
   let active = false,
     nativeConnection = null,

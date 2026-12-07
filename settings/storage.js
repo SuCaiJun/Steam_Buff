@@ -512,7 +512,7 @@
       return false;
     }
 
-    const ok = await put(data, diagnostics);
+    const ok = await writePanelConfig("st.settings.features", data, diagnostics, () => getAll({ strict: true }));
     logSave("features", ok, { count: Object.keys(data).length });
     return ok;
   }
@@ -525,7 +525,8 @@
       : Boolean(enabled);
     const operationId = String(diagnostics?.operationId || "");
     try {
-      const ok = await put({ [key(id)]: value }, { ...diagnostics, operationId });
+      const ok = await writePanelConfig("st.settings.features", { [key(id)]: value },
+        { ...diagnostics, operationId }, () => getAll({ strict: true }));
       log[ok ? "info" : "warn"](ok ? "setting-toggle-success" : "setting-save-failed", ok ? "设置开关已保存" : "设置开关保存失败", {
         operationId,
         featureId: id,
@@ -771,7 +772,9 @@
   }
 
   async function configureAi(action, value, diagnostics = {}) {
-    const message = { type: "AUTOMATION", action, value, operationId: diagnostics.operationId };
+    const message = { type: "AUTOMATION", action, value, operationId: diagnostics.operationId,
+      ...(diagnostics.registryOnly === true && { registryOnly: true }),
+      ...(diagnostics.returnValues === true && { returnValues: true }) };
     if (globalThis.STBackgroundAutomation) return globalThis.STBackgroundAutomation.configureAi(message, diagnostics);
     const response = await globalThis.STMessageBus.request(message, { timeoutMs: 120000, logFailures: false });
     if (response?.success !== true) throw Object.assign(new Error(response?.error || "AI 与翻译设置保存失败"), { code: response?.errorCode });
@@ -779,12 +782,20 @@
   }
 
   async function setTranslate(values, diagnostics = {}) {
-    await configureAi("save-translate", values, diagnostics);
-    return true;
+    const saved = await configureAi("save-translate", values, diagnostics);
+    return diagnostics.returnValues === true ? saved : true;
   }
 
   function setChatPreferences(values, diagnostics = {}) {
     return configureAi("save-chat-preferences", values, diagnostics);
+  }
+
+  function setAiPreferences(values, diagnostics = {}) {
+    return configureAi("save-ai-preferences", values, diagnostics);
+  }
+
+  function setTaskBinding(scene, values, diagnostics = {}) {
+    return configureAi("save-task-binding", { scene, values }, diagnostics);
   }
 
   async function getReviewFilter() {
@@ -810,6 +821,29 @@
     }
 
     return out;
+  }
+
+  // 设置文档和后台恢复同属扩展源。比较与写入在同一个锁内完成。
+  function withPanelLock(lock, write) {
+    return globalThis.location?.protocol === "chrome-extension:"
+      ? globalThis.navigator.locks.request(lock, write)
+      : write();
+  }
+
+  function checkPanelExpected(current, expected, discloseCurrent = false) {
+    if (Object.entries(expected).some(([id, value]) => {
+      const actual = id.split(".").reduce((entry, key) => entry?.[key], current);
+      return JSON.stringify(typeof actual === "number" ? Number(value) : value) !== JSON.stringify(actual);
+    })) throw Object.assign(new Error("设置已在另一处更新"), {
+      code: "SETTINGS_CHANGED", ...(discloseCurrent && { current }),
+    });
+  }
+
+  function writePanelConfig(lock, data, diagnostics, read) {
+    return withPanelLock(lock, async () => {
+      if (diagnostics.expected !== undefined) checkPanelExpected(await read(), diagnostics.expected, true);
+      return put(data, diagnostics);
+    });
   }
 
   async function setReviewFilter(values, diagnostics = {}) {
@@ -838,7 +872,7 @@
       return false;
     }
 
-    const ok = await put(data, diagnostics);
+    const ok = await writePanelConfig(REVIEW_FILTER_PREFIX, data, diagnostics, getReviewFilter);
     logSave("review-filter", ok, { ...failureOperationMeta(ok, diagnostics), count: Object.keys(data).length });
     return ok;
   }
@@ -862,10 +896,12 @@
     const data = {};
 
     for (const id of Object.keys(searchSuggestionDefaults())) {
+      if (diagnostics.partial && !Object.hasOwn(values, id)) continue;
       data[searchSuggestionKey(id)] = next[id];
     }
 
-    const ok = await put(data, diagnostics);
+    const ok = await writePanelConfig(SEARCH_SUGGESTION_PREFIX, data, diagnostics,
+      () => getSearchSuggestions({ strict: true }));
     logSave("search-suggestions", ok, { ...failureOperationMeta(ok, diagnostics), count: Object.keys(data).length });
     return ok ? next : false;
   }
@@ -918,13 +954,13 @@
   }
 
   /** 三处关联配置在后台串行校验后一次写入，避免迁移或导入留下悬空引用 */
-  async function writeAiSettings({ ai, translate, workflow, familyFeature, setupLocale, gameLinks, finishPendingConnection, toolCredentials, chatPromptId, aiSearch }, diagnostics = {}) {
+  async function writeAiSettings({ ai, aiPreferences, translate, workflow, familyFeature, setupLocale, gameLinks, finishPendingConnection, toolCredentials, chatPromptId, aiSearch }, diagnostics = {}) {
     const data = translate ? translatePatch(translate) : {};
+    let flags = aiPreferences;
     if (ai) {
       const model = globalThis.STAI;
       const { enabled, aiConcurrency, ...registry } = model.serviceSettings(ai);
-      if (typeof enabled === "boolean") data[aiKey("enabled")] = enabled;
-      if (typeof aiConcurrency === "number") data[aiKey("aiConcurrency")] = aiConcurrency;
+      if (!diagnostics.registryOnly) flags = { enabled, aiConcurrency };
       const existing = diagnostics.onboardingOnly
         ? await get([SETUP_KEY, model.SERVICES_KEY, model.ONBOARDING_CONNECTION_KEY], { strict: true }) : null;
       if (existing && !existing[SETUP_KEY] && !Object.hasOwn(existing, model.SERVICES_KEY)) {
@@ -940,6 +976,8 @@
         data[model.SERVICES_KEY] = registry;
       }
     }
+    if (typeof flags?.enabled === "boolean") data[aiKey("enabled")] = flags.enabled;
+    if (typeof flags?.aiConcurrency === "number") data[aiKey("aiConcurrency")] = flags.aiConcurrency;
     if (finishPendingConnection) data[globalThis.STAI.ONBOARDING_CONNECTION_KEY] = null;
     if (workflow) data[globalThis.STAutomation.KEY] = workflow;
     if (toolCredentials) data[globalThis.STAutomation.TOOL_CREDENTIALS_KEY] = toolCredentials;
@@ -1008,7 +1046,18 @@
   }
 
   /** 未编辑的 ITAD 密钥可省略写入，已编辑的密钥可在写入前校验原值 */
-  async function setThirdPartyServices(values, diagnostics = {}) {
+  function setThirdPartyServices(values, diagnostics = {}) {
+    return withPanelLock(STORE_PRICE_CHART_KEY, () => saveThirdPartyServices(values, diagnostics));
+  }
+
+  async function saveThirdPartyServices(values, diagnostics) {
+    const patch = diagnostics.partialServices;
+    if (patch) {
+      const current = await getThirdPartyServices({ strict: true });
+      checkPanelExpected(current, diagnostics.expected);
+      values = { ...current, ...patch, isthereanydeal: { ...current.isthereanydeal, ...patch.isthereanydeal },
+        routes: { ...current.routes, ...patch.routes } };
+    }
     const steamKey = values?.steamWebApiKey;
     const keyData = steamKey === undefined ? {} : steamWebApiKeyData(steamKey);
     const currentChart = await getStorePriceChart({ strict: true });
@@ -1070,10 +1119,20 @@
     return ok ? next : false;
   }
 
-  async function setStorePriceChartSettings(values = {}, diagnostics = {}) {
+  function setStorePriceChartSettings(values = {}, diagnostics = {}) {
+    return withPanelLock(STORE_PRICE_CHART_KEY, () => saveStorePriceChartSettings(values, diagnostics));
+  }
+
+  async function saveStorePriceChartSettings(values, diagnostics) {
     const preserveItadKey = diagnostics.preserveItadKey === true;
-    const current = preserveItadKey || !values.thirdPartyServices ? await getThirdPartyServices({ strict: true }) : null;
-    const rawServices = values.thirdPartyServices || current;
+    const current = preserveItadKey || diagnostics.expected || !values.thirdPartyServices ? await getThirdPartyServices({ strict: true }) : null;
+    if (diagnostics.expected) {
+      const chart = await getStorePriceChart({ strict: true });
+      checkPanelExpected({ chart, country: current.isthereanydeal.country, shops: current.isthereanydeal.shops }, diagnostics.expected);
+    }
+    const rawServices = diagnostics.expected ? {
+      ...current, isthereanydeal: { ...current.isthereanydeal, ...values.thirdPartyServices?.isthereanydeal },
+    } : values.thirdPartyServices || current;
     const mainCountry = rawServices?.isthereanydeal?.country === "auto"
       ? "CN"
       : rawServices?.isthereanydeal?.country;
@@ -1129,6 +1188,14 @@
     const key = globalThis.STConfig.automationConfigKey;
     const data = await get([key], { strict: true });
     return globalThis.STAI.chatToolsFromWorkflow(data[key]);
+  }
+
+  /** 目录查询只投影已保存的工具摘要和可用状态，完整指令按命中加载 */
+  async function getChatToolDirectory() {
+    const key = globalThis.STConfig.automationConfigKey;
+    const data = await get([key], { strict: true });
+    return (data[key]?.tools ?? []).map(({ id, name, description, enabled, chatEnabled, revision, executionId }) =>
+      ({ id, name, description, enabled, chatEnabled, revision, executionId }));
   }
 
   function chatPromptId(data) {
@@ -1230,7 +1297,7 @@
     const saved = next.items.some(item => !Object.hasOwn(item, "name"))
       ? model.seedNames(next, await templateLanguage(diagnostics.templateLocale ?? await getUiLocale({ strict: true })))
       : next;
-    return await put({ [GAME_LINKS_KEY]: saved }, diagnostics) ? saved : false;
+    return await writePanelConfig(GAME_LINKS_KEY, { [GAME_LINKS_KEY]: saved }, diagnostics, getGameLinks) ? saved : false;
   }
 
   async function getWorkflow({ reset = false } = {}) {
@@ -1269,14 +1336,19 @@
     };
   }
 
-  async function initializeWorkflow({ complete = false, previousVersion } = {}) {
+  async function initializeWorkflow({ complete = false, previousVersion, reconcilePresets } = {}) {
     const model = globalThis.STAutomation, aiConfig = globalThis.STAI, family = globalThis.STFamilyLibrary;
     const defaults = aiConfig.translationDefaults(), familyFeatureKey = key("family-library-owned-marker");
     const installedVersionKey = globalThis.STLifecyclePromptContract.installedVersionKey;
     const legacyKeys = aiConfig.V222_CONNECTION_FIELDS.map(aiKey);
     const stored = await get([SETUP_KEY, UI_LOCALE_KEY, GAME_LINKS_KEY, transKey("aiTarget"), transKey("to"), model.KEY, familyFeatureKey, installedVersionKey, ...Object.values(family.SETTINGS_KEYS),
       ...aiConfig.SETTINGS_KEYS, ...legacyKeys, ...Object.keys(defaults).map(transKey)], { strict: true });
-    if (stored[SETUP_KEY]) return true;
+    const storedWorkflow = stored[model.KEY];
+    const checkPresets = () => storedWorkflow && reconcilePresets?.(storedWorkflow, previousVersion || stored[installedVersionKey]);
+    if (stored[SETUP_KEY]) {
+      await checkPresets();
+      return true;
+    }
     const hasRegistry = Object.hasOwn(stored, aiConfig.SERVICES_KEY);
     const flags = aiConfig.flagsFromStorage(stored);
     const pending = stored[aiConfig.ONBOARDING_CONNECTION_KEY];
@@ -1317,15 +1389,18 @@
     if (complete && workflow && !alreadyInstalled && !legacy && !familySettings && !Object.hasOwn(stored, transKey("to")) && !Object.hasOwn(stored, transKey("aiTarget")))
       translate.aiTarget = "display";
     await writeAiSettings({ workflow, ai, translate, gameLinks, setupLocale: locale, finishPendingConnection: pendingConnection }, { reason: "initialize-workflow" });
+    await checkPresets();
     if (legacy) log.info("ai-v222-config-migrated", "2.2.2 AI 连接已迁移到默认服务");
     return true;
   }
 
   async function setWorkflow(values, diagnostics = {}) {
-    const next = globalThis.STAutomation.normalize(values, { structureOnly: diagnostics.replaceWorkflow !== true });
+    const model = globalThis.STAutomation;
+    const next = diagnostics.replaceWorkflow === true ? model.normalizeBackup(values) : model.normalize(values, { structureOnly: true });
     const { promptDeletion, creation } = diagnostics;
     if (globalThis.STBackgroundAutomation)
       return globalThis.STBackgroundAutomation.saveConfig(next, {
+        ...diagnostics,
         operationId: diagnostics.operationId,
         replace: diagnostics.replaceWorkflow === true,
         promptDeletion, creation,
@@ -1343,6 +1418,7 @@
     if (response?.success !== true) {
       const error = new Error(response?.error || "自动化配置保存失败");
       if (response?.errorCode) error.code = response.errorCode;
+      if (error.code === "WORKFLOW_SAVED_SYNC_FAILED" && response.savedWorkflow) error.savedWorkflow = response.savedWorkflow;
       throw error;
     }
     if (response.value.steamPending) diagnostics.onSteamPending?.();
@@ -1368,9 +1444,11 @@
     normalizeMembership,
     getMembership,
     setMembership,
+    TRANS_PREFIX,
     getTranslate,
     getAiTargetLanguage,
     setTranslate,
+    REVIEW_FILTER_PREFIX,
     getReviewFilter,
     setReviewFilter,
     SEARCH_SUGGESTION_PREFIX,
@@ -1382,12 +1460,16 @@
     getAiFlags,
     waitForAiSettings,
     getChatTools,
+    getChatToolDirectory,
     getChatConfiguration,
     getChatPromptId,
     setChatPreferences,
+    setAiPreferences,
+    setTaskBinding,
     setAi,
     setAiSearch,
     writeAiSettings,
+    THIRD_PARTY_SERVICES_PREFIX,
     getThirdPartyServices,
     getSteamWebApiKey,
     hasSteamWebApiKey,
@@ -1398,9 +1480,11 @@
     normalizeThirdPartyServices,
     STORE_PRICE_CHART_KEY,
     normalizeStorePriceChart,
+    normalizeStorePriceChartSettings,
     getStorePriceChart,
     setStorePriceChart,
     setStorePriceChartSettings,
+    GAME_LINKS_KEY,
     getGameLinks,
     setGameLinks,
     getWorkflow,

@@ -21,7 +21,7 @@
   /** 渲染单选候选框。候选可用 group 的 id 和 label 指定分组，搜索字段仍由调用方提供 */
   function searchComboHtml(items, { id, label, text = "", value = "", placeholder = "", expandLabel, emptyLabel,
     modal = false, fixed = null, restoreOnClose = false, action = false, listLabel = label, listClass = "",
-    optionClass = "", renderOption }) {
+    optionClass = "", matchAllTerms = false, renderOption }) {
     if (fixed && !/^data-[a-z-]+$/.test(fixed.attribute)) throw new TypeError("下拉框字段标识无效");
     const { esc, escAttr } = globalThis.STHtml;
     const listId = id + "-options";
@@ -44,7 +44,7 @@
       `<div role="group" aria-label="${escAttr(label)}" data-st-combo-group>
         <div class="st-search-combo__group-label" aria-hidden="true">${esc(label)}</div>${rows.join("")}</div>`).join("");
     return `
-      <div class="st-search-combo" data-st-combo${action ? " data-st-combo-action" : ""}>
+      <div class="st-search-combo" data-st-combo${action ? " data-st-combo-action" : ""}${matchAllTerms ? " data-st-combo-match-terms" : ""}>
         <div class="st-search-combo__control">
           <input type="${action ? "search" : "text"}" id="${escAttr(id)}" role="combobox" aria-label="${escAttr(label)}"
             ${fixed ? `readonly data-st-combo-fixed ${fixed.attribute}="${escAttr(fixed.key)}"` : 'aria-autocomplete="list"'} aria-expanded="false" aria-controls="${escAttr(listId)}"
@@ -112,10 +112,12 @@
 
   function filterCombo(combo, input, query = "") {
     const search = query.trim().toLowerCase();
+    const terms = combo.hasAttribute("data-st-combo-match-terms") ? search.split(/\s+/) : [search];
     let hasMatches = false;
     let first, selected;
     for (const option of combo.querySelectorAll(comboOptionSelector)) {
-      option.hidden = !option.dataset.stComboSearch.toLowerCase().includes(search);
+      const text = option.dataset.stComboSearch.toLowerCase();
+      option.hidden = !terms.every(term => text.includes(term));
       option.setAttribute("aria-selected", String(option.dataset.stComboOption === input.dataset.stComboValue));
       if (!option.hidden) {
         hasMatches = true;

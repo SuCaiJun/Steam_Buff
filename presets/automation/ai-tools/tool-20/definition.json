@@ -3,120 +3,118 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
     {
-      "name": "steamId",
+      "name": "operation",
       "type": "string",
       "required": true,
-      "description": "$text:.parameters.steamId",
-      "variableId": "var-steamId"
-    },
-    {
-      "name": "term",
-      "type": "string",
-      "required": false,
-      "description": "$text:.parameters.term",
-      "variableId": "var-term"
-    },
-    {
-      "name": "sortBy",
-      "type": "string",
-      "required": false,
-      "description": "$text:.parameters.sortBy",
-      "variableId": "var-sortBy"
-    },
-    {
-      "name": "start",
-      "type": "integer",
-      "required": false,
-      "description": "$text:.parameters.start",
-      "variableId": "var-start"
-    },
-    {
-      "name": "limit",
-      "type": "integer",
-      "required": false,
-      "description": "$text:.parameters.limit",
-      "variableId": "var-limit"
+      "description": "$text:.parameters.operation",
+      "variableId": "var-operation"
     }
   ],
   "variables": [
     {
-      "id": "var-steamId",
-      "name": "steamId",
+      "id": "var-operation",
+      "name": "$text:.variables.operation",
       "type": "text"
     },
     {
-      "id": "var-term",
-      "name": "term",
-      "type": "text"
+      "id": "var-result-preview",
+      "name": "$text:.preview.variables.result",
+      "type": "object"
     },
     {
-      "id": "var-sortBy",
-      "name": "sortBy",
-      "type": "text"
-    },
-    {
-      "id": "var-start",
-      "name": "start",
-      "type": "number"
-    },
-    {
-      "id": "var-limit",
-      "name": "limit",
-      "type": "number"
-    },
-    {
-      "id": "var-result",
-      "name": "$text:.variables.result",
+      "id": "var-result-open",
+      "name": "$text:.open.variables.result",
       "type": "object"
     }
   ],
   "steps": [
     {
-      "id": "step-query",
-      "kind": "action",
-      "action": "steam-friend-library",
-      "steamId": {
-        "source": "variable",
-        "id": "var-steamId",
-        "path": []
-      },
-      "term": {
-        "source": "variable",
-        "id": "var-term",
-        "path": []
-      },
-      "sortBy": {
-        "source": "variable",
-        "id": "var-sortBy",
-        "path": []
-      },
-      "start": {
-        "source": "variable",
-        "id": "var-start",
-        "path": []
-      },
-      "limit": {
-        "source": "variable",
-        "id": "var-limit",
-        "path": []
-      },
-      "output": "var-result"
-    },
-    {
-      "id": "step-return",
-      "kind": "action",
-      "action": "tool-return",
-      "value": {
-        "source": "variable",
-        "id": "var-result",
-        "path": []
-      }
+      "id": "step-operation-dispatch",
+      "kind": "if",
+      "branches": [
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "preview"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-preview",
+              "kind": "action",
+              "action": "steam-checkout-preview",
+              "output": "var-result-preview"
+            },
+            {
+              "id": "step-return-preview",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-preview",
+                "path": []
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "open"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-open",
+              "kind": "action",
+              "action": "steam-wallet-checkout",
+              "output": "var-result-open"
+            },
+            {
+              "id": "step-return-open",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-open",
+                "path": []
+              }
+            }
+          ]
+        }
+      ],
+      "otherwise": [
+        {
+          "id": "step-invalid-operation",
+          "kind": "action",
+          "action": "raise",
+          "value": {
+            "literal": {
+              "code": "CHAT_TOOL_INVALID",
+              "message": "$text:.error.operation"
+            }
+          }
+        }
+      ]
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-20",
+  "presetVersion": 1
 }

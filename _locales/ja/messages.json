@@ -1,9 +1,835 @@
 {
+  "settings_account_benefits_title": {
+    "message": "寄付特典"
+  },
+  "settings_account_benefits_intro": {
+    "message": "独立した名前とゲームメモの上限は、それぞれ各ページで共通です。ストアの検索候補には1日ごとの上限があります。"
+  },
+  "settings_account_benefits_donate": {
+    "message": "寄付について"
+  },
+  "settings_account_benefits_disclaimer": {
+    "message": "この表は寄付特典の目安です。実際に利用できる機能と上限は、現在のアカウントに適用される内容に従います。"
+  },
+  "settings_account_benefits_normal": {
+    "message": "一般ユーザー"
+  },
+  "settings_account_benefits_supporter": {
+    "message": "サポーター"
+  },
+  "settings_account_benefits_sponsor": {
+    "message": "スポンサー"
+  },
+  "settings_account_benefits_freeAccount": {
+    "message": "無料アカウント"
+  },
+  "settings_account_benefits_normalSummary": {
+    "message": "Steam の並べ替え用の名前を使用可能"
+  },
+  "settings_account_benefits_supporterSummary": {
+    "message": "最大 $count$ 本のゲームに独立した名前を設定",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_sponsorSummary": {
+    "message": "独立した名前とメモは無制限"
+  },
+  "settings_account_benefits_total": {
+    "message": "全 $total$ 項目",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_showing": {
+    "message": "$total$ 項目中 $count$ 項目を表示",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_benefits_different": {
+    "message": "違いのみ表示"
+  },
+  "settings_account_benefits_table": {
+    "message": "寄付区分別の特典比較"
+  },
+  "settings_account_benefits_category": {
+    "message": "カテゴリ"
+  },
+  "settings_account_benefits_feature": {
+    "message": "機能"
+  },
+  "settings_account_benefits_yes": {
+    "message": "利用可"
+  },
+  "settings_account_benefits_unsupported": {
+    "message": "非対応"
+  },
+  "settings_account_benefits_names": {
+    "message": "$count$ 本",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_notes": {
+    "message": "$count$ 件",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_suggestions": {
+    "message": "$count$ 回/日",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_benefits_unlimited": {
+    "message": "無制限"
+  },
+  "settings_account_benefits_unlimitedDaily": {
+    "message": "回数制限なし"
+  },
+  "settings_account_benefits_upcomingNote": {
+    "message": "機能と対象区分は後日お知らせします。"
+  },
+  "settings_account_benefits_group_library": {
+    "message": "カスタム名(ライブラリ)"
+  },
+  "settings_account_benefits_group_store": {
+    "message": "カスタム名(ストア)"
+  },
+  "settings_account_benefits_group_wishlist": {
+    "message": "カスタム名(ウィッシュリスト)"
+  },
+  "settings_account_benefits_group_otherNames": {
+    "message": "カスタム名(その他)"
+  },
+  "settings_account_benefits_group_games": {
+    "message": "ゲーム管理"
+  },
+  "settings_account_benefits_group_automation": {
+    "message": "ツールと自動化"
+  },
+  "settings_account_benefits_group_shopping": {
+    "message": "価格比較と購入"
+  },
+  "settings_account_benefits_group_inventory": {
+    "message": "インベントリ管理(近日公開)"
+  },
+  "settings_account_benefits_row_independent": {
+    "message": "カスタム名(独立版)"
+  },
+  "settings_account_benefits_note_independent": {
+    "message": "ゲーム単位で数え、ライブラリ、ストア、ウィッシュリストで同じ枠を共有します。"
+  },
+  "settings_account_benefits_row_sortName": {
+    "message": "カスタム名(Steam の並べ替え用の名前)"
+  },
+  "settings_account_benefits_note_sortName": {
+    "message": "Steam クライアントのライブラリで、並べ替え用の名前を一括変更できます。"
+  },
+  "settings_account_benefits_row_libraryAlias": {
+    "message": "別名で検索"
+  },
+  "settings_account_benefits_note_libraryAlias": {
+    "message": "独立版では、保存した別名でライブラリ内のゲームを検索できます。"
+  },
+  "settings_account_benefits_row_libraryInitials": {
+    "message": "ピンインの頭文字で検索"
+  },
+  "settings_account_benefits_note_libraryInitials": {
+    "message": "どちらの命名方式でもピンインの頭文字でライブラリを検索できます。"
+  },
+  "settings_account_benefits_row_libraryPinyin": {
+    "message": "フルピンインで検索"
+  },
+  "settings_account_benefits_note_libraryPinyin": {
+    "message": "独立版では、ゲーム名のピンインをすべて入力してライブラリを検索できます。"
+  },
+  "settings_account_benefits_row_storeAlias": {
+    "message": "別名で検索"
+  },
+  "settings_account_benefits_note_storeAlias": {
+    "message": "別名でストアのゲームを検索します。"
+  },
+  "settings_account_benefits_row_storeInitials": {
+    "message": "ピンインの頭文字で検索"
+  },
+  "settings_account_benefits_note_storeInitials": {
+    "message": "ゲーム名のピンインの頭文字でストアを検索します。"
+  },
+  "settings_account_benefits_row_storePinyin": {
+    "message": "フルピンインで検索"
+  },
+  "settings_account_benefits_note_storePinyin": {
+    "message": "ゲーム名のピンインをすべて入力してストアを検索します。"
+  },
+  "settings_account_benefits_row_gameNote": {
+    "message": "ゲームメモ"
+  },
+  "settings_account_benefits_note_gameNote": {
+    "message": "ストアとウィッシュリストは同じメモと保存枠を共有します。"
+  },
+  "settings_account_benefits_row_storeSuggestions": {
+    "message": "ストア検索候補(1日あたり)"
+  },
+  "settings_account_benefits_note_storeSuggestions": {
+    "message": "Steam Buff の名前・別名・頭文字・フルピンインの検索候補は、アカウントごとに1日の回数枠を共有します。"
+  },
+  "settings_account_benefits_row_batchNames": {
+    "message": "名前を一括設定"
+  },
+  "settings_account_benefits_note_batchNames": {
+    "message": "利用中の命名方式で複数のゲーム名をまとめて変更します。"
+  },
+  "settings_account_benefits_row_transferNames": {
+    "message": "名前のインポートとエクスポート"
+  },
+  "settings_account_benefits_note_transferNames": {
+    "message": "利用中の命名方式のデータを一括で読み込み・書き出しします。"
+  },
+  "settings_account_benefits_row_communityNames": {
+    "message": "コミュニティ名を一括取得"
+  },
+  "settings_account_benefits_note_communityNames": {
+    "message": "Steam の並べ替え用の名前にコミュニティ名を一括適用します。"
+  },
+  "settings_account_benefits_row_aiRename": {
+    "message": "AI でゲーム名を変更"
+  },
+  "settings_account_benefits_note_aiRename": {
+    "message": "選択したゲームの名前を設定済みの AI モデルで生成します。"
+  },
+  "settings_account_benefits_row_collections": {
+    "message": "コレクション機能の拡張"
+  },
+  "settings_account_benefits_note_collections": {
+    "message": "クライアントのゲームを整理し、既存のコレクションに一括追加できます。"
+  },
+  "settings_account_benefits_row_wishlists": {
+    "message": "ウィッシュリスト機能の拡張"
+  },
+  "settings_account_benefits_note_wishlists": {
+    "message": "現在の Steam アカウントのウィッシュリストの閲覧、絞り込み、ゲームの追加・削除ができます。"
+  },
+  "settings_account_benefits_row_familyLibrary": {
+    "message": "ファミリーライブラリ機能の拡張"
+  },
+  "settings_account_benefits_note_familyLibrary": {
+    "message": "Steam ファミリー内のゲーム、本数、所有者を確認できます。"
+  },
+  "settings_account_benefits_row_downloads": {
+    "message": "ダウンロードキュー管理"
+  },
+  "settings_account_benefits_note_downloads": {
+    "message": "ダウンロードを一括で開始・一時停止・削除したり、完了後にシャットダウンしたりできます。"
+  },
+  "settings_account_benefits_row_webTranslation": {
+    "message": "ウェブページ翻訳"
+  },
+  "settings_account_benefits_note_webTranslation": {
+    "message": "ページ全体または選択したテキストを翻訳します。"
+  },
+  "settings_account_benefits_row_newsTranslation": {
+    "message": "Steam ニュース翻訳"
+  },
+  "settings_account_benefits_note_newsTranslation": {
+    "message": "Steam クライアントのニュースやアップデート告知を翻訳します。"
+  },
+  "settings_account_benefits_row_achievements": {
+    "message": "実績翻訳"
+  },
+  "settings_account_benefits_note_achievements": {
+    "message": "クライアントで実績とグループを手動または AI で翻訳し、訳文を保存します。"
+  },
+  "settings_account_benefits_row_chat": {
+    "message": "AI チャットとツールの呼び出し"
+  },
+  "settings_account_benefits_note_chat": {
+    "message": "モデルを設定すると、アシスタントで Steam 情報や素材君のガイドを検索し、ツールを実行できます。"
+  },
+  "settings_account_benefits_row_workflows": {
+    "message": "カスタムワークフローと AI ツール"
+  },
+  "settings_account_benefits_note_workflows": {
+    "message": "コマンドを組み合わせてツールやワークフローを作り、イベントやスケジュールで実行できます。"
+  },
+  "settings_account_benefits_row_advanced": {
+    "message": "高度な自動化コマンド"
+  },
+  "settings_account_benefits_note_advanced": {
+    "message": "自動化で HTTP リクエストとスクリプトを使用します。"
+  },
+  "settings_account_benefits_row_backup": {
+    "message": "ローカルバックアップと復元"
+  },
+  "settings_account_benefits_note_backup": {
+    "message": "設定をローカルファイルに保存し、必要なときに復元します。"
+  },
+  "settings_account_benefits_row_cloud": {
+    "message": "設定のクラウド同期"
+  },
+  "settings_account_benefits_note_cloud": {
+    "message": "Steam Buff のクラウドまたは WebDAV で設定を同期します。"
+  },
+  "settings_account_benefits_row_gameDetails": {
+    "message": "ゲーム情報と購入前の確認"
+  },
+  "settings_account_benefits_note_gameDetails": {
+    "message": "ゲーム情報、対応言語、ワークショップ、ファミリー共有、サブスク対象状況を確認します。"
+  },
+  "settings_account_benefits_row_reviews": {
+    "message": "ゲームレビューの絞り込み"
+  },
+  "settings_account_benefits_note_reviews": {
+    "message": "キーワードやプレイヤー情報で Steam レビューを絞り込みます。"
+  },
+  "settings_account_benefits_row_history": {
+    "message": "価格履歴"
+  },
+  "settings_account_benefits_note_history": {
+    "message": "過去の価格と最安値を確認します。"
+  },
+  "settings_account_benefits_row_compare": {
+    "message": "地域・ストア間の価格比較"
+  },
+  "settings_account_benefits_note_compare": {
+    "message": "地域やストアごとの価格を比較します。"
+  },
+  "settings_account_benefits_row_prediction": {
+    "message": "割引予測"
+  },
+  "settings_account_benefits_note_prediction": {
+    "message": "ゲームの割引予測を確認します。"
+  },
+  "settings_account_benefits_row_saleDates": {
+    "message": "Steam セールカレンダー"
+  },
+  "settings_account_benefits_note_saleDates": {
+    "message": "Steam セールの日程を確認します。"
+  },
+  "settings_account_benefits_row_alerts": {
+    "message": "価格追跡と値下げ通知"
+  },
+  "settings_account_benefits_note_alerts": {
+    "message": "目標価格または割引率に達すると QQ またはメールで通知します。"
+  },
+  "settings_account_benefits_row_cart": {
+    "message": "カート管理"
+  },
+  "settings_account_benefits_note_cart": {
+    "message": "カートの管理、DLC の一括追加、商品の取り置きができます。"
+  },
+  "settings_account_benefits_row_checkout": {
+    "message": "Steam の購入手続き"
+  },
+  "settings_account_benefits_note_checkout": {
+    "message": "商品を選び、注文内容を確認して Steam で購入手続きに進みます。"
+  },
+  "settings_account_benefits_row_free": {
+    "message": "無料ゲームと DLC の取得"
+  },
+  "settings_account_benefits_note_free": {
+    "message": "Steam にログインして対象の無料コンテンツを取得します。"
+  },
+  "settings_account_benefits_row_wallet": {
+    "message": "Steam ウォレットのチャージ"
+  },
+  "settings_account_benefits_note_wallet": {
+    "message": "ウォレットにチャージする金額を指定できます。"
+  },
+  "settings_account_benefits_row_walletCode": {
+    "message": "ウォレットコードの引き換え"
+  },
+  "settings_account_benefits_note_walletCode": {
+    "message": "受取アカウントを確認してから Steam ウォレットコードを引き換えます。"
+  },
+  "settings_account_benefits_row_spending": {
+    "message": "購入履歴の集計"
+  },
+  "settings_account_benefits_note_spending": {
+    "message": "現在のアカウントの Steam 購入履歴をカテゴリ別に集計します。"
+  },
+  "settings_nav_group_common": {
+    "message": "基本"
+  },
+  "settings_nav_group_games": {
+    "message": "ゲーム"
+  },
+  "settings_nav_group_tools": {
+    "message": "ツールとサービス"
+  },
+  "settings_nav_group_my_data": {
+    "message": "マイデータ"
+  },
+  "settings_nav_page_my_names": {
+    "message": "クラウドのカスタム名"
+  },
+  "settings_nav_page_my_achievements": {
+    "message": "実績の翻訳"
+  },
+  "settings_nav_page_my_chats": {
+    "message": "AI チャット履歴"
+  },
+  "settings_nav_page_my_notes": {
+    "message": "ゲームメモ"
+  },
+  "settings_nav_page_my_price_monitors": {
+    "message": "価格監視"
+  },
+  "settings_myData_search": {
+    "message": "記録を検索"
+  },
+  "settings_myData_pagination": {
+    "message": "ページ切り替え"
+  },
+  "settings_myData_previous": {
+    "message": "前へ"
+  },
+  "settings_myData_next": {
+    "message": "次へ"
+  },
+  "settings_myData_steamName": {
+    "message": "Steam の名前"
+  },
+  "settings_myData_aliases": {
+    "message": "別名"
+  },
+  "settings_myData_mnemonic": {
+    "message": "頭文字"
+  },
+  "settings_myData_pinyin": {
+    "message": "ピンイン"
+  },
+  "settings_myData_updated": {
+    "message": "更新日時"
+  },
+  "settings_myData_note": {
+    "message": "メモ"
+  },
+  "settings_myData_discount": {
+    "message": "$value$% オフ",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_game": {
+    "message": "ゲーム"
+  },
+  "settings_myData_package": {
+    "message": "パッケージ"
+  },
+  "settings_myData_bundle": {
+    "message": "バンドル"
+  },
+  "settings_myData_item": {
+    "message": "商品"
+  },
+  "settings_myData_email": {
+    "message": "メール"
+  },
+  "settings_myData_reminder": {
+    "message": "通知"
+  },
+  "settings_myData_reminderTime": {
+    "message": "通知時刻"
+  },
+  "settings_myData_original": {
+    "message": "実績の原文"
+  },
+  "settings_myData_translation": {
+    "message": "保存済みの翻訳"
+  },
+  "settings_myData_language": {
+    "message": "翻訳先の言語"
+  },
+  "settings_myData_source": {
+    "message": "翻訳方法"
+  },
+  "settings_myData_manual": {
+    "message": "手動"
+  },
+  "settings_myData_readFailed": {
+    "message": "記録を読み込めませんでした"
+  },
+  "settings_myData_login": {
+    "message": "Steam Buff にログインしてください。"
+  },
+  "settings_myData_accountChanged": {
+    "message": "アカウントが切り替わりました。もう一度お試しください。"
+  },
+  "settings_myData_retention": {
+    "message": "送信や応答の再開が 7 日間ないチャットは完全に削除されます。"
+  },
+  "settings_myData_expires": {
+    "message": "有効期限 $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_openChat": {
+    "message": "チャットを開く"
+  },
+  "settings_myData_deleteChat": {
+    "message": "チャットを完全に削除"
+  },
+  "settings_myData_deleteNotice": {
+    "message": "チャットの内容とツールの詳細が完全に削除されます。"
+  },
+  "settings_myData_busy": {
+    "message": "応答の生成が終わってから削除してください。"
+  },
+  "settings_myData_achievementCount": {
+    "message": "実績 $achievements$ 件 · グループ $groups$ 件",
+    "placeholders": {
+      "achievements": {
+        "content": "$1"
+      },
+      "groups": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_myData_invalid": {
+    "message": "一覧の応答形式が正しくありません。"
+  },
+  "settings_myData_pageCount": {
+    "message": "$page$ / $last$ ページ · 全 $total$ 件",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      },
+      "last": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "settings_myData_empty": {
+    "message": "記録がありません。"
+  },
+  "settings_myData_noMatch": {
+    "message": "条件に一致する記録がありません。"
+  },
+  "settings_myData_forbidden": {
+    "message": "このアカウントには記録の閲覧権限がありません。"
+  },
+  "settings_myData_originalName": {
+    "message": "元の名前"
+  },
+  "settings_myData_customName": {
+    "message": "カスタム名"
+  },
+  "settings_myData_itemId": {
+    "message": "商品 ID"
+  },
+  "settings_myData_itemName": {
+    "message": "商品名"
+  },
+  "settings_myData_target": {
+    "message": "監視条件"
+  },
+  "settings_myData_channels": {
+    "message": "通知方法"
+  },
+  "settings_myData_editColumn": {
+    "message": "編集"
+  },
+  "settings_myData_regularPrice": {
+    "message": "通常価格"
+  },
+  "settings_myData_currency": {
+    "message": "通貨"
+  },
+  "settings_myData_created": {
+    "message": "作成日時"
+  },
+  "settings_myData_deleteNameNotice": {
+    "message": "保存されたクラウドのカスタム名、別名、ニーモニック、ピンインを削除します。"
+  },
+  "settings_myData_deleteNoteNotice": {
+    "message": "クラウドのメモを完全に削除します。"
+  },
+  "settings_myData_deleteMonitorNotice": {
+    "message": "価格監視を削除し、該当する通知を停止します。"
+  },
+  "settings_myData_aliasLines": {
+    "message": "別名は1行に1つ"
+  },
+  "settings_myData_targetPrice": {
+    "message": "目標価格"
+  },
+  "settings_myData_targetDiscount": {
+    "message": "割引率"
+  },
+  "settings_myData_selectChannel": {
+    "message": "通知方法を1つ以上選択してください。"
+  },
+  "settings_myData_modify": {
+    "message": "変更"
+  },
+  "settings_myData_viewRecord": {
+    "message": "$name$ の詳細を表示",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_myData_deleteRecord": {
+    "message": "レコードを削除"
+  },
+  "settings_myData_recordSaved": {
+    "message": "保存しました。"
+  },
+  "settings_myData_recordDeleted": {
+    "message": "削除しました。"
+  },
+  "settings_myData_savedCloudOnly": {
+    "message": "クラウドの記録は更新されましたが、ローカルの名前を同期できませんでした。"
+  },
+  "settings_myData_recordWriteFailed": {
+    "message": "記録を更新できませんでした。"
+  },
+  "settings_myData_invalidReceipt": {
+    "message": "予期しない応答です。更新して結果を確認してください。"
+  },
+  "ai_chat_history_gone": {
+    "message": "このチャットは削除されました。"
+  },
+  "ai_chat_history_limit": {
+    "message": "このチャットは保存容量の上限に達しました。新しいチャットを開始してください。"
+  },
+  "settings_nav_group_data": {
+    "message": "データとサポート"
+  },
+  "settings_nav_page_general": {
+    "message": "一般"
+  },
+  "settings_nav_page_account": {
+    "message": "アカウント"
+  },
+  "settings_nav_page_custom_names": {
+    "message": "カスタム名"
+  },
+  "settings_nav_page_game_info": {
+    "message": "ゲーム情報"
+  },
+  "settings_nav_page_prices": {
+    "message": "価格とイベント"
+  },
+  "settings_nav_page_purchases": {
+    "message": "購入とウォレット"
+  },
+  "settings_nav_page_review_filter": {
+    "message": "レビューの絞り込み"
+  },
+  "settings_nav_page_downloads": {
+    "message": "ダウンロード"
+  },
+  "settings_nav_page_translate": {
+    "message": "翻訳"
+  },
+  "settings_nav_page_ai_services": {
+    "message": "AI サービス"
+  },
+  "settings_nav_page_automation": {
+    "message": "自動化"
+  },
+  "settings_nav_page_third_party_services": {
+    "message": "外部サービス"
+  },
+  "settings_nav_page_sync_backup": {
+    "message": "同期とバックアップ"
+  },
+  "settings_nav_page_about": {
+    "message": "この拡張機能について"
+  },
+  "settings_nav_block_appearance": {
+    "message": "外観"
+  },
+  "settings_nav_block_client_display": {
+    "message": "Steam の画面"
+  },
+  "settings_nav_block_library_names": {
+    "message": "ライブラリでの名前"
+  },
+  "settings_nav_block_store_names": {
+    "message": "ストアとコミュニティでの名前"
+  },
+  "settings_nav_block_name_search": {
+    "message": "名前の検索"
+  },
+  "settings_nav_block_detail_layout": {
+    "message": "詳細のレイアウト"
+  },
+  "settings_nav_block_stats": {
+    "message": "評価と統計"
+  },
+  "settings_nav_block_game_links": {
+    "message": "関連リンク"
+  },
+  "settings_nav_block_collections": {
+    "message": "コレクション"
+  },
+  "settings_nav_block_notes": {
+    "message": "ゲームメモ"
+  },
+  "settings_nav_block_price_history": {
+    "message": "価格履歴"
+  },
+  "settings_nav_block_price_forecast": {
+    "message": "価格予測と比較"
+  },
+  "settings_nav_block_wishlist": {
+    "message": "ウィッシュリストのカード"
+  },
+  "settings_nav_block_events": {
+    "message": "イベント"
+  },
+  "settings_nav_block_checks": {
+    "message": "購入前の確認"
+  },
+  "settings_nav_block_subscriptions": {
+    "message": "外部サブスクリプション"
+  },
+  "settings_nav_block_family_library": {
+    "message": "ファミリーが所有するゲーム"
+  },
+  "settings_nav_block_cart": {
+    "message": "カートと DLC"
+  },
+  "settings_nav_block_wallet": {
+    "message": "ウォレットと購入履歴"
+  },
+  "settings_nav_block_achievements": {
+    "message": "Steam 実績"
+  },
+  "settings_nav_label_store_links": {
+    "message": "ストア詳細に関連リンクを表示"
+  },
+  "settings_nav_label_library_links": {
+    "message": "ライブラリに関連リンクを表示"
+  },
+  "settings_nav_label_store_online": {
+    "message": "ストアの現在のプレイヤー数"
+  },
+  "settings_nav_label_library_stats": {
+    "message": "ライブラリのプレイヤー統計"
+  },
+  "settings_nav_label_client_news": {
+    "message": "Steam クライアントのニュース翻訳"
+  },
+  "settings_nav_label_news_enabled": {
+    "message": "ニュースポップアップの翻訳を許可"
+  },
+  "settings_theme_label": {
+    "message": "テーマ"
+  },
+  "settings_theme_light": {
+    "message": "ライト"
+  },
+  "settings_theme_dark": {
+    "message": "ダーク"
+  },
+  "settings_theme_readFailed": {
+    "message": "保存したテーマを適用できませんでした。"
+  },
+  "settings_theme_saveFailed": {
+    "message": "テーマを保存できませんでした。"
+  },
+  "settings_center_back": {
+    "message": "設定に戻る"
+  },
+  "settings_center_loading": {
+    "message": "設定を読み込んでいます…"
+  },
+  "settings_center_unknownCategory": {
+    "message": "指定の項目が見つからないため、一般設定を表示しています。"
+  },
+  "settings_apply_aiJobUpdateFailed": {
+    "message": "AI モジュールはオフになりました。関連タスクの状態を更新できませんでした。$error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_failed": {
+    "message": "未適用 · $error$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_apply_bindingInvalid": {
+    "message": "$error$。互換性のある AI サービスとプロンプトを選んでください。",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_center_openFailed": {
+    "message": "設定を開けませんでした。"
+  },
+  "settings_center_connectionInvalidated": {
+    "message": "拡張機能との接続が切れました。現在のページを再読み込みしてから、もう一度お試しください。"
+  },
+  "settings_center_cloudRegistrationFailed": {
+    "message": "設定ページをバックグラウンドに登録できませんでした。"
+  },
+  "settings_center_refreshFailed": {
+    "message": "更新された設定を読み込めませんでした。"
+  },
+  "settings_center_savedEditTitle": {
+    "message": "この項目は別の場所で更新されました"
+  },
+  "settings_center_savedEditBody": {
+    "message": "現在保存されている内容を確認してください。"
+  },
+  "settings_center_savedEditReview": {
+    "message": "確認しました"
+  },
+  "settings_center_savedEditDeleted": {
+    "message": "この項目は削除されました。編集画面を閉じる前に下書きをコピーできます。"
+  },
+  "settings_center_editConflict": {
+    "message": "この設定は別の場所で更新されました。最新の内容を確認してから保存してください。"
+  },
+  "settings_center_storeNameLocation": {
+    "message": "ストアのカスタム名設定へ"
+  },
+  "settings_center_aiServiceLocation": {
+    "message": "AI サービス設定へ"
+  },
   "ai_chat_tool_checkout_preview": {
     "message": "Steam の購入内容をプレビュー"
   },
   "ai_chat_tool_wallet_checkout": {
-    "message": "Steam ウォレットで支払う"
+    "message": "Steam の購入手続きへ"
   },
   "ai_chat_tool_wallet_redeem": {
     "message": "Steam ウォレットコードを引き換える"
@@ -44,9 +870,6 @@
   "ai_chat_wallet_amount_notice": {
     "message": "上記のアカウントにコードの金額が追加されます。追加額は Steam で確定します。"
   },
-  "ai_chat_wallet_edit": {
-    "message": "コードを編集"
-  },
   "ai_chat_wallet_confirm": {
     "message": "引き換えを確定"
   },
@@ -55,6 +878,9 @@
   },
   "ai_chat_wallet_native_checkout": {
     "message": "Steam のカートを開きました"
+  },
+  "ai_chat_checkout_next": {
+    "message": "Steam のカートを開きました。Steam で最終金額と支払い方法を確認してから決済してください。"
   },
   "ai_chat_wallet_follow_steam": {
     "message": "Steam で続行"
@@ -86,9 +912,6 @@
   "ai_chat_wallet_cancelled": {
     "message": "引き換えをキャンセルしました"
   },
-  "ai_chat_wallet_code_required": {
-    "message": "Steam ウォレットコードを 1 件入力してください"
-  },
   "ai_chat_wallet_submitting": {
     "message": "Steam が引き換えを処理中…"
   },
@@ -102,7 +925,204 @@
     "message": "Steam の購入履歴を表示"
   },
   "ai_chat_wallet_currency_unverified": {
-    "message": "Steam は通貨コードを個別に表示しませんでした"
+    "message": "現在の Steam アカウントのウォレット通貨を確認できませんでした"
+  },
+  "ai_chat_wallet_page_required": {
+    "message": "Steam 公式の引き換えページを開けませんでした。手動で開いてからチャットでもう一度お試しください。"
+  },
+  "ai_chat_wallet_form_unavailable": {
+    "message": "Steam 公式の引き換えページにウォレットコードの入力フォームが表示されていません。"
+  },
+  "ai_chat_wallet_account_changed": {
+    "message": "Steam アカウント、地域、ウォレット通貨、または引き換えページが変わりました。再確認してください。"
+  },
+  "ai_wallet_code_binding": {
+    "message": "引き換えツールを有効にして、引き換え手順のウォレットコードの設定を確認してください。"
+  },
+  "ai_wallet_result_missing": {
+    "message": "引き換え手順が完了しませんでした。エディターで実行経路を確認してください。"
+  },
+  "ai_wallet_result_mismatch": {
+    "message": "設定された戻り値は Steam の引き換え結果と一致しません。ツールの結果を返す手順の設定を確認してください。"
+  },
+  "workflow_tool_reselect_preset": {
+    "message": "出荷時のツールが更新されました。選び直してください。"
+  },
+  "workflow_builtin_saved_workflows": {
+    "message": "「$name$」を新規作成し、元の組み込みワークフローを無効にしました。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_tools": {
+    "message": "「$name$」を新規作成し、元の組み込みツールを無効にしました。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_libraries": {
+    "message": "「$name$」を新規作成し、元の組み込みカスタムライブラリを無効にしました。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_builtin_saved_workflow_title": {
+    "message": "ユーザーワークフローとして保存しました"
+  },
+  "workflow_builtin_saved_tool_title": {
+    "message": "ユーザー AI ツールとして保存しました"
+  },
+  "workflow_builtin_saved_library_title": {
+    "message": "ユーザーカスタムライブラリとして保存しました"
+  },
+  "workflow_builtin_copy_and_save": {
+    "message": "コピーして保存"
+  },
+  "workflow_builtin_confirm": {
+    "message": "確認"
+  },
+  "workflow_builtin_delete_locked": {
+    "message": "組み込み項目は無効化できますが、削除できません"
+  },
+  "workflow_builtin_save_plan": {
+    "message": "ユーザー項目として保存し、元の組み込み項目を無効にします。"
+  },
+  "workflow_builtin_copy_required": {
+    "message": "組み込み項目はユーザー項目として別名で保存してください"
+  },
+  "workflow_builtin_conflict": {
+    "message": "別のウィンドウで項目が変更されました。開き直してから保存してください。"
+  },
+  "workflow_builtin_copy_missing": {
+    "message": "保存結果に新しいユーザー項目が見つかりませんでした。"
+  },
+  "workflow_ui_workflow_paused": {
+    "message": "ワークフローは無効です。"
+  },
+  "workflow_library_paused": {
+    "message": "カスタムライブラリは無効です。"
+  },
+  "workflow_tool_operation_binding": {
+    "message": "操作パラメーターと対応する IF 分岐の割り当てを確認してください。"
+  },
+  "workflow_query_edit_fixed_condition": {
+    "message": "手動条件を編集"
+  },
+  "workflow_cart_unused_inputs": {
+    "message": "この操作では、次の入力に値を指定できません：$fields$",
+    "placeholders": {
+      "fields": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_no_extra_condition": {
+    "message": "追加条件なし"
+  },
+  "workflow_query_no_binding": {
+    "message": "リスト未設定"
+  },
+  "workflow_query_ai_input": {
+    "message": "AI パラメーター $name$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_query_binding_invalid": {
+    "message": "フィルター項目にリスト変数を割り当ててください。"
+  },
+  "ai_chat_approval_revision": {
+    "message": "リビジョン"
+  },
+  "workflow_sample_empty_translation": {
+    "message": "1 件を保存する場合は、空欄で空のテキストを送信します"
+  },
+  "workflow_query_extra_condition_list": {
+    "message": "追加条件のリスト"
+  },
+  "workflow_tool_chat_only": {
+    "message": "Steam Buff のチャットからのみ利用可能"
+  },
+  "workflow_tool_current_cart": {
+    "message": "ログイン中のアカウントのカートを使用します。パラメーターは不要です。"
+  },
+  "workflow_tool_workflow_only": {
+    "message": "ワークフローで利用できます。独立チャットには組み込みツールが表示されます。"
+  },
+  "workflow_tool_preview_parameters": {
+    "message": "パラメーターをプレビュー"
+  },
+  "workflow_tool_preview_notice": {
+    "message": "ここでパラメーターを確認できます。実行は Steam Buff のチャットから行ってください。"
+  },
+  "workflow_tool_preview_inputs_only": {
+    "message": "ツールの入力値を確認しました。手順で計算される値は Steam Buff のチャットで確認できます。"
+  },
+  "workflow_tool_argument_source": {
+    "message": "パラメーターの取得元"
+  },
+  "workflow_tool_arguments_from_ai": {
+    "message": "AI が指定したパラメーターを使う"
+  },
+  "workflow_tool_arguments_configured": {
+    "message": "パラメーターを手動で指定"
+  },
+  "workflow_wallet_parameter_binding": {
+    "message": "AI 入力 · ウォレットコード (code)"
+  },
+  "workflow_error_wallet_binding": {
+    "message": "AI から受け取ったチャージコードを割り当ててください。"
+  },
+  "workflow_query_default_value": {
+    "message": "既定値 $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_error_tool_argument_source": {
+    "message": "ツールの実行でパラメーターの取得元を選び、設定してください。"
+  },
+  "workflow_tool_unbound_input": {
+    "message": "未使用のツールパラメーター「$name$」を割り当てるか、削除してください。",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "workflow_cart_inputs_hint": {
+    "message": "追加するには AppID またはパッケージを指定します。バンドルは単独で指定します。削除にはカート項目 ID を入力します。全削除は操作だけを選びます。"
+  },
+  "workflow_free_inputs_hint": {
+    "message": "AppID または Steam ストアのリンクのどちらかを入力します。パッケージ ID は任意です。"
+  },
+  "workflow_approval_page_start": {
+    "message": "ページの開始位置"
+  },
+  "workflow_approval_card_page": {
+    "message": "カードのページ"
+  },
+  "workflow_approval_sort_by": {
+    "message": "並べ替え"
+  },
+  "workflow_approval_language": {
+    "message": "言語"
+  },
+  "workflow_approval_review_type": {
+    "message": "レビューの種類"
+  },
+  "workflow_approval_cursor": {
+    "message": "カーソル"
   },
   "ai_wallet_title": {
     "message": "Steam ウォレットコードを引き換える"
@@ -717,12 +1737,6 @@
   "settings_category_client_desc": {
     "message": "Steamクライアントのライブラリとダウンロードページを拡張します。このページの機能を有効または無効にした場合は、Steamクライアントの再起動が必要です。"
   },
-  "settings_feature_settings_startup_animation_name": {
-    "message": "設定センター起動アニメーション"
-  },
-  "settings_feature_settings_startup_animation_desc": {
-    "message": "初めて設定センターを開いたときに、ロゴの起動アニメーションを再生します。"
-  },
   "settings_feature_store_detail_reminders_name": {
     "message": "ストア詳細のリマインダーとチェック"
   },
@@ -835,7 +1849,7 @@
     "message": "Steamの元の名前の検索を改善"
   },
   "settings_feature_library_sort_title_original_search_desc": {
-    "message": "カスタム並べ替えタイトルがある場合、Steamの元の名前をランタイムの検索欄に追加します。"
+    "message": "カスタム並べ替えタイトルがある場合、Steamの元の名前をランタイムの検索欄に追加します。無料版のカスタム名で利用できます。"
   },
   "settings_feature_library_group_labels_name": {
     "message": "コレクションを名前の後に表示"
@@ -1254,12 +2268,6 @@
   },
   "settings_drawer_expand": {
     "message": "展開"
-  },
-  "settings_drawer_collapseChildren": {
-    "message": "サブ機能を折りたたむ"
-  },
-  "settings_drawer_expandChildren": {
-    "message": "サブ機能を展開"
   },
   "settings_field_translate_scope_label": {
     "message": "対象範囲"
@@ -4069,6 +5077,67 @@
   "steam_libraryCustomName_fetchCloud": {
     "message": "コミュニティ名を取得"
   },
+  "steam_nameBatch_aiProgress": {
+    "message": "$total$ 件中 $current$ 件を処理済み",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_aiResult": {
+    "message": "成功 $success$ 件、失敗 $failed$ 件、未処理 $remaining$ 件。",
+    "placeholders": {
+      "success": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_aiMissingOriginal": {
+    "message": "Steam の元の名前がないゲームがあります。"
+  },
+  "steam_nameBatch_savingLocal": {
+    "message": "$n$ 件のカスタム名を保存しています…",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_savedLocal": {
+    "message": "$n$ 件のカスタム名を保存しました。",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_sortSaveResult": {
+    "message": "Steam の並べ替え名：保存済み $saved$ 件、失敗 $failed$ 件、未確認 $remaining$ 件。",
+    "placeholders": {
+      "saved": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "remaining": {
+        "content": "$3"
+      }
+    }
+  },
+  "steam_nameBatch_stoppingSave": {
+    "message": "保存を停止しています…"
+  },
   "steam_libraryCustomName_fetchCloudProgress": {
     "message": "コミュニティ名を取得中 $current$/$total$",
     "placeholders": {
@@ -5454,6 +6523,23 @@
   "store_familySharing_unsupported": {
     "message": "このゲームはファミリーシェアリングに対応していません"
   },
+  "store_runtime_startFailed": {
+    "message": "Steam Buff のストア機能を読み込めませんでした"
+  },
+  "steam_librarySortTitle_snapshotFailed": {
+    "message": "ライブラリ名を読み込めませんでした"
+  },
+  "steam_librarySortTitle_snapshotTimeout": {
+    "message": "ライブラリ名のサービスから応答がありません"
+  },
+  "steam_librarySortTitle_snapshotMissing": {
+    "message": "$count$ 件のライブラリ名データを取得できませんでした",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "store_runtime_featureStartFailed": {
     "message": "ストア拡張機能の開始に失敗しました。他の機能は引き続き読み込まれます。"
   },
@@ -6353,7 +7439,7 @@
     "message": "クラウドの名称が更新されました。この行には未保存の変更があります"
   },
   "steam_independentName_saved": {
-    "message": "ローカルに保存済み"
+    "message": "クラウドに同期済み"
   },
   "steam_independentName_syncUploadPaused": {
     "message": "名前はこの端末に保存されました。クラウド同期が停止しています。"
@@ -8711,9 +9797,6 @@
   },
   "setup_failed": {
     "message": "設定を完了できませんでした。もう一度お試しください。"
-  },
-  "setup_centerClosed": {
-    "message": "設定を閉じました。このタブを閉じてください。"
   },
   "settings_field_translate_aiTarget_label": {
     "message": "AI翻訳の対象言語"
@@ -11568,6 +12651,9 @@
   "ai_chat_tool_licenses": {
     "message": "自分の Steam ライセンス履歴を調べる"
   },
+  "ai_chat_tool_family_library": {
+    "message": "Steam ファミリーライブラリを検索"
+  },
   "workflow_query_app_ids": {
     "message": "AppID リスト"
   },
@@ -11948,14 +13034,17 @@
   "ai_chat_switch_session": {
     "message": "会話を切り替え"
   },
-  "ai_chat_suggest_coop": {
-    "message": "2人協力プレイにおすすめのSteamゲームは？"
+  "ai_chat_suggestions_title": {
+    "message": "おすすめの質問"
   },
-  "ai_chat_suggest_price": {
-    "message": "ゲームが過去最安値かどうか、どう調べる？"
+  "ai_chat_recommendation_unavailable": {
+    "message": "おすすめを利用できません"
   },
-  "ai_chat_suggest_players": {
-    "message": "Steamゲームの同時接続数はどこで見られる？"
+  "ai_chat_suggestion_delivery_failed": {
+    "message": "質問の送信を確認できませんでした。チャットウィンドウをご確認ください。"
+  },
+  "ai_chat_suggestion_busy": {
+    "message": "チャットで別の操作を処理中です。完了後に再試行してください。"
   },
   "ai_chat_untitled": {
     "message": "新しい会話"
@@ -12416,6 +13505,9 @@
   "ai_chat_compaction_done": {
     "message": "圧縮済み。新しい使用量を待っています。"
   },
+  "ai_chat_turn_compacted": {
+    "message": "以前の会話を圧縮しました"
+  },
   "ai_chat_compaction_failed": {
     "message": "圧縮が完了しなかったため、元のコンテキストを保持しました。"
   },
@@ -12438,6 +13530,9 @@
   },
   "ai_chat_compaction_too_large": {
     "message": "過去の会話が 1 回の要約リクエストの上限を超えています。元の会話を保持しました。"
+  },
+  "ai_chat_active_context_too_large": {
+    "message": "現在のメッセージとツール結果がコンテキストの上限を超えています。タスクを複数の質問に分けてください。"
   },
   "ai_chat_context_too_large": {
     "message": "リクエストが長すぎます。コンテキストを圧縮するか、新しいチャットを開いてください。"
@@ -12689,6 +13784,42 @@
   "ai_chat_tool_started": {
     "message": "開始時刻"
   },
+  "ai_chat_tool_detail_show": {
+    "message": "詳細を表示"
+  },
+  "ai_chat_tool_detail_copy": {
+    "message": "JSON をコピー"
+  },
+  "ai_chat_tool_detail_copied": {
+    "message": "コピーしました"
+  },
+  "ai_chat_tool_detail_input": {
+    "message": "入力引数"
+  },
+  "ai_chat_tool_detail_effective": {
+    "message": "実際に使用した値"
+  },
+  "ai_chat_tool_detail_output": {
+    "message": "ツールの出力"
+  },
+  "ai_chat_tool_detail_error": {
+    "message": "エラーの詳細"
+  },
+  "ai_chat_tool_detail_model": {
+    "message": "モデルに送信した内容"
+  },
+  "ai_chat_tool_detail_execution": {
+    "message": "実行情報"
+  },
+  "ai_chat_tool_detail_unrecorded": {
+    "message": "記録なし"
+  },
+  "ai_chat_tool_detail_no_output": {
+    "message": "出力なし"
+  },
+  "ai_chat_tool_detail_transient": {
+    "message": "検索データは今回の応答にのみ使用されます。記録には実行情報が保存されます。"
+  },
   "ai_chat_tool_result": {
     "message": "結果"
   },
@@ -12716,6 +13847,50 @@
   "ai_chat_tool_invalid": {
     "message": "ツールのリクエスト引数が無効です。"
   },
+  "ai_chat_deepseek_tool_response_invalid": {
+    "message": "DeepSeek が無効なツール呼び出し応答を返したため、この返信を停止しました。"
+  },
+  "ai_chat_continue": {
+    "message": "続ける"
+  },
+  "ai_chat_confirmed_receipts": {
+    "message": "書き込み結果"
+  },
+  "ai_chat_resume_changed": {
+    "message": "元の会話のモデル、プロンプト、またはツール設定が変わったため、続行できません。"
+  },
+  "ai_chat_search_sensitive_query": {
+    "message": "検索語にアクセスキーが含まれています。この応答を停止しました。"
+  },
+  "ai_chat_stream_invalid": {
+    "message": "AI サービスから無効なストリーミング応答が返されました。"
+  },
+  "ai_chat_stream_empty": {
+    "message": "AI サービスから返答やツール呼び出しが返されませんでした。"
+  },
+  "ai_chat_service_network": {
+    "message": "AI サービスに接続できません。ネットワークを確認して再試行してください。"
+  },
+  "ai_chat_response_incomplete": {
+    "message": "AI の応答が途中で終了したため、この返信を停止しました。"
+  },
+  "ai_chat_response_too_long": {
+    "message": "AI の応答が長さの上限を超えたため、この返信を停止しました。"
+  },
+  "ai_chat_tool_already_handled": {
+    "message": "この操作には実行記録があるため、重複したリクエストをスキップしました。"
+  },
+  "ai_chat_tool_unconfirmed": {
+    "message": "ツールの実行が中断されました。結果を確認してください。"
+  },
+  "ai_chat_service_http_failed": {
+    "message": "AI サービスへのリクエストに失敗しました（HTTP $parameter$）。",
+    "placeholders": {
+      "parameter": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_open_failed": {
     "message": "Steam AI チャットを開けませんでした。もう一度お試しください。"
   },
@@ -12729,7 +13904,7 @@
     "message": "Steam クライアントの AI チャット"
   },
   "settings_feature_ai_chat_main_desc": {
-    "message": "Steam ライブラリのホーム、コレクション、ダウンロードの各ページの右下に AI チャットを表示します。"
+    "message": "Steam ライブラリのホーム、コレクション、ダウンロード、ゲーム詳細の各ページの右下に AI チャットを表示します。"
   },
   "settings_feature_ai_chat_send_shortcut_name": {
     "message": "送信ショートカット"
@@ -15750,6 +16925,96 @@
   },
   "workflow_ai_tools_tab": {
     "message": "AI ツール"
+  },
+  "workflow_system_tool_badge": {
+    "message": "システム"
+  },
+  "workflow_system_tool_readonly": {
+    "message": "システムツールは変更できません"
+  },
+  "workflow_user_tools": {
+    "message": "ユーザー AI ツール"
+  },
+  "workflow_tool_chat_enabled": {
+    "message": "チャットで使用可能"
+  },
+  "workflow_builtin_badge": {
+    "message": "組み込み"
+  },
+  "ai_systemTool_tutorialsName": {
+    "message": "素材君のガイドを検索"
+  },
+  "ai_systemTool_tutorialsDescription": {
+    "message": "キーワードまたは記事 ID で素材君の公開ガイドと操作画像を検索します。"
+  },
+  "ai_chat_tutorial_post_id": {
+    "message": "記事 ID"
+  },
+  "ai_chat_tutorial_page": {
+    "message": "ページ"
+  },
+  "ai_chat_tutorial_image": {
+    "message": "ガイドのスクリーンショット"
+  },
+  "ai_chat_tutorial_not_found": {
+    "message": "公開されている素材君のガイドが見つかりません。"
+  },
+  "ai_chat_tutorial_unavailable": {
+    "message": "素材君のガイドサービスは一時的に利用できません。"
+  },
+  "ai_chat_tutorial_response_invalid": {
+    "message": "素材君のガイドサービスから不正な応答が返されました。"
+  },
+  "ai_chat_tutorial_page_invalid": {
+    "message": "ガイドのページ番号が無効です。"
+  },
+  "ai_chat_tutorial_page_out_of_range": {
+    "message": "ガイドにそのページはありません。"
+  },
+  "ai_chat_tutorial_support_unavailable": {
+    "message": "サイトの QQ Bot サポートライブラリは現在利用できません。"
+  },
+  "ai_chat_tutorial_categories_unavailable": {
+    "message": "サイトに公開ガイドのカテゴリーが設定されていません。"
+  },
+  "ai_chat_tutorial_search_unavailable": {
+    "message": "サイトの Meilisearch ガイド検索は一時的に利用できません。"
+  },
+  "ai_chat_tutorial_image_failed": {
+    "message": "ガイドの画像を読み込めませんでした。"
+  },
+  "ai_systemTool_settingsName": {
+    "message": "設定の管理"
+  },
+  "ai_systemTool_settingsDescription": {
+    "message": "設定を確認・変更します。"
+  },
+  "ai_systemTool_approval": {
+    "message": "拡張機能の設定を管理"
+  },
+  "ai_systemTool_pause": {
+    "message": "一時停止"
+  },
+  "ai_systemTool_enabled": {
+    "message": "有効"
+  },
+  "ai_systemTool_paused": {
+    "message": "一時停止中"
+  },
+  "ai_systemTool_localInput": {
+    "message": "ユーザーがこの端末で入力"
+  },
+  "ai_systemTool_previousValue": {
+    "message": "現在の値"
+  },
+  "ai_systemTool_nextValue": {
+    "message": "変更後の値"
+  },
+  "ai_systemTool_pending": {
+    "message": "保留中"
+  },
+  "ai_systemTool_disableAiImpact": {
+    "message": "AI サービスに依存する実行中の自動化が失効します"
   },
   "workflow_libraries_tab": {
     "message": "カスタムライブラリ"

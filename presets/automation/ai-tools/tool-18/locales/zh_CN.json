@@ -1,10 +1,16 @@
 {
-  ".name": "查询徽章与卡牌进度",
-  ".note": "分页读取徽章与等级。省略 SteamID 或指定本人卡牌页码时，同时查询当前账号的卡牌进度。",
-  ".description": "分页读取徽章与等级。省略 SteamID 或指定本人卡牌页码时，同时查询当前账号的卡牌进度。",
-  ".variables.result": "查询结果",
-  ".parameters.steamId": "SteamID64 字符串，省略时使用当前登录的 Steam 账号。",
-  ".parameters.start": "从 0 开始。继续查询时传上次返回的 nextStart。",
-  ".parameters.limit": "每页返回 1 到 100 条，默认 25 条。",
-  ".parameters.cardPage": "当前 Steam 账号的卡牌页码，从 1 开始，用 cards.nextPage 继续。"
+  ".name": "Steam 购物车",
+  ".note": "read — 查询 Steam 购物车 · add — 修改 Steam 购物车 · remove — 修改 Steam 购物车 · clear — 修改 Steam 购物车",
+  ".description": "read — 查询 Steam 购物车. 通过当前已登录的 Steam 商店页面读取购物车和暂存信息，无需打开购物车。\nadd — 修改 Steam 购物车. 在 AI 对话中确认后，加购指定套餐或捆绑包，移除指定购物车行，或逐行确认并清空购物车。\nremove — 修改 Steam 购物车. 在 AI 对话中确认后，加购指定套餐或捆绑包，移除指定购物车行，或逐行确认并清空购物车。\nclear — 修改 Steam 购物车. 在 AI 对话中确认后，加购指定套餐或捆绑包，移除指定购物车行，或逐行确认并清空购物车。",
+  ".parameters.operation": "read / add / remove / clear",
+  ".parameters.appId": "加购游戏时使用的整数 AppID。提供确定的套餐或捆绑包 ID 时可省略。",
+  ".parameters.packageId": "明确的 Steam 套餐 ID。",
+  ".parameters.bundleId": "明确的 Steam 捆绑包 ID。",
+  ".parameters.lineId": "购物车查询返回的精确行 ID 字符串。",
+  ".variables.operation": "操作",
+  ".read.variables.result": "结果 · read",
+  ".add.variables.result": "结果 · add",
+  ".remove.variables.result": "结果 · remove",
+  ".clear.variables.result": "结果 · clear",
+  ".error.operation": "请选择有效操作。"
 }

@@ -71,8 +71,6 @@
     .about-log-clear:focus-visible,
     .about-log-more:focus-visible,
     .about-log-close:focus-visible,
-    .about-settings-export:focus-visible,
-    .about-settings-import:focus-visible,
     .about-action-link:focus-visible,
     .about-update-link:focus-visible {
       outline: 2px solid var(--st-color-steam-blue);
@@ -144,8 +142,6 @@
     .about-check,
     .about-log-export,
     .about-log-clear,
-    .about-settings-export,
-    .about-settings-import,
     .about-action-link,
     .about-update-link {
       border: 0;
@@ -1626,7 +1622,7 @@
   }
 
   function showLogDialog(shadow, ctx, options = {}) {
-    const panel = shadow.querySelector(".panel");
+    const panel = shadow.querySelector("[data-settings-dialog-host]");
     if (!panel) {
       return Promise.resolve("");
     }
@@ -1999,16 +1995,6 @@
         actions: `<button class="about-action-link about-log-export" type="button">${ctx.esc(text("about.card.logs.export", "导出日志"))}</button><button class="about-action-link danger divider about-log-clear" type="button">${ctx.esc(text("about.card.logs.clear", "清空日志"))}</button>`,
       }),
       actionCard(ctx, {
-        action: "settings-backup",
-        icon: "backup",
-        title: text("about.card.backup.title", "设置备份"),
-        desc: text("about.card.backup.desc", "导入导出功能与个性化配置"),
-        extra: `
-          <input class="about-settings-file" type="file" accept="application/json,.json" hidden>
-        `,
-        actions: `<button class="about-action-link about-settings-export" type="button">${ctx.esc(text("common.export", "导出"))}</button><button class="about-action-link divider about-settings-import" type="button">${ctx.esc(text("common.import", "导入"))}</button>`,
-      }),
-      actionCard(ctx, {
         action: "support-author",
         icon: "heart",
         title: text("about.card.support.title", "支持作者"),
@@ -2090,24 +2076,36 @@
       return true;
     }
 
+    return false;
+  }
+
+  function backupHtml(ctx) {
+    return `<section class="section-card settings-card" data-about-action="settings-backup">
+      <h2 class="section-header title">${ctx.esc(text("about.card.backup.title", "设置备份"))}</h2>
+      <div class="settings-actions form-footer">
+        <input class="about-settings-file" type="file" accept="application/json,.json" hidden>
+        <button class="btn btn-secondary about-settings-export" type="button">${ctx.esc(text("common.export", "导出"))}</button>
+        <button class="btn btn-secondary about-settings-import" type="button">${ctx.esc(text("common.import", "导入"))}</button>
+      </div>
+    </section>`;
+  }
+
+  function handleBackup(event, shadow, ctx) {
     if (event.target.closest(".about-settings-export")) {
       void exportSettings(shadow, ctx);
       return true;
     }
-
     if (event.target.closest(".about-settings-import")) {
       const input = shadow.querySelector(".about-settings-file");
-      if (input) {
-        input.value = "";
-        input.onchange = () => {
-          importSettingsFile(shadow, ctx, input.files?.[0]);
-        };
-        input.click();
-      }
+      input.value = "";
+      input.onchange = () => { void importSettingsFile(shadow, ctx, input.files?.[0]); };
+      input.click();
       return true;
     }
     return false;
   }
+
+  pages.register({ id: "sync-backup", name: "同步与备份", html: backupHtml, handle: handleBackup });
 
   function emptyUpdateInfo(ctx) {
     const current = ctx.version() || text("about.common.unknownVersion", "未知版本");
@@ -2122,19 +2120,9 @@
   }
 
   function onOpen(shadow, ctx) {
-    const debug = refreshDebugState(shadow, ctx);
-    const status = refreshStatus(ctx);
+    info ||= emptyUpdateInfo(ctx);
     scheduleDonorMarqueeSpeed(shadow);
-    return Promise.all([debug, status]);
-  }
-
-  function onPanelOpen(shadow, ctx) {
-    void refreshDebugState(shadow, ctx);
-    info = emptyUpdateInfo(ctx);
-    ctx.refresh("about");
-    scheduleDonorMarqueeSpeed(shadow);
-    refreshLogStats(ctx);
-    loadDonors(shadow, ctx);
+    return Promise.all([refreshDebugState(shadow, ctx), refreshStatus(ctx), refreshLogStats(ctx), loadDonors(shadow, ctx)]);
   }
 
   pages.register({
@@ -2145,7 +2133,6 @@
     html,
     handle,
     onOpen,
-    onPanelOpen,
     dispose() { debugBinding?.dispose(); },
     style: STYLE,
   });

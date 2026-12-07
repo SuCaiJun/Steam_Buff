@@ -52,6 +52,7 @@
   let generation = 0;
   let observer = null;
   let scanPending = false;
+  let optionsRead = 0;
 
   /* 授权与接口请求 */
   function storage() {
@@ -80,12 +81,12 @@
   }
 
   async function loadOptions() {
+    const read = ++optionsRead;
     const next = core.normalizeOptions(await storage()?.getSearchSuggestions?.());
-    if (next.limit !== options.limit || next.nativeMode !== options.nativeMode) {
-      cache.clear();
-    }
+    if (!started || read !== optionsRead || (next.limit === options.limit && next.nativeMode === options.nativeMode)) return false;
+    cache.clear();
     options = next;
-    return options;
+    return true;
   }
 
   async function requestSuggestions(keyword, sources, modes) {
@@ -492,6 +493,7 @@
     }
     const mode = modes();
     const ticket = generation;
+    const queryLimit = options.limit;
     const seq = (state.seq || 0) + 1;
     state.seq = seq;
     const hit = cached(keyword, src, mode);
@@ -502,7 +504,7 @@
 
     const items = await requestSuggestions(keyword, src, mode).catch((error) => { globalThis.STLoggerFactory.reportError(error, { domain: "store", feature: "search", event: "update-failed", message: "商店功能处理失败", level: "error", phase: "update" }); return []; });
     // 功能代次、输入内容或请求序号变化时，丢弃旧响应。
-    if (ticket !== generation || state.seq !== seq || core.readyKeyword(input.value) !== keyword) {
+    if (ticket !== generation || queryLimit !== options.limit || state.seq !== seq || core.readyKeyword(input.value) !== keyword) {
       return;
     }
     setCache(keyword, src, mode, items);
@@ -620,6 +622,22 @@
       globalThis.STLoggerFactory.reportError(error, { domain: "store", feature: "search", event: "refresh-failed", message: "刷新功能状态失败", level: "error", phase: "refresh" });});
   }
 
+  async function refreshOptions() {
+    const limit = options.limit;
+    if (!started || !await loadOptions()) return;
+    for (const input of document.querySelectorAll(INPUT_SEL)) {
+      const state = states.get(input);
+      if (!state) continue;
+      applyNativeResults(input);
+      if (limit === options.limit) continue;
+      state.seq += 1;
+      if (core.readyKeyword(input.value) &&
+          (document.activeElement === input || nativeLayer(input)?.querySelector(`:scope > .${HOST_CLASS}`))) {
+        schedule(input);
+      }
+    }
+  }
+
   function start() {
     if (!api.settings?.on?.("search-suggestions")) {
       return false;
@@ -654,6 +672,7 @@
     start,
     stop,
     scan,
+    refreshOptions,
   });
 })(typeof globalThis !== "undefined" ? globalThis : window, () => {
   "use strict";

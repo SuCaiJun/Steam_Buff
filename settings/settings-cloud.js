@@ -43,6 +43,19 @@
       lastCheckedAt: 0, lastSyncedAt: 0, lastError: "", conflict: null, pending: null };
   }
 
+  function approvalText(action, provider) {
+    const tr = (key, fallback) => root.STI18n.text(key, fallback);
+    if (action === "enable") return provider === "webdav"
+      ? tr("settings.cloud.consentDav", "API 密钥、设置和成就译文会在本机加密后上传至 WebDAV。可用已授权的设备或恢复文件解密。")
+      : tr("settings.cloud.consentOfficial", "API 密钥、设置和成就译文会在本机加密后上传至 Steam Buff。可用已授权的设备或恢复文件解密。");
+    if (action === "reset") return provider === "webdav"
+      ? tr("settings.cloud.resetMessageDav", "这将删除 WebDAV 上的当前备份并关闭本机同步。已下载的备份和本机数据会保留。")
+      : tr("settings.cloud.resetMessage", "这将删除当前云同步备份并关闭本机同步。本机数据会保留。");
+    if (action === "restore-archive" || action === "restore-remote")
+      return tr("settings.cloud.restoreArchiveMessage", "将用备份覆盖本机设置和同一条目的成就译文，并暂停本机云同步。");
+    throw new TypeError("云同步确认操作无效");
+  }
+
   /** 按通道代次读取同步状态，设置页可单独请求 WebDAV 密码长度 */
   async function readChannel({ credentials = false, includePasswordLength = false } = {}) {
     const saved = await bus().rawGet([CHANNEL_KEY, META_KEY], options);
@@ -234,7 +247,7 @@
 
   const api = Object.freeze({
     ready: true, CHANNEL_KEY, META_KEY, PACKED_LIMIT, ENVELOPE_LIMIT, ARCHIVE_FILE_LIMIT, HASH, PROVIDERS,
-    error, emptyMeta, readChannel, saveChannel, saveMeta, removeLegacy,
+    error, emptyMeta, approvalText, readChannel, saveChannel, saveMeta, removeLegacy,
     compareVersion, localVersion, validVersion, pack, unpack, validateBundle, hash, base64, canonical, readText, parseJson,
     webdavDirectory, webdavConfig,
     isSyncedKey: key => key === root.STConfig.aiSearchKey || key === root.STAutomation.TOOL_CREDENTIALS_KEY

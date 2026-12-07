@@ -90,6 +90,7 @@
           fieldInput,
           masterItemHtml: deps.masterItemHtml,
           onConfigChange: (next) => setConfig("reviewFilter", next),
+          refreshConfig: options.refreshReviewFilter,
           render,
         });
       }
@@ -103,9 +104,7 @@
           storage,
           config: getConfig("searchSuggestion"),
           esc,
-          dialog,
           fieldInput,
-          savePrompt,
           onConfigChange: (next) => setConfig("searchSuggestion", next),
         });
       }
@@ -136,8 +135,6 @@
           config: getConfig("translate"),
           esc,
           escAttr,
-          dialog,
-          savePrompt,
           fieldInput,
           masterItemHtml: deps.masterItemHtml,
           getAiConfig: () => getConfig("ai"),
@@ -186,6 +183,7 @@
         instances.gameLinks = root.STSettingsGameLinksPanel.create({
           storage, config: getConfig("gameLinks"), esc, escAttr, fieldInput,
           onConfigChange: next => setConfig("gameLinks", next),
+          refreshConfig: options.refreshGameLinks,
         });
       }
       return instances.gameLinks;

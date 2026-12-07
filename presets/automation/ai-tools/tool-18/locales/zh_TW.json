@@ -1,10 +1,16 @@
 {
-  ".name": "查詢徽章與卡牌進度",
-  ".note": "分頁讀取徽章與等級。省略 SteamID 或指定本人卡牌頁碼時，一併查詢目前帳號的卡牌進度。",
-  ".description": "分頁讀取徽章與等級。省略 SteamID 或指定本人卡牌頁碼時，一併查詢目前帳號的卡牌進度。",
-  ".variables.result": "查詢結果",
-  ".parameters.steamId": "SteamID64 字串。省略時使用目前登入的 Steam 帳號。",
-  ".parameters.start": "從 0 開始。繼續查詢時傳入上次回傳的 nextStart。",
-  ".parameters.limit": "每頁 1 到 100 筆，預設 25 筆。",
-  ".parameters.cardPage": "目前 Steam 帳號的卡牌頁碼，從 1 開始。用 cards.nextPage 繼續。"
+  ".name": "Steam 購物車",
+  ".note": "read — 查詢 Steam 購物車 · add — 修改 Steam 購物車 · remove — 修改 Steam 購物車 · clear — 修改 Steam 購物車",
+  ".description": "read — 查詢 Steam 購物車. 透過目前已登入的 Steam 商店頁面讀取購物車與暫存資訊，無需開啟購物車。\nadd — 修改 Steam 購物車. 在 AI 對話中確認後，加入指定套件或組合包，移除指定購物車項目，或逐項確認並清空購物車。\nremove — 修改 Steam 購物車. 在 AI 對話中確認後，加入指定套件或組合包，移除指定購物車項目，或逐項確認並清空購物車。\nclear — 修改 Steam 購物車. 在 AI 對話中確認後，加入指定套件或組合包，移除指定購物車項目，或逐項確認並清空購物車。",
+  ".parameters.operation": "read / add / remove / clear",
+  ".parameters.appId": "將遊戲加入購物車時使用的整數 AppID。提供確定的套裝或組合包 ID 時可省略。",
+  ".parameters.packageId": "明確的 Steam 套件 ID。",
+  ".parameters.bundleId": "明確的 Steam 組合包 ID。",
+  ".parameters.lineId": "購物車查詢傳回的精確項目 ID 字串。",
+  ".variables.operation": "操作",
+  ".read.variables.result": "結果 · read",
+  ".add.variables.result": "結果 · add",
+  ".remove.variables.result": "結果 · remove",
+  ".clear.variables.result": "結果 · clear",
+  ".error.operation": "請選擇有效操作。"
 }

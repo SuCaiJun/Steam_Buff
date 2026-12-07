@@ -3,59 +3,23 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
     {
-      "name": "steamId",
+      "name": "code",
       "type": "string",
+      "description": "$text:.parameters.code",
       "required": true,
-      "description": "$text:.parameters.steamId",
-      "variableId": "var-steamId"
-    },
-    {
-      "name": "appId",
-      "type": "integer",
-      "required": true,
-      "description": "$text:.parameters.appId",
-      "variableId": "var-appId"
-    },
-    {
-      "name": "start",
-      "type": "integer",
-      "required": false,
-      "description": "$text:.parameters.start",
-      "variableId": "var-start"
-    },
-    {
-      "name": "limit",
-      "type": "integer",
-      "required": false,
-      "description": "$text:.parameters.limit",
-      "variableId": "var-limit"
+      "variableId": "var-code"
     }
   ],
   "variables": [
     {
-      "id": "var-steamId",
-      "name": "steamId",
+      "id": "var-code",
+      "name": "$text:.variables.code",
       "type": "text"
-    },
-    {
-      "id": "var-appId",
-      "name": "appId",
-      "type": "number"
-    },
-    {
-      "id": "var-start",
-      "name": "start",
-      "type": "number"
-    },
-    {
-      "id": "var-limit",
-      "name": "limit",
-      "type": "number"
     },
     {
       "id": "var-result",
@@ -67,25 +31,10 @@
     {
       "id": "step-query",
       "kind": "action",
-      "action": "steam-friend-achievements",
-      "steamId": {
+      "action": "steam-wallet-redeem",
+      "code": {
         "source": "variable",
-        "id": "var-steamId",
-        "path": []
-      },
-      "appId": {
-        "source": "variable",
-        "id": "var-appId",
-        "path": []
-      },
-      "start": {
-        "source": "variable",
-        "id": "var-start",
-        "path": []
-      },
-      "limit": {
-        "source": "variable",
-        "id": "var-limit",
+        "id": "var-code",
         "path": []
       },
       "output": "var-result"
@@ -101,5 +50,6 @@
       }
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-21",
+  "presetVersion": 1
 }

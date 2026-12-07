@@ -1,12 +1,8 @@
 {
-  ".name": "筛选我的 Steam 游戏库",
-  ".note": "当前 Steam 账号的游戏库。按字段提供筛选条件。查从未打开的游戏用 status=[{op:\"equals\",value:\"unplayed\"}]；查游玩最久用 sortBy=playtime_minutes、direction=desc。",
-  ".description": "当前 Steam 账号的游戏库。按字段提供筛选条件。查从未打开的游戏用 status=[{op:\"equals\",value:\"unplayed\"}]；查游玩最久用 sortBy=playtime_minutes、direction=desc。",
-  ".variables.result": "AppID 列表",
-  ".parameters.1.description": "排序字段。省略时游戏库按名称，愿望单按愿望单顺序。",
-  ".parameters.2.description": "asc 升序（默认）；desc 降序。",
-  ".parameters.3.description": "在全部命中结果排序后取前几项。不填返回全部 AppID。",
-  ".variables.filterParameters": "筛选条件",
+  ".name": "我的 Steam 游戏库",
+  ".note": "filter — 筛选我的 Steam 游戏库 · details — 查询我的游戏详情",
+  ".description": "filter — 筛选我的 Steam 游戏库. 当前 Steam 账号的游戏库。按字段提供筛选条件。查从未打开的游戏用 status=[{op:\"equals\",value:\"unplayed\"}]；查游玩最久用 sortBy=playtime_minutes、direction=desc。\ndetails — 查询我的游戏详情. 按一个 AppID 查询当前 Steam 游戏库中的详情，包括名称、游玩时间和成就进度。found 为 false 表示该 AppID 不在库中。",
+  ".parameters.operation": "filter / details",
   ".parameters.official": "Steam 原名。每项传 op 和 value，可省略整行。",
   ".parameters.current": "当前名称。每项传 op 和 value，可省略整行。",
   ".parameters.custom_name": "自定义名称。每项传 op 和 value，可省略整行。",
@@ -34,5 +30,13 @@
   ".parameters.date_added": "添加到库日期。每项传 op 和 value，可省略整行。",
   ".parameters.date_release": "发行日期。每项传 op 和 value，可省略整行。",
   ".parameters.date_last_played": "最后运行日期。每项传 op 和 value，可省略整行。",
-  ".parameters.playtime_minutes": "游戏时间。每项传 op 和 value，可省略整行。"
+  ".parameters.playtime_minutes": "游戏时间。每项传 op 和 value，可省略整行。",
+  ".parameters.1.description": "排序字段。省略时游戏库按名称，愿望单按愿望单顺序。",
+  ".parameters.2.description": "asc 升序（默认）；desc 降序。",
+  ".parameters.3.description": "在全部命中结果排序后取前几项。不填返回全部 AppID。",
+  ".parameters.0.description": "一个有效的 Steam AppID。",
+  ".variables.operation": "操作",
+  ".filter.variables.result": "AppID 列表 · filter",
+  ".details.variables.result": "查询结果 · details",
+  ".error.operation": "请选择有效操作。"
 }

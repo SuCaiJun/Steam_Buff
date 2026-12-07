@@ -3,51 +3,467 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000002",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
     {
-      "name": "appId",
-      "type": "integer",
+      "name": "operation",
+      "type": "string",
       "required": true,
-      "description": "$text:.parameters.0.description",
-      "variableId": "var-appId"
+      "description": "$text:.parameters.operation",
+      "variableId": "var-operation"
+    },
+    {
+      "name": "appid",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.appid",
+      "variableId": "var-appid"
+    },
+    {
+      "name": "name",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.name",
+      "variableId": "var-name"
+    },
+    {
+      "name": "addedAt",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.addedAt",
+      "variableId": "var-addedAt"
+    },
+    {
+      "name": "originalPrice",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.originalPrice",
+      "variableId": "var-originalPrice"
+    },
+    {
+      "name": "currentPrice",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.currentPrice",
+      "variableId": "var-currentPrice"
+    },
+    {
+      "name": "discounted",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.discounted",
+      "variableId": "var-discounted"
+    },
+    {
+      "name": "discountPercent",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.discountPercent",
+      "variableId": "var-discountPercent"
+    },
+    {
+      "name": "sortBy",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.1.description",
+      "variableId": "var-sortBy"
+    },
+    {
+      "name": "direction",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.2.description",
+      "variableId": "var-direction"
+    },
+    {
+      "name": "limit",
+      "type": "integer",
+      "required": false,
+      "description": "$text:.parameters.3.description",
+      "variableId": "var-limit"
+    },
+    {
+      "name": "appIds",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.appIds",
+      "variableId": "var-appIds"
     }
   ],
   "variables": [
     {
-      "id": "var-appId",
-      "name": "appId",
+      "id": "var-operation",
+      "name": "$text:.variables.operation",
+      "type": "text"
+    },
+    {
+      "id": "var-appid",
+      "name": "appid",
+      "type": "list"
+    },
+    {
+      "id": "var-name",
+      "name": "name",
+      "type": "list"
+    },
+    {
+      "id": "var-addedAt",
+      "name": "addedAt",
+      "type": "list"
+    },
+    {
+      "id": "var-originalPrice",
+      "name": "originalPrice",
+      "type": "list"
+    },
+    {
+      "id": "var-currentPrice",
+      "name": "currentPrice",
+      "type": "list"
+    },
+    {
+      "id": "var-discounted",
+      "name": "discounted",
+      "type": "list"
+    },
+    {
+      "id": "var-discountPercent",
+      "name": "discountPercent",
+      "type": "list"
+    },
+    {
+      "id": "var-sortBy",
+      "name": "sortBy",
+      "type": "text"
+    },
+    {
+      "id": "var-direction",
+      "name": "direction",
+      "type": "text"
+    },
+    {
+      "id": "var-limit",
+      "name": "limit",
       "type": "number"
     },
     {
-      "id": "var-result",
-      "name": "$text:.variables.result",
+      "id": "var-app-ids-filter",
+      "name": "$text:.filter.variables.result",
+      "type": "list"
+    },
+    {
+      "id": "var-appIds",
+      "name": "appIds",
+      "type": "list"
+    },
+    {
+      "id": "var-items-details",
+      "name": "$text:.details.variables.result",
+      "type": "list"
+    },
+    {
+      "id": "var-appId-details",
+      "name": "$text:.details.variables.appId",
+      "type": "number"
+    },
+    {
+      "id": "var-index-details",
+      "name": "$text:.details.variables.index",
+      "type": "number"
+    },
+    {
+      "id": "var-detail-details",
+      "name": "$text:.details.variables.detail",
+      "type": "object"
+    },
+    {
+      "id": "var-result-add",
+      "name": "$text:.add.variables.result",
+      "type": "object"
+    },
+    {
+      "id": "var-result-remove",
+      "name": "$text:.remove.variables.result",
       "type": "object"
     }
   ],
   "steps": [
     {
-      "id": "step-operation",
-      "kind": "action",
-      "action": "steam-account-game",
-      "appId": {
-        "source": "variable",
-        "id": "var-appId",
-        "path": []
-      },
-      "output": "var-result"
-    },
-    {
-      "id": "step-result",
-      "kind": "action",
-      "action": "tool-return",
-      "value": {
-        "source": "variable",
-        "id": "var-result",
-        "path": []
-      }
+      "id": "step-operation-dispatch",
+      "kind": "if",
+      "branches": [
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "filter"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-operation-filter",
+              "kind": "action",
+              "action": "steam-account-wishlist",
+              "conditions": {
+                "literal": []
+              },
+              "sortBy": {
+                "source": "variable",
+                "id": "var-sortBy",
+                "path": []
+              },
+              "direction": {
+                "source": "variable",
+                "id": "var-direction",
+                "path": []
+              },
+              "limit": {
+                "source": "variable",
+                "id": "var-limit",
+                "path": []
+              },
+              "output": "var-app-ids-filter",
+              "filterBindings": {
+                "appid": {
+                  "source": "variable",
+                  "id": "var-appid",
+                  "path": []
+                },
+                "name": {
+                  "source": "variable",
+                  "id": "var-name",
+                  "path": []
+                },
+                "addedAt": {
+                  "source": "variable",
+                  "id": "var-addedAt",
+                  "path": []
+                },
+                "originalPrice": {
+                  "source": "variable",
+                  "id": "var-originalPrice",
+                  "path": []
+                },
+                "currentPrice": {
+                  "source": "variable",
+                  "id": "var-currentPrice",
+                  "path": []
+                },
+                "discounted": {
+                  "source": "variable",
+                  "id": "var-discounted",
+                  "path": []
+                },
+                "discountPercent": {
+                  "source": "variable",
+                  "id": "var-discountPercent",
+                  "path": []
+                }
+              }
+            },
+            {
+              "id": "step-result-filter",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-app-ids-filter",
+                "path": []
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "details"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-items-details",
+              "kind": "action",
+              "action": "list",
+              "value": {
+                "literal": []
+              },
+              "output": "var-items-details"
+            },
+            {
+              "id": "step-loop-details",
+              "kind": "foreach",
+              "item": "var-appId-details",
+              "index": "var-index-details",
+              "value": {
+                "expression": [
+                  "[...new Set(",
+                  {
+                    "source": "variable",
+                    "id": "var-appIds",
+                    "path": []
+                  },
+                  ")]"
+                ]
+              },
+              "body": [
+                {
+                  "id": "step-operation-details",
+                  "kind": "action",
+                  "action": "steam-account-wishlist-game",
+                  "appId": {
+                    "source": "variable",
+                    "id": "var-appId-details",
+                    "path": []
+                  },
+                  "output": "var-detail-details"
+                },
+                {
+                  "id": "step-append-details",
+                  "kind": "action",
+                  "action": "append",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-items-details",
+                    "path": []
+                  },
+                  "item": {
+                    "source": "variable",
+                    "id": "var-detail-details",
+                    "path": []
+                  },
+                  "output": "var-items-details"
+                }
+              ]
+            },
+            {
+              "id": "step-result-details",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "expression": [
+                  "({items:",
+                  {
+                    "source": "variable",
+                    "id": "var-items-details",
+                    "path": []
+                  },
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "add"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-add",
+              "kind": "action",
+              "action": "steam-wishlist-change",
+              "appIds": {
+                "source": "variable",
+                "id": "var-appIds",
+                "path": []
+              },
+              "operation": {
+                "source": "variable",
+                "id": "var-operation",
+                "path": []
+              },
+              "output": "var-result-add"
+            },
+            {
+              "id": "step-return-add",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-add",
+                "path": []
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "remove"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-query-remove",
+              "kind": "action",
+              "action": "steam-wishlist-change",
+              "appIds": {
+                "source": "variable",
+                "id": "var-appIds",
+                "path": []
+              },
+              "operation": {
+                "source": "variable",
+                "id": "var-operation",
+                "path": []
+              },
+              "output": "var-result-remove"
+            },
+            {
+              "id": "step-return-remove",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "source": "variable",
+                "id": "var-result-remove",
+                "path": []
+              }
+            }
+          ]
+        }
+      ],
+      "otherwise": [
+        {
+          "id": "step-invalid-operation",
+          "kind": "action",
+          "action": "raise",
+          "value": {
+            "literal": {
+              "code": "CHAT_TOOL_INVALID",
+              "message": "$text:.error.operation"
+            }
+          }
+        }
+      ]
     }
-  ]
+  ],
+  "presetToolId": "tool-9",
+  "presetVersion": 1
 }

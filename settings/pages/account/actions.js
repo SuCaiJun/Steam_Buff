@@ -161,8 +161,10 @@
 
       const centerAction = event.target.closest("[data-center-action]");
       if (centerAction) {
+        const actionId = centerAction.dataset.centerAction || "";
+        if (actionId === "open-cat") event.preventDefault();
         closeMenus(shadow);
-        return handleCenter(centerAction.dataset.centerAction || "", centerAction.dataset.target || "", shadow, ctx);
+        return handleCenter(actionId, centerAction.dataset.target || "", shadow, ctx);
       }
       closeMenus(shadow);
       return false;

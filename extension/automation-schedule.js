@@ -60,8 +60,10 @@
   }
   function prepare(bundle, binding, owner) {
     return serial(async () => {
-      const triggers = bundle.triggers.filter(item => item.enabled && item.event.type === "schedule" && bundle.workflows.some(flow => flow.id === item.workflowId));
-      if (!triggers.length) return { records: [], due: [], nextAt: null };
+      const workflows = new Map(bundle.workflows.map(workflow => [workflow.id, workflow]));
+      const schedules = bundle.triggers.filter(item => item.enabled && item.event.type === "schedule" && workflows.has(item.workflowId));
+      if (!schedules.length) return { records: [], due: [], nextAt: null };
+      const triggers = schedules.filter(item => root.STAutomation.definitionEnabled(workflows.get(item.workflowId)));
       const storageKey = key(owner), data = await chrome.storage.local.get(storageKey);
       if (!root.STBackgroundSteamAccount.current(binding)) return { records: [], due: [], nextAt: null, stale: true };
       const previous = new Map(records(data[storageKey]).map(item => [item.id, item])), now = Date.now();
@@ -84,7 +86,9 @@
         }
       }
       const value = { version: 2, records: next };
-      if (JSON.stringify(data[storageKey]) !== JSON.stringify(value)) await chrome.storage.local.set({ [storageKey]: value });
+      // 清除停用期间的到期记录，重新启用后从下一次日程开始
+      if ((next.length || previous.size) && JSON.stringify(data[storageKey]) !== JSON.stringify(value))
+        await chrome.storage.local.set({ [storageKey]: value });
       return { records: next, due, nextAt };
     });
   }

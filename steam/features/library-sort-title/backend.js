@@ -1110,16 +1110,25 @@
 
   function sendSnapshot(rt, data) {
     const ids = Array.from(new Set((Array.isArray(data?.appids) ? data.appids : [])
-      .map((appid) => Number(appid) || 0).filter(Boolean))).slice(0, 200);
-    if (rt.groupLabelsEnabled && !rt.groupIndexReady) ensureGroupIndex(rt);
-    post(rt, {
-      type: "snapshot",
+      .map((appid) => Number(appid) || 0).filter(Boolean)));
+    const request = {
       rid: String(data?.rid || ""),
       clientId: String(data?.clientId || ""),
-      entries: ids.map((appid) => modelEntry(rt, appid)).filter(Boolean),
-      headers: rt.collectionHeaders.slice(),
-      settings: settingsSnapshot(rt),
-    });
+    };
+    let snapshot;
+    try {
+      if (rt.groupLabelsEnabled && !rt.groupIndexReady) ensureGroupIndex(rt);
+      snapshot = {
+        entries: ids.map((appid) => modelEntry(rt, appid)).filter(Boolean),
+        headers: rt.collectionHeaders.slice(),
+        settings: settingsSnapshot(rt),
+      };
+    } catch (error) {
+      log.error("library-sort-title-snapshot-failed", "库名称快照读取失败", { error, requestId: request.rid });
+      post(rt, { ...request, type: "snapshot-error", detail: window.STLoggerSchema.redactText(error?.message ?? error) });
+      return;
+    }
+    post(rt, { ...request, type: "snapshot", ...snapshot });
   }
 
   function openChannel(rt) {

@@ -12,11 +12,6 @@
   "use strict";
 
   const COMPUTE_SERVICE_URL = "https://www.rainyun.com/Ricky_?s=Steam_Buff";
-  const USER_PAGE_URLS = Object.freeze({
-    customNames: "https://www.sucaijun.com/user/game-label",
-    gameNotes: "https://www.sucaijun.com/user/game-note",
-    priceAlerts: "https://www.sucaijun.com/user/price-alert",
-  });
 
   function create(options = {}) {
     const rt = options.state;
@@ -349,6 +344,7 @@
           </div>
         </div>
         ${usageCard(data, ctx)}
+        <div class="account-benefits-slot"></div>
       </div>
     `;
   }
@@ -453,10 +449,8 @@
     return t("settings.account.todayUsedPercent", "今日已用 $percent$%", { percent: percent(used, quota) });
   }
 
-  function usageLinkAttributes(url, ctx) {
-    const navigation = api.externalNavigation.resolve(url);
-    const target = navigation.target ? ` target="${ctx.esc(navigation.target)}"` : "";
-    return `href="${ctx.esc(navigation.href)}"${target} rel="${ctx.esc(navigation.rel)}"`;
+  function usageCategoryLink(id) {
+    return `href="?category=${id}" data-center-action="open-cat" data-target="${id}"`;
   }
 
   function usageInner(data, ctx) {
@@ -478,19 +472,19 @@
         </button>
       </div>
       <div class="usage-grid">
-        <a class="usage-cell${customWarn ? " warn" : ""}" ${usageLinkAttributes(USER_PAGE_URLS.customNames, ctx)}>
+        <a class="usage-cell${customWarn ? " warn" : ""}" ${usageCategoryLink("my-names")}>
           <div class="cell-header">${icon("tag")}<span>${t("settings.account.feature.customNames.name", "自定义名称")}</span></div>
           <div class="main-value">${quotaMain(usage.customNames.count, usage.customNames.quota)}</div>
           ${quotaProgress(usage.customNames.count, usage.customNames.quota)}
           <div class="cell-footer"><span>${ctx.esc(usageFooter(usage.customNames.count, usage.customNames.quota))}</span><span class="arrow">${t("settings.account.viewList", "查看列表")} →</span></div>
         </a>
-        <a class="usage-cell${notesWarn ? " warn" : ""}" ${usageLinkAttributes(USER_PAGE_URLS.gameNotes, ctx)}>
+        <a class="usage-cell${notesWarn ? " warn" : ""}" ${usageCategoryLink("my-notes")}>
           <div class="cell-header">${icon("note")}<span>${t("settings.account.feature.gameNotes.name", "游戏备注")}</span></div>
           <div class="main-value">${quotaMain(usage.gameNotes.used, usage.gameNotes.quota)}</div>
           ${quotaProgress(usage.gameNotes.used, usage.gameNotes.quota)}
           <div class="cell-footer"><span>${ctx.esc(usageFooter(usage.gameNotes.used, usage.gameNotes.quota))}</span><span class="arrow">→</span></div>
         </a>
-        <a class="usage-cell" ${usageLinkAttributes(USER_PAGE_URLS.priceAlerts, ctx)}>
+        <a class="usage-cell" ${usageCategoryLink("my-price-monitors")}>
           <div class="cell-header">${icon("tag")}<span>${t("settings.account.feature.priceAlerts.name", "打折监控")}</span></div>
           <div class="main-value-area">
             <div class="status-wrap"><span class="status-pill enabled">${t("settings.account.available", "已支持")}</span></div>

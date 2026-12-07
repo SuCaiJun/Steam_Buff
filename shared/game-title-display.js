@@ -42,7 +42,8 @@
   }
 
   async function readName(client, bound, beforeSend) {
-    const result = await client.authedPost(names.url(bound.sources), { appids: [bound.appid] }, {
+    const body = { appids: [bound.appid] };
+    const result = await client.authedPost(names.url(bound.sources), body, {
       ownerId: bound.ownerId,
       sessionKey: bound.sessionKey,
       throwOnMissingAuth: true,

@@ -225,6 +225,11 @@
       pending[String(appid)] = { ...rowFrom(row), appid, type: "Game" };
     }
     const quota = Number(raw.quota);
+    const syncHold = syncHoldOf(raw.syncHold);
+    // 待读回的账号保留恢复预算，后台重启不能重置；旧快照可没有这个字段
+    const attempts = raw.readRecoveryAttempts;
+    const readRecoveryAttempts = syncHold === "read-pending" && Number.isSafeInteger(attempts) && attempts > 0
+      ? attempts : undefined;
     return {
       userId: userIdOf(raw.userId),
       revision: Number(raw.revision) || 0,
@@ -232,7 +237,8 @@
       count: Object.values(items).filter((row) => !!row.custom_name).length,
       quota: Number.isInteger(quota) ? quota : -1,
       allowed: raw.allowed !== false,
-      syncHold: syncHoldOf(raw.syncHold),
+      syncHold,
+      ...(readRecoveryAttempts && { readRecoveryAttempts }),
       items,
       pending,
       syncErrors: syncErrorsOf(raw, pending),
@@ -491,12 +497,33 @@
       quota: remote.quota,
       allowed: true,
       syncHold: current.syncHold,
+      readRecoveryAttempts: current.readRecoveryAttempts,
       items,
       pending: current.pending,
       syncErrors: current.syncErrors,
       confirmed,
       confirmedRevision: remote.revision,
     });
+  }
+
+  /** 单条云端写入已有回执。全量同步游标保留，防止漏掉同一批 revision 中的其他变更 */
+  function confirmCloudItem(snapshot, item, revision, previousPending) {
+    const current = normalize(snapshot);
+    if (revision < current.confirmedRevision) return current;
+    const key = String(item.appid);
+    const row = rowFrom(item);
+    const pending = current.pending[key];
+    const exists = hasNameData(row);
+    if (!pending || payloadFingerprint(pending) === previousPending || cloudHasPending(pending, exists ? { [key]: row } : {})) {
+      delete current.pending[key];
+      delete current.syncErrors[key];
+      if (exists) current.items[key] = row;
+      else delete current.items[key];
+    }
+    if (row.custom_name) current.confirmed[key] = true;
+    else delete current.confirmed[key];
+    current.confirmedRevision = revision;
+    return applyQuotaHold(finishApply(current));
   }
 
   // 失败请求的指纹必须仍等于当前待上传。飞行期间又保存过的新内容不能带上旧错误
@@ -646,6 +673,7 @@
     applyInto,
     finishApply,
     mergeCloud,
+    confirmCloudItem,
     blockPending,
     applyQuotaHold,
     withQuota,

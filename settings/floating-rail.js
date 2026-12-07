@@ -11,7 +11,7 @@
 ((root) => {
   "use strict";
 
-  const VERSION = "steam-buff-floating-rail-v2";
+  const VERSION = "steam-buff-floating-rail-v3";
   if (root.STSettingsFloatingRail?.version === VERSION) {
     root.STSettingsFloatingRail.mount?.();
     return;
@@ -19,8 +19,6 @@
 
   const ROOT_ID = "st-settings-root";
   const RAIL_MARK = "steamBuffSettingsRail";
-  const PANEL_MARK = "steamBuffSettingsUi";
-  const OPEN_REQUEST_EVT = "STSettingsOpenRequest";
   const REVIEW_UPDATE_EVT = "STReviewFilterUpdate";
   const RAIL_TOP_KEY = "st.settings.rail.top";
   const RAIL_SIDE_KEY = "st.settings.rail.side";
@@ -40,6 +38,7 @@
   let translateBtn = null;
   let reviewBtn = null;
   let reviewCount = null;
+  let reviewsDialog;
   let railTop = null;
   let railSide = "right";
   let mounted = false;
@@ -197,6 +196,7 @@
       count,
       items: Array.isArray(detail?.items) ? detail.items : [],
     };
+    reviewsDialog?.update(latestReview.items);
     if (!reviewBtn) {
       return;
     }
@@ -223,23 +223,33 @@
     });
   }
 
-  function requestOpen(options = {}) {
-    const el = document.documentElement;
-    if (options.category) {
-      el.dataset.steamBuffOpenCat = String(options.category);
+  async function requestOpen() {
+    try {
+      const reply = await root.STMessageBus.request({ type: "STEAM_BUFF_OPEN_SETTINGS" }, { expectSuccess: true });
+      if (reply?.success !== true || !(Number.isInteger(reply.tabId) || Number.isInteger(reply.windowId))) {
+        throw new Error("打开设置中心未收到浏览器确认");
+      }
+    } catch (error) {
+      log.error("floating-rail-settings-open-failed", "商店打开设置中心失败", { error });
+      if (host?.isConnected) {
+        // 扩展重载后，旧页面的消息 API 可能消失，或仍存在但调用时抛出固定错误。
+        const connectionInvalidated = error.message === "Extension context invalidated."
+          || !root.chrome?.runtime?.sendMessage;
+        const message = connectionInvalidated
+          ? tr("settings.center.connectionInvalidated", "扩展连接已失效，请刷新当前页面后重试。")
+          : tr("settings.center.openFailed", "无法打开设置中心。") + " " + error.message;
+        void root.STFeedback.show(shadow, { message });
+      }
     }
-    log?.info?.(options.filteredReviews === true ? "floating-rail-filtered-reviews-open" : "floating-rail-open-request", "轻量悬浮栏请求打开设置中心", {
-      category: String(options.category || ""),
-      filteredReviews: options.filteredReviews === true,
-      panelMounted: document.documentElement?.dataset?.[PANEL_MARK] === "1",
-    });
-    el.dispatchEvent(new CustomEvent(OPEN_REQUEST_EVT, {
-      bubbles: true,
-      detail: {
-        category: options.category || "",
-        filteredReviews: options.filteredReviews === true,
-      },
-    }));
+  }
+
+  function openReviews() {
+    try {
+      reviewsDialog.open(latestReview.items, reviewBtn);
+    } catch (error) {
+      log.error("filtered-reviews-open-failed", "查看已过滤评论失败", { error });
+      if (host?.isConnected) void root.STFeedback.show(shadow, { message: error.message });
+    }
   }
 
   async function loadRailPos() {
@@ -303,13 +313,12 @@
     shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
 
     const style = document.createElement("style");
-    style.textContent = root.STSettingsStyles?.css?.() || "";
+    style.textContent = root.STSettingsRailStyles;
 
     rail = document.createElement("div");
     rail.className = "rail";
 
     settingsBtn = button("round", tr("settings.shell.settingsButton", "设置"), iconUrl());
-    settingsBtn.setAttribute("aria-expanded", "false");
     const reviewTitle = tr("settings.shell.filteredReviewsButton", "查看已过滤评论");
     reviewBtn = button("comment-filter", reviewTitle, commentFilterUrl());
     reviewBtn.hidden = true;
@@ -339,6 +348,7 @@
     }
 
     shadow.replaceChildren(style, rail);
+    reviewsDialog = root.STFilteredReviews.create(shadow);
     if (!host.isConnected) {
       document.body.appendChild(host);
     }
@@ -374,12 +384,12 @@
         root.setTimeout(() => {
           drag.moved = false;
         }, 80);
-      } else if (save && drag.target) {
+      } else if (save && drag.target && event.isTrusted) {
         drag.handledClick = true;
         if (drag.target === "settings") {
-          requestOpen();
+          void requestOpen();
         } else if (drag.target === "review-filter") {
-          requestOpen({ category: "review-filter", filteredReviews: true });
+          openReviews();
         } else if (drag.target === "top") {
           toTop();
         } else if (drag.target === "page-translate" && !translateBtn.disabled) {
@@ -434,13 +444,14 @@
     listen(rail, "pointercancel", (event) => endDrag(event, false));
 
     listen(settingsBtn, "click", (event) => {
+      if (!event.isTrusted) return;
       if (drag.moved || drag.handledClick) {
         event.preventDefault();
         event.stopPropagation();
         drag.moved = false;
         return;
       }
-      requestOpen();
+      void requestOpen();
     });
     listen(topBtn, "click", (event) => {
       if (drag.moved || drag.handledClick) {
@@ -458,7 +469,7 @@
         drag.moved = false;
         return;
       }
-      requestOpen({ category: "review-filter", filteredReviews: true });
+      openReviews();
     });
     listen(translateBtn, "click", (event) => {
       event.preventDefault();
@@ -481,9 +492,9 @@
     bindTopWatch();
   }
 
-  function dispose(options = {}) {
-    const hadHost = !!host;
-    const keepForPanel = document.documentElement?.dataset?.[PANEL_MARK] === "1";
+  function dispose() {
+    reviewsDialog?.dispose();
+    reviewsDialog = undefined;
     for (const disposeOne of disposers.splice(0)) {
       try {
         disposeOne();
@@ -493,37 +504,23 @@
     }
     scroll.clear();
     mounted = false;
-    if (host) {
-      delete host.dataset[RAIL_MARK];
-      if (options.keepHost === true) {
-        shadow?.replaceChildren();
-      } else if (keepForPanel) {
-        // 完整设置面板已接管同一个 host 时，只释放轻量栏监听器，不移除面板容器。
-      } else {
-        host.remove();
-      }
-    }
+    host?.remove();
+    host = shadow = null;
     rail = null;
     settingsBtn = null;
     topBtn = null;
     translateBtn = null;
     reviewBtn = null;
     reviewCount = null;
-    log?.info?.("floating-rail-dispose", "轻量悬浮栏已释放", {
-      keepHost: options.keepHost === true,
-      keepForPanel,
-      hadHost,
-    });
   }
 
   async function mount() {
-    if (!topFrame() || !targetPage() || !document.body || document.documentElement.dataset[PANEL_MARK] === "1") {
+    if (!topFrame() || !targetPage() || !document.body) {
       log?.info?.("floating-rail-mount-skipped", "轻量悬浮栏挂载跳过", {
         path: location.pathname,
         topFrame: topFrame(),
         targetPage: targetPage(),
         hasBody: !!document.body,
-        panelMounted: document.documentElement?.dataset?.[PANEL_MARK] === "1",
       });
       return false;
     }
@@ -573,10 +570,6 @@
   root.STSettingsFloatingRail = Object.freeze({
     version: VERSION,
     dispose,
-    latestReviewDetail: () => ({
-      count: latestReview.count,
-      items: latestReview.items.slice(),
-    }),
     mount,
   });
 

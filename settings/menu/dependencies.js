@@ -34,8 +34,6 @@
     const escAttr = fallback(options.escAttr, "escAttr");
     const tipIconUrl = options.tipIconUrl;
     const helpIconUrl = options.helpIconUrl;
-    const drawerIconUrl = options.drawerIconUrl;
-    const helpUrl = typeof options.helpUrl === "function" ? options.helpUrl : () => "";
     let rows = null;
 
     function tr(key, fallback, params) {
@@ -55,7 +53,7 @@
     }
 
     // 名称方案的可见性沿用运行时的有效模式，保留会员失效时回到 Steam 方案的语义
-    function visible(item) {
+    function availableInMode(item) {
       if (!item.visibleInLibraryNameMode) return true;
       return root.STConfig.effectiveLibraryNameMode(getStates(), memberState()) === item.visibleInLibraryNameMode;
     }
@@ -80,7 +78,7 @@
     }
 
     function available(item, seen = new Set()) {
-      if (item?.disabled === true || !visible(item)) {
+      if (item?.disabled === true || !availableInMode(item)) {
         return false;
       }
       if (membershipGate.canUse?.(item, memberState()) === false) {
@@ -88,12 +86,11 @@
       }
       const dep = dependency(item);
       if (!dep.ids.length) return true;
-      if (item?.id) {
-        seen.add(item.id);
-      }
+      const path = new Set(seen);
+      if (item?.id) path.add(item.id);
       return dep.mode === "any"
-        ? dep.ids.some(id => depReady(id, seen))
-        : dep.ids.every(id => depReady(id, seen));
+        ? dep.ids.some(id => depReady(id, path))
+        : dep.ids.every(id => depReady(id, path));
     }
 
     function depNames(item) {
@@ -109,6 +106,8 @@
       if (membershipGate.canUse?.(item, memberState()) === false) {
         return tr(item.lockKey, membershipGate.lockText?.(item, memberState()) || item.lock || "赞助者身份可用");
       }
+      // 名称方案的适用条件已常驻在功能描述里。
+      if (!availableInMode(item)) return "";
       return tr(item.lockKey, item.lock || tr("settings.lock.depRequired", "需开启 $names$", { names: depNames(item) }));
     }
 
@@ -118,7 +117,12 @@
     }
 
     function dependentIds(id) {
-      return catalog.dependentsOf?.(id) || [];
+      const seen = new Set([id]);
+      for (const parent of seen) {
+        for (const child of catalog.dependentsOf(parent)) seen.add(child);
+      }
+      seen.delete(id);
+      return Array.from(seen);
     }
 
     function featureRows() {
@@ -128,9 +132,7 @@
           escAttr,
           tipIconUrl,
           helpIconUrl,
-          drawerIconUrl,
           available,
-          visible,
           depNames,
           lockText,
           state,
@@ -141,7 +143,6 @@
             return membershipGate.lockText?.(option, memberState()) || option.lock || "";
           },
           featureIconHtml,
-          helpUrl,
         }) || {};
       }
       return rows;
@@ -163,12 +164,8 @@
       return featureRows().masterItemHtml?.(item) || "";
     }
 
-    function drawerItemHtml(item, bodyHtml) {
-      return featureRows().drawerItemHtml?.(item, bodyHtml) || "";
-    }
-
-    function helpLinkHtml(item) {
-      return featureRows().helpLinkHtml?.(item) || "";
+    function helpLinkHtml(item, kind) {
+      return featureRows().helpLinkHtml?.(item, kind) || "";
     }
 
     function orderHtml(item) {
@@ -195,7 +192,6 @@
       }
 
       const enabled = available(item);
-      row.hidden = !visible(item);
       const checked = item.disabled === true ? false : state(id) !== false;
       const tip = enabled ? "" : lockText(item);
       const title = row.querySelector(".feature-title");
@@ -235,15 +231,13 @@
       }
       row.querySelector("[data-setting-mode]")?.setAttribute("aria-disabled", enabled ? "false" : "true");
 
-      if (!enabled) {
-        if (!lock && title) {
+      if (tip && title) {
+        if (!lock) {
           lock = document.createElement("span");
           lock.className = "feature-lock";
           title.appendChild(lock);
         }
-        if (lock) {
-          lock.textContent = tip;
-        }
+        lock.textContent = tip;
       } else {
         lock?.remove();
       }
@@ -253,14 +247,12 @@
 
     return Object.freeze({
       available,
-      visible,
       depNames,
       lockText,
       depAvailable,
       dependentIds,
       itemHtml,
       masterItemHtml,
-      drawerItemHtml,
       sourceTipHtml,
       switchHtml,
       helpLinkHtml,

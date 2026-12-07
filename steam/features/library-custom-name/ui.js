@@ -63,7 +63,7 @@
   const batch = {
     element: null,
     progressElement: null,
-    communityRun: null,
+    nameRun: null,
     host: null,
     opening: null,
     windowSeq: 0,
@@ -597,7 +597,7 @@
   }
 
   function clearBatchAsyncState() {
-    closeCommunityRun();
+    closeNameRun();
     cancelVirtualFrame();
     rejectPendingRequests(pend, "feature stopped");
     rejectPendingRequests(qpend, "feature stopped");
@@ -943,7 +943,7 @@
     qpend.delete(data.rid);
     if (data.ok === false) {
       const error = new Error(data.error || i18n("common.queryFailed", "查询失败"));
-      error.code = Number(data.code) || 0;
+      error.code = data.type === "ai-generate-result" && data.invalidName === true ? "AI_GAME_NAME_INVALID" : Number(data.code) || 0;
       wait.reject(error);
     } else {
       wait.resolve(data.data || {});
@@ -2023,7 +2023,7 @@
     } catch(error){log.error("name-transfer-open-failed","排序名称文件窗口打开失败",{error});setMessage(error.message, "result");renderModal();}
   }
 
-  function updateRowWrite(row, apply) {
+  function updateRowWrite(row, apply, refreshCapacity = true) {
     const beforeSelected = !!row.checked;
     const before = canWrite(row);
     const beforeMnemonicEligible = mnemonicEligible(row);
@@ -2047,7 +2047,7 @@
     if (beforeMnemonicPresent !== afterMnemonicPresent) {
       batch.mnemonicPresentCount += afterMnemonicPresent ? 1 : -1;
     }
-    refreshStorageCapacitySoon();
+    if (refreshCapacity) refreshStorageCapacitySoon();
   }
 
   function previewMessage() {
@@ -2653,7 +2653,7 @@
     const bulk=(key,fallback)=>bulkText(key,fallback);
     return window.SteamBuff.nameBatch.actionGroupsHtml([
       ['add',action('edit-sort',i18n('steam.libraryCustomName.editSortNames','修改自定义排序名称'),locked||!selected)+action('add-mnemonic',bulk('mnemonic','添加助记符'),locked||!mnemonicCount)],
-      ['generate',action('query',i18n('steam.independentName.fetchCommunity','获取社区名称'),locked||!canQueryCloud())+action('mnemonic',bulk('generate-mnemonic','生成助记符'),locked||!mnemonicCount)],
+      ['generate',action('query',i18n('steam.independentName.fetchCommunity','获取社区名称'),locked||!canQueryCloud())+action('ai-generate',i18n('steam.libraryCustomName.aiGenerate','AI生成'),locked||batch.searching||!selected)+action('mnemonic',bulk('generate-mnemonic','生成助记符'),locked||!mnemonicCount)],
       ['clear',action('clear-selected',i18n('steam.libraryCustomName.clearAllParts','清空'),locked||!batch.selectedCount)+action('clear-name',i18n('steam.libraryCustomName.clearOnlyName','只清名称'),locked||!batch.selectedCount)+action('clear-mnemonic',i18n('steam.libraryCustomName.clearOnlyMnemonic','只清助记符'),locked||!batch.mnemonicPresentCount)],
       ['selection',[['all','common.selectAll','全选'],['invert','common.invertSelection','反选'],['none','common.clearSelection','取消全选']].map(([value,key,label])=>'<button class="st-lcn-btn st-lin-btn" type="button" data-lcn-select="'+value+'" '+(locked?'disabled':'')+'>'+esc(i18n(key,label))+'</button>').join('')],
       ['other',action('import',i18n('common.import','导入'),locked||!batch.localRows.length)+action('export',i18n('common.export','导出'),locked||!batch.localRows.length)]
@@ -2998,6 +2998,8 @@
     }
     const edit = modal.querySelector('[data-lcn-action="edit-sort"]');
     if (edit) edit.disabled = locked || !batch.viewSelected;
+    const ai = modal.querySelector('[data-lcn-action="ai-generate"]');
+    if (ai) ai.disabled = locked || batch.searching || !batch.viewSelected;
     const menu = modal.querySelector('[data-lcn-action="menu"]');
     if (menu) menu.disabled = locked;
     refreshQueryState(canQueryCloud());
@@ -3548,7 +3550,7 @@
     batch.filterView?.closeFilterEditor();
     batch.windowSeq++; batch.opening = null;
     batch.previewSeq += 1; batch.busy = false; batch.loadingLocal = false;
-    closeCommunityRun();
+    closeNameRun();
     if (batch.pendingFilters) {
       batch.pendingFilters = null;
       batch.searching = false;
@@ -3570,12 +3572,66 @@
     batch.restoreFocus = null;
   }
 
-  function closeCommunityRun() {
-    const run = batch.communityRun;
+  function closeNameRun() {
+    const run = batch.nameRun;
     if (!run) return;
-    batch.communityRun = null;
+    batch.nameRun = null;
     run.controller.abort();
     run.progress?.close();
+  }
+
+  async function generateBatchNames() {
+    if (batchLocked() || batch.searching) return;
+    const targets = selectedRows().map(({ appid, official, want, custom }) => ({ appid, official, want, custom }));
+    if (!targets.length) return;
+    closeNameRun();
+    const run = { controller: new AbortController(), operationId: `batch-name-ai-${rid()}` };
+    batch.nameRun = run;
+    batch.busy = true;
+    let changed = false;
+    const isCurrent = () => s.started && batch.nameRun === run;
+    try {
+      renderModal();
+      await window.SteamBuff.nameBatch.runAiNames(dialogDocument().body, i18n, run, targets, {
+        isCurrent, log,
+        restoreFocus: () => focusElement(batch.element?.querySelector('[data-lcn-action="menu"]')),
+        async generate({ appid, official }, accessRevision) {
+          ensureOn();
+          const result = await contentReq("ai-generate", { appid, name: official, accessRevision, operationId: run.operationId },
+            { timeoutMs: 30000, signal: run.controller.signal });
+          return result.name;
+        },
+        apply(target, name) {
+          const row = batch.rowMap.get(target.appid);
+          if (!row?.checked || row.official !== target.official || row.want !== target.want || row.custom !== target.custom) return false;
+          if (name === row.want) return true;
+          updateRowWrite(row, () => {
+            row.want = name;
+            row.manual = true;
+            row.clearDraft = false;
+            row.mnemonicTouched = false;
+            row.state = "";
+            row.error = "";
+          }, false);
+          refreshRowSearch(row);
+          keepRowState(row);
+          changed = true;
+          return true;
+        },
+      });
+    } catch (error) {
+      if (!isCurrent()) return;
+      run.progress?.close();
+      setMessage(error.message, "result");
+      log.error("name-batch-ai-failed", "批量名称生成未完成", { error, operationId: run.operationId });
+    } finally {
+      if (isCurrent()) {
+        batch.busy = false;
+        // AI 回执只更新单行计数，结束后一次读取完整待写入列表的容量
+        if (changed) refreshStorageCapacitySoon();
+        renderModal();
+      }
+    }
   }
 
   async function fetchCommunityNames() {
@@ -3607,9 +3663,9 @@
       }
     }
     if (!s.started || windowSeq !== batch.windowSeq || batch.busy) return;
-    closeCommunityRun();
+    closeNameRun();
     const run = { controller: new AbortController(), progress: null };
-    batch.communityRun = run;
+    batch.nameRun = run;
     const { signal } = run.controller;
     batch.previewSeq = seq;
     batch.busy = true;
@@ -3681,7 +3737,7 @@
         return;
       }
       run.progress?.close();
-      batch.communityRun = null;
+      batch.nameRun = null;
       if (Number(error?.code) === 401) {
         setMessage(previewMessage(), "preview");
         oneFail(error);
@@ -3694,7 +3750,7 @@
       });
     } finally {
       if (seq === batch.previewSeq) {
-        if (signal.aborted && batch.communityRun === run) closeCommunityRun();
+        if (signal.aborted && batch.nameRun === run) closeNameRun();
         batch.busy = false;
         if (signal.aborted) setMessage(previewMessage(), "preview");
         renderModal();
@@ -4134,6 +4190,8 @@
       openBulkEditor();
     } else if (action === "query") {
       fetchCommunityNames();
+    } else if (action === "ai-generate") {
+      void generateBatchNames();
     } else if (action === "mnemonic") {
       runMnemonic(true);
     } else if (action === "add-mnemonic") {

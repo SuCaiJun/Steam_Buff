@@ -1,7 +1,10 @@
 {
-  ".name": "批次查詢 Steam 遊戲資料",
-  ".note": "按 AppID 清單逐款查詢遊戲資料、DLC、平台、評分和目前 Steam 報價。每款遊戲分別回傳結果或失敗。",
-  ".description": "按 AppID 清單逐款查詢遊戲資料、DLC、平台、評分和目前 Steam 報價。每款遊戲分別回傳結果或失敗。",
-  ".variables.result": "查詢結果",
-  ".parameters.appIds": "輸入要查詢的整數 AppID 清單。"
+  ".name": "家庭庫查詢",
+  ".note": "查詢目前 Steam 家庭庫的遊戲、副本數量和持有成員。支援依 AppID 或遊戲名稱搜尋與分頁。",
+  ".description": "查詢目前 Steam 家庭庫的遊戲、副本數量和持有成員。支援依 AppID 或遊戲名稱搜尋與分頁。",
+  ".parameters.appId": "遊戲 AppID。",
+  ".parameters.term": "遊戲名稱或關鍵字。",
+  ".parameters.start": "從 0 開始，翻頁時使用前次傳回的 nextStart。",
+  ".parameters.limit": "每頁遊戲數量。",
+  ".variables.result": "家庭庫查詢結果"
 }

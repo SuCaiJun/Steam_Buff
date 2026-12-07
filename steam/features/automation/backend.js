@@ -10,9 +10,8 @@
  */
 (() => {
   "use strict";
-  const api = window.SteamBuff,
-    model = window.STAutomation,
-    CH = model.CHANNEL;
+  const api = window.SteamBuff;
+  const { channel: CH, checkIntervalMs, matchesEvent } = window.STConfig.nativeAutomation;
   const TASK = "automation-native",
     DOWNLOAD_TASK = "automation-native-downloads",
     DOWNLOAD_CHECK_MS = 30000;
@@ -417,7 +416,7 @@
           TASK,
           () => { void poll(); },
           () => !stopped && !checking && gameTriggers.length > 0,
-          { intervalMs: model.CHECK_INTERVAL_MS },
+          { intervalMs: checkIntervalMs },
         );
         pollRegistered = true;
       } else if (!gameTriggers.length && pollRegistered) {
@@ -462,7 +461,7 @@
       queue.get(event.appid).push(event);
     }
     function queueEvent(event) {
-      if (gameTriggers.some((rule) => model.triggered(rule, event))) addEvent(gameEvents, event);
+      if (gameTriggers.some((rule) => matchesEvent(rule, event))) addEvent(gameEvents, event);
     }
     function collectOverviewEvents() {
       for (const app of changed.values()) {

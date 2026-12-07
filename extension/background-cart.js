@@ -15,58 +15,18 @@
   const cart = globalThis.STCartRestore;
   const methods = globalThis.STConfig.vendors.steamStore.cartMethods;
   const origin = globalThis.STConfig.vendors.steamStore.origin;
+  const cartPath = /^\/cart\/?$/;
+  const verifiedBindingKey = "SteamBuff.cart-verified-store-session";
   const running = new Set();
   const log = globalThis.STLoggerFactory.createLogger("store", "cart-select");
   const readFailure = (code, message, extra) => Object.assign(new Error(message), { code, aiToolFailure: true, ...extra });
   let writes = Promise.resolve();
 
-  // Steam BrowserAPI uses binary protobuf and binds auth to the Store document's cookies.
-  function integer(value) {
-    const bytes = [];
-    let rest = BigInt(value);
-    do {
-      const next = rest >> 7n;
-      bytes.push(Number(rest & 127n) | (next ? 128 : 0));
-      rest = next;
-    } while (rest);
-    return bytes;
-  }
-
-  const numberField = (tag, value) => [tag * 8, ...integer(value)];
-  const bytesField = (tag, value) => [tag * 8 + 2, ...integer(value.length), ...value];
+  const { numberField, bytesField, fields } = globalThis.STSteamProtobuf;
   const countryBytes = country => new TextEncoder().encode(country);
   const removeBody = (country, lineId) => [...numberField(1, lineId), ...bytesField(2, countryBytes(country))];
   const addBody = (country, items) => [...bytesField(1, countryBytes(country)),
     ...items.flatMap(item => bytesField(2, numberField(item.kind === "bundle" ? 2 : 1, item.itemId)))];
-
-  function fields(bytes) {
-    const result = [];
-    let offset = 0;
-    function readInteger() {
-      let value = 0n;
-      for (let shift = 0n; shift <= 63n && offset < bytes.length; shift += 7n) {
-        const byte = bytes[offset++];
-        value |= BigInt(byte & 127) << shift;
-        if (!(byte & 128) && value <= 0xffffffffffffffffn) return value;
-      }
-      throw new TypeError("Steam 购物车 protobuf 整数格式无效");
-    }
-    while (offset < bytes.length) {
-      const key = readInteger();
-      const tag = Number(key >> 3n);
-      const wire = Number(key & 7n);
-      if (!tag || tag > 0x1fffffff) throw new TypeError("Steam 购物车 protobuf 字段无效");
-      if (wire === 0) {
-        result.push({ tag, wire, value: readInteger() });
-        continue;
-      }
-      const length = wire === 2 ? Number(readInteger()) : wire === 1 ? 8 : wire === 5 ? 4 : -1;
-      if (length < 0 || length > bytes.length - offset) throw new TypeError("Steam 购物车 protobuf 长度无效");
-      result.push({ tag, wire, value: bytes.subarray(offset, offset + length) });
-      offset += length;
-    }
-    return result;
-  }
 
   function decode(bytes, field = 1, details) {
     const carts = fields(Uint8Array.from(bytes)).filter(entry => entry.tag === field);
@@ -138,8 +98,10 @@
     }
     const [injection] = await execScript({
       target: { tabId: sender.tab.id, ...(sender.documentId && { documentIds: [sender.documentId] }) }, world: "MAIN",
-      args: [origin, account ?? null, method ? methods[method] : null, country || null, body || null, claimLegacy, commerce ?? null],
-      func: async (expectedOrigin, account, path, country, body, claimLegacy, commerce) => {
+      args: [origin, account ?? null, method ? methods[method] : null, country || null, body || null, claimLegacy, commerce ?? null, verifiedBindingKey],
+      func: async (expectedOrigin, account, path, country, body, claimLegacy, commerce, verifiedBindingKey) => {
+        const verified = commerce?.verifiedStore === true;
+        const cartPath = /^\/cart\/?$/;
         let requestOptions;
         const options = () => requestOptions ??= {
           credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000),
@@ -153,8 +115,11 @@
         async function loadSession() {
           const response = await fetch(new URL("/cart/", expectedOrigin), {
             ...options(),
+            ...(commerce?.cartPage && { redirect: "manual" }),
             headers: { "x-valve-request-type": "routeData", "x-valve-loader-index": "0" },
           });
+          if (verified && (response.type === "opaqueredirect" || response.status === 401))
+            return { loginRequired: true, beforeRequest: true };
           if (!response.ok || response.headers.get("x-valve-response-type") !== "routeData")
             return { status: response.status, beforeRequest: true };
           return { config: JSON.parse(await response.text()) };
@@ -179,44 +144,77 @@
           });
         }
 
-        if (commerce?.storeRead) {
+        const proofKey = Symbol.for("SteamBuff.cart-preflight");
+        function consumeProof() {
+          const proof = window[proofKey];
+          if (!proof || proof.id !== commerce.commit || proof.path !== path || proof.body !== body.join(",") || Date.now() >= proof.expiresAt)
+            return { expired: true, beforeRequest: true };
+          delete window[proofKey];
+          if (!proof.current()) return { changed: true, beforeRequest: true };
+        }
+        function prepareProof(prep, current) {
+          const ttl = 5000, expiresAt = Date.now() + ttl;
+          const proof = { id: prep.id, path: prep.path, body: prep.body.join(","), expiresAt, current };
+          Object.defineProperty(window, proofKey, { configurable: true, value: proof });
+          AbortSignal.timeout(ttl).addEventListener("abort", () => {
+            if (window[proofKey] === proof) delete window[proofKey];
+          }, { once: true });
+        }
+
+        if (verified) {
           const route = location.pathname;
           const original = steamSession();
-          const key = Symbol.for("SteamBuff.cart-store-read-session");
+          const key = Symbol.for(verifiedBindingKey);
           const binding = window[key];
           const current = () => location.origin === expectedOrigin && location.pathname === route && steamSession() === original;
-          if (!current() || (commerce.binding && (binding?.id !== commerce.binding || !binding.current()))) return { changed: true };
-          if (!original) return { loginRequired: true };
+          const bound = () => window[key] === binding && binding?.id === commerce.binding && binding.current();
+          const changed = { changed: true, beforeRequest: true };
+          if (!current() || (commerce.cartPage && !cartPath.test(route)) || (commerce.binding && !bound())) return changed;
+          if (commerce.checkoutView) {
+            const user = window.UserConfig;
+            if (user?.logged_in !== true || user.steamid !== account ||
+                typeof user.country_code !== "string" || user.country_code.toUpperCase() !== country) return changed;
+          }
+          if (!original) return { loginRequired: true, beforeRequest: true };
           if (!path && commerce.binding && !commerce.verifyAccount) return { country: binding.country };
+          if (commerce.commit) {
+            // 扩展在最后一次账号核验返回后检查取消状态，再进入此提交。此处到 POST 之间不 await。
+            const blocked = consumeProof();
+            if (blocked) return blocked;
+            const result = await loadCart(country, body);
+            return bound() ? { ...result, country } : { changed: true };
+          }
           async function storeSession() {
             const result = await loadSession().catch(sessionFailure);
-            if (!current()) return { changed: true };
+            if (!current()) return changed;
             if (result.beforeRequest) return result;
             const steamId = result.config?.steamid, region = result.config?.storeBrowseContext?.country;
-            if (steamId == null || steamId === "" || steamId === "0") return { loginRequired: true };
+            if (steamId == null || steamId === "" || steamId === "0") return { loginRequired: true, beforeRequest: true };
             if (typeof steamId !== "string" || !/^\d{17}$/.test(steamId) || typeof region !== "string" || !/^[A-Z]{2}$/i.test(region))
-              return { invalidSession: true };
+              return { beforeRequest: true };
             const storeCountry = region.toUpperCase();
-            if (account && steamId !== account || country && storeCountry !== country) return { changed: true };
+            if (account && steamId !== account || country && storeCountry !== country) return changed;
             return { steamId, country: storeCountry };
           }
           const identity = await storeSession();
           if (!identity.country) return identity;
           if (!path) {
-            if (commerce.binding) return window[key] === binding && binding.current() ? identity : { changed: true };
+            if (commerce.binding) return bound() ? identity : changed;
             if (!binding?.current() || binding.steamId !== identity.steamId || binding.country !== identity.country) {
               Object.defineProperty(window, key, { configurable: true,
                 value: { ...identity, id: crypto.randomUUID(), current } });
             }
             return { ...identity, binding: window[key].id };
           }
+          if (!bound()) return changed;
           const result = await loadCart(country, null).catch(sessionFailure);
           if (!result.bytes) return result;
           // 在同一时限内复核 Steam 账号，避免别的窗口切号后把购物车交给旧会话
           const latest = await storeSession();
           if (!latest.country) return latest;
-          if (window[key] !== binding || !binding.current()) return { changed: true };
-          return { ...result, country, rows: /^\/cart\/?$/.test(route) ? readRows() : [] };
+          if (!bound()) return changed;
+          if (commerce.prepare) prepareProof(commerce.prepare, bound);
+          return { ...result, country, rows: cartPath.test(route) ? readRows() : [] };
         }
 
         const currentCountry = () => {
@@ -229,51 +227,28 @@
         const initialCountry = currentCountry();
         if (!initialCountry || (country && country !== initialCountry)) return { changed: true, beforeRequest: true };
         if (!path) return { country: initialCountry };
-        const proofKey = Symbol.for("SteamBuff.cart-preflight");
-        const initialSession = commerce && steamSession();
-        const binding = commerce && window[Symbol.for("SteamBuff.cart-commerce-session")];
-        const current = () => currentCountry() === initialCountry && (!commerce || binding?.id === commerce.binding &&
-          binding.current() && steamSession() === initialSession);
+        const current = () => currentCountry() === initialCountry;
         if (!current()) return { changed: true, beforeRequest: true };
         let legacyProof = null;
-        if (commerce?.commit) {
-          const proof = window[proofKey];
-          if (!proof || proof.id !== commerce.commit || proof.path !== path || proof.body !== body.join(",") || Date.now() >= proof.expiresAt)
-            return { expired: true, beforeRequest: true };
-          delete window[proofKey];
-          if (!proof.current()) return { changed: true, beforeRequest: true };
-        } else {
-          // UserConfig in a background tab can outlive a Steam sign-in change in another tab.
-          const session = await loadSession().catch(sessionFailure);
-          if (session.beforeRequest) return session;
-          const { config } = session;
-          if (config?.steamid !== account || config.storeBrowseContext?.country?.toUpperCase() !== initialCountry || !current()) {
-            return { changed: true, beforeRequest: true };
-          }
-          if (claimLegacy && typeof config.strWebAPIToken === "string" && config.strWebAPIToken) {
-            const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(config.strWebAPIToken));
-            legacyProof = Array.from(new Uint8Array(digest)).join(",");
-          }
+        // UserConfig in a background tab can outlive a Steam sign-in change in another tab.
+        const session = await loadSession().catch(sessionFailure);
+        if (session.beforeRequest) return session;
+        const { config } = session;
+        if (config?.steamid !== account || config.storeBrowseContext?.country?.toUpperCase() !== initialCountry || !current()) {
+          return { changed: true, beforeRequest: true };
+        }
+        if (claimLegacy && typeof config.strWebAPIToken === "string" && config.strWebAPIToken) {
+          const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(config.strWebAPIToken));
+          legacyProof = Array.from(new Uint8Array(digest)).join(",");
         }
         const response = await loadCart(initialCountry, body);
         if (!response.bytes) return response;
         if (!current()) return { changed: true };
-        if (commerce?.prepare) {
-          if (!initialSession) return { sessionRequired: true, beforeRequest: true };
-          const ttl = 5000, expiresAt = Date.now() + ttl;
-          const prep = commerce.prepare;
-          const proof = { id: prep.id, path: prep.path, body: prep.body.join(","), expiresAt, current };
-          Object.defineProperty(window, proofKey, { configurable: true, value: proof });
-          AbortSignal.timeout(ttl).addEventListener("abort", () => {
-            if (window[proofKey] === proof) delete window[proofKey];
-          }, { once: true });
-        }
-        const rows = commerce?.readRows && readRows();
-        return { ...response, country: initialCountry, legacyProof, rows };
+        return { ...response, country: initialCountry, legacyProof };
       },
     }).catch(cause => {
       signal?.throwIfAborted();
-      if (commerce?.storeRead)
+      if (commerce?.verifiedStore && !commerce.commit)
         throw readFailure("STEAM_CART_READ_PAGE_UNAVAILABLE", "扩展无法访问选中的 Steam 商店页面", { cause });
       throw cause;
     });
@@ -283,88 +258,83 @@
       const { name, message, frames } = reply.transportError;
       const cause = Object.assign(new Error(message), { name });
       if (frames?.length) cause.stack = [`${name}: ${message}`, ...frames].join("\n");
-      if (commerce?.storeRead) {
-        if (name === "TimeoutError") throw readFailure("STEAM_CART_READ_TIMEOUT", "读取 Steam 购物车超时", { cause });
-        if (name === "TypeError") throw readFailure("STEAM_CART_READ_NETWORK", "无法连接 Steam 商店读取购物车", { cause });
-        throw readFailure("STEAM_CART_READ_FAILED", "Steam 购物车返回的会话无法核对", { cause });
+      if (commerce?.verifiedStore) {
+        const details = { cause, beforeRequest: true };
+        if (name === "TimeoutError") throw readFailure("STEAM_CART_READ_TIMEOUT", "读取 Steam 购物车超时", details);
+        if (name === "TypeError") throw readFailure("STEAM_CART_READ_NETWORK", "无法连接 Steam 商店读取购物车", details);
+        throw readFailure("STEAM_CART_READ_FAILED", "Steam 购物车返回的会话无法核对", details);
       }
       throw Object.assign(new Error("Steam 购物车会话读取失败", { cause }), { beforeRequest: true });
     }
-    if (commerce?.storeRead) {
-      if (reply?.loginRequired) throw readFailure("STEAM_LOGIN_REQUIRED", "请在当前 Steam 商店登录后重试");
-      if (reply?.changed) throw readFailure("STEAM_COMMERCE_CHANGED", "Steam 页面、账号或地区已变化，请重新查询");
-      if (reply?.status === 429) throw readFailure("STEAM_RATE_LIMITED", "Steam 限制了购物车读取频率", { status: 429 });
+    if (commerce?.verifiedStore && !reply?.expired && (!commerce.commit || reply?.beforeRequest)) {
+      const details = { beforeRequest: reply?.beforeRequest };
+      if (reply?.loginRequired) throw readFailure("STEAM_LOGIN_REQUIRED", "请在当前 Steam 商店登录后重试", details);
+      if (reply?.changed) throw readFailure("STEAM_COMMERCE_CHANGED", "Steam 页面、账号或地区已变化，请重新查询", details);
+      if (reply?.status === 429) throw readFailure("STEAM_RATE_LIMITED", "Steam 限制了购物车读取频率", { ...details, status: 429 });
       if (reply?.status >= 400)
-        throw readFailure("STEAM_CART_READ_HTTP", "Steam 购物车请求失败（HTTP " + reply.status + "）", { status: reply.status });
+        throw readFailure("STEAM_CART_READ_HTTP", "Steam 购物车请求失败（HTTP " + reply.status + "）", { ...details, status: reply.status });
       if (Number.isInteger(reply?.steamResult))
         throw readFailure("STEAM_CART_READ_RESULT", "Steam 购物车请求失败（EResult " + reply.steamResult + "）", { steamResult: reply.steamResult });
       if (!injection?.documentId || (sender.documentId && injection.documentId !== sender.documentId))
         throw readFailure("STEAM_CART_READ_PAGE_UNAVAILABLE", "扩展无法核对 Steam 商店页面，请刷新后重试");
       if (!reply?.country)
-        throw readFailure("STEAM_CART_READ_FAILED", "Steam 未返回可核对的购物车会话或数据");
+        throw readFailure("STEAM_CART_READ_FAILED", "Steam 未返回可核对的购物车会话或数据", details);
     }
     if (reply?.changed) throw Object.assign(new Error("Steam 购物车账号或地区已变更"), { beforeRequest: reply.beforeRequest, accountChanged: true });
     if (reply?.expired) throw Object.assign(new Error("Steam 购物车预检已过期，请重新确认"), { beforeRequest: true, expired: true });
-    if (reply?.sessionRequired) throw Object.assign(new Error("Steam 购物车缺少当前登录会话，请刷新购物车页面"), { beforeRequest: true });
     if (!reply?.country || (method && !Array.isArray(reply.bytes))) {
       throw Object.assign(new Error("Steam 未确认购物车请求"), { status: reply?.status, beforeRequest: reply?.beforeRequest });
     }
     if (method) return { country: reply.country, ...decode(reply.bytes, method === "add" ? 2 : 1, reply.rows), legacyProof: reply.legacyProof };
-    return commerce?.storeRead ? { ...reply, documentId: injection.documentId } : reply;
+    return commerce?.verifiedStore ? { ...reply, documentId: injection.documentId } : reply;
   }
 
-  async function openForCommerce(execScript, expectedSteamId, signal) {
-    const [tab] = (await chrome.tabs.query({ url: origin + "/cart/*" })).sort((a, b) => Number(b.active) - Number(a.active));
-    signal.throwIfAborted();
-    if (!tab) return null;
-    const [injection] = await execScript({ target: { tabId: tab.id }, world: "MAIN", args: [origin], func: expectedOrigin => {
-      const user = window.UserConfig;
-      if (location.origin !== expectedOrigin || !/^\/cart\/?$/.test(location.pathname) || user?.logged_in !== true ||
-        typeof user.country_code !== "string") return null;
-      const steamId = user.steamid, country = user.country_code.toUpperCase();
-      const session = () => document.cookie.match(/(?:^|;\s*)sessionid=([^;]+)/)?.[1];
-      const original = session();
-      const key = Symbol.for("SteamBuff.cart-commerce-session");
-      if (!window[key]?.current()) {
-        const current = () => location.origin === expectedOrigin && /^\/cart\/?$/.test(location.pathname) &&
-          window.UserConfig?.logged_in === true && window.UserConfig.steamid === steamId &&
-          window.UserConfig.country_code?.toUpperCase() === country && session() === original;
-        Object.defineProperty(window, key, { configurable: true, value: { id: crypto.randomUUID(), current } });
-      }
-      return { steamId, country, binding: window[key].id };
-    } });
-    const { steamId, country, binding } = injection?.result ?? {};
-    if (!injection?.documentId || !binding || !cart.validAccount(steamId) || !/^[A-Z]{2}$/.test(country) ||
-      (expectedSteamId && expectedSteamId !== steamId)) return null;
-    const sender = { tab, documentId: injection.documentId };
-    const target = { tabId: tab.id, documentIds: [injection.documentId] };
-    const call = (method, body, options) => requestCart(execScript, sender, steamId, signal, method, country, body, false, { ...options, binding });
-    async function checkDocument(refresh) {
+  function commerceSession(execScript, tab, { documentId, steamId, country, binding }, signal) {
+    const sender = { tab, documentId };
+    const target = { tabId: tab.id, documentIds: [documentId] };
+    const call = (method, body, options) => requestCart(execScript, sender, steamId, signal, method, country, body, false,
+      { ...options, binding, verifiedStore: true, cartPage: true });
+    async function refresh() {
       signal.throwIfAborted();
-      const [update] = await execScript({ target, world: "MAIN", args: [binding, refresh], func: (id, reload) => {
-        const current = window[Symbol.for("SteamBuff.cart-commerce-session")];
+      const [update] = await execScript({ target, world: "MAIN", args: [binding, verifiedBindingKey], func: (id, key) => {
+        const current = window[Symbol.for(key)];
         if (current?.id !== id || !current.current()) return false;
-        if (reload) location.reload();
+        location.reload();
         return true;
       } });
       return update?.result === true;
     }
-    return { steamId, country, binding, target,
-      read: prepare => call("get", null, { prepare, readRows: true }),
+    return { steamId, country, binding, bindingKey: verifiedBindingKey, target,
+      read: prepare => call("get", null, { prepare }),
+      verifyAccount: () => call(null, null, { verifyAccount: true }),
       commit: transaction => call(transaction.method, transaction.body, { commit: transaction.id }),
-      isCurrent: () => checkDocument(false),
-      refresh: () => checkDocument(true),
+      refresh,
     };
+  }
+
+  const isStore = tab => Number.isInteger(tab?.id) && tab.id >= 0 && tab.url?.startsWith(origin + "/");
+  const isCart = tab => cartPath.test(new URL(tab.url).pathname);
+
+  async function currentStoreSource(sourceTab, signal) {
+    if (!isStore(sourceTab)) return null;
+    const unavailable = cause => readFailure("STEAM_CART_READ_PAGE_UNAVAILABLE", "无法访问发起聊天的 Steam 商店页面", { cause });
+    const current = await chrome.tabs.get(sourceTab.id).catch(cause => {
+      signal.throwIfAborted();
+      throw unavailable(cause);
+    });
+    signal.throwIfAborted();
+    if (!globalThis.STBackgroundFamilyStore.canReuseStoreTab(current) || Boolean(current.incognito) !== Boolean(sourceTab.incognito))
+      throw unavailable();
+    return current;
   }
 
   /** 绑定已存在的 Steam 商店文档用于只读查询，缺少会话时报告实际失败 */
   async function openForRead(execScript, expectedSteamId, signal, sourceTab) {
-    const isStore = tab => Number.isInteger(tab?.id) && tab.id >= 0 && tab.url?.startsWith(origin + "/");
-    const isCart = tab => /^\/cart\/?$/.test(new URL(tab.url).pathname);
     const sameProfile = tab => Boolean(tab.incognito) === Boolean(sourceTab?.incognito);
-    const usable = tab => isStore(tab) && sameProfile(tab) && !tab.pendingUrl;
+    const usable = tab => isStore(tab) && sameProfile(tab) && globalThis.STBackgroundFamilyStore.canReuseStoreTab(tab);
     const priority = tab => Number(tab.id === sourceTab?.id) * 4 + Number(isCart(tab)) * 2 + Number(Boolean(tab.active));
-    const candidates = (await chrome.tabs.query({ url: origin + "/*" })).filter(usable);
+    const source = await currentStoreSource(sourceTab, signal);
+    const candidates = source ? [source] : (await chrome.tabs.query({ url: origin + "/*" })).filter(usable);
     signal.throwIfAborted();
     let [tab] = candidates.sort((a, b) => priority(b) - priority(a));
     // Steam CEF 的内置商店页不会出现在 tabs.query 中，可用已验证的 TargetInfo.tabId 定位
@@ -381,13 +351,52 @@
     }
     if (!usable(tab))
       throw readFailure("STEAM_CART_STORE_PAGE_REQUIRED", "请打开一个已登录的 Steam 商店页面后重试");
-    const { steamId, country, documentId, binding } = await requestCart(execScript, { tab }, expectedSteamId, signal,
-      null, null, null, false, { storeRead: true });
+    return openVerifiedStore(execScript, tab, expectedSteamId, signal).catch(error => {
+      if (error.code === "STEAM_LOGIN_REQUIRED" && !isCart(tab)) error.otherStorePage = true;
+      throw error;
+    });
+  }
+
+  async function openVerifiedStore(execScript, tab, expectedSteamId, signal, cartPage = false, readOnly = true) {
+    const options = { verifiedStore: true, cartPage };
+    const identity = await requestCart(execScript, { tab }, expectedSteamId, signal, null, null, null, false, options);
+    if (!readOnly) return commerceSession(execScript, tab, identity, signal);
+    const { steamId, country, documentId, binding } = identity;
     const sender = { tab, documentId };
-    const call = (method, verifyAccount) => requestCart(execScript, sender, steamId, signal, method, country, null, false,
-      { storeRead: true, binding, verifyAccount: verifyAccount === true });
+    const call = (method, check) => requestCart(execScript, sender, steamId, signal, method, country, null, false,
+      { ...options, binding, ...check });
     return { steamId, country, storeRead: true, target: { tabId: tab.id, documentIds: [documentId] },
-      read: () => call("get"), assertCurrent: verifyAccount => call(null, verifyAccount) };
+      read: () => call("get"), assertCurrent: check => call(null, check) };
+  }
+
+  async function withToolCart(execScript, { expectedSteamId, sourceTab }, signal, readOnly, consume, { handoff = false } = {}) {
+    const store = globalThis.STBackgroundFamilyStore;
+    try {
+      if (readOnly && !handoff) {
+        const session = await openForRead(execScript, expectedSteamId, signal, sourceTab).catch(error => {
+          // Steam CEF 可能尚未在普通商店视图建立登录态，进入官方购物车可恢复当前会话。
+          if (error.code === "STEAM_CART_STORE_PAGE_REQUIRED" ||
+            error.otherStorePage && globalThis.STClientEnvironment.isSteamClientRuntime()) return null;
+          throw error;
+        });
+        if (session) return await consume(session);
+      }
+      const source = handoff ? await currentStoreSource(sourceTab, signal) : null;
+      if (source) {
+        // CEF 的内置商店和独立窗口登录态可能不同，以发起页核对准备页的账号。
+        ({ steamId: expectedSteamId } = await openVerifiedStore(execScript, source, expectedSteamId, signal));
+      }
+      return await store.withCartPage(12_000, signal, async (target, retainPage) => {
+        const session = await openVerifiedStore(execScript, { id: target.tabId }, expectedSteamId, signal, true, readOnly);
+        return consume(session, retainPage);
+      }, sourceTab, { requireWindow: handoff });
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error.code === "STEAM_CART_PAGE_REQUIRED") error.aiToolFailure = true;
+      if (["STEAM_CART_PAGE_REQUIRED", "STEAM_CART_READ_PAGE_UNAVAILABLE", "STEAM_LOGIN_REQUIRED"].includes(error.code))
+        error.cartUrl = globalThis.STConfig.vendors.steamStore.cartPage;
+      throw error;
+    }
   }
 
   function transaction(country, method, item) {
@@ -663,5 +672,5 @@
     });
   }
 
-  globalThis.STBackgroundCart = Object.freeze({ handle, openForRead, openForCommerce, transaction, holds, withAccount, sameLines });
+  globalThis.STBackgroundCart = Object.freeze({ handle, withToolCart, transaction, holds, withAccount, sameLines });
 })();

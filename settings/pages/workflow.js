@@ -426,8 +426,8 @@
         <small class="ai-binding-note" id="${id}-state" hidden></small>
       </span></label>`;
     };
-    return `<form data-ai-task-settings="${scenes.join(" ")}">
-      ${scenes.map((scene) => `<section aria-label="${esc(sceneNames[scene])}">
+    return `<div data-ai-task-settings="${scenes.join(" ")}">
+      ${scenes.map((scene) => `<section data-task-scene="${scene}" aria-label="${esc(sceneNames[scene])}">
         <div class="section-header"><span class="title">${esc(sceneNames[scene])}</span></div>
         <div class="settings-grid">
           ${field(scene, "service", tr("onboarding_aiServices", "AI 服务"))}
@@ -435,59 +435,32 @@
         </div>
       </section>`).join("")}
       <div class="wf-error" role="alert"></div>
-      <div class="settings-actions form-footer">
-        <button type="submit" class="settings-save btn btn-blue" disabled>${esc(tr("settings_storePriceChart_action_save", "保存设置"))}</button>
-      </div>
-    </form>`;
+    </div>`;
   }
   async function mountTaskBindings(shadow, ctx) {
     const forms = [...shadow.querySelectorAll("[data-ai-task-settings]:not([data-mounted])")];
     if (!forms.length) return;
     for (const form of forms) form.dataset.mounted = "1";
     try {
-      const [initial, registry] = await Promise.all([ctx.storage.getWorkflow(), ctx.storage.getAi()]);
-      let bundle = initial;
+      const [bundle, registry] = await Promise.all([ctx.storage.getWorkflow(), ctx.storage.getAi()]);
       for (const form of forms) {
         if (!form.isConnected) continue;
-        const scenes = form.dataset.aiTaskSettings.split(" ");
-        const submit = form.querySelector('button[type="submit"]');
-        const errorNode = form.querySelector(".wf-error");
-        const controls = scenes.map((scene) => ({
-          scene,
-          service: form.querySelector(`[data-task-service="${scene}"]`),
-          prompt: form.querySelector(`[data-task-prompt="${scene}"]`),
-        }));
-        for (const { scene, service, prompt } of controls) {
+        for (const scope of form.querySelectorAll("[data-task-scene]")) {
+          const scene = scope.dataset.taskScene;
+          const service = scope.querySelector("[data-task-service]");
+          const prompt = scope.querySelector("[data-task-prompt]");
           const binding = bundle.bindings[scene];
           fillBindingSelect(service, serviceChoices(registry, binding.serviceId), binding.serviceId);
           fillBindingSelect(prompt, promptChoices(bundle.prompts, binding.promptId), binding.promptId);
+          root.STSettingsFields.bindAutoApply(scope, {
+            selector: "[data-task-service], [data-task-prompt]",
+            feature: "ai-task-binding",
+            key: control => control === service ? "serviceId" : "promptId",
+            group: () => scene,
+            onChange: syncBindingNote,
+            save: (values, diagnostics) => ctx.storage.setTaskBinding(scene, values, diagnostics),
+          });
         }
-        form.addEventListener("change", (event) => {
-          if (event.target.matches("[data-task-service],[data-task-prompt]")) syncBindingNote(event.target);
-        });
-        submit.disabled = false;
-        form.addEventListener("submit", async (event) => {
-          event.preventDefault();
-          if (submit.disabled) return;
-          submit.disabled = true;
-          errorNode.textContent = "";
-          try {
-            const next = model.clone(bundle);
-            for (const { scene, service, prompt } of controls)
-              next.bindings[scene] = { serviceId: service.value, promptId: prompt.value };
-            bundle = await ctx.storage.setWorkflow(next);
-            for (const { scene, service, prompt } of controls) {
-              const binding = bundle.bindings[scene];
-              if (service.value === binding.serviceId) root.STSettingsFields.acceptEdit(service);
-              if (prompt.value === binding.promptId) root.STSettingsFields.acceptEdit(prompt);
-            }
-            if (form.isConnected) void root.STSettingsDialogs.notice(shadow, { title: tr("settings_savePrompt_title", "保存成功"), message: tr("workflow_ui_ai_bindings_saved", "AI 绑定已保存。") });
-          } catch (error) {
-            reportFailure(error, errorNode);
-          } finally {
-            submit.disabled = false;
-          }
-        });
       }
     } catch (error) {
       reportFailure(error, forms[0].querySelector(".wf-error"));

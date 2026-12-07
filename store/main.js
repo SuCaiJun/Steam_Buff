@@ -43,12 +43,19 @@
       log.info("runtime-start", "Steam 商店页运行时开始启动", meta);
       const results = await api.reg.start();
       runtime?.activateAdapter?.("store", { ...meta, ...summary(results) });
+      const failures = results.filter(row => row.status === "failed");
+      if (failures.length) {
+        api.showLoadFailure({ message: failures.map(row => `${row.id} · ${row.error}`).join("\n") });
+      } else {
+        api.clearLoadFailure();
+      }
       log.info("runtime-ready", "Steam 商店页运行时已就绪", {
         ...meta, ...summary(results), durationMs: Date.now() - startedAt,
       });
     } catch (error) {
       runtime?.markError?.("store-runtime-failed", error, { path: location.pathname });
       if (error.code !== "STORE_CHUNK_LOAD_FAILED") {
+        api.showLoadFailure(error);
         log.error("runtime-failed", "Steam 商店页运行时启动失败", {
           path: location.pathname, durationMs: Date.now() - startedAt, error,
         });

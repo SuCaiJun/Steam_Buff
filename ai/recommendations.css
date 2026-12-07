@@ -1,0 +1,47 @@
+/*
+ * @Author        : 顾青离
+ * @Url           : sucaijun.com
+ * @Email         : Ricky@LiHai.La
+ * @Project       : Steam Buff
+ * @Description   : Steam 客户端增强小工具
+ * @File          : Steam 客户端推荐列表样式
+ * @Read me       : 感谢使用Steam Buff，源码注释齐全，支持二次开发。
+ * @Remind        : 二次开发请保留原版权信息，谢谢。
+ */
+body {
+  margin: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--st-color-black) 76%, var(--st-color-primary));
+  font: 13px/1.4 system-ui, sans-serif;
+}
+[hidden] { display: none !important; }
+#status { margin: 0; padding: 8px 12px; }
+#items { padding-inline: 10px; }
+.recommendation-question {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  padding: 8px 2px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.recommendation-question + .recommendation-question {
+  border-block-start: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.recommendation-question:hover,
+.recommendation-question:focus-visible { color: var(--st-color-primary-accent); }
+.recommendation-question:focus-visible {
+  outline: 2px solid var(--st-color-primary);
+  outline-offset: -2px;
+}
+.recommendation-preview {
+  display: block;
+  white-space: pre-wrap;
+  margin-block-start: 3px;
+}

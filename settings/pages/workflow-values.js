@@ -93,9 +93,14 @@
       : tr("workflow_format_field_count", "$count$ 个字段", { count });
     return `<button type="button" class="aw-collection-edit" ${attrs}>${esc(unset ? tr("common_select", "请选择") : summary)}<span>${esc(tr("store_titleCustomName_edit", "编辑"))}${esc(name)}</span></button>`;
   }
-  function field(label, value, path, workflow, choices = [], expected = "any", multiline = false, suggestions = [], selectLiteralType = false, explicitValue = false) {
+  function unsetValue(expected) {
+    const type = expected === "text" || expected === "any" ? "string" : expected;
+    return { ...flow.inputValue(flow.literal(defaults(type))), unset: true };
+  }
+  function field(label, value, path, workflow, choices = [], expected = "any", multiline = false, suggestions = [], selectLiteralType = false, explicitValue = false, { clearable = false, filter } = {}) {
     const enabled = !workflow.literalOnly && !workflow.triggerInput;
     const refs = !workflow.literalOnly && (!workflow.triggerInput || workflow.eventFields.length > 0);
+    if (explicitValue && value === undefined) value = unsetValue(expected);
     const saved = enabled ? flow.inputValue(value) : flow.clone(flow.activeValue(value)), active = flow.activeValue(saved);
     const mode = enabled ? saved.mode : "text", literal = Object.hasOwn(active, "literal"), type = literal ? kind(active.literal) : "string";
     const unset = explicitValue && saved.unset;
@@ -121,7 +126,10 @@
     const insert = workflow.triggerInput
       ? `<button type="button" class="aw-fx aw-event-picker-toggle" data-variable-toggle title="${esc(tr("workflow_ui_insert_data", "插入数据"))}">${esc(tr("workflow_ui_insert_data", "插入数据"))}</button>`
       : `<button type="button" class="aw-fx" data-variable-toggle aria-label="${esc(tr("workflow_ui_show_variables", "显示变量"))}" title="${esc(tr("workflow_ui_insert_variable", "插入变量"))}">${icon("math-function")}</button>`;
-    return `<div class="aw-value" data-value="${esc(path)}"${explicitValue ? " data-explicit-value" : ""} data-mode="${mode}" data-kind="${type}" data-expected="${expected}" data-label="${esc(label)}" data-multiline="${multiline}" data-suggestions="${esc(JSON.stringify(suggestions))}" data-json="${esc(JSON.stringify(saved))}"><span class="aw-value-label">${esc(label)}</span><div class="aw-value-body"><div class="aw-input-shell">${enabled ? `<button type="button" class="aw-mode" data-field-action="mode" aria-label="${esc(label)}：${mode === "expression" ? tr("workflow_ui_switch_to_text_mode", "切换为文本模式") : tr("workflow_ui_switch_to_expression_mode", "切换为表达式模式")}" title="${esc(hint)}">${icon(mode === "expression" ? "code" : "link")}</button>` : ""}${workflow.compactTypes ? "" : typeSelect}${control}${refs ? insert : ""}</div>${typeDetails}</div></div>`;
+    const clearLabel = tr("common_clear", "清除") + " " + label;
+    const clear = clearable ? `<button type="button" class="aw-mode aw-value-clear" data-field-action="clear" aria-label="${esc(clearLabel)}" title="${esc(clearLabel)}"${unset ? " hidden" : ""}>${icon("x")}</button>` : "";
+    const condition = filter?.text ? `<button type="button" class="aw-fixed-filter" data-aw="query-edit" data-field="${esc(filter.field)}" aria-expanded="${filter.open}" title="${esc(filter.text)}">${esc(filter.text)}</button>` : "";
+    return `<div class="aw-value" data-value="${esc(path)}"${filter ? ` data-filter-list="${esc(filter.field)}"` : ""}${explicitValue ? " data-explicit-value" : ""} data-mode="${mode}" data-kind="${type}" data-expected="${expected}" data-label="${esc(label)}" data-multiline="${multiline}" data-suggestions="${esc(JSON.stringify(suggestions))}" data-json="${esc(JSON.stringify(saved))}"><span class="aw-value-label">${esc(label)}</span><div class="aw-value-body"><div class="aw-input-shell">${enabled ? `<button type="button" class="aw-mode" data-field-action="mode" aria-label="${esc(label)}：${mode === "expression" ? tr("workflow_ui_switch_to_text_mode", "切换为文本模式") : tr("workflow_ui_switch_to_expression_mode", "切换为表达式模式")}" title="${esc(hint)}">${icon(mode === "expression" ? "code" : "text-mode")}</button>` : ""}${workflow.compactTypes ? "" : typeSelect}${control}${condition}${clear}${refs ? insert : ""}</div>${typeDetails}</div></div>`;
   }
   function numericInput(value) {
     const number = Number(value);
@@ -211,7 +219,16 @@
     for (const input of node.querySelectorAll("[data-prop]")) {
       set(object, input.dataset.prop, input.type === "number" ? numericInput(input.value) : controlValue(input));
     }
-    for (const element of node.querySelectorAll("[data-value]")) if (element !== excluded) set(object, element.dataset.value, read(element, workflow));
+    for (const element of node.querySelectorAll("[data-value]")) {
+      if (element === excluded) continue;
+      const path = element.dataset.value, previous = get(object, path), value = read(element, workflow);
+      const clear = element.querySelector(".aw-value-clear");
+      if (clear) clear.hidden = !!value.unset;
+      // 查看后直接确认时，保留内容相同的旧参数表示，避免把打开编辑器当成改动
+      if (previous && !previous.mode && value?.mode && !Object.hasOwn(value, "unset") &&
+          JSON.stringify(comparable(previous)) === JSON.stringify(comparable(value))) continue;
+      set(object, path, value);
+    }
     const entries = outputs.get(workflow) || {};
     for (const input of node.querySelectorAll("[data-output]")) entries[input.dataset.output] = { ...entries[input.dataset.output], name: input.value, type: input.dataset.outputType };
     outputs.set(workflow, entries);
@@ -286,6 +303,8 @@
     if (saved.mode) saved[saved.mode === "text" ? "text" : "code"] = value;
     const next = saved.mode ? saved : value;
     element.dataset.json = JSON.stringify(next); set(object, element.dataset.value, next);
+    const clear = element.querySelector(".aw-value-clear");
+    if (clear) clear.hidden = false;
   }
   /** 渲染方在替换表单后调用；挂载与销毁只处理这个弹窗拥有的参数编辑器 */
   function refresh(container) {
@@ -324,12 +343,13 @@
     }
   }
   /** 候选按当前指令的可用变量生成；输出声明与输入引用分别处理 */
-  function bind(container, object, workflow, { dialog, shadow, render, scriptEditor, selectValue, signal: outerSignal }) {
+  /** 筛选字段与普通值共用输入和变量选择器，业务条件继续交给指令编辑器 */
+  function bind(container, object, workflow, { dialog, shadow, render, scriptEditor, selectValue, editFilter, collectDraft, signal: outerSignal }) {
     bindings.get(container)?.dispose();
     const lifetime = new AbortController(), signal = lifetime.signal;
     const available = workflow.literalOnly || workflow.triggerInput ? new Map() : object.id ? flow.scopes(workflow).get(object.id) : new Map(workflow.variables.map(item => [item.id, []]));
     if (!available) throw new TypeError(tr("workflow_ui_this_action_is_not_part_of_the_workflow", "当前指令不属于工作流"));
-    let picker = null, input = null, active = 0, candidates = [], popupLife = null, insertion = null;
+    let picker = null, input = null, active = 0, candidates = [], popupLife = null, insertion = null, positionFrame = null;
     const expanded = new Set();
     const scriptControl = control => scriptEditor?.()?.contentDOM === control && !!control;
     const context = { object, workflow, signal, views: new Map(), pending: new Set(), suppress: false, composing: false,
@@ -354,6 +374,7 @@
     function close() {
       const popup = picker, control = input;
       picker = null; input = null; popupLife?.abort(); popupLife = null;
+      if (positionFrame !== null) { root.cancelAnimationFrame(positionFrame); positionFrame = null; }
       if (control) { control.setAttribute("aria-expanded", "false"); control.removeAttribute("aria-activedescendant"); control.removeAttribute("aria-controls"); }
       if (popup?.isConnected) { if (popup.matches(":popover-open")) popup.hidePopover(); popup.remove(); }
     }
@@ -368,7 +389,30 @@
       picker.style.top = (below >= Math.min(picker.scrollHeight, height) ? rect.bottom + 4 : Math.max(12, rect.top - Math.min(picker.scrollHeight, height) - 4)) + "px";
     }
     function roots(output) {
-      const rows = [], lines = workflow.triggerInput || workflow.literalOnly ? new Map() : root.STWorkflowTools.lines(workflow);
+      const rows = [], field = input.closest("[data-filter-list]");
+      if (field && picker.dataset.autocomplete === "false") {
+        const group = tr("workflow_ui_filter_conditions", "筛选条件");
+        const source = get(object, field.dataset.value);
+        if (source && !source.unset) rows.push({
+          key: "clear", name: tr("workflow_query_no_binding", "未绑定列表"), detail: "", value: flow.literal(""), clear: true, group, children: [],
+        });
+        rows.push({
+          key: "edit", name: tr("workflow_query_edit_fixed_condition", "编辑手工条件"), detail: "", value: flow.literal(""), edit: true, group, children: [],
+        });
+      }
+      if (field?.dataset.mode === "text") {
+        const group = tr("workflow_ui_workflow_variables", "流程变量");
+        for (const variable of workflow.variables) {
+          if (!available.has(variable.id) || !["list", "any"].includes(variable.type) || variable.id === object.output) continue;
+          const parameter = (workflow.parameters ?? workflow.inputParameters)?.find(item => item.variableId === variable.id);
+          let detail = root.STWorkflowTools.typeNames[variable.type];
+          if (parameter) detail = flow.isToolId(workflow.id) ? tr("workflow_query_ai_input", "AI 参数 $name$", { name: parameter.name })
+            : flow.isLibraryId(workflow.id) ? tr("workflow_ui_action_inputs", "指令输入") : tr("workflow_ui_trigger_input", "触发输入");
+          rows.push({ key: variable.id, name: variable.name, detail, group, value: flow.reference("variable", variable.id), children: [] });
+        }
+        return rows;
+      }
+      const lines = workflow.triggerInput || workflow.literalOnly ? new Map() : root.STWorkflowTools.lines(workflow);
 
       if (!output && input.closest("[data-value]")?.dataset.mode === "text") for (const [id, name] of JSON.parse(input.closest("[data-value]").dataset.suggestions))
         rows.push({ key: "constant:" + id, name, detail: tr("workflow_ui_comparison_value", "比较值"), group: tr("workflow_ui_comparison_value", "比较值"), value: flow.constant(id, name), constant: true, children: [] });
@@ -417,6 +461,7 @@
     }
     function paint(query = "") {
       const output = input.hasAttribute("data-output"), all = roots(output), needle = query.trim().toLocaleLowerCase();
+      const listbox = output || input.closest("[data-filter-list]")?.dataset.mode === "text";
       candidates = [];
       const contains = (item, parent = "") => (parent + " " + item.name + " " + item.detail + " " + text(item.value, workflow, true)).toLocaleLowerCase().includes(needle);
       for (const row of all) {
@@ -426,7 +471,7 @@
         if (needle || expanded.has(row.key)) candidates.push(...(needle && !contains(row) ? matching : row.children).map(child => ({ ...child, parent: row.key, group: row.group, level: 2, children: [] })));
       }
       const element = input.closest("[data-value]"), editor = element && editors.get(element);
-      if (!output && element?.dataset.mode === "text" && !workflow.triggerInput && editor && codeModule) {
+      if (!output && !element?.hasAttribute("data-filter-list") && element?.dataset.mode === "text" && !workflow.triggerInput && editor && codeModule) {
         const typed = editor.query();
         if (typed.text && typed.text === query) {
           try {
@@ -443,7 +488,7 @@
       let group = "";
       html(picker.querySelector("[data-options]"), candidates.map((item, index) => {
         const heading = item.group !== group ? `<div class="aw-variable-group" role="presentation">${esc(item.group)}</div>` : ""; group = item.group;
-        return heading + `<div role="${output ? "option" : "treeitem"}" ${output ? "" : `aria-level="${item.level}" ${item.children.length ? `aria-expanded="${!!needle || expanded.has(item.key)}"` : ""}`} id="${picker.id}-${index}" aria-selected="${index === active}" data-variable-choice="${index}" class="aw-variable-option${item.parent ? " aw-variable-field" : ""}">${item.children.length ? `<button type="button" data-expand="${esc(item.key)}" aria-label="${expanded.has(item.key) ? tr("settings_drawer_collapse", "收起") : tr("settings_drawer_expand", "展开")}${esc(item.name)}">${icon(needle || expanded.has(item.key) ? "chevron-down" : "chevron-right")}</button>` : '<span class="aw-tree-spacer"></span>'}<span>${esc(item.name)} <small>${esc(item.detail)}</small></span></div>`;
+        return heading + `<div role="${listbox ? "option" : "treeitem"}" ${listbox ? "" : `aria-level="${item.level}" ${item.children.length ? `aria-expanded="${!!needle || expanded.has(item.key)}"` : ""}`} id="${picker.id}-${index}" aria-selected="${index === active}" data-variable-choice="${index}" class="aw-variable-option${item.parent ? " aw-variable-field" : ""}">${item.children.length ? `<button type="button" data-expand="${esc(item.key)}" aria-label="${expanded.has(item.key) ? tr("settings_drawer_collapse", "收起") : tr("settings_drawer_expand", "展开")}${esc(item.name)}">${icon(needle || expanded.has(item.key) ? "chevron-down" : "chevron-right")}</button>` : '<span class="aw-tree-spacer"></span>'}<span>${esc(item.name)} <small>${esc(item.detail)}</small></span></div>`;
       }).join("") + (output && needle && !workflow.variables.some(item => item.name === query.trim()) ? `<div class="aw-variable-empty" role="status">${esc(tr("workflow_ui_no_matching_variable_a_new_variable_will_be_created", "未找到同名变量，将创建新变量"))}</div>` : !candidates.length ? `<div class="aw-variable-empty" role="status">${esc(tr("workflow_ui_no_matching_variables", "没有匹配的变量"))}</div>` : ""));
       if (!output && !candidates.length && picker.dataset.autocomplete === "true") { close(); return; }
       input.setAttribute("aria-activedescendant", candidates.length ? picker.id + "-" + active : ""); position();
@@ -453,10 +498,10 @@
       const editor = scriptControl(control) ? scriptEditor() : editors.get(control.closest("[data-value]")), query = editor?.query?.();
       insertion = filter && query ? query : editor?.selection();
       picker = container.ownerDocument.createElement("div"); picker.className = "aw aw-variable-picker"; picker.popover = "manual"; picker.id = "aw-variable-options-" + ++outputSequence; picker.dataset.autocomplete = String(filter);
-      const output = control.hasAttribute("data-output");
+      const listbox = control.hasAttribute("data-output") || control.closest("[data-filter-list]")?.dataset.mode === "text";
       const searchLabel = workflow.triggerInput ? tr("workflow_ui_search_event_data", "搜索事件数据") : tr("workflow_ui_search_variables", "搜索变量");
-      html(picker, `<input type="search" data-variable-search aria-label="${searchLabel}" placeholder="${searchLabel}"><div data-options role="${output ? "listbox" : "tree"}" aria-label="${workflow.triggerInput ? tr("workflow_ui_event_data", "事件数据") : tr("workflow_ui_available_variables", "可用变量")}"></div>`); container.append(picker);
-      control.setAttribute("aria-controls", picker.id); control.setAttribute("aria-expanded", "true"); control.setAttribute("aria-haspopup", output ? "listbox" : "tree");
+      html(picker, `<input type="search" data-variable-search aria-label="${searchLabel}" placeholder="${searchLabel}"><div data-options role="${listbox ? "listbox" : "tree"}" aria-label="${workflow.triggerInput ? tr("workflow_ui_event_data", "事件数据") : tr("workflow_ui_available_variables", "可用变量")}"></div>`); container.append(picker);
+      control.setAttribute("aria-controls", picker.id); control.setAttribute("aria-expanded", "true"); control.setAttribute("aria-haspopup", listbox ? "listbox" : "tree");
       popupLife = new AbortController();
       const search = picker.querySelector("input"), queryText = filter ? query?.text || control.value || "" : ""; search.value = queryText;
       picker.addEventListener("pointerdown", event => { if (!event.target.matches("input")) event.preventDefault(); }, { signal: popupLife.signal });
@@ -474,7 +519,16 @@
       const control = input, element = control.closest("[data-value]"), editor = element && editors.get(element), range = selected.range || insertion;
       close(); context.suppress = true;
       try {
-        if (scriptControl(control)) {
+        const filter = element?.dataset.filterList;
+        if (filter && (selected.edit || selected.clear || element.dataset.mode === "text")) {
+          collectDraft();
+          if (selected.edit) { editFilter(filter); return; }
+          if (selected.clear) set(object, element.dataset.value, unsetValue("list"));
+          else storeValue(element, object, selected.value);
+          redraw();
+          container.querySelector(`[data-filter-list="${CSS.escape(filter)}"] [data-variable-toggle]`)?.focus({ preventScroll: true });
+          container.dispatchEvent(new Event("input", { bubbles: true }));
+        } else if (scriptControl(control)) {
           if (selected.code) scriptEditor().insert(selected.code, range, "/* URL */");
           else scriptEditor().insertReference(selected.value, range);
         }
@@ -520,7 +574,17 @@
     container.addEventListener("compositionstart", () => { context.composing = true; close(); }, { signal });
     container.addEventListener("compositionend", event => { context.composing = false; const element = event.target.closest("[data-value]"); if (element) context.autocomplete(element); }, { signal });
     container.addEventListener("focusout", event => { if ((event.target === input || picker?.contains(event.target)) && event.relatedTarget !== input && !picker?.contains(event.relatedTarget) && !event.relatedTarget?.closest("[data-variable-toggle]")) close(); }, { signal });
-    container.addEventListener("scroll", event => { if (picker && event.target !== picker && !picker.contains(event.target)) close(); }, { signal, capture: true, passive: true });
+    container.addEventListener("scroll", event => {
+      if (!picker || picker.contains(event.target)) return;
+      if (!input.closest("[data-filter-list]")) { close(); return; }
+      if (positionFrame !== null) return;
+      positionFrame = root.requestAnimationFrame(() => {
+        positionFrame = null;
+        const row = input.getBoundingClientRect(), viewport = container.getBoundingClientRect();
+        if (row.bottom <= viewport.top || row.top >= viewport.bottom) close();
+        else position();
+      });
+    }, { signal, capture: true, passive: true });
     container.addEventListener("pointerdown", event => { if (event.target.closest("[data-variable-toggle]")) event.preventDefault(); }, { signal });
     container.addEventListener("change", event => {
       if (!event.target.hasAttribute("data-literal-type")) return;
@@ -536,17 +600,21 @@
       if (toggle) {
         event.stopPropagation();
         const shell = toggle.closest(".aw-input-shell"), element = shell?.closest("[data-value]"), editor = element && editors.get(element);
-        const control = toggle.hasAttribute("data-script-reference") ? scriptEditor?.()?.contentDOM
+        const control = element?.hasAttribute("data-filter-list") ? toggle
+          : toggle.hasAttribute("data-script-reference") ? scriptEditor?.()?.contentDOM
           : editor?.contentDOM || shell?.querySelector("[data-value-text],[data-output],.aw-collection-edit,.aw-empty-value");
         if (!control) return;
-        control.focus(); if (input === control) close(); else { try { open(control); } catch (error) { close(); context.fail(error); } }
+        control.focus({ preventScroll: element?.hasAttribute("data-filter-list") });
+        if (input === control) close(); else { try { open(control); } catch (error) { close(); context.fail(error); } }
         return;
       }
       const button = event.target.closest("[data-field-action]"); if (!button) return;
       const element = button.closest("[data-value]"), path = element.dataset.value; close(); event.stopPropagation();
       void (async () => {
-        collect(container, object, workflow); const current = get(object, path);
-        if (button.dataset.fieldAction === "mode") {
+        const action = button.dataset.fieldAction;
+        collect(container, object, workflow, action === "clear" ? element : null); const current = get(object, path);
+        if (action === "clear") set(object, path, unsetValue(element.dataset.expected));
+        else if (action === "mode") {
           const saved = flow.inputValue(current);
           await compileValue(flow.activeValue(saved), workflow, true);
           saved.mode = saved.mode === "expression" ? "text" : "expression"; set(object, path, saved);
@@ -554,7 +622,13 @@
           const result = await collection(flow.activeValue(current).literal, { dialog, shadow }); if (result === undefined) return;
           storeValue(element, object, flow.literal(result));
         }
-        redraw(); container.dispatchEvent(new Event("input", { bubbles: true }));
+        redraw();
+        if (action === "clear") {
+          const focus = container.querySelector(`[data-value="${CSS.escape(path)}"] [data-variable-toggle]`)
+            ?? container.querySelector("[data-value] [data-variable-toggle]");
+          focus?.focus({ preventScroll: true });
+        }
+        container.dispatchEvent(new Event("input", { bubbles: true }));
       })().catch(context.fail);
     }, { signal });
     refresh(container); return context.dispose;
@@ -576,6 +650,7 @@
     .aw .aw-mode,.aw .aw-fx,.aw .aw-variable-toggle{flex:none;align-self:stretch;border:0;border-radius:0;background:transparent;color:var(--st-color-text-secondary);padding:0;min-width:30px;width:30px}
     .aw .aw-mode{color:var(--st-color-text-muted)}.aw .aw-fx{min-width:36px;width:36px}
     .aw .aw-mode,.aw .aw-fx:not(.aw-event-picker-toggle),.aw .aw-variable-toggle,.aw [data-expand],.aw [data-entry-delete]{display:grid;place-items:center}
+    .aw .aw-value-clear[hidden]{display:none}
     .aw :is(.aw-mode,.aw-fx,.aw-variable-toggle,[data-expand],[data-entry-delete])>.aw-command-icon{width:16px;height:16px}
     .aw .aw-event-picker-toggle{width:auto;padding:0 10px;font:inherit;white-space:nowrap}
     .aw .aw-mode:hover,.aw .aw-fx:hover,.aw .aw-variable-toggle:hover{color:var(--st-color-steam-blue);background:var(--st-color-surface-subtle-hover)}

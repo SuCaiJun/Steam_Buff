@@ -18,6 +18,7 @@
   const PROTOCOL = "https:";
   const HOSTS = Object.freeze({
     site: "www.sucaijun.com",
+    siteMedia: "img.sucaijun.com",
     api: "api.sucaijun.com",
     subscriptionInfo: "aligueler.com",
     isthereanydeal: "api.isthereanydeal.com",
@@ -63,6 +64,7 @@
 
   const ORIGINS = Object.freeze({
     site: origin(HOSTS.site),
+    siteMedia: origin(HOSTS.siteMedia),
     api: origin(HOSTS.api),
     subscriptionInfo: origin(HOSTS.subscriptionInfo),
     isthereanydeal: origin(HOSTS.isthereanydeal),
@@ -403,11 +405,13 @@
   const onboardingWizard = join(ORIGINS.onboarding, onboardingPath);
   const urls = Object.freeze({
     siteOrigin: ORIGINS.site,
+    siteMediaOrigin: ORIGINS.siteMedia,
     apiOrigin: ORIGINS.api,
     steamStoreOrigin: ORIGINS.steamStore,
     steamCommunityOrigin: ORIGINS.steamCommunity,
     steamApiOrigin: ORIGINS.steamApi,
     steamBuffBase: STEAM_BUFF_BASE,
+    tutorials: (postId) => join(STEAM_BUFF_BASE, postId === undefined ? "/tutorials" : "/tutorials/" + encoded(postId)),
     steamFestivalsBase: STEAM_FESTIVALS_BASE,
     supporterBase: SUPPORTER_BASE,
     loginAuthBase: LOGIN_AUTH_BASE,
@@ -491,6 +495,7 @@
     steamStore: Object.freeze({
       host: HOSTS.steamStore,
       origin: ORIGINS.steamStore,
+      cartPage: join(ORIGINS.steamStore, "/cart/"),
       cartMethods: Object.freeze({
         get: "/um/AccountCart/GetCart/",
         remove: "/um/AccountCart/RemoveItemFromCart/",
@@ -505,11 +510,20 @@
       packageDetailsForCountry: (packageId, cc, lang = "schinese") => `${join(ORIGINS.steamStore, "/api/packagedetails")}?packageids=${encoded(packageId)}&l=${encoded(lang)}&cc=${encoded(String(cc || "CN").toUpperCase())}`,
       dynamicStoreUserdata,
       dynamicStoreUserdataBase: join(ORIGINS.steamStore, "/dynamicstore/userdata/"),
+      wishlistQuery: join(ORIGINS.steamStore, "/um/Wishlist/GetWishlistSortedFiltered/"),
+      wishlistPage: join(ORIGINS.steamStore, "/wishlist/"),
       wishlistChange: Object.freeze({ add: join(ORIGINS.steamStore, "/api/addtowishlist"), remove: join(ORIGINS.steamStore, "/api/removefromwishlist") }),
       familyManagement: () => join(ORIGINS.steamStore, "/account/familymanagement/?tab=library"),
+      familyBrowser: Object.freeze({
+        document: join(ORIGINS.steamStore, "/robots.txt"),
+        group: join(ORIGINS.steamStore, "/um/FamilyGroups/GetFamilyGroupForUser/"),
+        apps: join(ORIGINS.steamStore, "/um/FamilyGroups/GetSharedLibraryApps/"),
+        names: join(ORIGINS.steamStore, "/um/Player/GetPlayerLinkDetails/"),
+      }),
       accountLicenses: join(ORIGINS.steamStore, "/account/licenses/"),
       purchaseHistory: join(ORIGINS.steamStore, "/account/history/"),
       walletRedeemPage: join(ORIGINS.steamStore, "/account/redeemwalletcode"),
+      walletAddFundsPage: join(ORIGINS.steamStore, "/steamaccount/addfunds"),
       walletRedeemSubmit: join(ORIGINS.steamStore, "/account/ajaxredeemwalletcode/"),
     }),
     gmCharts: Object.freeze({
@@ -521,9 +535,6 @@
       host: HOSTS.steamApi,
       origin: ORIGINS.steamApi,
       currentPlayers: (appId) => join(ORIGINS.steamApi, `/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=${encoded(appId)}`),
-      familyGroupForUser: () => join(ORIGINS.steamApi, "/IFamilyGroupsService/GetFamilyGroupForUser/v1/"),
-      sharedLibraryApps: () => join(ORIGINS.steamApi, "/IFamilyGroupsService/GetSharedLibraryApps/v1/"),
-      playerLinkDetails: () => join(ORIGINS.steamApi, "/IPlayerService/GetPlayerLinkDetails/v1/"),
       playerSummaries: steamIds => join(ORIGINS.steamApi, `/ISteamUser/GetPlayerSummaries/v2/?steamids=${encoded(steamIds.join(","))}`),
       friendList: steamId => join(ORIGINS.steamApi, `/ISteamUser/GetFriendList/v1/?steamid=${encoded(steamId)}&relationship=friend`),
       ownedGames: steamId => join(ORIGINS.steamApi, `/IPlayerService/GetOwnedGames/v1/?steamid=${encoded(steamId)}&include_appinfo=1&include_played_free_games=1&skip_unvetted_apps=0`),
@@ -679,6 +690,12 @@
     // Steam Popup 的拖动区域与隔离页的会话控件必须共享同一组尺寸。
     aiChatWindowLayout: Object.freeze({ titleHeight: 44, brandWidth: 94, controlsWidth: 112, toolSlotWidth: 44, minDragWidth: 44, sessionWidth: 284 }),
     automationConfigKey: "st.settings.workflow.v1",
+    nativeAutomation: Object.freeze({
+      channel: "steam-buff-automation-v1",
+      checkIntervalMs: 60000,
+      matchesEvent: (trigger, event) =>
+        trigger.event.type === event.type && (event.type !== "installed" || trigger.event.phase === event.phase),
+    }),
     aiChatSendShortcutKey: "st.settings.ai-chat-send-shortcut.value",
     aiChatPromptKey: "st.settings.ai-chat-prompt.value",
     hosts,

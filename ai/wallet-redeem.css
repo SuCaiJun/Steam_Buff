@@ -28,6 +28,7 @@ main {
 h1, h2, p, dl, dd { margin: 0; }
 h1 { font-size: 1.25rem; }
 h2 { font-size: 1rem; }
+#review-title:focus { outline: none; }
 dl { display: grid; gap: .4rem; }
 dl > div {
   display: flex;
@@ -37,11 +38,10 @@ dl > div {
 }
 dt, p { color: var(--st-dialog-muted-color); }
 dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-#enter-code, #review-code { display: grid; gap: .75rem; }
-#wallet-code { inline-size: 100%; }
+#review-code { display: grid; gap: .75rem; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .actions > * { min-block-size: 2.5rem; font: inherit; }
 #wallet-status:empty { display: none; }
 @media (pointer: coarse) {
-  #wallet-code, .actions > * { min-block-size: 3rem; }
+  .actions > * { min-block-size: 3rem; }
 }

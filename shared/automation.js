@@ -10,12 +10,11 @@
  */
 ((root) => {
   "use strict";
+  const { channel: CHANNEL, checkIntervalMs: CHECK_INTERVAL_MS, matchesEvent: triggered } = root.STConfig.nativeAutomation;
   const KEY = root.STConfig.automationConfigKey,
     ROUTE = "AUTOMATION",
-    CHANNEL = "steam-buff-automation-v1",
     PREVIEW_CHANNEL = "steam-buff-workflow-preview",
-    VERSION = 8,
-    CHECK_INTERVAL_MS = 60000;
+    VERSION = 8;
   const triggerTypes = new Set(["manual", "added", "installed", "schedule"]);
   const isTriggerType = type => triggerTypes.has(type);
   const DEFAULT_LANGUAGE = "chinese_simplified";
@@ -260,10 +259,14 @@
   }
   const engine = root.STWorkflow;
   const walkSteps = engine.walk;
+  const definitionStateKey = section => section === "tools" ? "enabled" : "paused";
+  const definitionEnabled = definition => Boolean(definition &&
+    (engine.isToolId(definition.id) ? definition.enabled === true : definition.paused !== true));
+  function setDefinitionEnabled(section, definition, enabled) {
+    definition[definitionStateKey(section)] = section === "tools" ? enabled : !enabled;
+  }
   function newWorkflow(id = "wf-1", name = "未命名工作流") { return { id, name, revision: 1, variables: [], steps: [] }; }
   const TOOL_CREDENTIALS_KEY = "st.automation.tool-credentials.v1";
-  const PRESET_TOOL_EXECUTION_ID = "00000000-0000-4000-8000-000000000002";
-  const PRESET_PARAMETER_EXECUTION_ID = "00000000-0000-4000-8000-000000000003";
   const TOOL_LIBRARY_VERSION = 1;
   const toolTypes = Object.freeze(["string", "integer", "number", "boolean", "array", "object"]);
   function newTool(name) {
@@ -276,10 +279,21 @@
     library.steps.push(engine.createNode("library-return", library));
     return library;
   }
-  const isPackagedProviderTool = tool => engine.isProviderToolId(tool.id) &&
-    [PRESET_TOOL_EXECUTION_ID, PRESET_PARAMETER_EXECUTION_ID].includes(tool.executionId);
-  const isParameterPreset = tool => isPackagedProviderTool(tool) && tool.executionId === PRESET_PARAMETER_EXECUTION_ID;
-  const isOriginalProviderTool = tool => isPackagedProviderTool(tool) && tool.revision === 1;
+  const isPackagedProviderTool = tool => Boolean(tool && root.STAI.isPresetChatTool(tool.id) && tool.presetToolId === tool.id);
+  const toolOperations = tool => root.STAI.factoryTool(tool?.presetToolId)?.operations;
+  function providerId(tool, operation) {
+    const operations = toolOperations(tool);
+    const key = typeof operations === "string" ? operations : operations && Object.hasOwn(operations, operation) ? operations[operation] : null;
+    return key ? root.STAI.PROVIDER_TOOL_IDS[key] : null;
+  }
+  const isDirectTool = tool => Boolean(tool?.steps && [...engine.walk(tool.steps, true, true)].some(node => engine.directSteamToolId(node.action)));
+  const isWalletTool = tool => toolOperations(tool) === "wallet_redeem";
+  function requiresChat(tool, operation) {
+    const operations = toolOperations(tool);
+    if (!operations || typeof operations === "string") return isDirectTool(tool);
+    return (operation === undefined ? Object.keys(operations) : [operation])
+      .every(action => root.STAI.isDirectSteamTool(providerId(tool, action)));
+  }
   const toolConfigError = (message, messageKey) => Object.assign(new TypeError(message), { code: "WORKFLOW_CONFIG_INVALID", messageKey });
   function toolParameters(parameters) {
     if (!Array.isArray(parameters)) throw toolConfigError("工具输入列表无效", "workflow_tool_invalid_parameters");
@@ -305,10 +319,66 @@
     if (![...engine.walk(tool.steps, true)].some(node => node.action === "tool-return"))
       throw toolConfigError("请插入「返回工具结果」指令", "workflow_tool_missing_return");
   }
+  function directStoreInstruction(tool, operation) {
+    const id = providerId(tool, operation);
+    if (!root.STAI.isDirectSteamTool(id)) return null;
+    const entry = engine.entryInstruction("tool")?.id;
+    const steps = operationSteps(tool, operation).filter(node => !node.disabled && node.action !== entry && node.action !== "comment" && node.kind !== "fold");
+    if (steps.length !== 2 || steps[1].action !== "tool-return") return null;
+    return engine.directSteamToolId(steps[0].action) === id ? steps[0] : null;
+  }
+
+  function operationSteps(tool, operation) {
+    const operations = toolOperations(tool);
+    if (!operations || typeof operations === "string") return tool.steps;
+    const dispatch = tool.steps.find(node => node.id === "step-operation-dispatch" && node.kind === "if" && !node.disabled);
+    const variable = tool.parameters.find(parameter => parameter.name === "operation")?.variableId;
+    const branches = dispatch?.branches.filter(({ condition }) => {
+      const left = engine.activeValue(condition.left), right = engine.activeValue(condition.right);
+      return condition.op === "equals" && left?.source === "variable" && left.id === variable && left.path.length === 0 &&
+        right?.literal === operation;
+    });
+    if (branches?.length !== 1)
+      throw Object.assign(toolConfigError("请检查「操作」参数与对应 IF 分支的绑定", "workflow_tool_operation_binding"), { nodeId: dispatch?.id });
+    return tool.steps.flatMap(node => node === dispatch ? branches[0].steps : [node]);
+  }
+
+  function walletCodeBinding(tool, steps = engine.walk(tool.steps, true, true)) {
+    const parameter = tool.parameters.find(item => item.name === "code" && item.type === "string" && item.required);
+    if (!parameter) return null;
+    for (const node of steps) {
+      if (node.action !== "steam-wallet-redeem") continue;
+      const value = engine.activeValue(node.code);
+      if (value?.source === "variable" && value.id === parameter.variableId && value.path?.length === 0) return node;
+    }
+    return null;
+  }
+
+  function boundVariables(steps) {
+    const bound = new Set();
+    for (const node of engine.walk(steps, true, true)) for (const ref of engine.nodeReferences(node))
+      if (ref.source === "variable") bound.add(ref.id);
+    return bound;
+  }
+
+  function requireBoundToolInputs(tool) {
+    if (!toolOperations(tool) || !Array.isArray(tool.parameters) || tool.parameters.some(parameter => !parameter)) return;
+    const steps = [...engine.walk(tool.steps, true, true)];
+    const bound = boundVariables(tool.steps);
+    const wallet = isWalletTool(tool);
+    if (wallet && !walletCodeBinding(tool, steps)) throw Object.assign(
+      toolConfigError("请绑定 AI 传入的充值码参数", "workflow_error_wallet_binding"),
+      { nodeId: steps.find(node => node.action === "steam-wallet-redeem")?.id, field: "code" });
+    const unused = tool.parameters.find(parameter => !bound.has(parameter.variableId));
+    if (unused) throw Object.assign(toolConfigError("请绑定或移除未使用的工具参数「" + unused.name + "」", "workflow_tool_unbound_input"), {
+      messageParams: { name: unused.name }, nodeId: steps.find(node => engine.providerQueries[node.action]?.filter ||
+        engine.directSteamToolId(node.action))?.id,
+    });
+  }
   /** 工具元数据和返回结果使用与正式保存相同的检查，编辑器另外定位各指令错误 */
   function toolDiagnostics(tool) {
     const issues = [];
-    for (const check of [toolDefinition, requireToolResult]) {
+    for (const check of [toolDefinition, requireToolResult, requireBoundToolInputs]) {
       try { check(tool); }
       catch (error) { if (error.code !== "WORKFLOW_CONFIG_INVALID") throw error; issues.push(error); }
     }
@@ -317,15 +387,38 @@
   /** 验证工具定义和指令能力，保存、导入和试运行共用 */
   function validateTool(tool, { structureOnly = false } = {}) {
     const parameters = toolDefinition(tool);
-    const { id, name, revision, executionId, enabled, description, note, variables, steps, folds, entryRow, entryGroups, providerInputVersion } = tool;
-    if (providerInputVersion !== undefined && providerInputVersion !== 1)
-      throw toolConfigError("工具输入版本无效", "workflow_tool_invalid_parameters");
+    const { id, name, revision, executionId, enabled, chatEnabled, description, note, variables, steps, folds, entryRow, entryGroups, presetToolId, presetVersion } = tool;
+    if (chatEnabled !== undefined && typeof chatEnabled !== "boolean")
+      throw toolConfigError("AI 工具的聊天使用状态无效");
+    if (presetToolId !== undefined && (!root.STAI.factoryTool(presetToolId) ||
+        isPresetId("tools", id) && presetToolId !== id))
+      throw toolConfigError("工具预设来源无效", "workflow_tool_invalid_parameters");
+    validatePresetVersion(presetVersion);
     const definition = clone({ id, name, revision, executionId, enabled, description, note, parameters, variables, steps,
-      ...(providerInputVersion !== undefined && { providerInputVersion }), ...(folds ? { folds } : {}),
-      ...(entryRow !== undefined && { entryRow }), ...(entryGroups !== undefined && { entryGroups }) });
+      ...(presetToolId !== undefined && { presetToolId }), ...(presetVersion !== undefined && { presetVersion }), ...(folds ? { folds } : {}),
+      ...(entryRow !== undefined && { entryRow }), ...(entryGroups !== undefined && { entryGroups }),
+      ...(chatEnabled === true && !root.STAI.isPresetChatTool(id) && { chatEnabled }) });
+    engine.migrateToolArgumentSources(definition);
     engine.validate(definition, { structureOnly });
     requireToolResult(definition);
+    if (!structureOnly) {
+      const operations = toolOperations(definition);
+      if (operations && typeof operations !== "string") {
+        if (!definition.parameters.some(parameter => parameter.name === "operation" && parameter.type === "string" && parameter.required))
+          throw toolConfigError("请绑定必填的「操作」参数", "workflow_tool_operation_binding");
+        for (const operation of Object.keys(operations)) operationSteps(definition, operation);
+      }
+      requireBoundToolInputs(definition);
+    }
     return definition;
+  }
+
+  function forkFactoryTool(current, edited) {
+    const { id, executionId } = newTool(edited.name);
+    const fork = { ...edited, id, executionId, revision: 1, presetToolId: current.presetToolId,
+      chatEnabled: edited.chatEnabled ?? root.STAI.isChatTool(current) };
+    delete fork.presetVersion;
+    return validateTool(fork);
   }
   const libraryDefinitionError = () => toolConfigError("自定义库的名称、输入或输出定义无效", "workflow_library_definition_invalid");
   function librarySourceMatches(type, source) {
@@ -349,12 +442,16 @@
   function validateLibrary(library, { structureOnly = false } = {}) {
     if (!engine.isLibraryId(library?.id) || typeof library.description !== "string")
       throw libraryDefinitionError();
-    const { id, name, revision, executionId, description, note, variables, steps, folds, entryRow, entryGroups } = library;
+    const { id, name, revision, executionId, paused, description, note, variables, steps, folds, entryRow, entryGroups, presetVersion } = library;
+    validatePresetVersion(presetVersion);
+    if (paused !== undefined && typeof paused !== "boolean") throw libraryDefinitionError();
     if (executionId !== undefined && (typeof executionId !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(executionId)))
       throw libraryDefinitionError();
-    const definition = clone({ id, name, revision, description, note, parameters: toolParameters(library.parameters),
-      outputs: libraryOutputs(library), variables, steps, ...(executionId !== undefined && { executionId }),
+    // 旧库的 enabled 字段曾被忽略，独立的 paused 字段才用于实际停用
+    const definition = clone({ id, name, revision, description, note, ...(paused !== undefined && { paused }), parameters: toolParameters(library.parameters),
+      outputs: libraryOutputs(library), variables, steps, ...(executionId !== undefined && { executionId }), ...(presetVersion !== undefined && { presetVersion }),
       ...(folds ? { folds } : {}), ...(entryRow !== undefined && { entryRow }), ...(entryGroups !== undefined && { entryGroups }) });
+    engine.migrateToolArgumentSources(definition);
     engine.validate(definition, { structureOnly });
     if (![...engine.walk(definition.steps, true)].some(node => node.action === "library-return"))
       throw toolConfigError("请插入「指令输出」", "workflow_library_output_missing");
@@ -447,132 +544,114 @@
     }
     return input;
   }
-  const accountSpec = tool => Object.values(root.STAI.ACCOUNT_TOOLS).find(item => item.id === tool.id);
-  const hasExplicitWrites = tool => tool.parameters.some(parameter => parameter.name === "changes" && parameter.type === "array") &&
-    accountSpec(tool)?.writes === true;
-  const hasDirectWrites = tool => tool.providerInputVersion === 1 && hasExplicitWrites(tool) && tool.parameters.some(parameter =>
-    parameter.name === (tool.id === root.STAI.PROVIDER_TOOL_IDS.collections ? "collectionIds" : "appId"));
-  function providerFilterKind(tool) {
-    if (tool.providerInputVersion !== 1) return null;
-    const ids = root.STAI.PROVIDER_TOOL_IDS;
-    return tool.id === ids.library ? "library" : tool.id === ids.wishlist ? "wishlist" : null;
+  function filterProperties(tool, kind, operation) {
+    const rules = root.STWorkflowFields.query;
+    const properties = rules.schema(kind, true), bindings = new Map();
+    const names = new Map(tool.parameters.map(parameter => [parameter.variableId, parameter.name]));
+    for (const node of engine.walk(operationSteps(tool, operation), true, true)) {
+      if (engine.providerQueries[node.action]?.filter !== kind) continue;
+      for (const [field, source] of Object.entries({ ...node.filterBindings, sortBy: node.sortBy, direction: node.direction, limit: node.limit })) {
+        const ref = engine.activeValue(source);
+        const name = ref?.source === "variable" && ref.path.length === 0 ? names.get(ref.id) : undefined;
+        if (!name) continue;
+        if (!bindings.has(name)) bindings.set(name, new Set());
+        bindings.get(name).add(field);
+      }
+    }
+    return Object.fromEntries([...bindings].map(([name, fields]) => {
+      const [field] = fields;
+      const description = fields.size !== 1 || field !== name
+        ? "Bound filter inputs: " + [...fields].join(", ") : undefined;
+      const property = fields.size === 1 ? { ...properties[field] } : {};
+      if (description) property.description = description;
+      return [name, property];
+    }));
+  }
+
+  function providerProperties(tool, provider, operation) {
+    const { PROVIDER_TOOL_IDS: ids } = root.STAI;
+    if (provider === ids.library || provider === ids.wishlist)
+      return filterProperties(tool, provider === ids.library ? "library" : "wishlist", operation);
+    if (provider === ids.search) return root.STAI.STORE_SEARCH_PROPERTIES;
+    return root.STAI.steamProvider(provider)?.properties ?? {};
   }
 
   function matchesToolProperty(value, property) {
+    if (property.anyOf && !property.anyOf.some(choice => matchesToolProperty(value, choice))) return false;
+    if (!property.type) return true;
+    if (property.type === "null") return value === null;
     if (!parameterAccepts(property.type, value)) return false;
     if (property.enum && !property.enum.includes(value)) return false;
     if (property.type === "integer") return value >= (property.minimum ?? 0) && value <= (property.maximum ?? Number.MAX_SAFE_INTEGER);
     if (property.type === "string") return (!property.minLength || value.trim().length >= property.minLength) &&
       (!property.pattern || new RegExp(property.pattern).test(value));
-    if (property.type === "array") return value.length >= (property.minItems ?? 0) && value.every(item => matchesToolProperty(item, property.items));
-    if (property.type === "object") return property.required.every(key => Object.hasOwn(value, key)) &&
-      Object.entries(value).every(([key, entry]) => Object.hasOwn(property.properties, key) && matchesToolProperty(entry, property.properties[key]));
+    if (property.type === "array") return value.length >= (property.minItems ?? 0) && (!property.items || value.every(item => matchesToolProperty(item, property.items)));
+    if (property.type === "object") return (property.required ?? []).every(key => Object.hasOwn(value, key)) &&
+      (!property.properties || Object.entries(value).every(([key, entry]) => Object.hasOwn(property.properties, key) && matchesToolProperty(entry, property.properties[key])));
     return true;
   }
 
   const invalidToolInput = (message = "输入不符合工具参数定义") =>
     Object.assign(new TypeError(message), { code: "CHAT_TOOL_INVALID" });
-  function writeArguments(tool, args) {
-    if (!hasDirectWrites(tool)) return args;
-    const spec = accountSpec(tool), invalid = invalidToolInput;
-    const ids = root.STAI.PROVIDER_TOOL_IDS;
-    if (Object.hasOwn(args, "changes")) {
-      if (Object.keys(args).some(key => key !== "changes" && !(key === "language" && spec.id === ids.achievements)))
-        throw invalid("单项参数与批量明细只能选一种方式。");
-      return args;
-    }
-    if (spec.id === ids.collections) {
-      const { appIds, collectionIds, collectionName } = args;
-      if (!appIds || (collectionIds === undefined) === (collectionName === undefined))
-        throw invalid("请传入 AppID 列表，并选择分组 ID 列表或一个完整分组名称。");
-      return collectionIds ? { changes: [...new Set(appIds)].map(appId => ({ appId, collectionIds })) } : args;
-    }
-    const { appId } = args;
-    if (spec.id === ids.achievements) {
-      const { appId, language, ...translation } = args;
-      if (!Object.keys(spec.properties.changes.items.properties.translations.items.properties).every(key => Object.hasOwn(translation, key)) ||
-          appId === undefined)
-        throw invalid("请提供 AppID、成就原文、修订号和译文。");
-      return { language, changes: [{ appId, translations: [translation] }] };
-    }
-    if (appId === undefined || !args.name) throw invalid("请提供 AppID 和目标名称，或填写批量明细。");
-    return { changes: [{ appId, name: args.name }] };
-  }
 
   function toolArguments(tool, args) {
-    const invalid = invalidToolInput;
     if (typeof args === "string") {
       try { args = JSON.parse(args); }
-      catch (cause) {
-        const error = invalid(); error.cause = cause; throw error;
-      }
+      catch (cause) { throw Object.assign(invalidToolInput(), { cause }); }
     }
-    const spec = accountSpec(tool), ids = root.STAI.PROVIDER_TOOL_IDS;
-    const store = root.STAI.storeTool(tool.id);
-    const explicit = hasExplicitWrites(tool);
-    const direct = hasDirectWrites(tool);
-    const kind = providerFilterKind(tool);
-    const previousKey = kind ? "conditions" :
-      ({ [ids.wishlist_game]: "appId", [ids.collections]: "collection" })[tool.id];
-    if (explicit && !direct && spec.required.includes("changes") && !Object.hasOwn(args ?? {}, "changes"))
-      throw invalid(spec.id === root.STAI.PROVIDER_TOOL_IDS.achievements ? "请提供目标语言和各 AppID 对应的成就译文。" : "请提供每个 AppID 对应的目标名称。");
-    if (tool.providerInputVersion === 1 && previousKey && args && Object.hasOwn(args, previousKey) &&
-        !tool.parameters.some(parameter => parameter.name === previousKey))
-      throw invalid("出厂工具参数已更新，请按「AI 传参」中显示的新字段重新绑定。");
+    const parameters = tool.parameters ?? [];
     if (!args || typeof args !== "object" || Array.isArray(args) ||
-      Object.keys(args).some(name => !tool.parameters.some(parameter => parameter.name === name))) throw invalid();
-    for (const { name, type, required } of tool.parameters) {
-      if (!Object.hasOwn(args, name)) { if (required) throw invalid(); continue; }
-      if (parameterAccepts(type, args[name])) {
-        const property = store?.properties[name] ?? (spec?.steamWeb || explicit || tool.providerInputVersion === 1 &&
-          (tool.id === ids.wishlist_game && name === "appIds" || tool.id === ids.writable_collections)
-          ? spec?.properties[name] : undefined);
-        if (property?.type === type && !matchesToolProperty(args[name], property)) throw invalid("工具参数无效：" + name);
+        Object.keys(args).some(name => !parameters.some(parameter => parameter.name === name))) throw invalidToolInput();
+    const operations = toolOperations(tool), multi = operations && typeof operations !== "string";
+    const provider = providerId(tool, args.operation), spec = root.STAI.steamProvider(provider);
+    if (multi && !provider) throw invalidToolInput("请选择有效的操作：" + Object.keys(operations).join("、"));
+    const properties = providerProperties(tool, provider, args.operation);
+    const factory = isPackagedProviderTool(tool);
+    const bound = multi ? boundVariables(operationSteps(tool, args.operation)) : null;
+    const required = factory && multi && !spec?.writes
+      ? (operations[args.operation] === "wishlist_game" ? ["appIds"] : spec?.required ?? []).filter(name => name !== "start")
+      : [];
+    for (const { name, type, variableId, required: declared } of parameters) {
+      if (!Object.hasOwn(args, name)) {
+        if (declared || required.includes(name)) throw invalidToolInput("缺少工具参数：" + name);
         continue;
       }
-      if (type !== "integer") throw invalid();
-      throw Object.assign(invalid("参数「" + name + "」必须传入整数，数字无需加引号。"), {
-        messageKey: "workflow_tool_parameter_integer_required", messageParams: { name },
-      });
-    }
-    if (kind && !tool.parameters.some(parameter => parameter.name === "conditions")) {
-      const rules = root.STWorkflowFields.query;
-      const controls = Object.fromEntries(["sortBy", "direction", "limit"]
-        .filter(key => Object.hasOwn(args, key)).map(key => [key, args[key]]));
-      rules.validate(kind, controls);
-      for (const [field, value] of Object.entries(args)) {
-        if (!Object.hasOwn(rules.fields[kind], field)) continue;
-        if (!Array.isArray(value)) throw invalid("请为筛选字段传入条件列表：" + field);
-        for (const item of value) {
-          if (!item || typeof item !== "object" || Array.isArray(item) || Object.keys(item).some(key => key !== "op" && key !== "value"))
-            throw invalid("筛选条件应包含比较方式及其比较值：" + rules.fields[kind][field].label);
-          rules.validateCondition(kind, { ...item, field });
-        }
+      if (!parameterAccepts(type, args[name])) {
+        if (type !== "integer") throw invalidToolInput("工具参数无效：" + name);
+        throw Object.assign(invalidToolInput("参数「" + name + "」必须传入整数，数字无需加引号。"), {
+          messageKey: "workflow_tool_parameter_integer_required", messageParams: { name },
+        });
       }
+      if (multi && name === "operation") continue;
+      if (bound && !bound.has(variableId)) throw invalidToolInput("此操作不使用参数：" + name);
+      const property = properties[name];
+      if (property?.type === type && !matchesToolProperty(args[name], property)) throw invalidToolInput("工具参数无效：" + name);
     }
-    if (direct) writeArguments(tool, args);
-    if (tool.providerInputVersion === 1 && tool.id === ids.achievement_sources &&
-        tool.parameters.some(parameter => parameter.name === "start" && !parameter.required))
-      return { ...args, start: args.start ?? 0 };
     return args;
   }
-  function toolSchema(tool) {
-    const kind = providerFilterKind(tool);
-    const preset = kind && !tool.parameters.some(parameter => parameter.name === "conditions") ? root.STWorkflowFields.query.schema(kind, true)
-      : tool.id === root.STAI.STORE_SEARCH_TOOL_ID ? root.STAI.STORE_SEARCH_PROPERTIES :
-        root.STAI.storeTool(tool.id)?.properties ?? accountSpec(tool)?.properties ?? {};
+
+  function toolSchema(tool, { workflow = false } = {}) {
+    const operations = toolOperations(tool), multi = operations && typeof operations !== "string";
+    const choices = multi ? Object.keys(operations).filter(operation => !workflow || !requiresChat(tool, operation)) : [];
+    const schema = multi ? Object.assign({}, ...choices.map(operation => providerProperties(tool, providerId(tool, operation), operation))) :
+      { ...providerProperties(tool, providerId(tool)) };
+    if (multi) schema.operation = { type: "string", enum: choices };
+    const bound = workflow && multi ? new Set(choices.flatMap(operation => [...boundVariables(operationSteps(tool, operation))])) : null;
+    const parameters = bound ? tool.parameters.filter(({ name, variableId }) => name === "operation" || bound.has(variableId)) : tool.parameters;
     return { type: "function", function: {
       name: tool.id, description: tool.description,
       parameters: { type: "object", additionalProperties: false,
-        properties: Object.fromEntries(tool.parameters.map(({ name, type, description }) => [name, {
-        ...(Object.hasOwn(preset, name) && preset[name].type === type ? preset[name] : { type }),
-          ...(description ? { description } : {}),
-        }])),
-        required: tool.parameters.filter(parameter => parameter.required).map(parameter => parameter.name) },
+        properties: Object.fromEntries(parameters.map(({ name, type, description }) => {
+          const property = Object.hasOwn(schema, name) ? schema[name] : undefined;
+          const boundDescription = choices.includes("filter") ? property?.description ?? description : description;
+          return [name, { ...(property?.type === type ? property : { type }), ...(boundDescription && { description: boundDescription }) }];
+        })),
+        required: parameters.filter(parameter => parameter.required).map(parameter => parameter.name) },
     } };
   }
   function workflowDefinitionKey(workflow) {
-    const { entryRow, entryGroups, note, ...definition } = workflow;
+    // 聊天准入仅影响蒸汽姬的工具目录，工作流中的固定引用沿用原执行版本
+    const { entryRow, entryGroups, note, chatEnabled, ...definition } = workflow;
     return JSON.stringify({ ...definition, revision: 0, ...(engine.isToolId(workflow.id) ? { name: "", executionId: "" } : {}) });
   }
   function newTrigger(id = "trigger-1", workflowId = "", name = "未命名触发器") {
@@ -587,16 +666,83 @@
     triggers: ["triggers", "trigger-"],
     libraries: ["custom-libraries", "lib-"],
   });
+  const definitionFiles = Object.freeze({
+    workflows: { property: "workflow", suffix: ".workflow.json" },
+    tools: { property: "tool", type: "steam-buff-tool", suffix: ".tool.json" },
+    libraries: { property: "library", type: "steam-buff-library", suffix: ".library.json" },
+  });
+
+  function definitionPackage(section, definition) {
+    const { property, type } = definitionFiles[section];
+    if (section === "tools") {
+      const { chatEnabled, ...tool } = definition;
+      return { type, schemaVersion: 1, tool };
+    }
+    return { ...(type && { type }), schemaVersion: 1, [property]: definition };
+  }
+
+  function readDefinitionPackage(section, data) {
+    const { property, type } = definitionFiles[section];
+    if (data?.schemaVersion !== 1 || type && data.type !== type)
+      throw new TypeError("自动化文件类型或版本无效");
+    const definition = data[property];
+    if (section === "tools") {
+      const { chatEnabled, ...tool } = validateTool(definition);
+      return tool;
+    }
+    if (section === "libraries") return validateLibrary(definition);
+    if (!/^wf-\d+$/.test(definition?.id)) throw new TypeError("工作流文件编号无效");
+    return definition;
+  }
   const presetRoot = "presets/automation/";
   const presetLocales = new Set(["zh_CN", "zh_TW", "en", "ja", "ko"]);
   const firstUserId = 100;
   const presetCache = new Map();
+  let presetCatalog;
 
   function isPresetId(section, itemId) {
     const prefix = Object.hasOwn(presetSections, section) ? presetSections[section][1] : undefined;
     if (typeof itemId !== "string" || !prefix || !itemId.startsWith(prefix)) return false;
     return /^(?:[1-9][0-9]?)$/.test(itemId.slice(prefix.length)) ||
       (["workflows", "triggers"].includes(section) && itemId === prefix + "0");
+  }
+
+  function isBuiltinId(section, id, paths) {
+    return Object.hasOwn(definitionFiles, section) && paths.has(`${presetSections[section][0]}/${id}/definition.json`);
+  }
+
+  function isBuiltinDefinition(section, item, paths) {
+    return Boolean(item && isBuiltinId(section, item.id, paths) &&
+      (section === "tools" ? isPackagedProviderTool(item) : section === "workflows" || item.presetVersion !== undefined));
+  }
+
+  /** 把已编辑的内置定义另存到同一份配置草稿，原编号仅更新启停状态 */
+  function forkBuiltinDefinition(bundle, section, index, edited) {
+    const items = bundle[section], original = items[index];
+    const fork = section === "tools" ? forkFactoryTool(original, edited) :
+      { ...edited, id: engine.numericId(presetSections[section][1], items), revision: 1 };
+    delete fork.presetVersion;
+    items[index] = { ...original };
+    setDefinitionEnabled(section, items[index], false);
+    items.push(fork);
+    return fork;
+  }
+
+  function builtinSavedMessage(section, name) {
+    const type = { workflows: "工作流", tools: "工具", libraries: "自定义库" }[section];
+    const message = `已为你创建新的「$name$」，原内置${type}已停用。`;
+    return root.STI18n?.text("workflow_builtin_saved_" + section, message, { name }) ?? message.replace("$name$", () => name);
+  }
+
+  /** 配置通过 Chrome storage 和消息往返时，对象键顺序可能不同 */
+  function canonicalConfig(value) {
+    if (Array.isArray(value)) return value.map(canonicalConfig);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalConfig(value[key])]));
+  }
+
+  function validatePresetVersion(version) {
+    if (version !== undefined && (!Number.isSafeInteger(version) || version < 1)) throw new TypeError("自动化预设版本无效");
   }
 
   function empty() {
@@ -652,10 +798,13 @@
 
   function assemblePresets(manifest, entries) {
     const bundle = empty();
+    bundle.factoryToolCatalogVersion = root.STAI.FACTORY_TOOL_CATALOG_VERSION;
     for (const [path, { section, id }] of presetPaths(manifest)) {
       const { definition, strings } = entries.get(path) ?? {};
       if (definition?.id !== id) throw new TypeError("自动化预设编号与目录不一致：" + path);
-      bundle[section].push(localizedPreset(definition, strings, path));
+      const item = localizedPreset(definition, strings, path);
+      if (Object.hasOwn(definitionFiles, section)) item.presetVersion ??= 1;
+      bundle[section].push(item);
     }
     const normalized = normalize(bundle);
     const missing = (section, itemId) => !normalized[section].some(item => item.id === itemId);
@@ -681,9 +830,21 @@
     return response.json();
   }
 
+  /** 同一运行域复用已校验的本地发布清单，不加载定义或语言包 */
+  async function loadPresetCatalog() {
+    presetCatalog ??= (async () => {
+      const manifest = await presetJson("import.json");
+      return { manifest, paths: presetPaths(manifest) };
+    })().catch(error => {
+      presetCatalog = undefined;
+      throw error;
+    });
+    return presetCatalog;
+  }
+
   async function readPresets(locale) {
-    const manifest = await presetJson("import.json");
-    const entries = await Promise.all([...presetPaths(manifest).keys()].map(async path => {
+    const { manifest, paths } = await loadPresetCatalog();
+    const entries = await Promise.all([...paths.keys()].map(async path => {
       const [definition, strings] = await Promise.all([
         presetJson(path), presetJson(path.replace("definition.json", "locales/" + locale + ".json")),
       ]);
@@ -708,6 +869,9 @@
     if (result.presetImportVersion === undefined) result.presetImportVersion = "";
     if (typeof result.presetImportVersion !== "string" || !/^(?:\d+(?:\.\d+){1,3})?$/.test(result.presetImportVersion))
       throw new TypeError("自动化预设导入版本无效");
+    result.factoryToolCatalogVersion ??= 0;
+    if (![0, root.STAI.FACTORY_TOOL_CATALOG_VERSION].includes(result.factoryToolCatalogVersion))
+      throw new TypeError("出厂 AI 工具目录版本无效");
     for (const key of ["deletedPresets", "nextIds"]) {
       if (result[key] === undefined) result[key] = {};
       if (!result[key] || typeof result[key] !== "object" || Array.isArray(result[key]))
@@ -721,10 +885,13 @@
     }
   }
 
+  // Old snapshots still carry the previous factory definitions until the background replaces those entries.
+  const normalizeBackup = value => normalize(value, { structureOnly: value?.factoryToolCatalogVersion === undefined || value.factoryToolCatalogVersion === 0 });
+
   function reserveUserId(bundle, current, creation, promptReferences = []) {
     const { section, id, retainId = false } = creation ?? {};
     if (!Object.hasOwn(presetSections, section) || typeof id !== "string" || typeof retainId !== "boolean" ||
-        (retainId ? !["tools", "libraries"].includes(section) : isPresetId(section, id)) ||
+        (retainId ? !["tools", "libraries"].includes(section) || section === "tools" && isPresetId(section, id) : isPresetId(section, id)) ||
         current[section]?.some(item => item.id === id))
       throw new TypeError("自动化新增项无效");
     const item = bundle[section]?.find(item => item.id === id);
@@ -801,7 +968,11 @@
     ids.clear();
     for (const workflow of result.workflows) {
       if (!/^wf-\d+$/.test(workflow.id) || ids.has(workflow.id)) throw new TypeError("工作流 ID 无效或重复");
-      ids.add(workflow.id); engine.validate(workflow, { structureOnly });
+      ids.add(workflow.id);
+      validatePresetVersion(workflow.presetVersion);
+      if (workflow.paused !== undefined && typeof workflow.paused !== "boolean") throw new TypeError("工作流启用状态无效");
+      engine.migrateToolArgumentSources(workflow);
+      engine.validate(workflow, { structureOnly });
     }
     ids.clear();
     if (result.tools === undefined) result.tools = [];
@@ -861,15 +1032,12 @@
       triggers: bundle.triggers.map(trigger => {
         const workflow = bundle.workflows.find(item => item.id === trigger.workflowId);
         return { id: trigger.id, name: trigger.name, revision: trigger.revision, event: trigger.event, workflowId: trigger.workflowId, workflowRevision: workflow?.revision ?? null,
-          enabled: trigger.enabled && !!workflow };
+           enabled: trigger.enabled && definitionEnabled(workflow) };
       }) };
-  }
-  function triggered(trigger, event) {
-    return trigger.event.type === event.type && (event.type !== "installed" || trigger.event.phase === event.phase);
   }
   root.STAutomation = Object.freeze({ empty, KEY, ROUTE, CHANNEL, PREVIEW_CHANNEL, VERSION, DEFAULT_LANGUAGE, CHECK_INTERVAL_MS, isTriggerType,
     STEP_STATES, NOTICE_TYPES, RANGES, OPS, group, conditionFields,
     newWorkflow, newTrigger, newTool, newLibrary, validateTool, validateLibrary, libraryOutputs, libraryBindingIssue, parameterAccepts,
-    toolDiagnostics, toolParameters, toolArguments, toolSchema, toolTypes, matchesToolProperty, hasExplicitWrites, writeArguments, workflowDefinitionKey, triggerEventPaths, triggerParameterIssue, inputBindingIssue, workflowArguments, isOriginalProviderTool, isPackagedProviderTool, isParameterPreset, TOOL_CREDENTIALS_KEY, presetSections, isPresetId, reserveUserId, assemblePresets, loadDefaults, restoreFamilySchedule, normalize, walkSteps, operators, validateCondition, match, matchAsync, dateWindow, inRange, triggered, nativeConfig, clone });
+    toolDiagnostics, toolParameters, toolArguments, toolSchema, toolTypes, directStoreInstruction, walletCodeBinding, matchesToolProperty, toolOperations, providerId, operationSteps, isDirectTool, isWalletTool, requiresChat, forkFactoryTool, forkBuiltinDefinition, builtinSavedMessage, canonicalConfig, workflowDefinitionKey, triggerEventPaths, triggerParameterIssue, inputBindingIssue, workflowArguments, isPackagedProviderTool, TOOL_CREDENTIALS_KEY, definitionEnabled, definitionStateKey, setDefinitionEnabled, presetSections, definitionFiles, definitionPackage, readDefinitionPackage, isPresetId, isBuiltinId, isBuiltinDefinition, reserveUserId, assemblePresets, loadPresetCatalog, loadDefaults, restoreFamilySchedule, normalize, normalizeBackup, walkSteps, operators, validateCondition, match, matchAsync, dateWindow, inRange, triggered, nativeConfig, clone });
 
 })(globalThis);

@@ -25,13 +25,14 @@
     const storage = options.storage || api.storage || {};
     const deps = options.deps || {};
     const panels = options.panels || {};
-    const getActiveCat = typeof options.getActiveCat === "function" ? options.getActiveCat : () => "account";
+    const getActiveCat = typeof options.getActiveCat === "function" ? options.getActiveCat : () => "general";
     const setActiveCat = typeof options.setActiveCat === "function" ? options.setActiveCat : noop;
     const getStates = typeof options.getStates === "function" ? options.getStates : () => ({});
     const esc = fallback(options.esc, "esc");
     const escAttr = fallback(options.escAttr, "escAttr");
     const dialog = typeof options.dialog === "function" ? options.dialog : () => Promise.resolve("");
-    const assets = options.assets || {};
+    const navigation = root.STSettingsNavigation;
+    const categories = navigation.categories(api.catalog);
     const ctxCache = new WeakMap();
     let automationReady;
     let cloudReady;
@@ -49,25 +50,12 @@
       return tr(key, cat?.name || "");
     }
 
-    function catDesc(cat) {
-      const key = cat?.descKey || (cat?.kind === "page" && cat?.id ? `settings.page.${cat.id}.desc` : "");
-      return tr(key, cat?.desc || "");
-    }
-
     function pageApi() {
-      return root.STSettingsPages || null;
+      return root.STSettingsPages;
     }
 
     function allCategories() {
-      const cats = api.catalog?.list?.() || [];
-      const pages = pageApi()?.categories?.() || [];
-      const before = pages.filter(page => Number(page.order) < 0);
-      const after = pages.filter(page => Number(page.order) >= 0);
-      return [...before, ...cats, ...after];
-    }
-
-    function pageList() {
-      return pageApi()?.list?.() || [];
+      return categories;
     }
 
     function pageById(id) {
@@ -83,7 +71,7 @@
     }
 
     function refreshCat(shadow, id) {
-      if (shadow && getActiveCat() === id) {
+      if (shadow && getActiveCat() === id && !hasDraft(shadow)) {
         render(shadow);
       }
     }
@@ -99,7 +87,8 @@
         version: options.version || (() => ""),
         homepage: options.homepage || (() => ""),
         deviceName: options.deviceName || (() => "Steam Buff"),
-      timeText: options.timeText || (() => tr("common.none", "暂无")),
+        timeText: options.timeText || (() => tr("common.none", "暂无")),
+        openChatThread: options.openChatThread,
         dialog,
         refresh: (id) => refreshCat(shadow, id),
       };
@@ -119,76 +108,58 @@
       };
     }
 
-    function runPage(fn, shadow, ctx, meta = {}) {
-      const startedAt = Date.now();
-      try {
-        return Promise.resolve(fn(shadow, ctx)).catch((error) => {
-          log.warn(meta.event || "settings-page-hook-failed", meta.message || "设置页面 hook 执行失败", hookMeta(meta, startedAt, error));
-        });
-      } catch (error) {
-        log.warn(meta.event || "settings-page-hook-failed", meta.message || "设置页面 hook 执行失败", hookMeta(meta, startedAt, error));
-      }
-    }
-
     function callPageOpen(shadow, id = getActiveCat()) {
-      if (options.setupPending?.()) return;
       const page = pageById(id);
-      if (typeof page?.onOpen === "function") {
-        pageReady = { id, promise: runPage(page.onOpen, shadow, pageCtx(shadow), {
-          event: "settings-page-open-failed",
-          message: "设置页面打开失败",
-          pageId: id,
-          hook: "onOpen",
-        }) };
-      }
+      if (!page?.onOpen) return;
+      const content = shadow.querySelector(".content-swap");
+      const ctx = pageCtx(shadow);
+      const startedAt = Date.now();
+      pageReady = { id, promise: (async () => {
+        try {
+          await page.onOpen(shadow, ctx);
+        } catch (error) {
+          log.error("settings-page-open-failed", "设置页面打开失败", hookMeta({ pageId: id, hook: "onOpen" }, startedAt, error));
+          if (content?.isConnected) {
+            const status = document.createElement("p");
+            status.setAttribute("role", "alert");
+            status.textContent = error.message;
+            content.prepend(status);
+          }
+        }
+      })() };
     }
 
     let thirdPartyVisible = false;
-
-    function callPanelOpen(shadow) {
-      if (options.setupPending?.()) return;
-      if (thirdPartyVisible) panels.thirdPartyServices().mountSteamForm(shadow);
-      const ctx = pageCtx(shadow);
-      for (const page of pageList()) {
-        if (typeof page.onPanelOpen === "function") {
-          runPage(page.onPanelOpen, shadow, ctx, {
-            event: "settings-panel-open-hook-failed",
-            message: "设置面板打开 hook 执行失败",
-            pageId: page.id,
-            hook: "onPanelOpen",
-          });
-        }
-      }
-      callPageOpen(shadow);
-    }
+    let disposeMyData;
 
     function callPanelClose() {
+      disposeMyData?.();
+      disposeMyData = undefined;
       if (thirdPartyVisible) panels.thirdPartyServices().unmountSteamForm();
+      thirdPartyVisible = false;
     }
 
-    async function loadPages() {
-      await pageApi()?.load?.(pageCtx(null));
-    }
-
-    function showCat(cat) {
-      return !!cat;
-    }
-
-    function navHtml(categories) {
-      const activeCat = getActiveCat();
-      return categories.filter(showCat).map((cat) => `
-        <button class="nav-item${cat.id === activeCat ? " active" : ""}" type="button" data-cat="${escAttr(cat.id)}" role="tab" aria-selected="${cat.id === activeCat ? "true" : "false"}">
-          <span>${esc(catName(cat))}</span>
-        </button>
-      `).join("");
-    }
-
-    function titleHelpHtml(cat) {
-      return deps.helpLinkHtml?.(cat) || "";
+    function navHtml() {
+      const active = getActiveCat();
+      return navigation.groups.map(group => `
+        <div class="nav-group">
+          <h2 class="nav-group-title">${esc(tr("settings.nav.group." + group.key, group.name))}</h2>
+          ${group.ids.map(id => {
+            const cat = categories.find(entry => entry.id === id);
+            const icon = root.chrome.runtime.getURL("images/tabler/" + cat.icon + ".svg");
+            return `<button type="button" class="nav-item${id === active ? " active" : ""}" data-cat="${escAttr(id)}"${id === active ? ' aria-current="page"' : ""}>
+              <span class="nav-icon" style="--nav-icon:url('${escAttr(icon)}')" aria-hidden="true"></span>
+              <span>${esc(catName(cat))}</span>
+            </button>`;
+          }).join("")}
+        </div>`
+      ).join("");
     }
 
     function itemPanelHtml(cat, item) {
-      if (item?.aiTasks) return root.STWorkflowView.taskBindingsHtml(item.aiTasks);
+      if (item?.aiTasks) {
+        return root.STWorkflowView.taskBindingsHtml(item.aiTasks);
+      }
       if (item?.panel === "game-links") {
         return panels.gameLinks().html();
       }
@@ -201,96 +172,60 @@
       return "";
     }
 
-    function itemListHtml(cat, items, className = "feature-list") {
-      const html = (items || []).map((item) => featureItemHtml(cat, item)).join("");
-      return html ? `<div class="${className}">${html}</div>` : "";
+    function blockHtml(cat, block) {
+      const items = block.items.map(item => `${deps.itemHtml(cat, item)}${itemPanelHtml(cat, item)}`).join("");
+      const title = block.title ? `<h3 class="section-header title">${esc(tr("settings.nav.block." + block.key, block.title))}</h3>` : "";
+      return `<section class="section-card settings-feature-block" data-settings-block="${escAttr(block.key)}">${title}${items}</section>`;
     }
 
-    function featureItemHtml(cat, item) {
-      const children = Array.isArray(item?.children) ? item.children : [];
-      const panelHtml = itemPanelHtml(cat, item);
-      if (children.length || panelHtml) {
-        const childrenHtml = itemListHtml(cat, children, "feature-list settings-drawer-list");
-        const bodyHtml = item?.panelPosition === "before"
-          ? `${panelHtml}${childrenHtml}`
-          : `${childrenHtml}${panelHtml}`;
-        return deps.drawerItemHtml?.(item, bodyHtml) || "";
+    function categoryBodyHtml(cat, page) {
+      const block = (item) => blockHtml(cat, item);
+      if (cat.id === "general") {
+        return themeHtml() + uiLocaleHtml() + updateCheckHtml() + cat.blocks.map(block).join("");
       }
-      return deps.itemHtml(cat, item);
+      if (cat.id === "sync-backup") return root.STSettingsCloudUi.htmlSync() + page.html(pageCtx(null));
+      if (page) return page.html(pageCtx(null));
+      switch (cat.kind) {
+        case "translate": {
+          const module = cat.items.find(item => item.id === "translate");
+          const news = cat.items.find(item => item.id === "steam-news-translate");
+          return panels.translate().html({ ...cat, items: [module] }, deps.itemHtml(cat, news)) + block(cat.blocks[1]);
+        }
+        case "review-filter":
+          return panels.review().html(cat);
+        case "ai-services":
+          return panels.ai().html() + panels.ai().searchHtml() + panels.ai().chatHtml();
+        case "third-party-services":
+          return panels.thirdPartyServices().html(cat);
+        default:
+          return cat.blocks.map(block).join("");
+      }
     }
 
-    function emptyHtml(cat) {
-      const title = tr(cat?.emptyTitleKey || "settings.empty.title", cat?.emptyTitle || "暂无可配置功能");
-      const desc = tr(cat?.emptyDescKey || "settings.empty.desc", cat?.emptyDesc || "此分类暂未接入独立功能。");
-      return `
-        <section class="settings-card section-card settings-empty-card">
-          <div class="section-header">
-            <div class="dot"></div>
-            <div class="title">${esc(title)}</div>
-          </div>
-          <div class="settings-card-note">${esc(desc)}</div>
-        </section>
-      `;
-    }
-
-    function categoryBodyHtml(cat, page, items) {
-      if (page) {
-        return page.html?.(pageCtx(null)) || "";
-      }
-      if (cat.kind === "empty") {
-        return emptyHtml(cat);
-      }
-      if (cat.kind === "search-suggestion") {
-        return panels.searchSuggestion().html(cat);
-      }
-      if (cat.kind === "translate") {
-        return panels.translate().html(cat);
-      }
-      if (cat.kind === "review-filter") {
-        return panels.review().html(cat);
-      }
-      if (cat.kind === "ai-services") {
-        return panels.ai().html() + panels.ai().searchHtml() + panels.ai().chatHtml();
-      }
-      if (cat.kind === "third-party-services") {
-        const classifier = items.find((item) => item.id === "purchase-history-classifier");
-        return panels.thirdPartyServices().html(cat) + `
-          <details class="settings-card section-card classifier-settings-card">
-            <summary class="section-header settings-fold-title" data-settings-search-third-party-extensions>
-              <span class="dot"></span><span class="title">${esc(tr("settings.thirdParty.title", "第三方扩展"))}</span>
-            </summary>
-            ${deps.itemHtml(cat, classifier)}
-          </details>`;
-      }
-      return itemListHtml(cat, items);
-    }
-
-    function contentHtml(categories) {
-      const visible = categories.filter(showCat);
-      const activeCat = getActiveCat();
-      const cat = visible.find((item) => item.id === activeCat) || visible[0] || categories[0];
-      if (!cat) {
-        return "";
-      }
+    function contentHtml() {
+      const cat = categories.find((item) => item.id === getActiveCat());
+      if (!cat) throw new Error("未知设置分类 " + getActiveCat());
       const page = pageById(cat.id);
-      const items = cat.items || [];
-      const localeHtml = cat.id === "extension-settings" ? uiLocaleHtml() : "";
-      const updateHtml = cat.id === "extension-settings" ? updateCheckHtml() : "";
-      const cloudHtml = cat.id === "extension-settings" ? (root.STSettingsCloudUi?.htmlSync?.() || "") : "";
-      const body = categoryBodyHtml(cat, page, items);
-      const header = page?.hideHeader ? "" : `
-          <h2 class="page-title"><span>${esc(catName(cat))}</span>${titleHelpHtml(cat)}</h2>
-          <p class="desc page-subtitle">${esc(catDesc(cat))}</p>
-      `;
-      return `
-        <div class="content-swap" data-active="${escAttr(cat.id)}">
-          ${header}
-          ${localeHtml}
-          ${updateHtml}
-          ${cloudHtml}
-          ${body}
+      const header = page?.hideHeader ? "" : `<h1 class="page-title" tabindex="-1">${esc(catName(cat))}${deps.helpLinkHtml(cat, "category")}</h1>`;
+      const invalid = options.invalidCategory?.()
+        ? `<p class="center-warning" role="status">${esc(tr("settings.center.unknownCategory", "找不到请求的分类，已打开常规设置。"))}</p>`
+        : "";
+      return `<div class="content-swap" data-active="${escAttr(cat.id)}">${header}${invalid}${categoryBodyHtml(cat, page)}</div>`;
+    }
+
+    function themeHtml() {
+      const themes = root.STTheme.settings;
+      const current = options.getTheme();
+      const buttons = Object.entries(themes.choices).map(([id, choice]) => `
+        <button class="theme-choice" type="button" data-theme-choice="${escAttr(id)}" aria-pressed="${id === current}">${esc(tr(choice.labelKey, choice.name))}</button>
+      `).join("");
+      return `<section class="settings-card section-card">
+        <h2 class="section-header title">${esc(tr("settings.nav.block.appearance", "外观"))}</h2>
+        <div class="settings-row form-row">
+          <span class="settings-label label" id="settings-theme-label">${esc(tr("settings.theme.label", "主题"))}</span>
+          <div class="theme-options" role="group" aria-labelledby="settings-theme-label">${buttons}</div>
         </div>
-      `;
+      </section>`;
     }
 
     function uiLocaleHtml() {
@@ -315,7 +250,6 @@
               </span>
             </div>
           </div>
-          <div class="settings-card-note">${esc(tr("settings.uiLocale.desc", "选择 Steam Buff 扩展界面使用的语言。诊断日志仍保持中文，便于排查。"))}</div>
         </section>
       `;
     }
@@ -330,7 +264,7 @@
             <option value="" selected disabled>${esc(tr("settings.updateCheck.loading", "正在读取设置…"))}</option>${options}
           </select></span>
         </div></div>
-        <div id="st-update-check-note" class="settings-card-note" role="status">${esc(tr("settings.updateCheck.desc", "扩展运行期间在后台检查；选择不检查后仍可手动检查更新。"))}</div>
+        <div id="st-update-check-note" class="settings-card-note" role="status" hidden></div>
       </section>`;
     }
 
@@ -343,7 +277,11 @@
         control.value = String(value.hours); control.disabled = false;
       } catch (error) {
         log.warn("update-check-setting-read-failed", "读取检查更新频率失败", { error });
-        if (control.isConnected) shadow.querySelector("#st-update-check-note").textContent = tr("settings.updateCheck.readFailed", "设置读取失败，请重新打开设置重试。");
+        if (control.isConnected) {
+          const note = shadow.querySelector("#st-update-check-note");
+          note.hidden = false;
+          note.textContent = error.message || tr("settings.updateCheck.readFailed", "设置读取失败，请重新打开设置重试。");
+        }
       }
     }
 
@@ -353,33 +291,31 @@
     }
 
     function afterRender(shadow) {
-      automationReady = root.STWorkflowView.mount(shadow, pageCtx(shadow));
-      void root.STWorkflowView.mountTaskBindings(shadow, pageCtx(shadow));
-      if (shadow.querySelector(".translate-form")) void panels.translate().loadBindings(shadow);
-      if (shadow.querySelector("[data-ai-search-form]")) void panels.ai().loadSearchForm(shadow);
-      if (shadow.querySelector("[data-ai-chat-form]")) void panels.ai().loadChatForm(shadow);
-      if (getActiveCat() === "third-party-services") {
+      const active = getActiveCat();
+      if (root.STSettingsMyData.has(active)) disposeMyData = root.STSettingsMyData.mount(shadow, active, pageCtx(shadow));
+      if (active === "automation") automationReady = root.STWorkflowView.mount(shadow, pageCtx(shadow));
+      if (active === "custom-names" || active === "translate") {
+        void root.STWorkflowView.mountTaskBindings(shadow, pageCtx(shadow));
+      }
+      if (active === "custom-names") panels.searchSuggestion().bind(shadow);
+      if (active === "translate") void panels.translate().loadBindings(shadow);
+      if (active === "ai-services") {
+        panels.ai().bindPreferences(shadow);
+        void panels.ai().loadSearchForm(shadow);
+        void panels.ai().loadChatForm(shadow);
+      }
+      if (active === "third-party-services") {
         thirdPartyVisible = true;
         panels.thirdPartyServices().bind(shadow);
-      } else {
-        callPanelClose();
-        thirdPartyVisible = false;
       }
-      void refreshUpdateCheck(shadow);
-      panels.review?.().renderDynamicLists?.(shadow);
-      const cloudUi = root.STSettingsCloudUi;
-      if (cloudUi?.bind) {
-        cloudUi.bind(shadow);
-        cloudReady = Promise.resolve(cloudUi.refresh?.(shadow)).catch((error) => {
-          log.warn("settings-cloud-card-refresh-failed", "设置云同步卡片刷新失败", { error });
-        });
-      }
+      if (active === "general") void refreshUpdateCheck(shadow);
+      if (active === "review-filter") panels.review().renderDynamicLists(shadow);
+      if (active === "sync-backup") cloudReady = root.STSettingsCloudUi.refresh(shadow);
     }
 
     function hasDraft(shadow) {
       const body = shadow.querySelector(".body");
       return Boolean(shadow.querySelector(".settings-dialog-layer") || (body && root.STSettingsFields.hasEdits(body))
-        || root.STSettingsCloudUi?.hasFrameDraft()
         || (thirdPartyVisible && panels.thirdPartyServices().hasSteamFormDraft()));
     }
 
@@ -389,7 +325,7 @@
       if (hasDraft(shadow)) {
         // 保留正在填写的表单；主内容在下一次正常渲染时使用新语言。
         syncChromeText(shadow);
-        syncModuleNav(shadow);
+        renderNav(shadow);
         renderedLocale = root.STI18n.locale();
         return;
       }
@@ -397,39 +333,38 @@
     }
 
     function render(shadow) {
-      const categories = allCategories();
-      const nav = shadow.querySelector(".nav");
+      syncChromeText(shadow);
+      renderNav(shadow);
       const body = shadow.querySelector(".body");
-      if (!categories.length || !nav || !body) {
+      renderedLocale = root.STI18n.locale();
+      callPanelClose();
+      const pending = options.status();
+      const side = shadow.querySelector(".side");
+      side.hidden = pending === "setup" || pending === "error";
+      side.inert = Boolean(pending);
+      shadow.querySelector("[data-settings-dialog-host]").setAttribute("aria-busy", String(pending === "loading"));
+      if (pending) {
+        renderState(body, pending);
         return;
       }
+      const mountBenefits = getActiveCat() === "account" ? root.STSettingsAccountBenefits.prepare(body, esc) : null;
+      setTrustedTemplate(body, contentHtml(), "settings-center-content-template");
+      mountBenefits?.();
+      afterRender(shadow);
+    }
 
-      renderedLocale = root.STI18n.locale();
-      syncChromeText(shadow);
-      const pending = options.setupPending?.() === true;
-      nav.parentElement.hidden = pending;
-      const search = shadow.querySelector("[data-settings-search]");
-      if (search) search.hidden = pending;
-      if (pending) {
-        callPanelClose();
-        thirdPartyVisible = false;
-        nav.replaceChildren();
-        const title = root.document.createElement("h2");
-        title.className = "page-title";
-        const retry = options.getSetupRetry?.();
-        if (retry) {
-          title.textContent = tr("setup.readFailed", "首次设置已完成，读取设置失败。");
-          title.setAttribute("role", "alert");
-          const button = root.document.createElement("button");
-          button.type = "button";
-          button.className = "btn btn-blue";
-          button.textContent = tr("common.retry", "重试");
-          button.addEventListener("click", () => { button.disabled = true; void retry(); });
-          body.replaceChildren(title, button);
-          return;
-        }
+    function renderState(body, status) {
+      const title = document.createElement("h1");
+      title.className = "page-title";
+      if (status === "loading") {
+        title.setAttribute("role", "status");
+        title.textContent = tr("settings.center.loading", "正在读取设置…");
+        body.replaceChildren(title);
+        return;
+      }
+      if (status === "setup") {
         title.textContent = tr("setup.pending", "请先完成首次设置");
-        const link = root.document.createElement("a");
+        const link = document.createElement("a");
         link.href = root.STConfig.urls.onboardingPage(1);
         link.target = "_blank";
         link.rel = "noopener";
@@ -438,120 +373,48 @@
         body.replaceChildren(title, link);
         return;
       }
-      const visible = categories.filter(showCat);
-      if (!visible.some((cat) => cat.id === getActiveCat())) {
-        setActiveCat(visible[0]?.id || categories[0].id);
-      }
-
-      setTrustedTemplate(nav, navHtml(categories), "settings-shell-nav-template");
-      setTrustedTemplate(body, contentHtml(categories), "settings-shell-content-template");
-      afterRender(shadow);
+      title.setAttribute("role", "alert");
+      title.textContent = tr("settings.center.readFailed", "设置中心加载失败，请重试。");
+      const detail = document.createElement("p");
+      detail.textContent = options.error()?.message || "";
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-blue";
+      retry.textContent = tr("common.retry", "重试");
+      retry.addEventListener("click", options.retry, { once: true });
+      body.replaceChildren(title, detail, retry);
     }
 
     function syncChromeText(shadow) {
-      const settings = tr("settings.shell.settingsButton", "设置");
-      const filtered = tr("settings.shell.filteredReviewsButton", "查看已过滤评论");
-      const top = tr("settings.shell.topButton", "回到顶部");
-      const title = tr("settings.shell.title", "扩展设置");
-      const close = tr("settings.shell.close", "关闭");
-      const nav = tr("settings.shell.navLabel", "设置分类");
-      const round = shadow.querySelector(".round");
-      const review = shadow.querySelector(".comment-filter");
-      const topBtn = shadow.querySelector(".top");
-      const overlay = shadow.querySelector(".overlay");
-      const panel = shadow.querySelector(".panel");
-      const titleText = shadow.querySelector(".head .title span");
-      const closeBtn = shadow.querySelector(".close");
-      const navEl = shadow.querySelector(".nav");
-      round?.setAttribute("title", settings);
-      round?.setAttribute("aria-label", settings);
-      review?.setAttribute("title", filtered);
-      review?.setAttribute("aria-label", filtered);
-      topBtn?.setAttribute("title", top);
-      topBtn?.setAttribute("aria-label", top);
-      overlay?.setAttribute("aria-label", title);
-      panel?.setAttribute("aria-label", title);
-      if (titleText) {
-        titleText.textContent = title;
-      }
-      closeBtn?.setAttribute("aria-label", close);
-      navEl?.setAttribute("aria-label", nav);
+      const title = tr("settings.shell.settingsButton", "设置");
+      shadow.querySelector(".center-title").textContent = title;
+      shadow.querySelector(".center-back").textContent = tr("settings.center.back", "返回设置");
+      shadow.querySelector(".nav").setAttribute("aria-label", tr("settings.shell.navLabel", "设置分类"));
     }
 
-    function syncModuleNav(shadow) {
+    function renderNav(shadow) {
       const nav = shadow.querySelector(".nav");
-      if (!nav) {
-        return false;
-      }
-
-      const categories = allCategories();
-      const visible = categories.filter(showCat);
-      if (!visible.some(cat => cat.id === getActiveCat())) {
-        render(shadow);
-        return true;
-      }
-
-      setTrustedTemplate(nav, navHtml(categories), "settings-shell-nav-template");
-      return true;
+      const focused = shadow.activeElement?.closest(".nav-item")?.dataset.cat;
+      setTrustedTemplate(nav, navHtml(), "settings-center-nav-template");
+      if (focused) nav.querySelector(`[data-cat="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     }
 
     function template() {
-      const settings = tr("settings.shell.settingsButton", "设置");
-      const filtered = tr("settings.shell.filteredReviewsButton", "查看已过滤评论");
-      const top = tr("settings.shell.topButton", "回到顶部");
-      const title = tr("settings.shell.title", "扩展设置");
-      const close = tr("settings.shell.close", "关闭");
-      const nav = tr("settings.shell.navLabel", "设置分类");
       return `
         <style>${settingsCss()}</style>
-
-        <div class="rail">
-          <div class="item">
-            <button class="round" type="button" title="${escAttr(settings)}" aria-label="${escAttr(settings)}" aria-expanded="false">
-              <span class="content">
-                <img alt="" src="${escAttr(assets.iconUrl?.() || "")}">
-              </span>
-            </button>
-          </div>
-          <div class="item page-translate-slot" hidden></div>
-          <div class="item">
-            <button class="comment-filter" type="button" title="${escAttr(filtered)}" aria-label="${escAttr(filtered)}" hidden>
-              <span class="content">
-                <img alt="" src="${escAttr(assets.commentFilterUrl?.() || "")}">
-              </span>
-              <span class="comment-filter-count" hidden>0</span>
-            </button>
-          </div>
-          <div class="item">
-            <button class="top" type="button" title="${escAttr(top)}" aria-label="${escAttr(top)}">
-              <span class="content">
-                <img alt="" src="${escAttr(assets.topUrl?.() || "")}">
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <section class="overlay" hidden aria-label="${escAttr(title)}">
-          <div class="panel" role="dialog" aria-modal="true" aria-label="${escAttr(title)}">
-            <header class="head">
-              <div class="title">
-                <img class="logo" alt="" src="${escAttr(assets.appIconUrl?.() || "")}">
-                <span>${esc(title)}</span>
-              </div>
-              <div class="settings-head-actions">
-                ${root.STSettingsMenuSearch.html()}
-                <button class="close" type="button" aria-label="${escAttr(close)}">&times;</button>
-              </div>
-            </header>
-            <div class="main">
-              <aside class="side">
-                <nav class="nav" aria-label="${escAttr(nav)}" role="tablist"></nav>
-              </aside>
-              <section class="body" aria-live="polite"></section>
+        <div class="settings-workspace" data-settings-dialog-host data-view="content">
+          <aside class="side">
+            <div class="side-header">
+              <div class="center-title"></div>
+              ${root.STSettingsMenuSearch.html()}
             </div>
+            <nav class="nav"></nav>
+          </aside>
+          <div class="center-main">
+            <button class="center-back" type="button"></button>
+            <main class="body" id="settings-content"></main>
           </div>
-        </section>
-      `;
+        </div>`;
     }
 
     return Object.freeze({
@@ -559,23 +422,19 @@
       refreshUpdateCheck,
       refreshLocale,
       pageCtx,
-      pageList,
       pageById,
-      loadPages,
       callPageOpen,
-      callPanelOpen,
       callPanelClose,
       navHtml,
       contentHtml,
       render,
       syncChromeText,
-      syncModuleNav,
       settingsCss,
-      showCat,
       template,
       getActiveCat,
       setActiveCat,
       hasDraft,
+      refreshUpdateCheck,
       searchEntries: () => root.STSettingsSearchIndex.collect(allCategories(), catName),
       searchReady(entry) {
         if (entry.cloud) return cloudReady;

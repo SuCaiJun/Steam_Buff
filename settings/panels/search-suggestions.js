@@ -24,13 +24,6 @@
       ? options.fieldInput
       : (...args) => root.STSettingsFields?.fieldInput?.(...args) || "";
     const storage = options.storage || root.STSettings?.storage || {};
-    const dialog = typeof options.dialog === "function" ? options.dialog : () => Promise.resolve("");
-    const log = root.STLoggerFactory?.createLogger?.("settings", "search-suggestions-panel") || {
-      info() {},
-      warn() {},
-      error() {},
-    };
-    const savePrompt = typeof options.savePrompt === "function" ? options.savePrompt : () => Promise.resolve();
     const onConfigChange = typeof options.onConfigChange === "function" ? options.onConfigChange : () => {};
     const getFields = typeof options.getFields === "function"
       ? options.getFields
@@ -47,31 +40,6 @@
 
     function getConfig() {
       return { ...conf };
-    }
-
-    function syncInputs(shadow) {
-      shadow.querySelectorAll("[data-search-suggestion]").forEach((node) => {
-        const id = node.dataset.searchSuggestion;
-        if (!id) return;
-        node.value = String(conf[id] ?? "");
-      });
-    }
-
-    function setInputsDisabled(shadow, disabled) {
-      shadow.querySelectorAll("[data-search-suggestion]").forEach((node) => {
-        node.disabled = disabled;
-      });
-    }
-
-    function showSavePrompt(status, signal, operationId) {
-      void Promise.resolve()
-        .then(() => savePrompt(status, signal))
-        .catch((error) => {
-          log.warn("search-suggestions-settings-save-prompt-failed", "搜索联想设置已保存，但成功提示显示失败", {
-            operationId,
-            error,
-          });
-        });
     }
 
     function input(field) {
@@ -92,43 +60,10 @@
       });
     }
 
-    function read(shadow) {
-      const fields = getFields();
-      const map = new Map(fields.map((field) => [field.key, field]));
-      const next = {};
-
-      shadow.querySelectorAll("[data-search-suggestion]").forEach((node) => {
-        const id = node.dataset.searchSuggestion;
-        if (!id) return;
-        const field = map.get(id) || {};
-        if (field.type === "number") {
-          const min = Number(field.min ?? 1);
-          const max = Number(field.max ?? 10);
-          const fallbackValue = Number(conf[id] ?? field.min ?? 1);
-          let num = Number.parseInt(node.value || String(fallbackValue), 10);
-          if (!Number.isFinite(num)) {
-            num = fallbackValue;
-          }
-          if (Number.isFinite(min)) {
-            num = Math.max(min, num);
-          }
-          if (Number.isFinite(max)) {
-            num = Math.min(max, num);
-          }
-          next[id] = num;
-          node.value = String(num);
-          return;
-        }
-        next[id] = node.value;
-      });
-
-      return next;
-    }
-
     function html() {
       const fields = getFields();
       return `
-        <div class="settings-form">
+        <div class="settings-form" data-search-suggestion-panel>
           <section class="settings-card section-card">
             <div class="section-header">
               <div class="dot"></div>
@@ -143,98 +78,34 @@
                 </div>
               `).join("")}
             </div>
-            <div class="settings-actions form-footer">
-              <span class="settings-action-status is-brief" data-save-status role="status"></span>
-              <button class="settings-save search-suggestion-save btn btn-blue" type="button">${esc(uiText("common.saveSettings", "保存设置"))}</button>
-            </div>
           </section>
         </div>
       `;
     }
 
-    function handleClick(event, shadow) {
-      const save = event.target.closest(".search-suggestion-save");
-      if (!save) {
-        return false;
-      }
-      if (save.disabled) {
-        return true;
-      }
-      const status = save.parentElement?.querySelector("[data-save-status]");
-      const signal = root.STSettingsToast.capture(shadow);
-      const hadFocus = shadow.activeElement === save;
-      root.STSettingsToast.setStatus(status);
-      const previous = { ...conf };
-      const next = read(shadow);
-      conf = { ...conf, ...next };
-      onConfigChange(conf);
-      const startedAt = Date.now();
-      const operationId = root.STLoggerFactory?.createOperationId?.() || "";
-      log.info("search-suggestions-settings-save-start", "开始保存搜索联想设置", { operationId });
-      const oldText = save.textContent || "";
-      save.disabled = true;
-      save.textContent = uiText("common.saving", "保存中...");
-      setInputsDisabled(shadow, true);
-      Promise.resolve()
-        .then(() => typeof storage.setSearchSuggestions === "function"
-          ? storage.setSearchSuggestions(next, { operationId })
-          : false)
-        .then((saved) => {
-          if (!saved || typeof saved !== "object") {
-            conf = { ...previous };
-            onConfigChange(conf);
-            syncInputs(shadow);
-            log.warn("search-suggestions-settings-save-failed", "搜索联想设置保存失败", {
-              operationId,
-              durationMs: Date.now() - startedAt,
-              errorCode: saved === false ? "STORAGE_REJECTED" : "STORAGE_RESULT_UNCONFIRMED",
-            });
-            dialog(shadow, {
-              title: uiText("common.saveFailed", "保存失败"),
-              message: uiText("settings.searchSuggestions.saveFailed", "搜索联想设置未能保存，请稍后重试。"),
-            });
-            return;
+    function bind(shadow) {
+      const scope = shadow.querySelector("[data-search-suggestion-panel]");
+      if (!scope) return;
+      root.STSettingsFields.bindAutoApply(scope, {
+        selector: "[data-search-suggestion]",
+        feature: "search-suggestions-panel",
+        key: control => control.dataset.searchSuggestion,
+        async save(values, diagnostics) {
+          if (values.limit === "") {
+            const current = await storage.getSearchSuggestions({ strict: true });
+            return { limit: current.limit };
           }
-          conf = { ...saved };
+          const saved = await storage.setSearchSuggestions(values, { ...diagnostics, partial: true });
+          if (!saved || typeof saved !== "object")
+            throw new Error(uiText("settings.searchSuggestions.saveFailed", "搜索联想设置未能保存，请稍后重试。"));
+          conf = { ...conf, ...Object.fromEntries(Object.keys(values).map(key => [key, saved[key]])) };
           onConfigChange(conf);
-          syncInputs(shadow);
-          log.info("search-suggestions-settings-save-success", "搜索联想设置保存成功", {
-            operationId,
-            durationMs: Date.now() - startedAt,
-          });
-          showSavePrompt(status, signal, operationId);
-        })
-        .catch((error) => {
-          conf = { ...previous };
-          onConfigChange(conf);
-          syncInputs(shadow);
-          log.error("search-suggestions-settings-save-failed", "搜索联想设置保存异常", {
-            operationId,
-            durationMs: Date.now() - startedAt,
-            error,
-          });
-          dialog(shadow, {
-            title: uiText("common.saveFailed", "保存失败"),
-            message: uiText("settings.searchSuggestions.saveError", "搜索联想设置保存异常，请稍后重试。"),
-          });
-        })
-        .finally(() => {
-          shadow.querySelectorAll("[data-search-suggestion]").forEach(root.STSettingsFields.acceptEdit);
-          setInputsDisabled(shadow, false);
-          save.disabled = false;
-          save.textContent = oldText;
-        if (hadFocus) root.STSettingsToast.restoreFocus(save, signal);
-        });
-      return true;
+          return saved;
+        },
+      });
     }
 
-    return Object.freeze({
-      getConfig,
-      handleClick,
-      html,
-      read,
-      setConfig,
-    });
+    return Object.freeze({ bind, getConfig, html, setConfig });
   }
 
   const api = Object.freeze({

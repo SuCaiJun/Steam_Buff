@@ -264,6 +264,9 @@
       helpers.refresh?.(ctx);
       try {
         const bound = await captureIdentity(ctx);
+        if (helpers.expectedAccount &&
+            (helpers.expectedAccount.userId !== bound.ownerId ||
+             helpers.expectedAccount.session !== await authSession.fingerprint(bound.sent))) throw switchedError();
         const token = bound.sent?.access_token || "";
         let remoteLogoutSucceeded = !token;
         if (token) {
@@ -292,6 +295,7 @@
           remoteLogoutSucceeded,
           durationMs: Date.now() - startedAt,
         });
+        return { remoteLogoutSucceeded };
       } catch (error) {
         rt.msg = "";
         void root.STSettingsDialogs.notice(shadow, { message: error?.message || String(error) });

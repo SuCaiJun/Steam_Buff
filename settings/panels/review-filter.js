@@ -124,32 +124,6 @@
     }
   }
 
-  function reviewReasonBadge(item) {
-    const value = item.value == null ? "" : ` ${item.value}`;
-    return `${item.reasonText || uiText("settings.reviewFilter.rule.matched", "规则命中")}${value}`;
-  }
-
-  function reviewPreview(text, fallbackText) {
-    const value = String(text || "").trim();
-    return value || fallbackText || uiText("settings.reviewFilter.noReviewContent", "无评论内容");
-  }
-
-  function reviewPreviewParts(text, fallbackText) {
-    const full = reviewPreview(text, fallbackText);
-    const lines = full.replace(/\r\n?/g, "\n").split("\n");
-    const linePreview = lines.length > 2 ? lines.slice(0, 2).join("\n") : full;
-    return {
-      full,
-      text: linePreview,
-      more: lines.length > 2 || full.length > 96,
-    };
-  }
-
-  function reviewCountBadge(count) {
-    const num = Math.max(0, Math.floor(Number(count) || 0));
-    return num > 99 ? "99+" : String(num);
-  }
-
   function create(options = {}) {
     const esc = fallback(options.esc, "esc");
     const escAttr = fallback(options.escAttr, "escAttr");
@@ -170,14 +144,36 @@
     };
     const onConfigChange = typeof options.onConfigChange === "function" ? options.onConfigChange : () => {};
     let conf = normalizeReviewFilter(options.config || {});
-    let hiddenReviews = [];
+    let storedRules = options.config?.rules || [];
     let activeRuleType = "all";
     let savePending = false;
+    let refreshPending = false;
 
     // 接收容器回填的配置并返回规范化结果；保存成功后的通知由保存入口发出，避免回填再次通知容器
     function setConfig(next) {
-      conf = normalizeReviewFilter(next || {});
+      const rules = next?.rules || [];
+      conf = JSON.stringify(rules) === JSON.stringify(storedRules)
+        ? { ...next, rules: conf.rules }
+        : normalizeReviewFilter(next || {});
+      storedRules = rules;
       return conf;
+    }
+
+    function receiveConfig(shadow, next, force = false) {
+      if (savePending && !force) {
+        refreshPending = true;
+        return;
+      }
+      const form = shadow.querySelector(".review-filter-save")?.closest(".settings-card");
+      const editing = form && globalThis.STSettingsFields.hasEdits(form);
+      const priorRules = conf.rules;
+      onConfigChange(editing ? { ...conf, rules: next.rules } : next);
+      if (conf.rules !== priorRules) syncRuleList(shadow);
+      if (!editing) restoreFilterInputs(shadow);
+    }
+
+    function conflictText() {
+      return uiText("settings.center.editConflict", "这项设置已在另一处更新。请核对新内容后再保存。");
     }
 
     function getConfig() {
@@ -202,6 +198,10 @@
       ].join(", ")).forEach((control) => {
         control.disabled = pending;
       });
+      if (!pending && refreshPending) {
+        refreshPending = false;
+        void options.refreshConfig();
+      }
     }
 
     function restoreFilterInputs(shadow, source = conf) {
@@ -225,11 +225,6 @@
             error,
           });
         });
-    }
-
-    function setHiddenReviews(items) {
-      hiddenReviews = Array.isArray(items) ? items : [];
-      return hiddenReviews;
     }
 
     function reviewFilterInput(field) {
@@ -367,7 +362,7 @@
     }
 
     function openRuleList(shadow) {
-      const panel = shadow.querySelector(".panel");
+      const panel = shadow.querySelector("[data-settings-dialog-host]");
       if (!panel) {
         return;
       }
@@ -435,7 +430,7 @@
       });
       setSavePending(shadow, true);
       try {
-        const ok = await persistReviewRules(next, storage, { operationId });
+        const ok = await persistReviewRules(next, storage, { operationId, expected: { rules: storedRules } });
         if (ok !== true) {
           log.warn("review-filter-rules-save-failed", "评测过滤规则保存失败", {
             operationId,
@@ -465,7 +460,11 @@
           durationMs: Date.now() - startedAt,
           error,
         });
-        dialog(shadow, { title: uiText("common.saveFailed", "保存失败"), message: uiText("settings.reviewFilter.rule.saveFailed", "屏蔽规则未能保存，请稍后重试。") });
+        if (error.code === "SETTINGS_CHANGED") receiveConfig(shadow, error.current, true);
+        dialog(shadow, {
+          title: uiText("common.saveFailed", "保存失败"),
+          message: error.code === "SETTINGS_CHANGED" ? conflictText() : uiText("settings.reviewFilter.rule.saveFailed", "屏蔽规则未能保存，请稍后重试。"),
+        });
         return false;
       } finally {
         setSavePending(shadow, false);
@@ -526,7 +525,8 @@
 
     function editRule(shadow, id) {
       const rule = normalizeReviewRules(conf).find(item => item.id === id);
-      const panel = shadow.querySelector(".panel");
+      let original = rule;
+      const panel = shadow.querySelector("[data-settings-dialog-host]");
       if (!rule || !panel) {
         return;
       }
@@ -595,6 +595,12 @@
           void root.STSettingsDialogs.notice(shadow, { message: error, focus: textarea });
           return;
         }
+        const current = conf.rules.find(item => item.id === id);
+        if (JSON.stringify(current) !== JSON.stringify(original)) {
+          const details = current ? reviewRuleLabel(current.type) + "\n" + current.value : null;
+          if (await globalThis.STSettingsDialogs.reviewSavedEdit(shadow, details, textarea)) original = current;
+          return;
+        }
         if (await updateRule(shadow, id, { type, value })) close();
       });
       layer.addEventListener("keydown", (event) => {
@@ -613,9 +619,7 @@
     function readFilter(shadow) {
       const fields = getFields();
       const map = new Map(fields.map((field) => [field.key, field]));
-      const next = {
-        rules: normalizeReviewRules(conf),
-      };
+      const next = {};
       shadow.querySelectorAll("[data-review-filter]").forEach((input) => {
         const id = input.dataset.reviewFilter;
         if (!id) return;
@@ -641,142 +645,6 @@
         next[id] = input.value;
       });
       return next;
-    }
-
-    function createFilteredRow(item) {
-      const body = reviewPreviewParts(item.reviewText, item.authorText);
-      const row = el("article", `filtered-review-row${body.more ? " collapsed" : ""}`);
-      row.dataset.filteredReviewId = String(item.id || "");
-
-      const main = el("div", "filtered-review-main");
-      const meta = el("div", "filtered-review-meta");
-      meta.appendChild(el("span", "filtered-review-user", item.nickname || uiText("common.unknownUser", "未知用户")));
-      meta.appendChild(el("span", "filtered-review-reason", reviewReasonBadge(item)));
-      meta.appendChild(el("span", "filtered-review-time", item.playtimeText || ""));
-      main.appendChild(meta);
-      main.appendChild(el("pre", "filtered-review-text", body.text));
-      if (body.more) {
-        main.appendChild(button("filtered-review-more", uiText("common.more", "更多")));
-      }
-      row.appendChild(main);
-      return row;
-    }
-
-    function renderFilteredRows(target) {
-      if (!target) return;
-      clearNode(target);
-      if (!hiddenReviews.length) {
-        target.appendChild(el("div", "filtered-review-empty", uiText("settings.reviewFilter.filtered.empty", "当前页面暂无被过滤的评论")));
-        return;
-      }
-      hiddenReviews.forEach(item => target.appendChild(createFilteredRow(item)));
-    }
-
-    function updateButton(shadow) {
-      const btn = shadow.querySelector(".comment-filter");
-      const count = shadow.querySelector(".comment-filter-count");
-      const total = hiddenReviews.length;
-      if (!btn) {
-        return;
-      }
-      btn.hidden = total === 0;
-      btn.title = total
-        ? uiText("settings.reviewFilter.filtered.viewCount", "查看已过滤评论（$count$）", { count: total })
-        : uiText("settings.shell.filteredReviewsButton", "查看已过滤评论");
-      btn.setAttribute("aria-label", btn.title);
-      if (count) {
-        count.textContent = reviewCountBadge(total);
-        count.hidden = total === 0;
-      }
-    }
-
-    function syncFilteredDialog(shadow) {
-      const list = shadow.querySelector(".filtered-review-list");
-      const count = shadow.querySelector(".filtered-review-count");
-      renderFilteredRows(list);
-      if (count) {
-        count.textContent = String(hiddenReviews.length);
-      }
-    }
-
-    function openFilteredReviews(shadow) {
-      const root = shadow.querySelector(".overlay");
-      if (!root) {
-        return;
-      }
-
-      root.hidden = false;
-      root.classList.remove("open");
-      root.classList.add("dialog-only");
-      root.querySelector(".settings-dialog-layer")?.remove();
-      const layer = document.createElement("div");
-      layer.className = "settings-dialog-layer";
-      layer.tabIndex = -1;
-      setTrustedTemplate(layer, `
-      <div class="settings-dialog filtered-review-dialog" role="dialog" aria-modal="true" aria-label="${escAttr(uiText("settings.reviewFilter.filtered.title", "已过滤评论"))}">
-        <div class="filtered-review-head">
-          <div>
-            <div class="settings-dialog-title">${esc(uiText("settings.reviewFilter.filtered.title", "已过滤评论"))}</div>
-            <div class="filtered-review-subtitle">${esc(uiText("settings.reviewFilter.filtered.hiddenPrefix", "当前页面已隐藏"))} <span class="filtered-review-count"></span> ${esc(uiText("settings.reviewFilter.filtered.countSuffix", "条评论"))}</div>
-          </div>
-          <button class="dialog-btn filtered-review-close" type="button" data-dialog-action="close">${esc(uiText("common.close", "关闭"))}</button>
-        </div>
-        <div class="filtered-review-list"></div>
-      </div>
-    `, "settings-review-filter-filtered-reviews-template");
-      root.appendChild(layer);
-      renderFilteredRows(layer.querySelector(".filtered-review-list"));
-      const count = layer.querySelector(".filtered-review-count");
-      if (count) {
-        count.textContent = String(hiddenReviews.length);
-      }
-
-      const close = () => {
-        layer.classList.remove("show");
-        window.setTimeout(() => {
-          layer.remove();
-          if (!root.querySelector(".settings-dialog-layer")) {
-            root.classList.remove("dialog-only");
-            root.hidden = !root.classList.contains("open");
-          }
-        }, 120);
-      };
-      layer.addEventListener("click", (event) => {
-        const closeBtn = event.target.closest("[data-dialog-action='close']");
-        if (closeBtn) {
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-          return;
-        }
-        const more = event.target.closest(".filtered-review-more");
-        if (more) {
-          event.preventDefault();
-          event.stopPropagation();
-          const row = more.closest(".filtered-review-row");
-          const textNode = row?.querySelector(".filtered-review-text");
-          if (!row || !textNode) {
-            return;
-          }
-          const expanded = row.classList.toggle("expanded");
-          row.classList.toggle("collapsed", !expanded);
-          const item = hiddenReviews.find(review => review.id === row.dataset.filteredReviewId);
-          const body = reviewPreviewParts(item?.reviewText, item?.authorText);
-          textNode.textContent = expanded ? body.full : body.text;
-          more.textContent = expanded ? uiText("common.collapse", "收起") : uiText("common.more", "更多");
-        }
-      });
-      layer.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-        }
-      });
-      window.requestAnimationFrame(() => {
-        layer.classList.add("show");
-        layer.querySelector(".filtered-review-close")?.focus();
-      });
     }
 
     function html(cat) {
@@ -893,7 +761,8 @@
         globalThis.STSettingsToast.setStatus(status);
         const previous = conf;
         const next = readFilter(shadow);
-        const savedConfig = normalizeReviewFilter({ ...conf, ...next });
+        let conflict = false;
+        const expected = Object.fromEntries(Object.keys(next).map(id => [id, conf[id]]));
         const startedAt = Date.now();
         const operationId = globalThis.STLoggerFactory?.createOperationId?.() || "";
         log.info("review-filter-settings-save-start", "开始保存评测过滤设置", { operationId });
@@ -902,7 +771,7 @@
         save.textContent = uiText("common.saving", "保存中...");
         Promise.resolve()
           .then(() => typeof storage.setReviewFilter === "function"
-            ? storage.setReviewFilter(next, { operationId })
+            ? storage.setReviewFilter(next, { operationId, expected })
             : false)
           .then((ok) => {
             if (ok !== true) {
@@ -915,8 +784,7 @@
               dialog(shadow, { title: uiText("common.saveFailed", "保存失败"), message: uiText("settings.reviewFilter.saveFailed", "评测过滤设置未能保存，请稍后重试。") });
               return;
             }
-            conf = savedConfig;
-            onConfigChange(conf);
+            onConfigChange({ ...conf, ...next, rules: storedRules });
             log.info("review-filter-settings-save-success", "评测过滤设置保存成功", {
               operationId,
               durationMs: Date.now() - startedAt,
@@ -929,11 +797,22 @@
               durationMs: Date.now() - startedAt,
               error,
             });
-            restoreFilterInputs(shadow, previous);
-            dialog(shadow, { title: uiText("common.saveFailed", "保存失败"), message: uiText("settings.reviewFilter.saveError", "评测过滤设置保存异常，请稍后重试。") });
+            conflict = error.code === "SETTINGS_CHANGED";
+            if (conflict) {
+              onConfigChange(error.current);
+              syncRuleList(shadow);
+              restoreFilterInputs(shadow, Object.fromEntries(Object.keys(next).map(id =>
+                [id, String(previous[id]) === String(next[id]) ? conf[id] : next[id]])));
+            } else {
+              restoreFilterInputs(shadow, previous);
+            }
+            dialog(shadow, {
+              title: uiText("common.saveFailed", "保存失败"),
+              message: conflict ? conflictText() : uiText("settings.reviewFilter.saveError", "评测过滤设置保存异常，请稍后重试。"),
+            });
           })
           .finally(() => {
-            shadow.querySelectorAll("[data-review-filter]").forEach(globalThis.STSettingsFields.acceptEdit);
+            if (!conflict) shadow.querySelectorAll("[data-review-filter]").forEach(globalThis.STSettingsFields.acceptEdit);
             setSavePending(shadow, false);
             save.textContent = oldText;
           if (hadFocus) globalThis.STSettingsToast.restoreFocus(save, signal);
@@ -959,12 +838,9 @@
       handleClick,
       handleKeydown,
       html,
-      openFilteredReviews,
       renderDynamicLists: syncRuleList,
+      receiveConfig,
       setConfig,
-      setHiddenReviews,
-      syncFilteredDialog,
-      updateButton,
     });
   }
 
@@ -974,8 +850,6 @@
     normalizeReviewFilter,
     normalizeReviewRules,
     persistReviewRules,
-    reviewCountBadge,
-    reviewPreviewParts,
     reviewRuleWindow,
     validateReviewRule,
   });

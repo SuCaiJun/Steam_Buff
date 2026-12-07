@@ -29,16 +29,11 @@
   const RUN_VERSION = "steam-buff-runtime-v85";
   const RUN_PENDING = `${RUN_VERSION}:pending`;
   const EXCLUDED_STEAM_CLEANUP_SCRIPT = "steam/runtime/cleanup-stale.js";
-  const SETTINGS_OPEN_MESSAGE = "STEAM_BUFF_OPEN_SETTINGS";
-  const SETTINGS_LOAD_MARK = "__steamBuffSettingsChunk";
-  const SETTINGS_LOAD_PENDING = `${SETTINGS_LOAD_MARK}:pending`;
   const SETTINGS_RAIL_LOAD_MARK = "__steamBuffSettingsRailChunk";
   const SETTINGS_RAIL_LOAD_PENDING = `${SETTINGS_RAIL_LOAD_MARK}:pending`;
-  const storeLoadState = { chunks: new Set(), files: new Set(), pending: null };
+  const storeLoadState = { chunks: new Set(), files: new Set(), pending: null, notice: null };
   const CONTENT_BUNDLES = Object.freeze({
     steamContentDeps: "steam-content-deps",
-    settingsShared: "settings-shared",
-    settingsUi: "settings-ui",
     settingsRail: "settings-rail",
     storeRuntime: "store-runtime",
     communityTitleName: "community-title-name",
@@ -137,6 +132,7 @@
   const USER_NAMES_REQ_ATTR = "data-steam-buff-user-names-request";
   const USER_NAMES_RES_ATTR = "data-steam-buff-user-names-response";
   const USER_NAMES_PROGRESS_ATTR = "data-steam-buff-user-names-reference-progress";
+  const USER_NAMES_SYNC_STATUS_EVENT = "steam-buff-user-name-sync-status";
   const API_NAME_REFERENCE = `${CFG.steamBuff("/store/names")}?sources=community`;
   const API_FREE_NAME_REFERENCE = `${CFG.steamBuff("/names/resolve")}?sources=community`;
   const AI_SERVICE = "steam-buff.ai";
@@ -415,18 +411,7 @@
     return steamContentDepsReady();
   }
 
-  function settingsReady() {
-    return !!globalThis.STSettings?.catalog &&
-      !!globalThis.STSettings?.storage &&
-      !!globalThis.STSettings?.panelSnapshot &&
-      !!globalThis.STSettings?.cloud &&
-      !!globalThis.STAutomation && !!globalThis.STPromptPlans &&
-      !!globalThis.STSettingsMembership;
-  }
 
-  function canOpenSettingsUi() {
-    return globalThis.STPageContext?.settingsPage?.() === "settings-web";
-  }
 
   function injectContentBundle(bundle, meta = {}, options = {}) {
     const id = String(bundle || "").trim();
@@ -548,57 +533,6 @@
     }
   }
 
-  async function ensureSettingsShared() {
-    if (settingsReady()) {
-      return true;
-    }
-    await injectContentBundle(CONTENT_BUNDLES.settingsShared);
-    return settingsReady();
-  }
-
-  async function loadSettingsUi(reason = "manual-open") {
-    if (!canOpenSettingsUi()) {
-      log({
-        level: "info",
-        domain: "settings",
-        feature: "settings-loader",
-        event: "settings-runtime-inject-skipped",
-        message: "当前页面不允许打开设置中心，跳过完整面板加载",
-        meta: pageMeta({ reason }),
-      });
-      return false;
-    }
-    if (globalThis[SETTINGS_LOAD_MARK] === "ready") {
-      return true;
-    }
-    if (globalThis[SETTINGS_LOAD_MARK] === SETTINGS_LOAD_PENDING) {
-      return false;
-    }
-    globalThis[SETTINGS_LOAD_MARK] = SETTINGS_LOAD_PENDING;
-    try {
-      await ensureSettingsShared();
-      await injectContentBundle(CONTENT_BUNDLES.settingsUi);
-      globalThis[SETTINGS_LOAD_MARK] = "ready";
-      activateLightRuntime("settings", {
-        reason,
-        loadStrategy: "runtime-on-open",
-      });
-      return true;
-    } catch (error) {
-      globalThis[SETTINGS_LOAD_MARK] = "";
-      log({
-        level: "error",
-        domain: "settings",
-        feature: "settings-loader",
-        event: "settings-runtime-inject-failed",
-        message: "设置中心按需加载失败",
-        error,
-        meta: pageMeta({ reason }),
-      });
-      throw error;
-    }
-  }
-
   async function loadSettingsRail(reason = "light-boot") {
     if (globalThis[SETTINGS_RAIL_LOAD_MARK] === "ready") {
       return true;
@@ -634,85 +568,11 @@
     }
   }
 
-  function openSettings(category = "", options = {}) {
-    const requestId = String(Date.now());
-    const el = root();
-    if (el?.dataset) {
-      el.dataset.steamBuffOpenRequested = requestId;
-      if (category) {
-        el.dataset.steamBuffOpenCat = String(category);
-      }
-      if (options.filteredReviews === true) {
-        el.dataset.steamBuffOpenFilteredReviews = "1";
-      }
-    }
-    loadSettingsUi("manual-open")
-      .then((loaded) => {
-        if (!loaded) {
-          return;
-        }
-        const target = root();
-        if (!target) {
-          return;
-        }
-        if (category) {
-          target.dataset.steamBuffOpenCat = String(category);
-        }
-        if (options.filteredReviews === true) {
-          target.dataset.steamBuffOpenFilteredReviews = "1";
-        }
-        target.dispatchEvent(new CustomEvent("STSettingsOpen", {
-          detail: {
-            filteredReviews: options.filteredReviews === true,
-          },
-        }));
-      })
-      .catch(() => {});
-  }
-
-  function bindSettingsOpenRequest() {
-    try {
-      root()?.addEventListener?.("STSettingsOpenRequest", (event) => {
-        openSettings(event?.detail?.category || "", {
-          filteredReviews: event?.detail?.filteredReviews === true,
-        });
-      });
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "bind-settings-open-request-failed", message: "绑定设置打开请求失败", level: "error", phase: "bindSettingsOpenRequest" });
-    }
-  }
-
-  function bindSettingsOpenMessage() {
-    try {
-      if (globalThis.STMessageBus?.ready && globalThis.STMessageBus?.listen) {
-        globalThis.STMessageBus.listen(SETTINGS_OPEN_MESSAGE, (request) => {
-          openSettings(request.category || "");
-          return false;
-        }, {
-          owner: "extension:content",
-          key: "settings-open",
-        });
-        return;
-      }
-      chrome.runtime.onMessage.addListener((request) => {
-        if (request?.type !== SETTINGS_OPEN_MESSAGE) {
-          return false;
-        }
-        openSettings(request.category || "");
-        return false;
-      });
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "bind-settings-open-message-failed", message: "绑定设置消息入口失败", level: "error", phase: "bindSettingsOpenMessage" });
-    }
-  }
-
   function runLightBoot() {
     if (!shouldLightBoot()) {
       return;
     }
     watchPageLog();
-    bindSettingsOpenMessage();
-    bindSettingsOpenRequest();
     loadSettingsRail("light-boot").catch(() => {});
     activateLightRuntime("settings", {
       loadStrategy: "content-script-light-boot",
@@ -721,7 +581,9 @@
     if (domain === "store") {
       const store = globalThis.STStore = globalThis.STStore || {};
       store.loadChunk = loadStoreRuntime;
-      loadStoreRuntime().catch(() => {});
+      store.showLoadFailure = showStoreLoadFailure;
+      store.clearLoadFailure = clearStoreLoadFailure;
+      loadStoreRuntime().catch(showStoreLoadFailure);
     } else if (domain === "community") {
       const page = MATCH.communityTitlePage(location.href);
       if (page && (page.section !== "guide-detail" || globalThis.STPageContext.communityGuideTitle())) {
@@ -753,6 +615,35 @@
     return globalThis.STPageContext?.storePageType?.() || "other";
   }
 
+  function showStoreLoadFailure(error) {
+    const code = error?.code || "STORE_RUNTIME_START_FAILED";
+    const title = globalThis.STI18n.text("store.runtime.startFailed", "Steam Buff 商店功能加载失败");
+    if (!storeLoadState.notice) {
+      const notice = document.createElement("details");
+      const summary = document.createElement("summary");
+      const message = document.createElement("p");
+      summary.textContent = title;
+      message.setAttribute("role", "alert");
+      message.style.whiteSpace = "pre-line";
+      notice.open = true;
+      notice.append(summary, message);
+      document.body.prepend(notice);
+      storeLoadState.notice = notice;
+    }
+    storeLoadState.notice.dataset.code = code;
+    const detail = globalThis.STLoggerSchema.redactText(error?.message ?? error);
+    const text = `${detail} (${code})`;
+    if (storeLoadState.notice.lastElementChild.textContent !== text) {
+      storeLoadState.notice.lastElementChild.textContent = text;
+    }
+  }
+
+  function clearStoreLoadFailure(code) {
+    if (!storeLoadState.notice || (code && storeLoadState.notice.dataset.code !== code)) return;
+    storeLoadState.notice.remove();
+    storeLoadState.notice = null;
+  }
+
   function loadStoreRuntime() {
     const ctx = globalThis.STPageContext?.snapshot?.() || {};
     if (ctx.domain !== "store") {
@@ -774,6 +665,7 @@
         storeLoadState.chunks.add(type);
       } while (type !== storePageType());
       activateLightRuntime("store", { pageType: type, loadStrategy: "runtime-page-chunk" });
+      clearStoreLoadFailure("STORE_CHUNK_LOAD_FAILED");
       return true;
     })().catch(error => {
       error.code = "STORE_CHUNK_LOAD_FAILED";
@@ -782,6 +674,7 @@
         message: "商店页运行时按需加载失败", level: "error",
         meta: pageMeta({ pageType: storePageType() }),
       });
+      showStoreLoadFailure(error);
       throw error;
     }).finally(() => {
       storeLoadState.pending = null;
@@ -1525,7 +1418,7 @@
   async function openNameAccountCenter(data) {
     const response = await globalThis.STMessageBus.request({
       type: CHROMIUM_WINDOW_OPEN,
-      url: chrome.runtime.getURL(SETTINGS_CENTER_PAGE),
+      url: chrome.runtime.getURL(SETTINGS_CENTER_PAGE) + "?category=account",
       requestId: safeRid(data.rid),
     }, {
       timeoutMs: 10_000,
@@ -1859,12 +1752,13 @@
       if (globalThis.STPageContext?.snapshot?.().domain !== "steam") return;
       return (async () => {
         try {
-          const name = await generateGameName(data.appid, data.name, { requestId: data.rid, operationId: data.operationId }, nativeNameOwner);
+          const name = await generateGameName(data.appid, data.name, { requestId: data.rid, operationId: data.operationId }, nativeNameOwner, data.accessRevision);
           postName({ type: "ai-generate-result", rid: data.rid, ok: true, data: { name } });
         } catch (error) {
-          globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: NAME_ID, event: "native-name-ai-failed", message: "Steam 排序名称 AI 请求失败", requestId: data.rid, operationId: data.operationId });
+          if (data.accessRevision === undefined) globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: NAME_ID, event: "native-name-ai-failed", message: "Steam 排序名称 AI 请求失败", requestId: data.rid, operationId: data.operationId });
           const detail = error.message;
-          postName({ type: "ai-generate-result", rid: data.rid, ok: false, code: Number(error.code) || 0, error: detail });
+          postName({ type: "ai-generate-result", rid: data.rid, ok: false, code: Number(error.code) || 0, error: detail,
+            ...(data.accessRevision !== undefined && error.code === "AI_GAME_NAME_INVALID" ? { invalidName: true } : {}) });
         }
       })();
     }
@@ -2226,9 +2120,27 @@
 
   function writeUserNamesHold(snapshot) {
     const el = root();
-    const stage = snapshot?.syncHold === "read-pending" ? "read" : snapshot?.syncHold;
+    const stage = snapshot?.syncHold === "read-pending" ? "" : snapshot?.syncHold;
     const hold = stage ? `${snapshot.userId}:${stage}` : "";
     if (el && el.getAttribute(USER_NAMES_HOLD_ATTR) !== hold) el.setAttribute(USER_NAMES_HOLD_ATTR, hold);
+  }
+
+  // 编辑弹窗只需要正在查看的 AppID 的同步状态，显示名称未变化时也要通知
+  function notifyNameEditorSync(snapshot, access) {
+    const modal = document.getElementById("__RickyLibraryIndependentNameModal");
+    if (!modal || modal.hidden) return;
+    const appid = Number(modal.dataset.linSyncAppid);
+    if (!Number.isSafeInteger(appid) || appid <= 0) return;
+    modal.dispatchEvent(new CustomEvent(USER_NAMES_SYNC_STATUS_EVENT, {
+      detail: {
+        appid,
+        access,
+        revision: snapshot.revision,
+        pending: !!snapshot.pending[appid],
+        rejection: snapshot.syncErrors[appid]?.message,
+        saved: !!snapshot.items[appid],
+      },
+    }));
   }
 
   function postUserNames(data) {
@@ -2496,12 +2408,17 @@
 
 
   // 两版只发送当前原名称，readOwner 由各自入口提供；密钥留在扩展侧，返回前再次核对账号。
-  async function generateGameName(appid, name, diagnostics = {}, readOwner = independentNameOwner) {
+  async function generateGameName(appid, name, diagnostics = {}, readOwner = independentNameOwner, accessRevision) {
     if (!Number.isSafeInteger(appid) || appid <= 0 || typeof name !== "string" || !name.trim()) {
       throw new TypeError("AI 名称生成需要有效的 AppID 和 Steam 原名称");
     }
     const ownerId = await readOwner();
-    if (!(await namesOwnerStill(ownerId))) throw ownerChangedError();
+    const checkOwner = async () => {
+      if (!(await namesOwnerStill(ownerId)) || (accessRevision !== undefined && root().getAttribute(USER_NAMES_ACCESS_ATTR) !== accessRevision)) {
+        throw ownerChangedError();
+      }
+    };
+    await checkOwner();
     const response = await globalThis.STMessageBus.request({
       type: "AI_CHAT_COMPLETIONS",
       promptTask: "game-name",
@@ -2510,12 +2427,12 @@
       operationId: diagnostics.operationId,
       requestId: diagnostics.requestId,
     }, { timeoutMs: 25000, logFailures: false });
-    if (!(await namesOwnerStill(ownerId))) throw ownerChangedError();
+    await checkOwner();
     if (response?.success !== true) {
       throw new Error(response?.error || "AI 请求失败，请检查 AI 配置和网络后重试");
     }
     if (typeof response.text !== "string" || !response.text.trim() || response.text.trim().length > 200 || /[\r\n]/.test(response.text.trim())) {
-      throw new TypeError("AI 未返回有效的单个游戏名称，请重试");
+      throw Object.assign(new TypeError("AI 未返回有效的单个游戏名称，请重试"), { code: "AI_GAME_NAME_INVALID" });
     }
     return response.text.trim();
   }
@@ -2596,7 +2513,7 @@
         return;
       }
       if (data.type === "ai-generate") {
-        const name = await generateGameName(data.appid, data.name, diagnostics);
+        const name = await generateGameName(data.appid, data.name, diagnostics, independentNameOwner, data.accessRevision);
         postUserNames({ type: "ai-generate-result", rid, ok: true, name });
         return;
       }
@@ -2743,6 +2660,7 @@
         ok: false,
         error: detail,
         code: Number(error?.code) || 0,
+        ...(data.type === "ai-generate" && data.accessRevision !== undefined && error?.code === "AI_GAME_NAME_INVALID" ? { invalidName: true } : {}),
       });
     }
   }
@@ -2790,6 +2708,7 @@
       return;
     }
     watchUserNamesStorage.bound = true;
+    let namesChangeSequence = 0;
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !(USER_NAMES_KEY in changes || AUTH_KEY in changes || MEMBERSHIP_KEY in changes)) {
         return;
@@ -2806,10 +2725,14 @@
       }
       if (!(USER_NAMES_KEY in changes)) return;
       const next = changes[USER_NAMES_KEY]?.newValue;
+      const sequence = ++namesChangeSequence;
+      const access = root().getAttribute(USER_NAMES_ACCESS_ATTR);
       Promise.all([
         loadSettings(),
         storageGet([MEMBERSHIP_KEY, AUTH_KEY]),
       ]).then(([settings, rt]) => {
+        // 慢回调不得把旧快照重新发布到页面或弹窗
+        if (sequence !== namesChangeSequence || access !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) return;
         const membership = rt[MEMBERSHIP_KEY];
         if (!independentModeOn(steamSettingsFrom(settings, membership))) {
           return;
@@ -2818,6 +2741,7 @@
         const snapshot = userNamesStore.readUser(next, ownerId);
         writeUserNamesDataset(snapshot);
         writeUserNamesHold(snapshot);
+        if (ownerId) notifyNameEditorSync(snapshot, access);
       }).catch((error) => {
         globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "watch-user-names-storage-failed", message: "扩展后台或桥接处理失败", level: "error", phase: "watchUserNamesStorage" });});
     });
@@ -2971,8 +2895,6 @@
       STPerformanceMonitor.start();
     }
     watchPageLog();
-    bindSettingsOpenMessage();
-    bindSettingsOpenRequest();
     watchSettingsChanges();
     ensureSteamNewsTranslateBridge();
     ensureAchievementTranslateBridge();
@@ -3111,9 +3033,6 @@
           "shared/workflow-fields.js",
           "steam/shared/name-batch.js",
           "shared/family-library.js",
-          "shared/workflow-data.js",
-          "shared/workflow.js",
-          "shared/automation.js",
           "steam/shared/name-filter-metadata.js",
           "steam/shared/app-overview-events.js",
           "steam/shared/download-state.js",

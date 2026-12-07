@@ -3,10 +3,31 @@
   "name": "$text:.name",
   "note": "$text:.note",
   "revision": 1,
-  "executionId": "00000000-0000-4000-8000-000000000003",
+  "executionId": "00000000-0000-4000-8000-000000000004",
   "enabled": true,
   "description": "$text:.description",
   "parameters": [
+    {
+      "name": "operation",
+      "type": "string",
+      "required": true,
+      "description": "$text:.parameters.operation",
+      "variableId": "var-operation"
+    },
+    {
+      "name": "appIds",
+      "type": "array",
+      "required": false,
+      "description": "$text:.parameters.appIds",
+      "variableId": "var-appIds"
+    },
+    {
+      "name": "field",
+      "type": "string",
+      "required": false,
+      "description": "$text:.parameters.field",
+      "variableId": "var-field"
+    },
     {
       "name": "appId",
       "type": "integer",
@@ -31,6 +52,51 @@
   ],
   "variables": [
     {
+      "id": "var-operation",
+      "name": "$text:.variables.operation",
+      "type": "text"
+    },
+    {
+      "id": "var-appIds",
+      "name": "appIds",
+      "type": "list"
+    },
+    {
+      "id": "var-field",
+      "name": "field",
+      "type": "text"
+    },
+    {
+      "id": "var-items-read",
+      "name": "$text:.read.variables.items",
+      "type": "list"
+    },
+    {
+      "id": "var-item-read",
+      "name": "$text:.read.variables.item",
+      "type": "number"
+    },
+    {
+      "id": "var-index-read",
+      "name": "$text:.read.variables.index",
+      "type": "number"
+    },
+    {
+      "id": "var-original-read",
+      "name": "$text:.read.variables.original",
+      "type": "text"
+    },
+    {
+      "id": "var-current-read",
+      "name": "$text:.read.variables.current",
+      "type": "text"
+    },
+    {
+      "id": "var-error-read",
+      "name": "$text:.read.variables.error",
+      "type": "object"
+    },
+    {
       "id": "var-appId",
       "name": "appId",
       "type": "number"
@@ -46,160 +112,445 @@
       "type": "list"
     },
     {
-      "id": "var-items",
-      "name": "$text:.variables.items",
+      "id": "var-items-set_sort",
+      "name": "$text:.set_sort.variables.items",
       "type": "list"
     },
     {
-      "id": "var-item",
-      "name": "$text:.variables.item",
+      "id": "var-item-set_sort",
+      "name": "$text:.set_sort.variables.item",
       "type": "object"
     },
     {
-      "id": "var-index",
-      "name": "$text:.variables.index",
+      "id": "var-index-set_sort",
+      "name": "$text:.set_sort.variables.index",
       "type": "number"
     },
     {
-      "id": "var-error",
-      "name": "$text:.variables.error",
+      "id": "var-error-set_sort",
+      "name": "$text:.set_sort.variables.error",
       "type": "object"
     },
     {
-      "id": "var-prepared",
-      "name": "$text:.variables.prepared",
+      "id": "var-prepared-set_sort",
+      "name": "$text:.set_sort.variables.prepared",
       "type": "text"
+    },
+    {
+      "id": "var-prepared-input-set_sort",
+      "name": "$text:.set_sort.variables.preparedInput",
+      "type": "object"
+    },
+    {
+      "id": "var-write-input-set_sort",
+      "name": "$text:.set_sort.variables.writeInput",
+      "type": "object"
+    },
+    {
+      "id": "var-items-set_custom",
+      "name": "$text:.set_custom.variables.items",
+      "type": "list"
+    },
+    {
+      "id": "var-item-set_custom",
+      "name": "$text:.set_custom.variables.item",
+      "type": "object"
+    },
+    {
+      "id": "var-index-set_custom",
+      "name": "$text:.set_custom.variables.index",
+      "type": "number"
+    },
+    {
+      "id": "var-error-set_custom",
+      "name": "$text:.set_custom.variables.error",
+      "type": "object"
+    },
+    {
+      "id": "var-prepared-set_custom",
+      "name": "$text:.set_custom.variables.prepared",
+      "type": "text"
+    },
+    {
+      "id": "var-prepared-input-set_custom",
+      "name": "$text:.set_custom.variables.preparedInput",
+      "type": "object"
+    },
+    {
+      "id": "var-write-input-set_custom",
+      "name": "$text:.set_custom.variables.writeInput",
+      "type": "object"
     }
   ],
   "steps": [
     {
-      "id": "step-validate",
+      "id": "step-operation-dispatch",
       "kind": "if",
       "branches": [
         {
           "condition": {
-            "op": "isFalse",
+            "op": "equals",
             "left": {
-              "expression": [
-                "((rows) => rows.length > 0 && rows.every(x => x && (id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(x.appId) && typeof x.name === 'string' && x.name.trim() && rows.every(y => !y || y.appId !== x.appId || x.name.trim() === y.name?.trim())))(",
-                {
-                  "source": "variable",
-                  "id": "var-changes",
-                  "path": []
-                },
-                ")"
-              ]
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "read"
             }
           },
           "steps": [
             {
-              "id": "step-invalid",
-              "kind": "action",
-              "action": "raise",
-              "value": {
-                "literal": {
-                  "code": "CHAT_TOOL_INVALID",
-                  "message": "$text:.error.badName"
-                }
-              }
-            }
-          ]
-        }
-      ],
-      "otherwise": null
-    },
-    {
-      "id": "step-items",
-      "kind": "action",
-      "action": "list",
-      "value": {
-        "literal": []
-      },
-      "output": "var-items"
-    },
-    {
-      "id": "step-loop",
-      "kind": "foreach",
-      "value": {
-        "expression": [
-          "Array.from(new Map(",
-          {
-            "source": "variable",
-            "id": "var-changes",
-            "path": []
-          },
-          ".map(row => [row.appId, row])).values())"
-        ]
-      },
-      "item": "var-item",
-      "index": "var-index",
-      "body": [
-        {
-          "id": "step-write",
-          "kind": "try",
-          "error": "var-error",
-          "body": [
-            {
-              "id": "step-steam",
-              "kind": "action",
-              "action": "steam-set-sort-name",
-              "game": {
-                "source": "variable",
-                "id": "var-item",
-                "path": [
-                  "appId"
-                ]
-              },
-              "value": {
-                "source": "variable",
-                "id": "var-item",
-                "path": [
-                  "name"
-                ]
-              },
-              "output": "var-prepared"
-            },
-            {
-              "id": "step-result-staged",
-              "kind": "action",
-              "action": "append",
-              "value": {
-                "source": "variable",
-                "id": "var-items",
-                "path": []
-              },
-              "item": {
-                "expression": [
-                  "({appId:",
-                  {
-                    "source": "variable",
-                    "id": "var-item",
-                    "path": [
-                      "appId"
-                    ]
-                  },
-                  ",status:'proposed'})"
-                ]
-              },
-              "output": "var-items"
-            }
-          ],
-          "catch": [
-            {
-              "id": "step-catch",
+              "id": "step-validate-read",
               "kind": "if",
               "branches": [
                 {
                   "condition": {
-                    "op": "isTrue",
+                    "op": "isFalse",
                     "left": {
                       "expression": [
-                        "['ACTION_NOT_WRITTEN','ACTION_INPUT_INVALID','ACTION_WRITE_CONFLICT','ACTION_SOURCE_CHANGED','STEAM_ACHIEVEMENTS_UNAVAILABLE','ACHIEVEMENT_VALUE_INVALID'].includes(",
+                        "((ids,field) => ids.length > 0 && ids.every((id => Number.isInteger(id) && id >= 1 && id <= 4294967295)) && ['sort','custom'].includes(field))(",
                         {
                           "source": "variable",
-                          "id": "var-error",
+                          "id": "var-appIds",
+                          "path": []
+                        },
+                        ",",
+                        {
+                          "source": "variable",
+                          "id": "var-field",
+                          "path": []
+                        },
+                        ")"
+                      ]
+                    }
+                  },
+                  "steps": [
+                    {
+                      "id": "step-invalid-read",
+                      "kind": "action",
+                      "action": "raise",
+                      "value": {
+                        "literal": {
+                          "code": "CHAT_TOOL_INVALID",
+                          "message": "$text:.read.error.badApp"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "otherwise": null
+            },
+            {
+              "id": "step-items-read",
+              "kind": "action",
+              "action": "list",
+              "value": {
+                "literal": []
+              },
+              "output": "var-items-read"
+            },
+            {
+              "id": "step-loop-read",
+              "kind": "foreach",
+              "value": {
+                "expression": [
+                  "Array.from(new Set(",
+                  {
+                    "source": "variable",
+                    "id": "var-appIds",
+                    "path": []
+                  },
+                  "))"
+                ]
+              },
+              "item": "var-item-read",
+              "index": "var-index-read",
+              "body": [
+                {
+                  "id": "step-read-read",
+                  "kind": "try",
+                  "error": "var-error-read",
+                  "body": [
+                    {
+                      "id": "step-official-read",
+                      "kind": "action",
+                      "action": "steam-original-name",
+                      "game": {
+                        "source": "variable",
+                        "id": "var-item-read",
+                        "path": []
+                      },
+                      "output": "var-original-read"
+                    },
+                    {
+                      "id": "step-field-read",
+                      "kind": "if",
+                      "branches": [
+                        {
+                          "condition": {
+                            "op": "equals",
+                            "left": {
+                              "source": "variable",
+                              "id": "var-field",
+                              "path": []
+                            },
+                            "right": {
+                              "literal": "sort"
+                            }
+                          },
+                          "steps": [
+                            {
+                              "id": "step-sort-read",
+                              "kind": "action",
+                              "action": "steam-sort-name",
+                              "game": {
+                                "source": "variable",
+                                "id": "var-item-read",
+                                "path": []
+                              },
+                              "output": "var-current-read"
+                            }
+                          ]
+                        }
+                      ],
+                      "otherwise": [
+                        {
+                          "id": "step-custom-read",
+                          "kind": "action",
+                          "action": "steam-custom-name",
+                          "game": {
+                            "source": "variable",
+                            "id": "var-item-read",
+                            "path": []
+                          },
+                          "output": "var-current-read"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "step-result-read",
+                      "kind": "action",
+                      "action": "append",
+                      "value": {
+                        "source": "variable",
+                        "id": "var-items-read",
+                        "path": []
+                      },
+                      "item": {
+                        "expression": [
+                          "({appId:",
+                          {
+                            "source": "variable",
+                            "id": "var-item-read",
+                            "path": []
+                          },
+                          ",officialName:",
+                          {
+                            "source": "variable",
+                            "id": "var-original-read",
+                            "path": []
+                          },
+                          ",currentName:",
+                          {
+                            "source": "variable",
+                            "id": "var-current-read",
+                            "path": []
+                          },
+                          "})"
+                        ]
+                      },
+                      "output": "var-items-read"
+                    }
+                  ],
+                  "catch": [
+                    {
+                      "id": "step-catch-read",
+                      "kind": "if",
+                      "branches": [
+                        {
+                          "condition": {
+                            "op": "isTrue",
+                            "left": {
+                              "expression": [
+                                "['WORKFLOW_GAME_FIELD_UNAVAILABLE','ACTION_NOT_WRITTEN'].includes(",
+                                {
+                                  "source": "variable",
+                                  "id": "var-error-read",
+                                  "path": [
+                                    "code"
+                                  ]
+                                },
+                                ")"
+                              ]
+                            }
+                          },
+                          "steps": [
+                            {
+                              "id": "step-unavailable-read",
+                              "kind": "action",
+                              "action": "append",
+                              "value": {
+                                "source": "variable",
+                                "id": "var-items-read",
+                                "path": []
+                              },
+                              "item": {
+                                "expression": [
+                                  "({appId:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-item-read",
+                                    "path": []
+                                  },
+                                  ",status:'failed',code:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-read",
+                                    "path": [
+                                      "code"
+                                    ]
+                                  },
+                                  ",reason:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-read",
+                                    "path": [
+                                      "message"
+                                    ]
+                                  },
+                                  "})"
+                                ]
+                              },
+                              "output": "var-items-read"
+                            }
+                          ]
+                        }
+                      ],
+                      "otherwise": [
+                        {
+                          "id": "step-rethrow-read",
+                          "kind": "action",
+                          "action": "raise",
+                          "value": {
+                            "source": "variable",
+                            "id": "var-error-read",
+                            "path": []
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "finally": null
+                }
+              ]
+            },
+            {
+              "id": "step-return-read",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "expression": [
+                  "({field:",
+                  {
+                    "source": "variable",
+                    "id": "var-field",
+                    "path": []
+                  },
+                  ",items:",
+                  {
+                    "source": "variable",
+                    "id": "var-items-read",
+                    "path": []
+                  },
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "set_sort"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-write-input-set_sort",
+              "kind": "action",
+              "action": "record",
+              "output": "var-write-input-set_sort",
+              "entries": [
+                {
+                  "key": "appId",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-appId",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "name",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-name",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "changes",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-changes",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                }
+              ]
+            },
+            {
+              "id": "step-prepare-write-set_sort",
+              "kind": "action",
+              "action": "set",
+              "valueType": "object",
+              "output": "var-prepared-input-set_sort",
+              "value": {
+                "expression": [
+                  "((a) => { const fail = () => { throw new TypeError('Provide valid single-item inputs or batch changes.'); }; const entry = a; if (entry.changes !== undefined) { if (Object.keys(entry).length !== 1 || !entry.changes.length) fail(); return a; } if (!(id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(entry.appId)) fail(); if (typeof entry.name !== 'string' || !entry.name.trim()) fail(); return {changes:[{appId:entry.appId,name:entry.name}]}; })(",
+                  {
+                    "source": "variable",
+                    "id": "var-write-input-set_sort",
+                    "path": []
+                  },
+                  ")"
+                ]
+              }
+            },
+            {
+              "id": "step-validate-set_sort",
+              "kind": "if",
+              "branches": [
+                {
+                  "condition": {
+                    "op": "isFalse",
+                    "left": {
+                      "expression": [
+                        "((rows) => rows.length > 0 && rows.every(x => x && (id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(x.appId) && typeof x.name === 'string' && x.name.trim() && rows.every(y => !y || y.appId !== x.appId || x.name.trim() === y.name?.trim())))(",
+                        {
+                          "source": "variable",
+                          "id": "var-prepared-input-set_sort",
                           "path": [
-                            "code"
+                            "changes"
                           ]
                         },
                         ")"
@@ -208,12 +559,81 @@
                   },
                   "steps": [
                     {
-                      "id": "step-result-failed",
+                      "id": "step-invalid-set_sort",
+                      "kind": "action",
+                      "action": "raise",
+                      "value": {
+                        "literal": {
+                          "code": "CHAT_TOOL_INVALID",
+                          "message": "$text:.set_sort.error.badName"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "otherwise": null
+            },
+            {
+              "id": "step-items-set_sort",
+              "kind": "action",
+              "action": "list",
+              "value": {
+                "literal": []
+              },
+              "output": "var-items-set_sort"
+            },
+            {
+              "id": "step-loop-set_sort",
+              "kind": "foreach",
+              "value": {
+                "expression": [
+                  "Array.from(new Map(",
+                  {
+                    "source": "variable",
+                    "id": "var-prepared-input-set_sort",
+                    "path": [
+                      "changes"
+                    ]
+                  },
+                  ".map(row => [row.appId, row])).values())"
+                ]
+              },
+              "item": "var-item-set_sort",
+              "index": "var-index-set_sort",
+              "body": [
+                {
+                  "id": "step-write-set_sort",
+                  "kind": "try",
+                  "error": "var-error-set_sort",
+                  "body": [
+                    {
+                      "id": "step-steam-set_sort",
+                      "kind": "action",
+                      "action": "steam-set-sort-name",
+                      "game": {
+                        "source": "variable",
+                        "id": "var-item-set_sort",
+                        "path": [
+                          "appId"
+                        ]
+                      },
+                      "value": {
+                        "source": "variable",
+                        "id": "var-item-set_sort",
+                        "path": [
+                          "name"
+                        ]
+                      },
+                      "output": "var-prepared-set_sort"
+                    },
+                    {
+                      "id": "step-result-staged-set_sort",
                       "kind": "action",
                       "action": "append",
                       "value": {
                         "source": "variable",
-                        "id": "var-items",
+                        "id": "var-items-set_sort",
                         "path": []
                       },
                       "item": {
@@ -221,69 +641,419 @@
                           "({appId:",
                           {
                             "source": "variable",
-                            "id": "var-item",
+                            "id": "var-item-set_sort",
                             "path": [
                               "appId"
                             ]
                           },
-                          ",status:'failed',code:",
-                          {
-                            "source": "variable",
-                            "id": "var-error",
-                            "path": [
-                              "code"
-                            ]
-                          },
-                          ",reason:",
-                          {
-                            "source": "variable",
-                            "id": "var-error",
-                            "path": [
-                              "message"
-                            ]
-                          },
-                          "})"
+                          ",status:'proposed'})"
                         ]
                       },
-                      "output": "var-items"
+                      "output": "var-items-set_sort"
+                    }
+                  ],
+                  "catch": [
+                    {
+                      "id": "step-catch-set_sort",
+                      "kind": "if",
+                      "branches": [
+                        {
+                          "condition": {
+                            "op": "isTrue",
+                            "left": {
+                              "expression": [
+                                "['ACTION_NOT_WRITTEN','ACTION_INPUT_INVALID','ACTION_WRITE_CONFLICT','ACTION_SOURCE_CHANGED','STEAM_ACHIEVEMENTS_UNAVAILABLE','ACHIEVEMENT_VALUE_INVALID'].includes(",
+                                {
+                                  "source": "variable",
+                                  "id": "var-error-set_sort",
+                                  "path": [
+                                    "code"
+                                  ]
+                                },
+                                ")"
+                              ]
+                            }
+                          },
+                          "steps": [
+                            {
+                              "id": "step-result-failed-set_sort",
+                              "kind": "action",
+                              "action": "append",
+                              "value": {
+                                "source": "variable",
+                                "id": "var-items-set_sort",
+                                "path": []
+                              },
+                              "item": {
+                                "expression": [
+                                  "({appId:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-item-set_sort",
+                                    "path": [
+                                      "appId"
+                                    ]
+                                  },
+                                  ",status:'failed',code:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-set_sort",
+                                    "path": [
+                                      "code"
+                                    ]
+                                  },
+                                  ",reason:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-set_sort",
+                                    "path": [
+                                      "message"
+                                    ]
+                                  },
+                                  "})"
+                                ]
+                              },
+                              "output": "var-items-set_sort"
+                            }
+                          ]
+                        }
+                      ],
+                      "otherwise": [
+                        {
+                          "id": "step-rethrow-set_sort",
+                          "kind": "action",
+                          "action": "raise",
+                          "value": {
+                            "source": "variable",
+                            "id": "var-error-set_sort",
+                            "path": []
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "finally": null
+                }
+              ]
+            },
+            {
+              "id": "step-return-set_sort",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "expression": [
+                  "((items) => ({items, changed:0, skipped:0, failed:items.filter(item => item.status === 'failed').length, ...(items.some(item => item.status === 'proposed') ? {confirmationRequired:true} : {})}))(",
+                  {
+                    "source": "variable",
+                    "id": "var-items-set_sort",
+                    "path": []
+                  },
+                  ")"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "condition": {
+            "op": "equals",
+            "left": {
+              "source": "variable",
+              "id": "var-operation",
+              "path": []
+            },
+            "right": {
+              "literal": "set_custom"
+            }
+          },
+          "steps": [
+            {
+              "id": "step-write-input-set_custom",
+              "kind": "action",
+              "action": "record",
+              "output": "var-write-input-set_custom",
+              "entries": [
+                {
+                  "key": "appId",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-appId",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "name",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-name",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                },
+                {
+                  "key": "changes",
+                  "value": {
+                    "source": "variable",
+                    "id": "var-changes",
+                    "path": []
+                  },
+                  "omitIfUnset": true
+                }
+              ]
+            },
+            {
+              "id": "step-prepare-write-set_custom",
+              "kind": "action",
+              "action": "set",
+              "valueType": "object",
+              "output": "var-prepared-input-set_custom",
+              "value": {
+                "expression": [
+                  "((a) => { const fail = () => { throw new TypeError('Provide valid single-item inputs or batch changes.'); }; const entry = a; if (entry.changes !== undefined) { if (Object.keys(entry).length !== 1 || !entry.changes.length) fail(); return a; } if (!(id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(entry.appId)) fail(); if (typeof entry.name !== 'string' || !entry.name.trim()) fail(); return {changes:[{appId:entry.appId,name:entry.name}]}; })(",
+                  {
+                    "source": "variable",
+                    "id": "var-write-input-set_custom",
+                    "path": []
+                  },
+                  ")"
+                ]
+              }
+            },
+            {
+              "id": "step-validate-set_custom",
+              "kind": "if",
+              "branches": [
+                {
+                  "condition": {
+                    "op": "isFalse",
+                    "left": {
+                      "expression": [
+                        "((rows) => rows.length > 0 && rows.every(x => x && (id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(x.appId) && typeof x.name === 'string' && x.name.trim() && rows.every(y => !y || y.appId !== x.appId || x.name.trim() === y.name?.trim())))(",
+                        {
+                          "source": "variable",
+                          "id": "var-prepared-input-set_custom",
+                          "path": [
+                            "changes"
+                          ]
+                        },
+                        ")"
+                      ]
+                    }
+                  },
+                  "steps": [
+                    {
+                      "id": "step-invalid-set_custom",
+                      "kind": "action",
+                      "action": "raise",
+                      "value": {
+                        "literal": {
+                          "code": "CHAT_TOOL_INVALID",
+                          "message": "$text:.set_custom.error.badName"
+                        }
+                      }
                     }
                   ]
                 }
               ],
-              "otherwise": [
-                {
-                  "id": "step-rethrow",
-                  "kind": "action",
-                  "action": "raise",
-                  "value": {
+              "otherwise": null
+            },
+            {
+              "id": "step-items-set_custom",
+              "kind": "action",
+              "action": "list",
+              "value": {
+                "literal": []
+              },
+              "output": "var-items-set_custom"
+            },
+            {
+              "id": "step-loop-set_custom",
+              "kind": "foreach",
+              "value": {
+                "expression": [
+                  "Array.from(new Map(",
+                  {
                     "source": "variable",
-                    "id": "var-error",
-                    "path": []
-                  }
+                    "id": "var-prepared-input-set_custom",
+                    "path": [
+                      "changes"
+                    ]
+                  },
+                  ".map(row => [row.appId, row])).values())"
+                ]
+              },
+              "item": "var-item-set_custom",
+              "index": "var-index-set_custom",
+              "body": [
+                {
+                  "id": "step-write-set_custom",
+                  "kind": "try",
+                  "error": "var-error-set_custom",
+                  "body": [
+                    {
+                      "id": "step-steam-set_custom",
+                      "kind": "action",
+                      "action": "steam-set-custom-name",
+                      "game": {
+                        "source": "variable",
+                        "id": "var-item-set_custom",
+                        "path": [
+                          "appId"
+                        ]
+                      },
+                      "value": {
+                        "source": "variable",
+                        "id": "var-item-set_custom",
+                        "path": [
+                          "name"
+                        ]
+                      },
+                      "output": "var-prepared-set_custom"
+                    },
+                    {
+                      "id": "step-result-staged-set_custom",
+                      "kind": "action",
+                      "action": "append",
+                      "value": {
+                        "source": "variable",
+                        "id": "var-items-set_custom",
+                        "path": []
+                      },
+                      "item": {
+                        "expression": [
+                          "({appId:",
+                          {
+                            "source": "variable",
+                            "id": "var-item-set_custom",
+                            "path": [
+                              "appId"
+                            ]
+                          },
+                          ",status:'proposed'})"
+                        ]
+                      },
+                      "output": "var-items-set_custom"
+                    }
+                  ],
+                  "catch": [
+                    {
+                      "id": "step-catch-set_custom",
+                      "kind": "if",
+                      "branches": [
+                        {
+                          "condition": {
+                            "op": "isTrue",
+                            "left": {
+                              "expression": [
+                                "['ACTION_NOT_WRITTEN','ACTION_INPUT_INVALID','ACTION_WRITE_CONFLICT','ACTION_SOURCE_CHANGED','STEAM_ACHIEVEMENTS_UNAVAILABLE','ACHIEVEMENT_VALUE_INVALID'].includes(",
+                                {
+                                  "source": "variable",
+                                  "id": "var-error-set_custom",
+                                  "path": [
+                                    "code"
+                                  ]
+                                },
+                                ")"
+                              ]
+                            }
+                          },
+                          "steps": [
+                            {
+                              "id": "step-result-failed-set_custom",
+                              "kind": "action",
+                              "action": "append",
+                              "value": {
+                                "source": "variable",
+                                "id": "var-items-set_custom",
+                                "path": []
+                              },
+                              "item": {
+                                "expression": [
+                                  "({appId:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-item-set_custom",
+                                    "path": [
+                                      "appId"
+                                    ]
+                                  },
+                                  ",status:'failed',code:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-set_custom",
+                                    "path": [
+                                      "code"
+                                    ]
+                                  },
+                                  ",reason:",
+                                  {
+                                    "source": "variable",
+                                    "id": "var-error-set_custom",
+                                    "path": [
+                                      "message"
+                                    ]
+                                  },
+                                  "})"
+                                ]
+                              },
+                              "output": "var-items-set_custom"
+                            }
+                          ]
+                        }
+                      ],
+                      "otherwise": [
+                        {
+                          "id": "step-rethrow-set_custom",
+                          "kind": "action",
+                          "action": "raise",
+                          "value": {
+                            "source": "variable",
+                            "id": "var-error-set_custom",
+                            "path": []
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "finally": null
                 }
               ]
+            },
+            {
+              "id": "step-return-set_custom",
+              "kind": "action",
+              "action": "tool-return",
+              "value": {
+                "expression": [
+                  "((items) => ({items, changed:0, skipped:0, failed:items.filter(item => item.status === 'failed').length, ...(items.some(item => item.status === 'proposed') ? {confirmationRequired:true} : {})}))(",
+                  {
+                    "source": "variable",
+                    "id": "var-items-set_custom",
+                    "path": []
+                  },
+                  ")"
+                ]
+              }
             }
-          ],
-          "finally": null
+          ]
+        }
+      ],
+      "otherwise": [
+        {
+          "id": "step-invalid-operation",
+          "kind": "action",
+          "action": "raise",
+          "value": {
+            "literal": {
+              "code": "CHAT_TOOL_INVALID",
+              "message": "$text:.error.operation"
+            }
+          }
         }
       ]
-    },
-    {
-      "id": "step-return",
-      "kind": "action",
-      "action": "tool-return",
-      "value": {
-        "expression": [
-          "((items) => ({items, changed:0, skipped:0, failed:items.filter(item => item.status === 'failed').length, ...(items.some(item => item.status === 'proposed') ? {confirmationRequired:true} : {})}))(",
-          {
-            "source": "variable",
-            "id": "var-items",
-            "path": []
-          },
-          ")"
-        ]
-      }
     }
   ],
-  "providerInputVersion": 1
+  "presetToolId": "tool-5",
+  "presetVersion": 1
 }

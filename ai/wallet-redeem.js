@@ -2,37 +2,28 @@
  * @Author        : 顾青离
  * @Url           : sucaijun.com
  * @Project       : Steam Buff
- * @Description   : Steam 钱包充值码独立输入与确认页面
+ * @Description   : Steam 钱包充值码兑换确认页面
  * @Remind        : 二次开发请保留原版权信息，谢谢。
  */
 (() => {
   "use strict";
   const byId = id => document.getElementById(id);
-  const form = byId("enter-code"), input = byId("wallet-code"), review = byId("review-code");
-  const status = byId("wallet-status"), confirm = byId("wallet-confirm"), back = byId("wallet-back");
+  const review = byId("review-code");
+  const status = byId("wallet-status"), confirm = byId("wallet-confirm");
   const ending = byId("code-ending");
-  const { button, field, compose } = STComponents.css;
+  const { button, compose } = STComponents.css;
   STComponents.ensureStyle("steam-wallet-redeem-controls", compose(
     button(".actions > *", { variant: "secondary" }),
-    button(".actions > .primary", { variant: "primary" }),
     button(".actions > .danger", { variant: "danger" }),
-    field("#wallet-code"),
   ));
   const text = (key, fallback) => STI18n.text(key, fallback);
-  let port, staged = "", submitted = false, finished = false;
-  let composing = false;
-
-  function clearCode() {
-    staged = "";
-    form.reset();
-    ending.textContent = "";
-  }
+  let port, submitted = false, finished = false;
 
   function finish(key, fallback, links, balance) {
     if (finished) return;
     finished = true;
-    clearCode();
-    form.hidden = review.hidden = true;
+    review.hidden = true;
+    ending.textContent = "";
     status.textContent = text(key, fallback);
     if (balance) {
       byId("wallet-before").hidden = false;
@@ -47,7 +38,9 @@
     switch (result) {
       case "redeemed": finish("ai_chat_wallet_redeemed", "Steam 已确认兑换", false, balance); break;
       case "native_required": finish("ai_chat_wallet_native_required", "请在 Steam 完成地址或验证码核验", true); break;
-      case "currency_unverified": finish("ai_chat_wallet_currency_unverified", "Steam 未单独显示币种", true); break;
+      case "currency_unverified": finish("ai_chat_wallet_currency_unverified", "未能核对当前 Steam 账号的钱包币种", true); break;
+      case "login_required": finish("ai_chat_steam_store_login_required", "请在当前 Steam 商店登录后重试。", true); break;
+      case "form_unavailable": finish("ai_chat_wallet_form_unavailable", "Steam 官方兑换页未显示充值码兑换表单。", true); break;
       case "unavailable": finish("ai_chat_wallet_unavailable", "请在 Steam 官方兑换页核对当前钱包后继续", true); break;
       case "refused": finish("ai_chat_wallet_refused", "Steam 拒绝了这次兑换，请核对账号和充值码", true); break;
       case "rate_limited": finish("ai_chat_wallet_rate_limited", "Steam 限制了请求频率", true); break;
@@ -61,59 +54,27 @@
     finally { finish("ai_chat_wallet_cancelled", "已取消兑换", false); }
   }
 
-  input.addEventListener("compositionstart", () => { composing = true; });
-  input.addEventListener("compositionend", () => { composing = false; });
-  input.addEventListener("keydown", event => {
-    if (event.key === "Enter" && (event.isComposing || composing)) event.preventDefault();
-  });
-  input.addEventListener("input", () => input.setCustomValidity(""));
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    if (finished || submitted || composing) return;
-    staged = input.value.trim();
-    if (!staged || /[\r\n]/.test(staged)) {
-      input.setCustomValidity(text("ai_chat_wallet_code_required", "请输入一个 Steam 钱包充值码"));
-      input.reportValidity();
-      return;
-    }
-    input.value = "";
-    const characters = Array.from(staged);
-    ending.textContent = "••••" + (characters.length > 4 ? characters.slice(-4).join("") : "");
-    form.hidden = true;
-    review.hidden = false;
-    byId("review-title").focus();
-  });
-  back.addEventListener("click", () => {
-    if (submitted || finished) return;
-    input.value = staged;
-    staged = "";
-    ending.textContent = "";
-    review.hidden = true;
-    form.hidden = false;
-    input.focus();
-  });
   confirm.addEventListener("click", event => {
-    if (!event.isTrusted || submitted || finished || !staged) return;
+    if (!event.isTrusted || submitted || finished || review.hidden) return;
     submitted = true;
-    confirm.disabled = back.disabled = true;
+    confirm.disabled = true;
     review.hidden = true;
     status.textContent = text("ai_chat_wallet_submitting", "Steam 正在处理兑换…");
     status.focus();
-    try { port.postMessage({ type: "submit", code: staged }); }
+    try { port.postMessage({ type: "confirm" }); }
     catch (error) {
       STLoggerFactory.createLogger("extension", "wallet-redeem").warn("wallet-port-lost", "Steam 兑换连接中断",
         { error: new Error("充值码提交连接中断", { cause: error.name }) });
       showResult("uncertain");
-    } finally { clearCode(); }
+    }
   });
   for (const button of document.querySelectorAll("[data-cancel]")) button.addEventListener("click", cancel);
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !event.isComposing && (!form.hidden || !review.hidden)) {
+    if (event.key === "Escape" && !review.hidden) {
       event.preventDefault();
       cancel();
     }
   });
-  window.addEventListener("pagehide", clearCode, { once: true });
 
   async function start() {
     await STI18n.ready();
@@ -133,14 +94,20 @@
           byId("wallet-balance").textContent = message.balance;
         }
         status.textContent = "";
-        byId("wallet-account").hidden = form.hidden = input.disabled = false;
-        input.focus();
+        byId("wallet-account").hidden = false;
+        ending.textContent = "••••" + message.codeEnding;
+        review.hidden = false;
+        byId("review-title").focus();
       } else if (message.type === "cancelled") {
         finish("ai_chat_wallet_cancelled", "已取消兑换", false);
       } else if (message.type === "result") {
         showResult(message.result, message.balance);
       } else if (message.type === "error") {
-        finish("ai_chat_wallet_expired", "兑换连接已失效，请重新打开兑换工具", true);
+        if (message.code === "STEAM_COMMERCE_CHANGED")
+          finish("ai_chat_wallet_account_changed", "Steam 账号、地区、钱包币种或兑换页已变化，请重新核对。", true);
+        else if (message.code === "STEAM_WALLET_READ_FAILED")
+          finish("ai_chat_steam_wallet_read_failed", "Steam 钱包未返回可核对的数据。", true);
+        else finish("ai_chat_wallet_expired", "兑换连接已失效，请重新打开兑换工具", true);
       }
     });
     port.onDisconnect.addListener(() => {

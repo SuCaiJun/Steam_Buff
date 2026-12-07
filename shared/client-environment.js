@@ -25,6 +25,16 @@
 
   function isSteamClientPage() {
     if (isSteamBuffChromiumSettingsPage()) return false;
+    // 推荐和聊天隔离页按其实际宿主识别导航环境。
+    if (root.location?.protocol === "chrome-extension:") {
+      const { pathname, ancestorOrigins, origin, search } = root.location;
+      const parent = ancestorOrigins?.[0];
+      if ((pathname === "/ai/recommendations.html" || pathname === "/ai/chat.html") &&
+          parent === root.STConfig.origin(root.STConfig.hosts.steamLoopback)) return true;
+      if (pathname === "/ai/chat.html" && origin && parent === origin) return false;
+      if (pathname === "/ai/chat.html" && parent === root.STConfig.origin(root.STConfig.hosts.steamStore) &&
+          new URLSearchParams(search).get("recommendationSurface") === "steam-client") return true;
+    }
     return isSteamClientRuntime();
   }
 

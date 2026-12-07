@@ -1,7 +1,10 @@
 {
-  ".name": "批量查询 Steam 游戏资料",
-  ".note": "按 AppID 列表逐款查游戏资料、DLC、平台、评分和当前 Steam 报价。每款游戏单独返回结果或失败。",
-  ".description": "按 AppID 列表逐款查游戏资料、DLC、平台、评分和当前 Steam 报价。每款游戏单独返回结果或失败。",
-  ".variables.result": "查询结果",
-  ".parameters.appIds": "传入要查询的整数 AppID 列表。"
+  ".name": "家庭库查询",
+  ".note": "查询当前 Steam 家庭库的游戏、副本数量和持有成员。支持按 AppID 或游戏名搜索及分页。",
+  ".description": "查询当前 Steam 家庭库的游戏、副本数量和持有成员。支持按 AppID 或游戏名搜索及分页。",
+  ".parameters.appId": "游戏 AppID。",
+  ".parameters.term": "游戏名称或关键词。",
+  ".parameters.start": "从 0 开始，翻页时使用上次返回的 nextStart。",
+  ".parameters.limit": "每页游戏数量。",
+  ".variables.result": "家庭库查询结果"
 }

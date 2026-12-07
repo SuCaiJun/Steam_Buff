@@ -20,10 +20,6 @@
   const log = root.STLoggerFactory.createLogger("settings", "settings-cloud");
   const view = bus.createSnapshotStore({ owner: "settings:cloud", key: "card" });
   const prompt = root.STSettingsCloudPrompt;
-  const privatePage = root.location?.protocol === "chrome-extension:";
-  const embeddedPage = privatePage && root.location.pathname === "/settings/cloud-card.html";
-  const steamCard = embeddedPage && root.STClientEnvironment.isSteamClientRuntime();
-  const frameMessage = "steam-buff-cloud-card";
   const searchFields = Object.freeze([
     ["provider", "settings.cloud.provider", "备份位置", ["WebDAV", "Steam Buff 云端"], "[data-cloud-provider]"],
     ["enabled", "settings.cloud.enable", "启用云同步", [], "[data-cloud-enabled]"],
@@ -40,11 +36,6 @@
   ]);
   const searchTargets = new Map([["card", "#st-cloud-title"], ...searchFields.map(([id, , , , selector]) => [id, selector])]);
   let panelShadow = null;
-  let cardFrame;
-  let locateTicket = 0;
-  let reportFrameDraft;
-  let confirmationRead = false;
-  let lifecycleOpen = false;
   let releases = [];
   let busy = false;
   let prompting = false;
@@ -75,21 +66,20 @@
   }
 
   function dialog(shadow, options) {
-    return dialogs().dialog(shadow, { ...options, trustedActions: steamCard });
+    return dialogs().dialog(shadow, options);
   }
 
   function resultText(result) {
-    return prompt.resultText(result, steamCard);
+    return prompt.resultText(result);
   }
 
   function active(shadow, stamp = openRev) {
-    const overlay = shadow?.querySelector(".overlay");
-    return shadow === panelShadow && stamp === openRev && overlay?.isConnected
-      && !overlay.hidden && overlay.classList.contains("open");
+    const host = shadow?.querySelector("[data-settings-dialog-host]");
+    return shadow === panelShadow && stamp === openRev && host?.isConnected && !host.hidden;
   }
 
   function status(state) {
-    if (state.failed) return tr("settings.cloud.readFailed", "无法读取云同步设置，请重新打开设置重试。");
+    if (state.failed) return state.error || tr("settings.cloud.readFailed", "无法读取云同步设置，请重新打开设置重试。");
     if (state.logged === false) return tr("settings.cloud.needLogin", "请先登录 Steam Buff 账号。");
     if (state.logged !== true) return "";
     if (!state.allowed) return tr("settings.cloud.needPermission", "当前权益不包含设置云同步。");
@@ -103,7 +93,7 @@
     }
     if (state.meta.conflict === "remote-deleted") return prompt.resultText({ action: "remote-deleted" });
     if (state.meta.conflict) {
-      return privatePage && state.channel.provider === "official"
+      return state.channel.provider === "official"
         ? tr("settings.cloud.conflictPending", "本机与远端设置不同，点击「立即同步」选择要保留的版本。")
         : tr("settings.cloud.conflictNotice", "本机与远端备份的设置不同。");
     }
@@ -115,14 +105,6 @@
 
   function htmlSync() {
     const t = (key, fallback) => root.STSettingsHtml.esc(tr(key, fallback));
-    if (!privatePage) return `<div class="settings-cloud-frame" data-cloud-frame>
-      <section class="settings-card section-card" data-cloud-frame-note aria-labelledby="st-cloud-frame-title">
-        <div class="section-header"><div class="dot"></div><div class="title" id="st-cloud-frame-title">${t("settings.cloud.title", "设置云同步")}</div></div>
-        <div class="settings-card-note" role="status" data-cloud-frame-status>${t("settings.cloud.frameLoading", "正在加载云同步设置…")}</div>
-        <div class="settings-actions" data-cloud-frame-fallback hidden>
-          <button class="dialog-btn" type="button" data-cloud-open>${t("settings.cloud.openSettings", "打开云同步设置")}</button>
-        </div>
-      </section></div>`;
     return `
       <section class="settings-card section-card settings-cloud-card" aria-labelledby="st-cloud-title">
         <div class="section-header"><div class="dot"></div><div class="title" id="st-cloud-title">${t("settings.cloud.title", "设置云同步")}</div></div>
@@ -178,80 +160,6 @@
       </section>`;
   }
 
-  function unmountCardFrame() {
-    if (!cardFrame) return;
-    cardFrame.location?.finish(null);
-    root.clearTimeout(cardFrame.timeout);
-    root.removeEventListener("message", cardFrame.receive);
-    cardFrame.frame.remove();
-    cardFrame = null;
-  }
-
-  function mountCardFrame(shadow) {
-    const host = active(shadow) && shadow.querySelector("[data-cloud-frame]");
-    if (host && cardFrame?.host === host) return;
-    unmountCardFrame();
-    if (!host) return;
-
-    const frame = document.createElement("iframe");
-    const address = new URL(root.chrome.runtime.getURL("settings/cloud-card.html"));
-    const origin = "chrome-extension://" + address.hostname;
-    address.hash = new URLSearchParams({ parent: root.location.origin }).toString();
-    frame.title = tr("settings.cloud.title", "设置云同步");
-    frame.referrerPolicy = "no-referrer";
-    const note = host.querySelector("[data-cloud-frame-note]");
-    const message = host.querySelector("[data-cloud-frame-status]");
-    const fallback = host.querySelector("[data-cloud-frame-fallback]");
-    note.hidden = false;
-    fallback.hidden = true;
-    message.textContent = tr("settings.cloud.frameLoading", "正在加载云同步设置…");
-    frame.height = "0";
-    const fail = () => {
-      cardFrame.location?.finish({ target: note });
-      unmountCardFrame();
-      note.hidden = false;
-      message.textContent = tr("settings.cloud.frameFailed", "无法在此加载云同步设置。");
-      fallback.hidden = false;
-    };
-    const receive = event => {
-      if (!host.isConnected || !active(shadow) || event.source !== frame.contentWindow
-        || event.origin !== origin || event.data?.type !== frameMessage) return;
-      if (event.data.action === "layout" && Number.isSafeInteger(event.data.height) && event.data.height > 0) {
-        root.clearTimeout(cardFrame.timeout);
-        frame.height = String(Math.min(1400, event.data.height));
-        note.hidden = true;
-        if (!cardFrame.ready) {
-          cardFrame.ready = true;
-          cardFrame.location?.send();
-        }
-      } else if (event.data.action === "located") {
-        const { ticket, top, height } = event.data;
-        const location = cardFrame.location;
-        if (!location || location.ticket !== ticket) return;
-        if (!Number.isFinite(top) || !Number.isFinite(height) || top < 0 || height <= 0 || top > Number(frame.height)) {
-          location.finish(null, new Error("云同步卡片未返回有效的设置位置"));
-        } else {
-          location.finish({ frame, top, height: Math.min(height, Number(frame.height)) });
-        }
-      } else if (event.data.action === "draft" && typeof event.data.pending === "boolean") {
-        cardFrame.pending = event.data.pending;
-      } else if (event.data.action === "account") {
-        root.STSettingsMenu?.openCat("account");
-      } else if (event.data.action === "close") {
-        root.STSettingsMenu?.close();
-      } else if (event.data.action === "failed") {
-        fail();
-      }
-    };
-    cardFrame = { host, frame, receive, origin, timeout: root.setTimeout(() => {
-      log.warn("settings-cloud-frame-timeout", "等待内嵌云同步设置超时");
-      fail();
-    }, 10000) };
-    root.addEventListener("message", receive);
-    frame.src = address.href;
-    host.append(frame);
-  }
-
   /** 隐藏的模式专属表单定位到备份位置，切换备份方式仍由用户操作 */
   function searchTarget(shadow, id) {
     const selector = searchTargets.get(id);
@@ -262,39 +170,10 @@
     return node?.closest(".settings-row") || node;
   }
 
-  /** 同源设置直接返回目标，网页内嵌卡片仅交换允许的定位标识和布局坐标 */
-  async function locateSearch(shadow, id, signal) {
+  function locateSearch(shadow, id, signal) {
     if (!searchTargets.has(id)) throw new TypeError("未知的云同步设置");
-    if (privatePage) {
-      const target = searchTarget(shadow, id);
-      if (!target) throw new Error("找不到云同步设置项");
-      return { target };
-    }
-    if (!cardFrame) {
-      const target = shadow.querySelector("[data-cloud-frame-note]");
-      if (target && !target.hidden) return { target };
-      throw new Error("云同步卡片未挂载");
-    }
-    if (signal.aborted) return null;
-    const state = cardFrame;
-    const ticket = ++locateTicket;
-    state.location?.finish(null);
-    return new Promise((resolve, reject) => {
-      const finish = (result, error) => {
-        if (state.location?.ticket !== ticket) return;
-        state.location = null;
-        root.clearTimeout(timeout);
-        signal.removeEventListener("abort", cancel);
-        if (error) reject(error);
-        else resolve(result);
-      };
-      const cancel = () => finish(null);
-      const send = () => state.frame.contentWindow.postMessage({ type: frameMessage, action: "locate", id, ticket }, state.origin);
-      const timeout = root.setTimeout(() => finish(null, new Error("等待云同步设置定位超时")), 10000);
-      state.location = { ticket, send, finish };
-      signal.addEventListener("abort", cancel, { once: true });
-      if (state.ready) send();
-    });
+    const target = !signal.aborted && searchTarget(shadow, id);
+    return target ? { target } : null;
   }
 
   function paint(shadow) {
@@ -338,12 +217,11 @@
     sync.disabled = !available || !enabled || busy;
     devices.hidden = webdav || !available;
     devices.disabled = !configured || busy;
-    card.querySelector("[data-cloud-offline]").disabled = busy || (steamCard && state.logged === undefined && !state.failed);
+    card.querySelector("[data-cloud-offline]").disabled = busy;
     reset.hidden = !state.channel || !configured || state.logged === false;
     reset.disabled = !available || busy;
     resolve.hidden = !webdav || !configured || !enabled || state.meta?.conflict !== "data";
     resolve.disabled = !available || busy;
-    reportFrameDraft?.(busy || root.STSettingsFields.hasEdits(form));
   }
 
   // 登录回执传入的令牌只影响登录显示；远端选择始终按同一次存储读取确认账号
@@ -361,37 +239,28 @@
       view.commitUpdate(ticket, { channel, session, logged, allowed: logged && sameSession && identity.settingsCloud,
         meta: channel ? local.meta : cloud.emptyMeta(), failed: false }, source);
     } catch (error) {
-      view.commitUpdate(ticket, { failed: true, allowed: false }, source);
+      view.commitUpdate(ticket, { failed: true, allowed: false, error: error.message }, source);
       log.warn("settings-cloud-card-failed", "读取云同步设置失败", { error, operationId: source.operationId });
     }
     return view.getSnapshot();
   }
 
   function preload(...args) {
-    return privatePage ? snapshot(args[0], args.length > 0, args[1]) : Promise.resolve();
+    return snapshot(args[0], args.length > 0, args[1]);
   }
 
   async function refresh(shadow, source) {
-    if (!privatePage) {
-      if (shadow === panelShadow) mountCardFrame(shadow);
-      return;
-    }
     await snapshot(undefined, false, source);
     if (shadow === panelShadow) paint(shadow);
   }
 
-  async function html() {
-    await preload();
-    return htmlSync();
-  }
-
-  async function showPrompt(shadow, payload, stamp = openRev, submit) {
+  async function showPrompt(shadow, payload, stamp = openRev) {
     if (!active(shadow, stamp) || prompting) return;
     const target = { channelId: payload.channelId, expectedSession: view.getSnapshot()?.session };
     prompting = true;
     try {
       const result = await prompt.present(payload, options => dialog(shadow, { ...options, native: true }),
-        () => active(shadow, stamp), submit);
+        () => active(shadow, stamp));
       if (!result) return;
       await refresh(shadow);
       if (!active(shadow, stamp)) return;
@@ -433,56 +302,28 @@
     return view.getSnapshot()?.channel ?? null;
   }
 
-  async function applyAction(shadow, input, stamp, state = view.getSnapshot(), fromDevices = false) {
+  async function applyAction(shadow, input, stamp, state = view.getSnapshot()) {
     const channel = state?.channel;
     const target = deviceTarget(state);
     const { action, ...values } = input;
     const { expectedSession } = target;
-    let confirmation;
-    let operationId;
     if (input.action === "enable") {
-      const consent = channel?.provider === "webdav"
-        ? tr("settings.cloud.consentDav", "API 密钥、设置和成就译文会在本机加密后上传至 WebDAV。可用已授权的设备或恢复文件解密。")
-        : tr("settings.cloud.consentOfficial", "API 密钥、设置和成就译文会在本机加密后上传至 Steam Buff。可用已授权的设备或恢复文件解密。");
+      const consent = root.STSettingsCloud.approvalText("enable", channel?.provider);
       if (await confirm(shadow, tr("settings.cloud.enable", "启用云同步"), consent,
         tr("settings.cloud.enableConfirm", "确认开启")) !== "ok" || !active(shadow, stamp)) return;
     }
     if (action === "reset") {
       if (!channel) return dialogs().notice(shadow, { message: resultText({ success: false, code: "channel-changed" }) });
-      const warning = channel?.provider === "webdav"
-        ? tr("settings.cloud.resetMessageDav", "这将删除 WebDAV 上的当前备份并关闭本机同步。已下载的备份和本机数据会保留。")
-        : tr("settings.cloud.resetMessage", "这将删除当前云同步备份并关闭本机同步。本机数据会保留。");
-      if (steamCard) {
-        operationId = root.STLoggerFactory.createOperationId();
-        const prepared = await prepareCardOperation(action, target, operationId);
-        if (!active(shadow, stamp)) return;
-        if (!prepared.success) return dialogs().notice(shadow, { message: prompt.resultText(prepared) });
-        const confirmationCode = await confirmCardReset(shadow, warning, channel.provider, prepared.confirmationCode);
-        if (!confirmationCode || !active(shadow, stamp)) return;
-        confirmation = { confirmationId: prepared.confirmationId, confirmationCode };
-      } else if (await confirm(shadow, tr("settings.cloud.resetTitle", "删除远端备份？"),
+      const warning = root.STSettingsCloud.approvalText("reset", channel.provider);
+      if (await confirm(shadow, tr("settings.cloud.resetTitle", "删除远端备份？"),
         warning,
         tr("settings.cloud.reset", "删除远端备份"), true) !== "ok" || !active(shadow, stamp)) return;
     }
-    const result = await request(action, { ...values, ...target, ...confirmation, ...(action === "enable" && { consent: true }) }, operationId);
+    const result = await request(action, { ...values, ...target, ...(action === "enable" && { consent: true }) });
     if (result.recovery && active(shadow, stamp)) saveRecovery(result.recovery);
     await refresh(shadow);
     if (!active(shadow, stamp)) return;
-    if (embeddedPage && result.pendingRecoveryId) {
-      const recoveryTarget = { channelId: result.channelId, expectedSession };
-      return steamCard && fromDevices
-        ? savePendingRecovery(shadow, stamp, recoveryTarget, result.pendingRecoveryId)
-        : openCloudConfirmation(shadow, stamp, "recovery", recoveryTarget, result.pendingRecoveryId);
-    }
     if (result.prompt) {
-      if (embeddedPage && result.prompt.kind === "conflict") {
-        const conflictTarget = { channelId: result.prompt.channelId, expectedSession };
-        if (steamCard && fromDevices) {
-          return showPrompt(shadow, result.prompt, stamp,
-            ({ action, ticket }) => deviceRequest(shadow, stamp, action, conflictTarget, { ticket }));
-        }
-        return openCloudConfirmation(shadow, stamp, "conflict", conflictTarget);
-      }
       await showPrompt(shadow, result.prompt, stamp);
       return;
     }
@@ -514,59 +355,8 @@
     return { channelId: state?.channel?.id ?? null, expectedSession: state?.session };
   }
 
-  async function prepareCardOperation(operation, target, operationId) {
-    const result = await request("prepare-card-operation", { operation, ...target }, operationId);
-    if (result.success && (typeof result.confirmationId !== "string" || !result.confirmationId
-      || (operation === "reset" && !/^\d{6}$/.test(result.confirmationCode)))) {
-      throw cloud.error("cloud-card-response", prompt.resultText({ success: false, code: "cloud-card-response" }));
-    }
-    return result;
-  }
-
-  async function deviceRequest(shadow, stamp, action, target, values = {}) {
-    if (!steamCard) return request(action, { ...values, ...target });
-    const operationId = root.STLoggerFactory.createOperationId();
-    const prepared = await prepareCardOperation(action, target, operationId);
-    if (!active(shadow, stamp)) return { success: false, code: "stale-prompt" };
-    if (!prepared.success) return prepared;
-    return request(action, { ...values, ...target, confirmationId: prepared.confirmationId }, operationId);
-  }
-
-  async function confirmCardReset(shadow, warning, provider, code) {
-    let input, status;
-    const title = tr("settings.cloud.resetTitle", "删除远端备份？");
-    const providerName = provider === "webdav" ? "WebDAV" : tr("settings.cloud.official", "Steam Buff 云端");
-    const choice = await dialog(shadow, {
-      form: true, className: "cloud-vault-dialog", title, message: warning,
-      render(box) {
-        const location = document.createElement("div");
-        location.textContent = tr("settings.cloud.resetTarget", "备份位置：$provider$", { provider: providerName });
-        box.prepend(location);
-        input = vaultField(box, tr("settings.cloud.resetCode", "输入确认码 $code$", { code }), document.createElement("input"));
-        input.inputMode = "numeric";
-        input.maxLength = 6;
-        input.autocomplete = "off";
-        input.spellcheck = false;
-        status = vaultStatus(box);
-      },
-      initial: box => box.parentElement.querySelector('.settings-dialog-actions [data-dialog-action="cancel"]'),
-      actions: [
-        { id: "cancel", label: tr("common.cancel", "取消") },
-        { id: "reset", label: tr("settings.cloud.reset", "删除远端备份"), primary: true, danger: true },
-      ],
-      onAction(action) {
-        if (action !== "reset" || input.value === code) return true;
-        status.textContent = prompt.resultText({ success: false, code: "cloud-card-confirmation-code" });
-        input.focus();
-        return false;
-      },
-    });
-    return choice === "reset" ? input.value : null;
-  }
-
-  async function openCloudConfirmation(shadow, stamp, intent, target, recoveryId) {
-    const result = await request("open-private-settings", { intent, ...target, ...(recoveryId && { recoveryId }) });
-    if (!result.success && active(shadow, stamp)) void dialogs().notice(shadow, { message: prompt.resultText(result) });
+  function deviceRequest(action, target, values = {}) {
+    return request(action, { ...values, ...target });
   }
 
   async function recoveryFollowup(shadow, stamp, file, target) {
@@ -583,25 +373,14 @@
     if (!active(shadow, stamp)) return;
     if (choice === "archive") return downloadArchive(shadow, stamp, target);
     if (choice === "saved") {
-      const reply = await deviceRequest(shadow, stamp, "recovery-saved", target, { recoveryId: file.kid });
+      const reply = await deviceRequest("recovery-saved", target, { recoveryId: file.kid });
       const message = resultText(reply);
       if (message && active(shadow, stamp)) void dialogs().notice(shadow, { message });
     }
   }
 
-  async function savePendingRecovery(shadow, stamp, target, recoveryId) {
-    const label = tr("settings.cloud.downloadRecovery", "保存恢复文件");
-    if (await confirm(shadow, label, recoveryNotice(), label) !== "ok" || !active(shadow, stamp)) return;
-    const result = await deviceRequest(shadow, stamp, "new-recovery", target, { recoveryId });
-    if (!active(shadow, stamp)) return;
-    const failure = resultText(result);
-    if (failure) return dialogs().notice(shadow, { message: failure });
-    saveRecovery(result.recovery);
-    return recoveryFollowup(shadow, stamp, result.recovery, { ...target, channelId: result.channelId });
-  }
-
   async function downloadArchive(shadow, stamp, target) {
-    const result = await deviceRequest(shadow, stamp, "export-archive", target);
+    const result = await deviceRequest("export-archive", target);
     if (!active(shadow, stamp)) return;
     const message = resultText(result);
     if (message) return dialogs().notice(shadow, { message });
@@ -701,7 +480,7 @@
           status.textContent = prompt.resultText({ success: false, code: "vault-pair" });
           return false;
         }
-        const reply = await deviceRequest(shadow, stamp, "approve-device", target, { pair });
+        const reply = await deviceRequest("approve-device", target, { pair });
         status.textContent = resultText(reply);
         return reply.action === "approve-device";
       },
@@ -747,7 +526,7 @@
         : tr("settings.cloud.recoverDevice", "用恢复文件授权");
     const result = await dialog(shadow, {
       form: true, className: "cloud-vault-dialog", title: label,
-      message: restoring ? tr("settings.cloud.restoreArchiveMessage", "将用备份覆盖本机设置和同一条目的成就译文，并暂停本机云同步。") : "",
+      message: restoring ? cloud.approvalText(action) : "",
       render(box) {
         if (offline) {
           archiveInput = vaultField(box, tr("settings.cloud.archiveFile", "加密备份文件"), document.createElement("input"));
@@ -780,9 +559,9 @@
           return false;
         }
         status.textContent = tr("settings.cloud.restoreWorking", "正在验证并处理备份…");
-        const target = offline && !steamCard ? { expectedSession: state.session } : deviceTarget(state);
+        const target = offline ? { expectedSession: state.session } : deviceTarget(state);
         const files = offline ? { archive, ...(needsRecovery && { recovery }) } : { recovery };
-        const reply = await deviceRequest(shadow, stamp, action, target, files);
+        const reply = await deviceRequest(action, target, files);
         if (offline && reply.code === "vault-recovery-required") {
           keyInput.parentElement.hidden = false;
           status.textContent = tr("settings.cloud.restoreNeedsKey", "请再选择与这份备份对应的恢复文件。");
@@ -825,7 +604,7 @@
     trigger.textContent = tr("settings.cloud.deviceChecking", "正在检查设备…");
     let reply;
     try {
-      reply = await deviceRequest(shadow, stamp, "device-status", target);
+      reply = await deviceRequest("device-status", target);
     } finally {
       trigger.textContent = label;
     }
@@ -879,19 +658,19 @@
       actions: [],
     });
     if (!active(shadow, stamp)) return;
-    if (action === "enable" || action === "sync") return applyAction(shadow, { action }, stamp, state, true);
+    if (action === "enable" || action === "sync") return applyAction(shadow, { action }, stamp, state);
     if (action === "approve-device") return approvePair(shadow, stamp, target);
     if (action === "recover-device") return useRecovery(shadow, stamp, action, state);
     if (action === "export-archive") return downloadArchive(shadow, stamp, target);
     if (action !== "pair-request" && action !== "new-recovery") return;
     const values = action === "new-recovery" && hasPending ? { recoveryId: pendingRecoveryId } : {};
-    const result = await deviceRequest(shadow, stamp, action, target, values);
+    const result = await deviceRequest(action, target, values);
     if (!active(shadow, stamp)) return;
     const failure = resultText(result);
     if (failure) return dialogs().notice(shadow, { message: failure });
     if (result.pairingApproved === true) {
       if (await confirm(shadow, title, approved, finish) === "ok" && active(shadow, stamp)) {
-        return applyAction(shadow, { action: finishAction }, stamp, state, true);
+        return applyAction(shadow, { action: finishAction }, stamp, state);
       }
       return;
     }
@@ -1036,91 +815,70 @@
 
   function dispose(shadow) {
     if (shadow && shadow !== panelShadow) return;
-    unmountCardFrame();
     for (const release of releases.splice(0)) release();
     panelShadow = null;
-    reportFrameDraft = undefined;
     testedDavForm = null;
     openRev += 1;
   }
 
-  function bind(shadow, onDraft) {
+  function bind(shadow) {
     if (shadow === panelShadow) return;
     dispose();
     panelShadow = shadow;
-    if (privatePage) {
-      reportFrameDraft = onDraft;
-      const recordEdit = event => {
-        const input = event.target;
-        if (!event.isTrusted || !input.matches("[data-cloud-dav-form] input")) return;
-        const form = input.form;
-        root.STSettingsFields.recordEdit(input);
-        if (input.name === "password") root.STSettingsFields.showCredentialMask(input, 0);
-        testedDavForm = null;
-        form.closest(".settings-cloud-card").querySelector("[data-cloud-dav-save]").disabled = true;
-        for (const input of form.querySelectorAll("[aria-invalid]")) {
-          input.removeAttribute("aria-invalid");
-          input.removeAttribute("aria-describedby");
-        }
-        webdavFeedback(form, "");
-        reportFrameDraft?.(true);
-      };
-      shadow.addEventListener("input", recordEdit);
-      shadow.addEventListener("change", recordEdit);
-      releases.push(() => {
-        shadow.removeEventListener("input", recordEdit);
-        shadow.removeEventListener("change", recordEdit);
-      });
-    }
-    if (!embeddedPage) releases.push(root.STMessageBus.listen("SETTINGS_CLOUD_PROMPT", payload => showPrompt(shadow, payload),
-      { owner: "settings:cloud", key: "prompt" }).dispose);
-    if (privatePage) releases.push(
-      view.subscribe(["channel", "logged", "allowed", "meta", "failed"], () => paint(shadow), { key: "render" }).dispose,
-      bus.subscribe(event => refresh(shadow, event), {
-        owner: "settings:cloud", key: "state", keys: [
-          "steam_buff_auth", "steam_buff_membership", cloud.CHANNEL_KEY, cloud.META_KEY,
-        ],
-      }).dispose,
-    );
+    const recordEdit = event => {
+      const input = event.target;
+      if (!event.isTrusted || !input.matches("[data-cloud-dav-form] input")) return;
+      const form = input.form;
+      root.STSettingsFields.recordEdit(input);
+      if (input.name === "password") root.STSettingsFields.showCredentialMask(input, 0);
+      testedDavForm = null;
+      form.closest(".settings-cloud-card").querySelector("[data-cloud-dav-save]").disabled = true;
+      for (const field of form.querySelectorAll("[aria-invalid]")) {
+        field.removeAttribute("aria-invalid");
+        field.removeAttribute("aria-describedby");
+      }
+      webdavFeedback(form, "");
+    };
     const onChange = event => {
-      if (!event.target.matches("[data-cloud-provider]") || (embeddedPage && !event.isTrusted)) return;
+      if (!event.target.matches("[data-cloud-provider]")) return;
       const provider = event.target.value;
       void perform(shadow, stamp => applyAction(shadow, { action: "select-provider", provider }, stamp));
     };
-    if (privatePage) {
-      const onSubmit = event => {
-        if (!event.target.matches("[data-cloud-dav-form]")) return;
-        event.preventDefault();
-        if (embeddedPage && !event.isTrusted) return;
-        void submitWebdav(shadow, event.target, event.submitter?.hasAttribute("data-cloud-dav-save") === true);
-      };
-      shadow.addEventListener("change", onChange);
-      shadow.addEventListener("submit", onSubmit);
-      releases.push(() => {
-        shadow.removeEventListener("change", onChange);
-        shadow.removeEventListener("submit", onSubmit);
-      });
-    }
-    root.STRuntime?.current?.()?.registerResource({
-      owner: "settings:cloud", key: "ui-bindings", type: "settings-ui", dispose: () => dispose(shadow),
-    });
+    const onSubmit = event => {
+      if (!event.target.matches("[data-cloud-dav-form]")) return;
+      event.preventDefault();
+      void submitWebdav(shadow, event.target, event.submitter?.hasAttribute("data-cloud-dav-save") === true);
+    };
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    shadow.addEventListener("input", recordEdit, { signal });
+    shadow.addEventListener("change", recordEdit, { signal });
+    shadow.addEventListener("change", onChange, { signal });
+    shadow.addEventListener("submit", onSubmit, { signal });
+    releases.push(
+      () => listeners.abort(),
+      root.STMessageBus.listen("SETTINGS_CLOUD_PROMPT", (payload, sender, respond) => {
+        if (sender.id !== chrome.runtime.id || panelShadow !== shadow) return;
+        respond({ received: true });
+        void showPrompt(shadow, payload).catch(error => {
+          log.error("settings-cloud-prompt-failed", "显示云同步提示失败", { error });
+          if (active(shadow, openRev)) void dialogs().notice(shadow, { message: error.message });
+        });
+      }, { owner: "settings:cloud", key: "prompt" }).dispose,
+      view.subscribe(["channel", "logged", "allowed", "meta", "failed"], () => paint(shadow), { key: "render" }).dispose,
+      bus.subscribe(event => refresh(shadow, event), {
+        owner: "settings:cloud", key: "state",
+        keys: ["steam_buff_auth", "steam_buff_membership", cloud.CHANNEL_KEY, cloud.META_KEY],
+      }).dispose,
+    );
     paint(shadow);
   }
 
   function handleClick(event, shadow, ctx) {
-    const target = event.target.closest("[data-cloud-login],[data-cloud-open],[data-cloud-enabled],[data-cloud-sync],[data-cloud-reset],[data-cloud-devices],[data-cloud-offline],[data-cloud-resolve]");
+    const target = event.target.closest("[data-cloud-login],[data-cloud-enabled],[data-cloud-sync],[data-cloud-reset],[data-cloud-devices],[data-cloud-offline],[data-cloud-resolve]");
     if (!target || target.disabled) return false;
-    if (embeddedPage && !event.isTrusted) return true;
     if (target.hasAttribute("data-cloud-login")) {
       ctx?.openCat?.("account") || root.STSettingsMenu?.openCat?.("account");
-    } else if (!privatePage) {
-      if (event.isTrusted && target.hasAttribute("data-cloud-open")) void perform(shadow, async stamp => {
-        const result = await prompt.openSettings();
-        if (!result.success && active(shadow, stamp)) void dialogs().notice(shadow, { message: prompt.resultText(result) });
-      });
-    } else if (embeddedPage && !steamCard && target.matches("[data-cloud-devices],[data-cloud-offline],[data-cloud-reset]")) {
-      const intent = target.hasAttribute("data-cloud-devices") ? "devices" : target.hasAttribute("data-cloud-offline") ? "restore" : "reset";
-      void perform(shadow, stamp => openCloudConfirmation(shadow, stamp, intent, deviceTarget(view.getSnapshot())));
     } else if (target.hasAttribute("data-cloud-devices")) {
       void performFrom(shadow, target, stamp => manageDevices(shadow, stamp, target));
     } else if (target.hasAttribute("data-cloud-offline")) {
@@ -1134,70 +892,23 @@
     return true;
   }
 
-  async function handleCloudConfirmation(shadow, stamp, reply) {
-    if (!active(shadow, stamp)) return;
-    if (!reply.success) return dialogs().notice(shadow, { message: prompt.resultText(reply) });
-    const { intent, channelId, expectedSession, recoveryId } = reply.confirmation;
-    await refresh(shadow);
-    if (!active(shadow, stamp)) return;
-    const state = view.getSnapshot();
-    const target = deviceTarget(state);
-    if (target.channelId !== channelId || target.expectedSession !== expectedSession) {
-      return dialogs().notice(shadow, { message: prompt.resultText({ success: false, code: "channel-changed" }) });
-    }
-    if (intent === "devices") {
-      const trigger = shadow.querySelector("[data-cloud-devices]");
-      if (!trigger || trigger.disabled || trigger.hidden) return dialogs().notice(shadow, { message: status(state) });
-      return performFrom(shadow, trigger, current => manageDevices(shadow, current, trigger));
-    }
-    if (intent === "restore") return perform(shadow, current => chooseRestore(shadow, current, state));
-    if (intent === "reset") return perform(shadow, current => applyAction(shadow, { action: "reset" }, current, state));
-    if (intent === "conflict") return perform(shadow, current => applyAction(shadow, { action: "sync" }, current, state));
-    if (intent !== "recovery") throw new Error("云同步确认操作无效");
-    return perform(shadow, current => savePendingRecovery(shadow, current, target, recoveryId));
-  }
-
-  async function notifyOpen() {
-    const shadow = panelShadow, stamp = ++openRev;
-    if (!privatePage) mountCardFrame(shadow);
+  async function notifyOpen(shadow) {
+    const stamp = openRev;
     try {
-      if (privatePage && !embeddedPage && !confirmationRead) {
-        confirmationRead = true;
-        const requestId = new URL(root.location.href).searchParams.get("cloudRequest");
-        if (requestId) {
-          const confirmation = await request("take-private-confirmation", { requestId });
-          await handleCloudConfirmation(shadow, stamp, confirmation);
-          return;
-        }
+      if (new URL(root.location.href).searchParams.has("cloudRequest")) {
+        await dialogs().notice(shadow, { message: prompt.resultText({ success: false, code: "stale-prompt" }) });
       }
-      lifecycleOpen = true;
       const result = await request("sync", { reason: "open-settings" });
+      if (!active(shadow, stamp)) return;
       if (result.prompt) await showPrompt(shadow, result.prompt, stamp);
+      else if (!result.success) void dialogs().notice(shadow, { message: resultText(result) });
     } catch (error) {
       log.warn("settings-cloud-open-failed", "打开设置时检查云同步失败", { error });
+      if (active(shadow, stamp)) void dialogs().notice(shadow, { message: error.message });
     }
   }
 
-  async function notifyClose() {
-    openRev += 1;
-    showSyncResult(panelShadow);
-    unmountCardFrame();
-    const form = panelShadow?.querySelector("[data-cloud-dav-form]");
-    if (form) {
-      const current = cloudTarget();
-      fillWebdav(form, form.dataset.channelId === current?.id ? current?.dav : null);
-    }
-    if (!lifecycleOpen) return;
-    lifecycleOpen = false;
-    try {
-      await request("sync", { reason: "debounce", settingsClosed: true });
-    } catch (error) {
-      log.warn("settings-cloud-close-failed", "关闭设置时同步失败", { error });
-    }
-  }
-
-  const api = Object.freeze({ ready: true, html, htmlSync, preload, refresh, bind, dispose, handleClick, showPrompt, notifyOpen, notifyClose,
-    hasFrameDraft: () => cardFrame?.pending === true, searchFields, searchTarget, locateSearch });
-  settings.cloudUi = api;
+  const api = Object.freeze({ ready: true, htmlSync, preload, refresh, bind, dispose, handleClick, showPrompt, notifyOpen,
+    searchFields, searchTarget, locateSearch });
   root.STSettingsCloudUi = api;
 })(globalThis);

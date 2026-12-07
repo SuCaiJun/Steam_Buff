@@ -11,7 +11,7 @@
 ((root) => {
   'use strict';
 
-  const THEME_VERSION = 'steam-buff-theme-v13';
+  const THEME_VERSION = 'steam-buff-theme-v14';
 
   if (root.STTheme?.version === THEME_VERSION) {
     return;
@@ -771,6 +771,138 @@
     return true;
   }
 
+  const settingsBase = {
+    "--st-color-bg-card": "var(--st-dialog-surface)",
+    "--st-color-bg-card-hover": "var(--st-color-surface-subtle-hover)",
+    "--st-color-bg-card-hover-alt": "var(--st-color-surface-subtle-hover)",
+    "--st-color-bg-card-hover-strong": "var(--st-color-surface-subtle-hover)",
+    "--st-color-bg-child": "var(--st-color-surface-subtle)",
+    "--st-color-surface-panel": "var(--st-color-surface-subtle)",
+    "--st-color-surface-panel-dark": "var(--st-color-bg-body)",
+    "--st-color-surface-hero": "var(--st-color-surface-subtle)",
+    "--st-color-surface-hero-dark": "var(--st-color-bg-body)",
+    "--st-color-surface-hero-hover": "var(--st-color-surface-subtle-hover)",
+    "--st-color-surface-hero-hover-dark": "var(--st-color-surface-subtle-hover)",
+    "--st-color-about-panel-alpha-35": "var(--st-color-surface-subtle)",
+    "--st-color-about-panel-alpha-45": "var(--st-color-surface-subtle)",
+    "--st-color-about-panel-alpha-66": "var(--st-color-surface-subtle)",
+    "--st-color-about-panel-alpha-70": "var(--st-color-surface-subtle-hover)",
+    "--st-color-about-panel-dark-alpha-92": "var(--st-color-bg-body)",
+    "--st-dialog-divider": "var(--st-color-border-light)",
+    "--st-dialog-header-bg": "var(--st-dialog-surface)",
+    "--st-dialog-text-color": "var(--st-color-text-primary)",
+    "--st-dialog-title-color": "var(--st-color-text-primary)",
+    "--st-dialog-muted-color": "var(--st-color-text-muted)",
+    "--st-dialog-border": "var(--st-color-border-normal)",
+    "--st-dialog-surface-raised": "var(--st-color-surface-subtle)",
+    "--st-dialog-surface-inset": "var(--st-color-bg-input)",
+    "--st-dialog-secondary-bg": "var(--st-color-surface-subtle)",
+    "--st-dialog-secondary-bg-hover": "var(--st-color-surface-subtle-hover)",
+    "--st-dialog-primary-bg": "var(--st-color-primary)",
+    "--st-dialog-primary-color": "#ffffff",
+    "--st-dialog-primary-shadow": "none",
+    "--st-dialog-danger-bg": "var(--st-color-danger-surface)",
+    "--st-gradient-primary-vertical": "var(--st-color-primary)",
+    "--st-gradient-settings-header": "var(--st-color-bg-body)",
+    "--st-shadow-button-primary": "none",
+    "--st-settings-switch-knob": "#ffffff",
+  };
+
+  const settings = {
+    key: "SETTING_UI_THEME",
+    defaultId: "light",
+    choices: {
+      light: { labelKey: "settings.theme.light", name: "浅色", scheme: "light", tokens: {
+        "--st-color-bg-body": "#fbfcfd",
+        "--st-dialog-surface": "#ffffff",
+        "--st-settings-sidebar": "#f0f3f7",
+        "--st-settings-selected": "#dde7f3",
+        "--st-settings-switch-off": "#7a8797",
+        "--st-color-primary": "#205ea1",
+        "--st-color-primary-dark": "#194c86",
+        "--st-color-steam-blue": "#205ea1",
+        "--st-color-primary-surface": "#e3edf8",
+        "--st-color-primary-surface-hover": "#d7e7f8",
+        "--st-color-text-primary": "#202a38",
+        "--st-color-text-secondary": "#3f4f63",
+        "--st-color-text-secondary-alt": "#3f4f63",
+        "--st-color-text-muted": "#526276",
+        "--st-color-text-disabled": "#67778a",
+        "--st-color-bg-input": "#fafbfd",
+        "--st-color-bg-input-focus": "#ffffff",
+        "--st-color-surface-control": "#edf1f6",
+        "--st-color-surface-control-strong": "#e4ebf3",
+        "--st-color-surface-control-hover": "#e3eaf2",
+        "--st-color-surface-disabled": "#edf0f5",
+        "--st-color-surface-subtle": "#f3f6fa",
+        "--st-color-surface-subtle-hover": "#e8eef5",
+        "--st-color-surface-inset": "#edf1f6",
+        "--st-color-surface-inset-hover": "#e4ebf3",
+        "--st-color-border-light": "#e0e6ee",
+        "--st-color-border-normal": "#cfd9e5",
+        "--st-color-border-hover": "#a9bacf",
+        "--st-color-border-primary": "#a9c4e3",
+        "--st-color-border-primary-solid": "#205ea1",
+        "--st-color-white": "#202a38",
+        "--st-color-white-alpha-04": "#e8edf3",
+        "--st-color-white-alpha-06": "#e0e6ee",
+        "--st-color-white-alpha-08": "#dbe3ee",
+        "--st-color-white-alpha-10": "#cbd6e4",
+        "--st-color-white-alpha-12": "#c4d0df",
+        "--st-color-white-alpha-18": "#b8c5d6",
+        "--st-color-steam-property-window": "#fbfcfd",
+        "--st-color-steam-property-button": "#edf1f6",
+        "--st-color-steam-blue-alpha-38": "#dbe8f8",
+        "--st-color-black-alpha-08": "#f0f3f7",
+        "--st-color-surface-warning": "#fff7e7",
+        "--st-color-surface-warning-hover": "#fbf1db",
+        "--st-color-warning": "#89521a",
+        "--st-color-gold": "#84601e",
+        "--st-color-success": "#246743",
+        "--st-color-danger-text": "#a3263d",
+        "--st-color-danger-surface": "#fbe7eb",
+        "--st-color-overlay-soft": "rgba(25,36,51,.42)",
+        "--st-dialog-overlay-bg": "var(--st-color-overlay-soft)",
+        "--st-dialog-panel-shadow": "0 20px 58px rgba(30,49,73,.22)",
+        "--st-dialog-shadow": "0 12px 42px rgba(30,49,73,.18)",
+      } },
+      dark: { labelKey: "settings.theme.dark", name: "深色", scheme: "dark", tokens: {
+        "--st-color-bg-body": "#1b2027",
+        "--st-dialog-surface": "#232a33",
+        "--st-settings-sidebar": "#171c23",
+        "--st-settings-selected": "#2b3e55",
+        "--st-settings-switch-off": "#64748a",
+        "--st-color-primary": "#3576b8",
+        "--st-color-primary-dark": "#29649f",
+        "--st-color-steam-blue": "#8abef3",
+        "--st-color-primary-surface": "#283d56",
+        "--st-color-primary-surface-hover": "#304961",
+        "--st-color-text-primary": "#e9edf3",
+        "--st-color-text-secondary": "#c4cdd9",
+        "--st-color-text-secondary-alt": "#c4cdd9",
+        "--st-color-text-muted": "#aebacc",
+        "--st-color-text-disabled": "#a0acc0",
+        "--st-color-bg-input": "#1b2027",
+        "--st-color-bg-input-focus": "#242d38",
+        "--st-color-surface-subtle": "#2a333e",
+        "--st-color-surface-subtle-hover": "#334151",
+        "--st-color-border-light": "#343f4c",
+        "--st-color-border-normal": "#435061",
+        "--st-color-border-hover": "#63778e",
+        "--st-color-steam-property-window": "#1b2027",
+        "--st-color-steam-property-button": "#2a333e",
+      } },
+    },
+    apply(target, id) {
+      if (!Object.hasOwn(settings.choices, id)) throw new TypeError("无效的设置页主题 " + id);
+      const choice = settings.choices[id];
+      // 切换主题也要还原目标主题未覆写的原始变量
+      applyCssVariables(target, { ...cssVariables, ...flatDialogVariables, ...settingsBase, ...choice.tokens });
+      target.style.colorScheme = choice.scheme;
+      target.dataset.settingsTheme = id;
+    },
+  };
+
   root.STTheme = deepFreeze({
     version: THEME_VERSION,
     colors,
@@ -792,6 +924,7 @@
     filters,
     cssVariables,
     flatDialogVariables,
+    settings,
     applyCssVariables,
   });
 
