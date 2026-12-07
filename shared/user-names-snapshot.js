@@ -506,6 +506,26 @@
     });
   }
 
+  /** 单条云端写入已有回执。全量同步游标保留，防止漏掉同一批 revision 中的其他变更 */
+  function confirmCloudItem(snapshot, item, revision, previousPending) {
+    const current = normalize(snapshot);
+    if (revision < current.confirmedRevision) return current;
+    const key = String(item.appid);
+    const row = rowFrom(item);
+    const pending = current.pending[key];
+    const exists = hasNameData(row);
+    if (!pending || payloadFingerprint(pending) === previousPending || cloudHasPending(pending, exists ? { [key]: row } : {})) {
+      delete current.pending[key];
+      delete current.syncErrors[key];
+      if (exists) current.items[key] = row;
+      else delete current.items[key];
+    }
+    if (row.custom_name) current.confirmed[key] = true;
+    else delete current.confirmed[key];
+    current.confirmedRevision = revision;
+    return applyQuotaHold(finishApply(current));
+  }
+
   // 失败请求的指纹必须仍等于当前待上传。飞行期间又保存过的新内容不能带上旧错误
   function blockPending(snapshot, payloads, message) {
     const current = normalize(snapshot);
@@ -653,6 +673,7 @@
     applyInto,
     finishApply,
     mergeCloud,
+    confirmCloudItem,
     blockPending,
     applyQuotaHold,
     withQuota,

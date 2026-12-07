@@ -4071,7 +4071,8 @@
   }
 
   function commitUserNames(request, sender, sendResponse) {
-    if (!isSteamRuntimeSender(sender)) {
+    const cloudEdit = request?.op?.op === "cloud-edit";
+    if (!(cloudEdit ? isSettingsSender(sender) : isSteamRuntimeSender(sender))) {
       backgroundLogger("library-independent-name").warn(
         "user-names-commit-rejected",
         "独立名称写入入口拒绝该页面",

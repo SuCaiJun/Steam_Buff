@@ -122,7 +122,7 @@
   }
 
   // 名称请求的刷新与 401 重发走公共认证客户端，始终绑定发起时的会话
-  async function requestFor(owner, method, url, body, operationId, { retry = false, touchAuth = false, recoverRead = false } = {}) {
+  async function requestFor(owner, method, url, body, operationId, { retry = false, touchAuth = false, recoverRead = false, cloudEdit = false } = {}) {
     const client = authClient();
     const boundOwner = owner.ownerId;
     if (!client || !boundOwner || !owner.sessionKey) {
@@ -141,6 +141,7 @@
         logFailures: false,
         lenientJson: true,
         touchAuth,
+        privateRequest: cloudEdit,
         async beforeSend() {
           if (retry) {
             await assertOwner(owner);
@@ -163,7 +164,8 @@
       }
       throw error;
     }
-    await assertOwner(owner);
+    // 单条编辑先核对云端回执，写本地时再复核账号。此处不把本地读取失败当作云端写入失败。
+    if (!cloudEdit) await assertOwner(owner);
     const status = result.response?.status;
     const code = status >= 400 ? status : result.code;
     if (code < 200 || code >= 300) {
@@ -396,8 +398,49 @@
     });
   }
 
+  function validCloudItem(item) {
+    return Number.isSafeInteger(item?.appid) && item.appid > 0
+      && ["custom_name", "mnemonic", "pinyin"].every(key => typeof item[key] === "string")
+      && typeof item.mnemonic_locked === "boolean" && typeof item.pinyin_locked === "boolean"
+      && Array.isArray(item.aliases) && item.aliases.every(alias => typeof alias === "string");
+  }
+
+  async function editCloudItem(owner, item, operationId) {
+    const { ownerId, sessionKey } = owner;
+    const options = { sessionKey, requireCustomNames: true };
+    const current = await commitOwner(ownerId, snapshot => snapshot, options);
+    if (!current.ok) return current;
+    const previous = current.snapshot.pending[String(item.appid)];
+    const previousPending = previous ? store.payloadFingerprint(previous) : null;
+    // 设置中心的显式保存复用同一写入队列。它直接写云端，库名方案仍决定平时是否自动上传
+    const body = await requestFor(owner, "POST", CFG.steamBuff("/user/names"), item, operationId, { retry: true, cloudEdit: true });
+    const { record, revision } = body ?? {};
+    if (body?.code !== 200 || !validCloudItem(record) || record.appid !== item.appid || typeof record.steam_name !== "string"
+      || !Number.isSafeInteger(revision) || revision < 1) {
+      throw new TypeError("云端名称操作回执异常，请刷新核对");
+    }
+    const saved = await commitOwner(ownerId, snapshot => store.confirmCloudItem(snapshot, record, revision, previousPending), options)
+      .catch(error => ({ ok: false, reason: "cache-failed", error }));
+    if (saved.reason === "owner-changed") return saved;
+    if (!saved.ok) log.warn("user-names-cloud-edit-cache-failed", "云端名称已更新，本地名称同步失败", {
+      operationId, failure: saved.reason, error: saved.error,
+    });
+    return { ok: true, cloudEdited: true, localSynced: saved.ok };
+  }
+
   async function handleOperation(request, operationId) {
     const kind = request?.op?.op;
+    if (kind === "cloud-edit") {
+      const item = request.op.item;
+      if (!validCloudItem(item)) throw Object.assign(new TypeError("云端名称变更无效"), { code: "invalid" });
+      const owner = await readOwner();
+      if (!store.sameUser(owner.ownerId, request.ownerId) || !request.session
+        || request.session !== await root.STAuthSession.fingerprint(owner.auth)) {
+        return { ok: false, reason: "owner-changed" };
+      }
+      const { appid, custom_name, mnemonic, pinyin, mnemonic_locked, pinyin_locked, aliases } = item;
+      return run("settings", owner, operationId, { appid, custom_name, mnemonic, pinyin, mnemonic_locked, pinyin_locked, aliases });
+    }
     if (kind === "merge") {
       // 旧内容脚本没有随云端响应附带会话标识。只回读当前账号的本地快照。
       return commitOwner(request.ownerId, (snapshot) => snapshot);
@@ -442,6 +485,10 @@
         });
         return;
       }
+      if (result?.cloudEdited) {
+        sendResponse({ success: true, localSynced: result.localSynced });
+        return;
+      }
       if (!result?.ok || !result.snapshot) {
         const reason = result?.reason || "write-failed";
         const operation = request?.op?.op;
@@ -465,22 +512,24 @@
       });
       sendResponse({
         success: false,
-        error: error?.message || "名称本地保存失败",
+        error: error?.message || "名称保存失败",
         code: error?.code || "commit-failed",
       });
     });
   }
 
-  async function run(reason = "alarm", retryOwner = null, operationId = "") {
+  async function run(reason = "alarm", retryOwner = null, operationId = "", edit = null) {
     if (inflight) {
-      if (!retryOwner || (inflight.owner && sameOwner(retryOwner, inflight.owner))) return inflight.task;
-      await inflight.task;
-      return run(reason, retryOwner, operationId);
+      if (!edit && !inflight.edit && (!retryOwner || (inflight.owner && sameOwner(retryOwner, inflight.owner)))) return inflight.task;
+      // 上一项的错只回给它自己的调用方，后面的显式保存仍应执行。
+      await Promise.allSettled([inflight.task]);
+      return run(reason, retryOwner, operationId, edit);
     }
-    const task = runOnce(reason, retryOwner, operationId).finally(() => {
+    const work = edit ? editCloudItem(retryOwner, edit, operationId) : runOnce(reason, retryOwner, operationId);
+    const task = work.finally(() => {
       inflight = null;
     });
-    inflight = { task, owner: retryOwner };
+    inflight = { task, owner: retryOwner, edit: Boolean(edit) };
     return task;
   }
 
