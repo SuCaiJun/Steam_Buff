@@ -214,7 +214,11 @@
           height: 16px;
           margin: 1px 0 0;
           vertical-align: top;
-          outline: none;
+        }
+
+        .source-tip:focus-visible {
+          outline: 2px solid var(--st-color-steam-blue);
+          outline-offset: 2px;
         }
 
         .source-tip-icon {
@@ -243,18 +247,19 @@
           width: 280px;
           max-width: min(280px, calc(100vw - 48px));
           padding: 8px 10px;
-          border: 1px solid var(--st-color-steam-blue-alpha-38);
-          border-radius: 3px;
-          background: var(--st-color-bg-input-focus-alt);
-          box-shadow: 0 8px 20px var(--st-color-black-alpha-36);
-          color: var(--st-color-text-secondary-alt);
+          border: 1px solid var(--st-dialog-border);
+          border-radius: var(--st-radius-lg);
+          background: var(--st-dialog-surface-raised);
+          box-shadow: var(--st-shadow-tooltip);
+          color: var(--st-dialog-text-color);
           font-size: 12px;
           line-height: 1.5;
           white-space: normal;
+          visibility: hidden;
           opacity: 0;
           pointer-events: none;
           transform: translateY(4px);
-          transition: opacity .16s ease, transform .16s ease;
+          transition: opacity .16s ease, transform .16s ease, visibility .16s;
         }
 
         .source-tip-popover::before,
@@ -271,20 +276,25 @@
         .source-tip-popover::before {
           left: 11px;
           border-width: 6px 6px 0;
-          border-color: var(--st-color-steam-blue-alpha-38) transparent transparent;
+          border-color: var(--st-dialog-border) transparent transparent;
         }
 
         .source-tip-popover::after {
           left: 12px;
           top: calc(100% - 1px);
           border-width: 5px 5px 0;
-          border-color: var(--st-color-bg-input-focus-alt) transparent transparent;
+          border-color: var(--st-dialog-surface-raised) transparent transparent;
         }
 
         .source-tip:hover .source-tip-popover,
         .source-tip:focus .source-tip-popover {
+          visibility: visible;
           opacity: 1;
           transform: translateY(0);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .source-tip-popover { transition: none; }
         }
 
         .translate-main {

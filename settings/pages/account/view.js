@@ -455,6 +455,7 @@
 
   function usageInner(data, ctx) {
     const usage = data.usage;
+    const learnIdentity = ctx.esc(t("settings.account.learnIdentity", "了解$identity$", { identity: sponsorIdentity(data) }));
     const customPercent = percent(usage.customNames.count, usage.customNames.quota);
     const notesPercent = percent(usage.gameNotes.used, usage.gameNotes.quota);
     const searchUsed = usage.searchSuggestions.dailyUsed;
@@ -466,9 +467,9 @@
     return `
       <div class="usage-header">
         <div class="usage-title">${t("settings.account.usageTitle", "功能用量")}</div>
-        <button class="key-link" type="button" data-center-action="donate" title="${ctx.esc(t("settings.account.learnIdentity", "了解$identity$", { identity: sponsorIdentity(data) }))}">
+        <button class="source-tip key-link" type="button" data-center-action="donate" title="${learnIdentity}" aria-label="${learnIdentity}">
           ${icon("key")}
-          <span class="tooltip">${ctx.esc(t("settings.account.learnIdentity", "了解$identity$", { identity: sponsorIdentity(data) }))}</span>
+          <span class="source-tip-popover" role="tooltip">${learnIdentity}</span>
         </button>
       </div>
       <div class="usage-grid">
