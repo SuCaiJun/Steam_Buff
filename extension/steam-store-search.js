@@ -29,7 +29,7 @@
   let catalogCache;
 
   const invalid = message => Object.assign(new TypeError(message), { code: "CHAT_TOOL_INVALID" });
-  const malformed = () => Object.assign(new Error("Steam 商店搜索响应结构异常"), { code: "AI_TOOL_RESPONSE_INVALID" });
+  const malformed = (message = "Steam 商店搜索响应结构异常") => Object.assign(new Error(message), { code: "AI_TOOL_RESPONSE_INVALID" });
   const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const parse = html => root.STSteamSearchHTML.parseDocument(html);
   const classes = element => (element.attribs?.class || "").split(/\s+/);
@@ -37,9 +37,9 @@
   const text = node => node.type === "text" ? node.data : node.name === "br" ? " " :
     (node.children || []).filter(child => !["script", "style"].includes(child.type)).map(text).join("");
 
-  function json(source) {
+  function json(source, message) {
     try { return JSON.parse(source); }
-    catch (cause) { throw Object.assign(malformed(), { cause }); }
+    catch (cause) { throw Object.assign(malformed(message), { cause }); }
   }
 
   function* elements(node) {
@@ -137,7 +137,14 @@
     if (!key || !Number.isSafeInteger(id) || id < 1 || !row.attribs.href) throw malformed();
     const type = itemTypes[key[1]];
     const href = new URL(row.attribs.href);
-    if (href.origin !== store.origin || !href.pathname.startsWith(`/${type}/${id}/`)) throw malformed();
+    if (href.origin !== store.origin) throw malformed();
+    let baseAppId;
+    if (!href.pathname.startsWith(`/${type}/${id}/`)) {
+      const target = Number(/^\/app\/([1-9]\d*)(?:\/|$)/.exec(href.pathname)?.[1]);
+      if (type !== "app" || !root.STAI.isToolAppId(id) || !root.STAI.isToolAppId(target) ||
+          target === id || href.username || href.password) throw malformed();
+      baseAppId = target;
+    }
     const fields = [...elements(row)];
     const field = name => fields.find(element => hasClass(element, name));
     const title = field("title");
@@ -152,11 +159,31 @@
     // Steam 部分免费商品的 data-price-final 是付费版价格，卡片显示价才是当前展示报价
     const priceMinor = final ? hasClass(final, "free") ? 0 : minor(text(final).trim()) : null;
     return {
-      type, id, name, url: new URL(`/${type}/${id}/`, store.origin).href,
+      type, id, name, url: new URL(`/${type}/${baseAppId ?? id}/`, store.origin).href,
+      ...(baseAppId !== undefined && { appType: "demo", baseAppId }),
       currency: "CNY", priceMinor, originalPriceMinor: original ? minor(text(original).trim()) : null,
       discountPercent: discount === undefined ? null : Number(discount),
       reviewSummary: summary ? text(parse(summary)).split(/\s+/).filter(Boolean).join(" ") : null,
     };
+  }
+
+  async function verifyDemoLinks(items, request, store, signal) {
+    const verified = new Map();
+    for (const { id, baseAppId } of items) {
+      if (baseAppId === undefined) continue;
+      const message = `Steam 未能确认试玩版 AppID ${id} 与正式版 AppID ${baseAppId} 的对应关系`;
+      // 无独立商店页的 Demo 可指向本体。同页复用官方资料，每条链接仍需核对目标
+      if (!verified.has(id)) {
+        signal.throwIfAborted();
+        const url = new URL(store.appDetailsForCountry(id, REGION, "basic,fullgame", "english"));
+        const entry = json(await request(url, signal, "application/json"), message)?.[id];
+        if (entry?.success !== true || entry.data?.type !== "demo" || entry.data.steam_appid !== id)
+          throw malformed(message);
+        verified.set(id, entry.data.fullgame?.appid);
+      }
+      const target = verified.get(id);
+      if (target !== baseAppId && target !== String(baseAppId)) throw malformed(message);
+    }
   }
 
   function readResults(raw, start, store) {
@@ -191,6 +218,8 @@
     url.search = new URLSearchParams({ ...Object.fromEntries(filters), query: "", start, count: PAGE_SIZE, dynamic_data: "", infinite: "1" });
     if (details) details.query = Object.fromEntries(url.searchParams);
     const result = readResults(await request(url, signal, "application/json"), start, store);
+    await verifyDemoLinks(result.items, request, store, signal);
+    signal.throwIfAborted();
     if (args.freeOnly) result.items = result.items.filter(item => item.priceMinor === 0);
     if (args.priceBelow !== undefined) {
       const bound = Math.round(args.priceBelow * 100);
