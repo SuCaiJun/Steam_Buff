@@ -1600,30 +1600,22 @@
       transform: translateY(0);
     }
 
-    .account-profile-popover::before,
-    .account-profile-popover::after {
-      left: 14px;
+    :is(.account-profile-popover, .account-entitlement-popover, .key-link .source-tip-popover)::before {
       top: auto;
-      transform: none;
-    }
-
-    .account-profile-popover::before {
       bottom: 100%;
       border-width: 0 6px 6px;
-      border-color: transparent transparent var(--st-color-steam-blue-alpha-38);
+      border-color: transparent transparent var(--st-dialog-border);
     }
 
-    .account-profile-popover::after {
+    :is(.account-profile-popover, .account-entitlement-popover, .key-link .source-tip-popover)::after {
+      top: auto;
       bottom: calc(100% - 1px);
       border-width: 0 5px 5px;
-      border-color: transparent transparent var(--st-color-bg-input-focus-alt);
+      border-color: transparent transparent var(--st-dialog-surface-raised);
     }
 
     .account-profile-tooltip-row {
       display: contents;
-      color: var(--st-color-text-secondary-alt);
-      font-size: 11px;
-      line-height: 1.5;
       overflow-wrap: anywhere;
     }
 
@@ -1632,7 +1624,7 @@
     }
 
     .account-profile-tooltip-row strong {
-      color: var(--st-color-primary);
+      color: var(--st-dialog-muted-color);
       font-weight: 600;
       white-space: nowrap;
     }
@@ -1763,7 +1755,6 @@
       display: grid;
       gap: 5px;
       padding: 10px 12px;
-      color: var(--st-color-text-secondary-alt);
       text-align: left;
       white-space: normal;
     }
@@ -1794,62 +1785,42 @@
     }
 
     .account-active-entitlement .account-entitlement-popover::before,
+    .key-link .source-tip-popover::before {
+      left: auto;
+      right: 7px;
+    }
+
     .account-active-entitlement .account-entitlement-popover::after,
+    .key-link .source-tip-popover::after {
+      left: auto;
+      right: 8px;
+    }
+
     .account-source-icon .account-entitlement-popover::before,
     .account-source-icon .account-entitlement-popover::after {
-      left: auto;
-      top: auto;
-      transform: none;
-    }
-
-    .account-active-entitlement .account-entitlement-popover::before {
-      right: 11px;
-      bottom: 100%;
-      border-width: 0 6px 6px;
-      border-color: transparent transparent var(--st-color-steam-blue-alpha-38);
-    }
-
-    .account-active-entitlement .account-entitlement-popover::after {
-      right: 12px;
-      bottom: calc(100% - 1px);
-      border-width: 0 5px 5px;
-      border-color: transparent transparent var(--st-color-bg-input-focus-alt);
-    }
-
-    .account-source-icon .account-entitlement-popover::before {
       left: 50%;
-      bottom: 100%;
       transform: translateX(-50%);
-      border-width: 0 6px 6px;
-      border-color: transparent transparent var(--st-color-steam-blue-alpha-38);
-    }
-
-    .account-source-icon .account-entitlement-popover::after {
-      left: 50%;
-      bottom: calc(100% - 1px);
-      transform: translateX(-50%);
-      border-width: 0 5px 5px;
-      border-color: transparent transparent var(--st-color-bg-input-focus-alt);
     }
 
     .account-entitlement-tooltip-name {
-      color: var(--st-color-white);
+      color: var(--st-dialog-title-color);
       font-size: 13px;
       font-weight: 700;
       overflow-wrap: anywhere;
     }
 
     .account-entitlement-tooltip-category {
-      color: var(--st-color-primary);
-      font-size: 11px;
+      color: var(--st-color-steam-blue);
+      font-size: 12px;
     }
 
     .account-entitlement-tooltip-description,
     .account-entitlement-tooltip-meta {
-      color: var(--st-color-text-secondary-alt);
-      font-size: 12px;
-      line-height: 1.5;
       overflow-wrap: anywhere;
+    }
+
+    .account-entitlement-tooltip-meta {
+      color: var(--st-dialog-muted-color);
     }
 
     .meta-row,
@@ -2276,7 +2247,8 @@
     }
 
     .key-link {
-      position: relative;
+      flex: none;
+      margin: 0;
       width: 28px;
       height: 28px;
       border: 0;
@@ -2290,7 +2262,7 @@
       cursor: pointer;
     }
 
-    .key-link:hover {
+    .key-link:is(:hover, :focus-visible) {
       background: var(--st-color-gold-alpha-10);
     }
 
@@ -2299,26 +2271,14 @@
       height: 16px;
     }
 
-    .key-link .tooltip {
-      position: absolute;
-      top: 100%;
+    .key-link .source-tip-popover {
+      top: calc(100% + 8px);
+      bottom: auto;
+      left: auto;
       right: 0;
-      margin-top: 4px;
-      border: 1px solid var(--st-color-white-alpha-06);
-      border-radius: 4px;
-      padding: 6px 10px;
-      color: var(--st-color-text-primary);
-      background: var(--st-color-surface-deep);
-      font-size: 12px;
-      opacity: 0;
-      pointer-events: none;
-      white-space: nowrap;
-      transition: opacity .2s ease;
-      z-index: 2;
-    }
-
-    .key-link:hover .tooltip {
-      opacity: 1;
+      width: max-content;
+      padding: 5px 10px;
+      overflow-wrap: anywhere;
     }
 
     .usage-grid {
@@ -2557,6 +2517,24 @@
 
       .usage-cell:last-child {
         border-bottom: 0;
+      }
+    }
+
+    @container settings-center (max-width: 420px) {
+      .account-profile-tip { --account-tip-anchor: 50%; }
+      .account-avatar-entitlement { --account-tip-anchor: 25%; }
+
+      :is(.account-profile-tip, .account-avatar-entitlement) .source-tip-popover {
+        left: 12px;
+        max-width: calc(100cqi - 64px);
+        translate: calc(0% - var(--account-tip-anchor)) 0;
+      }
+      .account-avatar-entitlement .source-tip-popover { left: 50%; }
+
+      :is(.account-profile-tip, .account-avatar-entitlement) .source-tip-popover::before,
+      :is(.account-profile-tip, .account-avatar-entitlement) .source-tip-popover::after {
+        left: var(--account-tip-anchor);
+        transform: translateX(-50%);
       }
     }
   `;

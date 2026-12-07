@@ -865,6 +865,7 @@
         "--st-dialog-overlay-bg": "var(--st-color-overlay-soft)",
         "--st-dialog-panel-shadow": "0 20px 58px rgba(30,49,73,.22)",
         "--st-dialog-shadow": "0 12px 42px rgba(30,49,73,.18)",
+        "--st-shadow-tooltip": "0 4px 14px rgba(30,49,73,.14)",
       } },
       dark: { labelKey: "settings.theme.dark", name: "深色", scheme: "dark", tokens: {
         "--st-color-bg-body": "#1b2027",
@@ -891,6 +892,7 @@
         "--st-color-border-hover": "#63778e",
         "--st-color-steam-property-window": "#1b2027",
         "--st-color-steam-property-button": "#2a333e",
+        "--st-shadow-tooltip": "0 4px 14px rgba(0,0,0,.30)",
       } },
     },
     apply(target, id) {
