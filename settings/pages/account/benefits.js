@@ -16,7 +16,6 @@
   const values = {
     all: ["yes", "yes", "yes"],
     donors: ["unsupported", "yes", "yes"],
-    closed: ["unsupported", "unsupported", "unsupported"],
     names: ["unsupported", "names", "unlimited"],
     notes: ["unsupported", "notes", "unlimited"],
     suggestions: ["unsupported", "suggestions", "unlimitedDaily"],
@@ -35,7 +34,7 @@
     ["games", [["collections"], ["wishlists"], ["familyLibrary"], ["downloads"]]],
     ["automation", [
       ["webTranslation"], ["newsTranslation"], ["achievements"], ["chat"], ["workflows"],
-      ["advanced", "donors"], ["backup"], ["cloud", "closed"],
+      ["advanced", "donors"], ["backup"], ["cloud", "donors"],
     ]],
     ["shopping", [
       ["gameDetails"], ["reviews"], ["history"], ["compare"], ["prediction"], ["saleDates"],

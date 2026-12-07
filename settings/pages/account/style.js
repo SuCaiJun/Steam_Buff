@@ -2614,7 +2614,8 @@
     .benefit-legend { font-size: 11px; }
     .benefit-difference { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; min-height: 26px; font-size: 12px; cursor: pointer; }
     .benefit-difference input { width: 15px; height: 15px; margin: 0; accent-color: var(--st-color-primary); }
-    .benefit-frame { overflow: clip; border: 1px solid var(--st-color-border-light); border-radius: 14px; background: var(--st-dialog-surface); }
+    /* 让绝对定位的读屏文字留在表格内，避免撑高设置中心的外层页面 */
+    .benefit-frame { position: relative; overflow: clip; border: 1px solid var(--st-color-border-light); border-radius: 14px; background: var(--st-dialog-surface); }
     .benefit-pinned { display: none; }
     .benefit-table { width: 100%; table-layout: fixed; border-spacing: 0; border-collapse: separate; font-variant-numeric: tabular-nums; }
     .benefit-group-col { width: 13%; }
