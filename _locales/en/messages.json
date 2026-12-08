@@ -1,4 +1,64 @@
 {
+  "workflow_output_microsoft_translate": {
+    "message": "Translation list"
+  },
+  "workflow_microsoft_input_invalid": {
+    "message": "Enter the source text or bind a text list"
+  },
+  "workflow_command_microsoft_translate_name": {
+    "message": "Microsoft Translate"
+  },
+  "translate_microsoft": {
+    "message": "Microsoft Translate"
+  },
+  "translate_microsoftRunning": {
+    "message": "Translating…"
+  },
+  "translate_microsoftTimeout": {
+    "message": "Microsoft Translate timed out. Try again later."
+  },
+  "translate_microsoftFailed": {
+    "message": "Microsoft Translate failed"
+  },
+  "translate_microsoftInvalidName": {
+    "message": "Microsoft Translate returned an invalid game name."
+  },
+  "achievementManager_aiTranslate": {
+    "message": "AI Translate"
+  },
+  "achievementManager_microsoft": {
+    "message": "Microsoft translation"
+  },
+  "achievementManager_microsoftDraft": {
+    "message": "Microsoft translation · Unsaved"
+  },
+  "achievementManager_translationGuide": {
+    "message": "Editing a row selects it automatically. Translations stay as drafts until you choose Save selected. Select a locked hidden achievement to reveal it."
+  },
+  "workflow_command_microsoft_translate_hint": {
+    "message": "Translate text or a list of texts and return translations in input order"
+  },
+  "workflow_microsoft_preview": {
+    "message": "The test sends the source text to Microsoft."
+  },
+  "workflow_microsoft_source_language": {
+    "message": "Source language"
+  },
+  "workflow_microsoft_auto_detect": {
+    "message": "Auto-detect"
+  },
+  "workflow_microsoft_input": {
+    "message": "Source text"
+  },
+  "workflow_microsoft_target_required": {
+    "message": "Select a valid target language for Microsoft Translate"
+  },
+  "workflow_microsoft_source_required": {
+    "message": "Select a valid source language for Microsoft Translate"
+  },
+  "workflow_microsoft_output_invalid": {
+    "message": "Save Microsoft translations to a list or any-data variable"
+  },
   "settings_account_benefits_title": {
     "message": "Donation benefits"
   },

@@ -143,10 +143,18 @@
     const rid = extra.rid || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     return new Promise((resolve, reject) => {
       let observer = null;
+      let sent = false;
+      const cancelTranslation = () => {
+        if (sent && type === "microsoft-translate") postReq({ type: "cancel-microsoft-translate", rid });
+      };
       const timer = window.setTimeout(() => {
         finish(false, { error: i18n("steam.independentName.timeout", "名称服务响应超时") });
+        cancelTranslation();
       }, timeoutMs);
-      const onAbort = () => finish(false, { error: i18n("common.cancel", "取消") });
+      const onAbort = () => {
+        finish(false, { error: i18n("common.cancel", "取消") });
+        cancelTranslation();
+      };
       function finish(ok, payload) {
         window.clearTimeout(timer);
         observer?.disconnect();
@@ -184,6 +192,7 @@
       if (signal?.aborted) { onAbort(); return; }
       signal?.addEventListener("abort", onAbort, { once: true });
       postReq({ type, rid, ...extra });
+      sent = true;
     });
   }
 
@@ -1441,7 +1450,7 @@
       const action = key => `<button class="st-lin-btn" type="button" data-lin-bulk-action="${key}" disabled>${esc(bulkText(key))}</button>`;
       const group = (key,contents) => window.SteamBuff.nameBatch.actionGroupsHtml([[key,contents]],esc,i18n);
       return group("add", ["name", "sort", "aliases", "mnemonic", "pinyin"].map(action).join(""))
-        + group("generate", `<button class="st-lin-btn" type="button" data-lin-reference-many disabled>${esc(i18n("steam.independentName.fetchCommunity", "获取社区名称"))}</button><button class="st-lin-btn" type="button" data-lin-ai-many disabled>${esc(i18n("steam.libraryCustomName.aiGenerate", "AI生成"))}</button>` + ["generate-mnemonic", "generate-pinyin"].map(action).join(""))
+        + group("generate", `<button class="st-lin-btn" type="button" data-lin-ai-many disabled>${esc(i18n("steam.libraryCustomName.aiGenerate", "AI生成"))}</button><button class="st-lin-btn" type="button" data-lin-microsoft-many disabled>${esc(i18n("translate.microsoft", "微软翻译"))}</button><button class="st-lin-btn" type="button" data-lin-reference-many disabled>${esc(i18n("steam.independentName.fetchCommunity", "获取社区名称"))}</button>` + ["generate-mnemonic", "generate-pinyin"].map(action).join(""))
         + group("clear", ["clear-name", "clear-aliases", "clear-mnemonic", "clear-pinyin"].map(action).join(""))
         + group("selection", `<button class="st-lin-btn" type="button" data-lin-selection="all">${esc(i18n("steam.independentName.selectAll", "全选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="invert">${esc(i18n("steam.independentName.invertSelection", "反选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="clear">${esc(bulkText("cancelSelection"))}</button>`)
         + group("other", `<button class="st-lin-btn" type="button" data-lin-import>${esc(i18n("steam.independentName.import", "导入"))}</button><button class="st-lin-btn" type="button" data-lin-export disabled>${esc(i18n("steam.independentName.export", "导出"))}</button>`);
@@ -1864,6 +1873,7 @@
       reference.disabled = locked || state.batchSaving || !state.selected.size;
       reference.textContent = state.nameRun?.rid ? i18n("steam.independentName.fetchingCommunity", "正在获取社区名称...") : i18n("steam.independentName.fetchCommunity", "获取社区名称");
       modal.querySelector("[data-lin-ai-many]").disabled = reference.disabled;
+      modal.querySelector("[data-lin-microsoft-many]").disabled = reference.disabled;
       for (const control of modal.querySelectorAll("[data-lin-selection], [data-lin-select], [data-lin-search], [data-lin-filter-open], [data-lin-filter-add], [data-lin-import]")) control.disabled = locked;
       modal.querySelector("[data-lin-actions-toggle]").disabled = locked || state.batchSaving;
       for (const control of modal.querySelectorAll("[data-lin-bulk-action]")) {
@@ -2708,7 +2718,7 @@
       }
     }
 
-    async function generateBatchNames() {
+    async function generateBatchNames(microsoft = false) {
       if (!state.selected.size || state.nameRun || state.batchSaving || state.busy) return;
       const valid = captureBatchAccess();
       if (!valid()) { endBatchAccess(); return; }
@@ -2722,19 +2732,26 @@
         const draft = draftOf(appid);
         return { appid, official: text(state.rowsByAppid.get(appid)?.official_name), before: { ...draft, aliases: draft.aliases.slice() } };
       });
-      const run = { controller: new AbortController(), operationId: `batch-name-ai-${Date.now()}` };
+      const run = { controller: new AbortController(), operationId: `batch-name-${microsoft ? "microsoft" : "ai"}-${Date.now()}` };
       state.nameRun = run;
       state.nameProgress?.close();
       refreshBatchSave();
       const isCurrent = () => state.started && state.nameRun === run;
       try {
-        const task = window.SteamBuff.nameBatch.runAiNames(batchDocument().body, i18n, run, targets, {
-          isCurrent, log,
+        let to;
+        const task = window.SteamBuff.nameBatch.runGeneratedNames(batchDocument().body, i18n, run, targets, {
+          isCurrent, log, microsoft,
           restoreFocus: () => state.batchElement?.querySelector("[data-lin-actions-toggle]")?.focus({ preventScroll: true }),
-          async generate({ appid, official }, accessRevision) {
+          async generate(batch, accessRevision) {
             if (!valid()) throw new Error(accessMessage());
+            if (microsoft) {
+              const { data } = await request("microsoft-translate", { names: batch.map(target => target.official), to, accessRevision, operationId: run.operationId }, 30000, run.controller.signal);
+              to = data.to;
+              return data.names;
+            }
+            const [{ appid, official }] = batch;
             const result = await request("ai-generate", { appid, name: official, accessRevision, operationId: run.operationId }, 30000, run.controller.signal);
-            return result.name;
+            return [result.name];
           },
           apply({ appid, official, before }, name) {
             if (!valid()) throw new Error(accessMessage());
@@ -2753,7 +2770,7 @@
         if (!isCurrent()) return;
         run.progress?.close();
         resultNotice(error.message);
-        log.error("name-batch-ai-failed", "批量名称生成未完成", { error, operationId: run.operationId });
+        log.error("name-batch-generation-failed", "批量名称生成未完成", { error, operationId: run.operationId });
       } finally {
         if (isCurrent()) {
           state.nameRun = null;
@@ -3252,11 +3269,11 @@
         fetchSelectedCommunity(state.batchElement.querySelector("[data-lin-actions-toggle]"));
         return;
       }
-      const ai = target.closest("[data-lin-ai-many]");
-      if (ai) {
-        if (ai.disabled) return;
+      const generate = target.closest("[data-lin-ai-many], [data-lin-microsoft-many]");
+      if (generate) {
+        if (generate.disabled) return;
         closeActionsMenu();
-        void generateBatchNames();
+        void generateBatchNames(generate.hasAttribute("data-lin-microsoft-many"));
         return;
       }
       const panel = event.target.closest("[data-lin-batch-readings]");

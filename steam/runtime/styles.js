@@ -978,8 +978,9 @@
         flex: none;
         align-self: auto;
         justify-content: center;
+        flex-wrap: wrap;
         width: max-content;
-        max-width: min(500px, calc(100vw - 24px));
+        max-width: min(500px, calc(100vw - 24px), var(--st-lcn-bar-area-width));
         margin: 0;
         padding: 0;
         background: transparent;

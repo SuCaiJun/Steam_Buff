@@ -109,9 +109,9 @@
         const picked = matchesPage.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id) || a.store.localeCompare(b.store))
           .slice(offset, offset + size);
         const rows = await Promise.all(picked.map(row => cloudRequest(tx.objectStore(row.store).get([appId, row.id]))));
-        const data = rows.map(({ id, language, sourceTitle, sourceDescription, translatedTitle, translatedDescription, updatedAt, origin }, index) =>
+        const data = rows.map(({ id, language, sourceTitle, sourceDescription, translatedTitle, translatedDescription, updatedAt, origin, provider }, index) =>
           ({ kind: picked[index].store === GROUP_STORE ? "group" : "achievement", id, language, sourceTitle,
-            sourceDescription, translatedTitle, translatedDescription, updatedAt, origin }));
+            sourceDescription, translatedTitle, translatedDescription, updatedAt, origin, ...(provider && { provider }) }));
         return { total: matchesPage.length, data };
       }
       const entries = [...games.values()].filter(game => game.matches).sort((a, b) => b.updatedAt - a.updatedAt || a.appId - b.appId);
@@ -172,6 +172,8 @@
         if (revision !== row.expectedRevision) { conflicts.push(row.id); continue; }
         const now = Date.now();
         const record = { version: 1, appId, language, id: row.id, sourceTitle: row.title, sourceDescription: row.description, translatedTitle: row.translatedTitle, translatedDescription: row.translatedDescription, origin: row.origin, revision: revision + 1, createdAt: prior?.createdAt || now, updatedAt: now };
+        // 旧版通过 origin 读取机器译文，provider 是可选来源标记
+        if (row.provider) record.provider = row.provider;
         // 保留递增修订的清除记录，防止其他窗口的旧保存复活已清除译文。
         if (row.clear) record.cleared = true;
         store.put(record);
@@ -278,7 +280,8 @@
               store.put({ ...row, revision: Math.max(prior?.revision ?? 0, row.revision) + 1 });
           }
           for (const [id, prior] of rows) if (!keep.has(id) && !prior.cleared) {
-            store.put({ ...prior, cleared: true, origin: "manual", translatedTitle: "", translatedDescription: "",
+            const { provider: _provider, ...cleared } = prior;
+            store.put({ ...cleared, cleared: true, origin: "manual", translatedTitle: "", translatedDescription: "",
               revision: prior.revision + 1, updatedAt: Date.now() });
           }
         }
@@ -326,6 +329,15 @@
     request.signal?.throwIfAborted();
     const items = model.batch(request.items);
     if (entityKind === "group") groupItems(items);
+    if (request.provider === "microsoft") {
+      const translated = await root.STMicrosoftTranslate.translate(items.flatMap(item => [item.title, item.description]),
+        { from: "auto", to: language, signal: request.signal });
+      return { items: model.saveEntries(items.map((item, index) => ({
+        ...item, translatedTitle: translated[index * 2], translatedDescription: translated[index * 2 + 1],
+        origin: "ai", provider: "microsoft", expectedRevision: 0,
+      }))) };
+    }
+    if (request.provider !== undefined) throw new TypeError("成就翻译服务无效");
     const gameName = request.gameName;
     if (typeof gameName !== "string" || gameName.length > 1000) throw new TypeError("游戏名称格式无效");
     const response = await complete({

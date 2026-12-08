@@ -1,4 +1,64 @@
 {
+  "workflow_output_microsoft_translate": {
+    "message": "译文列表"
+  },
+  "workflow_microsoft_input_invalid": {
+    "message": "请填写微软翻译的原文或绑定文本列表"
+  },
+  "workflow_command_microsoft_translate_name": {
+    "message": "微软翻译"
+  },
+  "translate_microsoft": {
+    "message": "微软翻译"
+  },
+  "translate_microsoftRunning": {
+    "message": "翻译中…"
+  },
+  "translate_microsoftTimeout": {
+    "message": "微软翻译超时，请稍后重试。"
+  },
+  "translate_microsoftFailed": {
+    "message": "微软翻译失败"
+  },
+  "translate_microsoftInvalidName": {
+    "message": "微软翻译未返回有效的游戏名称。"
+  },
+  "achievementManager_aiTranslate": {
+    "message": "AI翻译"
+  },
+  "achievementManager_microsoft": {
+    "message": "微软译文"
+  },
+  "achievementManager_microsoftDraft": {
+    "message": "微软译文 · 尚未保存"
+  },
+  "achievementManager_translationGuide": {
+    "message": "手动编辑后自动勾选。翻译生成草稿，点击保存选中才生效。未解锁的隐藏成就可点击查看。"
+  },
+  "workflow_command_microsoft_translate_hint": {
+    "message": "翻译文本或文本列表，按原顺序返回译文"
+  },
+  "workflow_microsoft_preview": {
+    "message": "试运行会向微软发送待翻译文本。"
+  },
+  "workflow_microsoft_source_language": {
+    "message": "源语言"
+  },
+  "workflow_microsoft_auto_detect": {
+    "message": "自动识别"
+  },
+  "workflow_microsoft_input": {
+    "message": "原文"
+  },
+  "workflow_microsoft_target_required": {
+    "message": "请选择有效的微软翻译目标语言"
+  },
+  "workflow_microsoft_source_required": {
+    "message": "请选择有效的微软翻译源语言"
+  },
+  "workflow_microsoft_output_invalid": {
+    "message": "微软译文需要保存到列表或任意数据变量"
+  },
   "settings_account_benefits_title": {
     "message": "捐赠权益"
   },

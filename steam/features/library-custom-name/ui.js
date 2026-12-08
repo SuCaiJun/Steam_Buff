@@ -199,6 +199,7 @@
       "data-lcn-name",
       "data-lcn-progress",
       "data-lcn-one",
+      "data-lcn-microsoft",
     ];
     for (const name of attrs) {
       if (element.hasAttribute?.(name)) {
@@ -830,17 +831,30 @@
     const msg = { script: ID, side: "page", type, rid: id, ...data };
     return new Promise((resolve, reject) => {
       let timer = 0;
+      let sent = false;
       const cleanup = () => { qpend.delete(id); window.clearTimeout(timer); options.signal?.removeEventListener("abort", abort); };
       const pending = { resolve(value) { cleanup(); resolve(value); }, reject(error) { cleanup(); reject(error); }, timer: 0 };
-      function abort() { pending.reject(new DOMException("名称请求已取消", "AbortError")); }
-      timer = window.setTimeout(() => pending.reject(new Error(type === "ai-generate"
-        ? i18n("steam.libraryCustomName.aiTimeout", "AI生成超时，请稍后重试。")
-        : i18n("steam.libraryCustomName.cloudApiTimeout", "社区名称接口没有响应"))), options.timeoutMs ?? RESP_MS);
+      function cancelTranslation() {
+        if (sent && type === "microsoft-translate") {
+          document.documentElement.setAttribute(REQ_ATTR, JSON.stringify({ ...msg, names: undefined, type: "cancel-microsoft-translate" }));
+        }
+      }
+      function abort() {
+        pending.reject(new DOMException("名称请求已取消", "AbortError"));
+        cancelTranslation();
+      }
+      timer = window.setTimeout(() => {
+        const message = type === "microsoft-translate" ? i18n("translate.microsoftTimeout", "微软翻译超时，请稍后重试。")
+          : type === "ai-generate" ? i18n("steam.libraryCustomName.aiTimeout", "AI生成超时，请稍后重试。")
+          : i18n("steam.libraryCustomName.cloudApiTimeout", "社区名称接口没有响应");
+        pending.reject(new Error(message));
+        cancelTranslation();
+      }, options.timeoutMs ?? RESP_MS);
       pending.timer = timer;
       qpend.set(id, pending);
       options.signal?.addEventListener("abort", abort, { once: true });
       if (options.signal?.aborted) { abort(); return; }
-      try { document.documentElement.setAttribute(REQ_ATTR, JSON.stringify(msg)); }
+      try { document.documentElement.setAttribute(REQ_ATTR, JSON.stringify(msg)); sent = true; }
       catch (error) { pending.reject(error); }
     });
   }
@@ -932,7 +946,7 @@
       data = {};
     }
     if (data.script !== ID || data.side !== "content"
-        || !["query-result", "community-result", "ai-generate-result", "open-account-result", "table-settings-get-result", "table-settings-save-result"].includes(data.type)) {
+        || !["query-result", "community-result", "ai-generate-result", "microsoft-translate-result", "open-account-result", "table-settings-get-result", "table-settings-save-result"].includes(data.type)) {
       return;
     }
     const wait = qpend.get(data.rid);
@@ -943,7 +957,8 @@
     qpend.delete(data.rid);
     if (data.ok === false) {
       const error = new Error(data.error || i18n("common.queryFailed", "查询失败"));
-      error.code = data.type === "ai-generate-result" && data.invalidName === true ? "AI_GAME_NAME_INVALID" : Number(data.code) || 0;
+      error.code = data.type === "microsoft-translate-result" ? data.code :
+        data.type === "ai-generate-result" && data.invalidName === true ? "AI_GAME_NAME_INVALID" : Number(data.code) || 0;
       wait.reject(error);
     } else {
       wait.resolve(data.data || {});
@@ -1082,9 +1097,13 @@
     }
     bar.classList.add(BAR_FIXED);
     bar.hidden = false;
+    const pad = 8;
+    const maxWidth = `${Math.floor(area.rect.width - 2 * pad)}px`;
+    if (bar.style.getPropertyValue("--st-lcn-bar-area-width") !== maxWidth) {
+      bar.style.setProperty("--st-lcn-bar-area-width", maxWidth);
+    }
     const barWidth = Math.max(220, Math.ceil(bar.offsetWidth || 0));
     const barHeight = Math.max(38, Math.ceil(bar.offsetHeight || 0));
-    const pad = 8;
     const leftMin = area.rect.left + pad;
     const leftMax = Math.max(leftMin, area.rect.right - barWidth - pad);
     const topMin = area.rect.top + pad;
@@ -2091,13 +2110,20 @@
 
   function setOneBusy(on) {
     s.oneBusy = !!on;
-    const btn = document.querySelector(`#${BAR} [data-lcn-one]`);
-    if (btn) {
-      btn.disabled = !!on;
-      btn.title = i18n("steam.libraryCustomName.aiGenerate", "AI生成");
-      btn.setAttribute("aria-busy", String(!!on));
-      btn.textContent = on ? i18n("steam.libraryCustomName.aiGenerating", "生成中...") : i18n("steam.libraryCustomName.aiGenerate", "AI生成");
+    const bar = document.getElementById(BAR);
+    for (const button of bar?.querySelectorAll("[data-lcn-one], [data-lcn-microsoft]") ?? []) {
+      const microsoft = button.hasAttribute("data-lcn-microsoft");
+      const active = !!on && microsoft === s.aiRun?.microsoft;
+      const label = microsoft ? i18n("translate.microsoft", "微软翻译") : i18n("steam.libraryCustomName.aiGenerate", "AI生成");
+      button.disabled = !!on;
+      button.title = label;
+      button.setAttribute("aria-busy", String(active));
+      button.textContent = active ? nameGenerating(microsoft) : label;
     }
+  }
+
+  function nameGenerating(microsoft) {
+    return microsoft ? i18n("translate.microsoftRunning", "翻译中…") : i18n("steam.libraryCustomName.aiGenerating", "生成中...");
   }
 
   function setSingleMnemonicBusy(on) {
@@ -2263,25 +2289,27 @@
   }
 
   // 一次生成绑定当前属性输入框和 scope；取消或切换页面后丢弃结果，只有仍未被改动的输入才提交保存。
-  async function generateOneName() {
+  async function generateOneName(microsoft = false) {
     if (s.aiRun || !s.started) return;
+    const heading = microsoft ? i18n("translate.microsoft", "微软翻译") : i18n("steam.libraryCustomName.aiGenerate", "AI生成");
+    const failure = microsoft ? i18n("translate.microsoftFailed", "微软翻译失败") : i18n("steam.libraryCustomName.aiFailed", "AI生成失败");
     const input = sortInput(), appid = propertyAppid(input);
-    if (!input || !appid) { oneFail(new Error(i18n("steam.libraryCustomName.appidMissing", "未识别当前游戏 AppID")), i18n("steam.libraryCustomName.aiFailed", "AI生成失败")); return; }
-    const run = { input, appid, scope: s.scope, baseline: String(input.value), id: "ai-sort-" + rid(), controller: new AbortController(), started: performance.now() };
+    if (!input || !appid) { oneFail(new Error(i18n("steam.libraryCustomName.appidMissing", "未识别当前游戏 AppID")), failure); return; }
+    const run = { input, appid, microsoft, scope: s.scope, baseline: String(input.value), id: (microsoft ? "microsoft-sort-" : "ai-sort-") + rid(), controller: new AbortController(), started: performance.now() };
     s.aiRun = run; setOneBusy(true);
     const current = () => s.started && !s.stopping && s.aiRun === run && s.scope === run.scope && !run.controller.signal.aborted
       && input.isConnected && sortInput() === input && propertyAppid(input) === appid;
     const unchanged = () => {
       if (!current()) return false;
       if (String(input.value) === run.baseline) return true;
-      oneBox(i18n("steam.libraryCustomName.aiGenerate", "AI生成"), i18n("steam.libraryCustomName.aiInputChanged", "当前名称已变化，已保留你的修改，请重新生成。"), true);
+      oneBox(heading, i18n("steam.libraryCustomName.aiInputChanged", "当前名称已变化，已保留你的修改，请重新生成。"), true);
       return false;
     };
     try {
       ensureOn();
       if (text(run.baseline) && !(await oneConfirm(i18n("steam.libraryCustomName.overwritePrompt", "当前操作会覆盖当前自定义排序名称，是否继续？")))) return;
       if (!unchanged()) return;
-      oneBox(i18n("steam.libraryCustomName.aiGenerate", "AI生成"), i18n("steam.libraryCustomName.aiGenerating", "生成中..."), false);
+      oneBox(heading, nameGenerating(microsoft), false);
       const result = await backend("current-app", { appid });
       if (!unchanged()) return;
       if (result.app?.appid !== appid || typeof result.app.official_name !== "string" || !result.app.official_name.trim()) {
@@ -2293,24 +2321,31 @@
       if (!text(run.baseline) && result.app.current_custom_name.trim()) {
         if (!(await oneConfirm(i18n("steam.libraryCustomName.overwritePrompt", "当前操作会覆盖当前自定义排序名称，是否继续？")))) return;
         if (!unchanged()) return;
-        oneBox(i18n("steam.libraryCustomName.aiGenerate", "AI生成"), i18n("steam.libraryCustomName.aiGenerating", "生成中..."), false);
+        oneBox(heading, nameGenerating(microsoft), false);
       }
-      log.info("library-custom-name-ai-started", "Steam 排序名称 AI 生成已开始", { appid, operationId: run.id, requestId: run.id });
-      const generated = await contentReq("ai-generate", { appid, name: result.app.official_name, operationId: run.id }, { requestId: run.id, timeoutMs: 30000, signal: run.controller.signal });
+      const action = microsoft ? "microsoft-translate" : "ai-generate";
+      const data = microsoft ? { names: [result.app.official_name] } : { appid, name: result.app.official_name };
+      log.info(microsoft ? "library-custom-name-microsoft-started" : "library-custom-name-ai-started",
+        microsoft ? "Steam 排序名称微软翻译已开始" : "Steam 排序名称 AI 生成已开始", { appid, operationId: run.id, requestId: run.id });
+      const generated = await contentReq(action, { ...data, operationId: run.id }, { requestId: run.id, timeoutMs: 30000, signal: run.controller.signal });
+      const translated = microsoft ? generated.names?.[0] : generated.name;
       if (!unchanged()) return;
-      if (typeof generated.name !== "string" || !generated.name.trim() || generated.name.trim().length > 200 || /[\r\n]/.test(generated.name.trim())) {
-        throw new TypeError(i18n("steam.independentName.aiInvalidName", "AI 未返回有效的单个游戏名称，请重试。"));
+      if (typeof translated !== "string" || !translated.trim() || translated.trim().length > 200 || /[\r\n]/.test(translated.trim())) {
+        throw new TypeError(microsoft ? i18n("translate.microsoftInvalidName", "微软翻译未返回有效的游戏名称。")
+          : i18n("steam.independentName.aiInvalidName", "AI 未返回有效的单个游戏名称，请重试。"));
       }
       ensureOn();
-      const name = generated.name.trim();
+      const name = translated.trim();
       await backend("save-one", { appid, name });
       if (!current()) return;
       if (String(input.value) === run.baseline || String(input.value) === name) setNative(input, name);
       closeOne();
-      log.info("library-custom-name-ai-saved", "AI 名称已保存至 Steam 自定义排序名称", { appid, operationId: run.id, requestId: run.id, durationMs: Math.round(performance.now() - run.started) });
+      log.info(microsoft ? "library-custom-name-microsoft-saved" : "library-custom-name-ai-saved",
+        microsoft ? "微软译文已保存至 Steam 自定义排序名称" : "AI 名称已保存至 Steam 自定义排序名称",
+        { appid, operationId: run.id, requestId: run.id, durationMs: Math.round(performance.now() - run.started) });
     } catch (error) {
       if (!current()) return;
-      oneFail(error, i18n("steam.libraryCustomName.aiFailed", "AI生成失败"), { operationId: run.id, requestId: run.id, phase: "ai-generate" });
+      oneFail(error, failure, { operationId: run.id, requestId: run.id, phase: microsoft ? "microsoft-translate" : "ai-generate" });
     } finally {
       if (s.aiRun === run) {
         if (!current()) closeOne();
@@ -2363,6 +2398,7 @@
     bar.addEventListener("click", onBarClick);
     setTrustedTemplate(bar, `
       <button class="st-lcn-btn" type="button" data-lcn-one aria-busy="${!!s.oneBusy}" title="${attr(i18n("steam.libraryCustomName.aiGenerate", "AI生成"))}" ${s.oneBusy ? "disabled" : ""}>${esc(i18n("steam.libraryCustomName.aiGenerate", "AI生成"))}</button>
+      <button class="st-lcn-btn" type="button" data-lcn-microsoft ${s.oneBusy ? "disabled" : ""}>${esc(i18n("translate.microsoft", "微软翻译"))}</button>
       <button class="st-lcn-btn" type="button" data-lcn-generate-mnemonic ${s.singleMnemonicBusy ? "disabled" : ""}>${esc(s.singleMnemonicBusy
         ? i18n("steam.libraryCustomName.generatingSingleMnemonic", "生成中...")
         : i18n("steam.libraryCustomName.generateSingleMnemonic", "生成助记符"))}</button>
@@ -2374,7 +2410,7 @@
   }
 
   function onBarClick(event) {
-    const one = event.target.closest?.("[data-lcn-one]");
+    const one = event.target.closest?.("[data-lcn-one], [data-lcn-microsoft]");
     const batchBtn = event.target.closest?.("[data-lcn-batch]");
     const mnemonicBtn = event.target.closest?.("[data-lcn-generate-mnemonic]");
     if (!one && !batchBtn && !mnemonicBtn) {
@@ -2384,7 +2420,7 @@
     event.preventDefault();
     event.stopPropagation();
     if (one) {
-      void generateOneName();
+      void generateOneName(one.hasAttribute("data-lcn-microsoft"));
       return;
     }
     if (mnemonicBtn) {

@@ -110,27 +110,38 @@
     return rows.map((item, index) => {
       const entry = entries[index];
       if (!["manual", "ai"].includes(entry.origin) || !Number.isSafeInteger(entry.expectedRevision) || entry.expectedRevision < 0) throw new TypeError("成就译文来源或修订号无效");
+      if (entry.provider !== undefined && (entry.provider !== "microsoft" || entry.origin !== "ai")) throw new TypeError("成就译文服务无效");
       if (entry.clear === true) {
         if (entry.origin !== "manual") throw new TypeError("只有用户保存操作可以清除译文");
         return { ...item, translatedTitle: "", translatedDescription: "", clear: true, origin: "manual", expectedRevision: entry.expectedRevision };
       }
-      return { ...item, translatedTitle: text(entry.translatedTitle, 2000, "译文名称"), translatedDescription: text(entry.translatedDescription, 24000, "译文说明", !item.description), origin: entry.origin, expectedRevision: entry.expectedRevision };
+      return { ...item, translatedTitle: text(entry.translatedTitle, 2000, "译文名称"), translatedDescription: text(entry.translatedDescription, 24000, "译文说明", !item.description), origin: entry.origin, expectedRevision: entry.expectedRevision,
+        ...(entry.provider && { provider: entry.provider }) };
     });
   }
   function records(rows, appId, language) {
     scope(appId, language);
     if (!Array.isArray(rows) || rows.length > 20000) throw new Error("成就译文库结构无效");
     const ids = new Set();
-    for (const row of rows) {
+    let normalized = rows;
+    for (const [index, row] of rows.entries()) {
       if (row?.version !== 1 || row.appId !== appId || !Number.isSafeInteger(row.revision) || row.revision < 1 || ids.has(row.id)) throw new Error("成就译文库记录版本或范围无效");
       // 记录语言只描述最近保存使用的目标语言；不同请求语言共用同一份内容和修订号
       scope(row.appId, row.language);
       if (row.cleared !== undefined && typeof row.cleared !== "boolean") throw new Error("译文清除状态无效");
       if (row.cleared === true && (row.translatedTitle !== "" || row.translatedDescription !== "")) throw new Error("已清除的译文记录仍包含内容");
-      saveEntries([{ id: row.id, title: row.sourceTitle, description: row.sourceDescription, translatedTitle: row.translatedTitle, translatedDescription: row.translatedDescription, origin: row.origin, expectedRevision: row.revision, clear: row.cleared === true }]);
+      let record = row;
+      // 旧客户端同步清除译文时展开原记录，可能留下新版的来源标记
+      if (row.cleared === true && row.origin === "manual" && row.provider === "microsoft") {
+        const { provider: _provider, ...cleared } = row;
+        record = cleared;
+        if (normalized === rows) normalized = rows.slice();
+        normalized[index] = record;
+      }
+      saveEntries([{ id: record.id, title: record.sourceTitle, description: record.sourceDescription, translatedTitle: record.translatedTitle, translatedDescription: record.translatedDescription, origin: record.origin, provider: record.provider, expectedRevision: record.revision, clear: record.cleared === true }]);
       ids.add(row.id);
     }
-    return rows;
+    return normalized;
   }
   function systemPrompt(language, entityKind = "achievement") {
     return [

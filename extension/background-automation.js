@@ -1495,6 +1495,12 @@
   }
 
   async function runQuery(node, state, signal, tool, checkpoint, beforeSend, expectedSteamId, accountChat, jobId) {
+    if (node.action === flow.microsoft.id) {
+      const args = Object.fromEntries(flow.microsoft.fields.map(field => [field.key, flow.read(node[field.key], state)]));
+      root.STWorkflowData.validateArguments(flow.microsoft, args);
+      const texts = flow.microsoftTexts(args.texts);
+      return root.STMicrosoftTranslate.translate(texts, { from: args.from, to: args.to, signal, beforeBatch: beforeSend });
+    }
     if (!isToolQuery(node)) return runHttp(node, state, signal, tool, checkpoint, beforeSend, accountChat?.scope);
     try {
       if (beforeSend) await beforeSend();
@@ -1540,7 +1546,7 @@
   async function hostStep(job, node) {
     checkReset();
     const http = node.action === "http-request";
-    const query = http || isToolQuery(node);
+    const query = http || node.action === flow.microsoft.id || isToolQuery(node);
     const currentFlow = execution(job).flow;
     if (http || node.action === "script") await requireWorkflowPermission(node);
     if (query) await flow.evaluateValues(flow.inputs(node), currentFlow, request => expressionValues(job, request));
@@ -1570,7 +1576,8 @@
       const frames = stepsIn(current), active = execution(current), state = active.flow;
       const inTool = frames.some(frame => !libraryFrameType(frame));
       if (query || frames.length) guardFrames(await guard(current), current);
-      const checkChildren = frames.length ? async () => {
+      const checkChildren = frames.length || node.action === flow.microsoft.id ? async () => {
+        if (node.action === flow.microsoft.id) checkRunTime(current);
         guardFrames(await guard(current), current);
         controller.signal.throwIfAborted();
       } : undefined;
@@ -1637,7 +1644,12 @@
     if (instruction && root.STAI.storeTool(root.STAI.PROVIDER_TOOL_IDS[instruction.provider])?.commerce) return null;
     const kind = node ? instruction?.chatAccess : "steam-read";
     if (!asksForToolAccess(mode, kind)) return null;
-    if (kind === "network") return { key: kind + ":" + node.method + ":" + node.origin, kind, method: node.method, origin: node.origin };
+    if (kind === "network") {
+      const microsoft = node.action === flow.microsoft.id;
+      const method = microsoft ? "POST" : node.method;
+      const origin = microsoft ? new URL(root.STConfig.urls.microsoftTranslate).origin : node.origin;
+      return { key: kind + ":" + method + ":" + origin, kind, method, origin };
+    }
     if (kind === "script") {
       const key = kind + ":" + workflow.id + ":" + node.id;
       if (!describe) return { key };
@@ -2007,7 +2019,8 @@
           check();
           value = await runScriptOrReading(node, state, id, signal, options.network);
           options.checkWrite?.();
-        } else if (node.action === "http-request" || isToolQuery(node)) {
+        } else if (node.action === "http-request" || node.action === flow.microsoft.id || isToolQuery(node)) {
+          if (node.action === flow.microsoft.id && !confirmNetwork) throw httpError("请确认试运行将向微软发送待翻译文本");
           if (node.action === "http-request") {
             if (!confirmNetwork) throw httpError("请确认试运行将发送真实 HTTP 请求");
             await requireWorkflowPermission(node);
@@ -2427,7 +2440,7 @@
                   current.entries.push({ at: Date.now(), ...location, level: node.level, text: typeof value === "string" ? value : JSON.stringify(value) });
                   return completeActive(current, node, { status: "success" });
                 });
-              } else if (node.action === "script" || node.action === "http-request" || isToolQuery(node) || root.STWorkflowData.readingActions.includes(node.action)) job = await hostStep(job, node);
+              } else if (node.action === "script" || node.action === "http-request" || node.action === flow.microsoft.id || isToolQuery(node) || root.STWorkflowData.readingActions.includes(node.action)) job = await hostStep(job, node);
               else if (node.action === "notify") job = await runNotice(job, node);
               else if (node.action === "ai-call") job = await generateStep(job, node, bundle);
               else if (node.action === "tool-call") job = await runAiTool(job, node);
@@ -2583,7 +2596,7 @@
   const previewSteamRead = node => !!flow.effects[node.action]?.gameField ||
     ["steam-collections", "steam-translations", "steam-achievements"].includes(node.action);
   const previewAction = node => previewSteamRead(node) || isToolQuery(node) || Object.hasOwn(root.STWorkflowData.byId, node.action) ||
-    ["script", "http-request", "library-call", "tool-call", "log", "wait", "stop", "break", "continue", "raise", "comment"].includes(node.action);
+    ["script", "http-request", flow.microsoft.id, "library-call", "tool-call", "log", "wait", "stop", "break", "continue", "raise", "comment"].includes(node.action);
   async function readPreviewSteam(node, state, binding, { signal, approvedOwner, checkFrame, workflow } = {}) {
     const { game_names, writable_collections, achievement_sources } = root.STAI.PROVIDER_TOOL_IDS;
     if (approvedOwner && [game_names, writable_collections, achievement_sources].includes(state.providerId)) {
@@ -2708,14 +2721,14 @@
                 else if (node.action === "script" || root.STWorkflowData.readingActions.includes(node.action)) {
                   if (node.action === "script") await requireWorkflowPermission(node);
                   check(); value = await runScriptOrReading(node, state, id, signal, node.action === "script" ? network : undefined);
-                } else if (node.action === "http-request" || isToolQuery(node)) {
+                } else if (node.action === "http-request" || node.action === flow.microsoft.id || isToolQuery(node)) {
                   if (node.action === "http-request") {
                     await requireWorkflowPermission(node);
                     if (request.confirmNetwork !== true) throw httpError("请确认试运行将发送真实 HTTP 请求");
                   }
                   await flow.evaluateValues(flow.inputs(node), state, evaluate);
-                  check(); value = isToolQuery(node) ? await runQuery(node, state, signal) :
-                    await runHttp(node, state, signal, null, writes.checkpoint, verifyAccount);
+                  if (node.action === flow.microsoft.id && request.confirmNetwork !== true) throw httpError("请确认试运行将向微软发送待翻译文本");
+                  check(); value = await runQuery(node, state, signal, null, writes.checkpoint, isToolQuery(node) ? undefined : verifyAccount);
                 } else throw new TypeError("未登记的草稿试运行指令");
               }
               check(); ensureAccount();
@@ -3804,7 +3817,8 @@
             if (effect?.gameField) {
               output = await readPreviewSteam(node, state, undefined, { signal: controller.signal });
               flow.complete(workflow, state, node, output);
-            } else if (node.action === "http-request" || isToolQuery(node)) {
+            } else if (node.action === "http-request" || node.action === flow.microsoft.id || isToolQuery(node)) {
+              if (node.action === flow.microsoft.id && request.confirmNetwork !== true) throw httpError("请确认试运行将向微软发送待翻译文本");
               output = await runQuery(node, state, controller.signal,
                 flow.isToolId(workflow.id) || flow.isLibraryId(workflow.id) ? workflow : null, writes.checkpoint);
               flow.complete(workflow, state, node, output);

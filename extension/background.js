@@ -35,6 +35,7 @@
   importScripts(chrome.runtime.getURL("shared/i18n.js"));
   importScripts(chrome.runtime.getURL("shared/settings-bus.js"));
   importScripts(chrome.runtime.getURL("shared/utils/network-request.js"));
+  importScripts(chrome.runtime.getURL("translate/microsoft.js"));
   importScripts(chrome.runtime.getURL("shared/utils/steam-protobuf.js"));
   importScripts(chrome.runtime.getURL("extension/background-cart.js"));
   importScripts(chrome.runtime.getURL("shared/lifecycle-prompt-contract.js"));
@@ -4087,7 +4088,24 @@
     globalThis.STBackgroundUserNamesSync.handleMessage(request, sendResponse);
   }
 
-  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS"]);
+  async function microsoftNameTranslation(request, sender, respond) {
+    if (sender.id !== chrome.runtime.id || !isSteamRuntimeSender(sender)) throw new Error("游戏名称翻译只允许 Steam 客户端访问");
+    try {
+      const to = request.to ?? (await globalThis.STSettings.storage.getTranslate()).to;
+      const texts = await globalThis.STMicrosoftTranslate.translate(request.texts, { from: "auto", to, signal: request.signal });
+      respond({ success: true, texts, to });
+    } catch (error) {
+      if (!request.signal?.aborted) {
+        globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "translate",
+          event: "microsoft-name-translation-failed", message: "游戏名称微软翻译失败",
+          requestId: request.requestId, operationId: request.operationId });
+      }
+      const detail = error.message;
+      respond({ success: false, error: detail, code: error.code, status: error.status });
+    }
+  }
+
+  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS", "MICROSOFT_NAME_TRANSLATIONS"]);
   const networkRequests = new Map();
 
   function networkRequestKey(request, sender, type = request.type) {
@@ -4298,6 +4316,7 @@
     AI_TRANSLATE_CACHE_GET: cacheGet,
     AI_TRANSLATE_CACHE_SET: cacheSet,
     ACHIEVEMENT_TRANSLATIONS: networkRoute(achievementTranslations),
+    MICROSOFT_NAME_TRANSLATIONS: networkRoute(microsoftNameTranslation),
     MESSAGE_CENTER: messageCenter,
     AUTOMATION: automationRoute,
     [ONBOARDING_OPEN_LOCAL_MESSAGE]: openOnboardingLocalPage,

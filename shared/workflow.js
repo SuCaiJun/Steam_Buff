@@ -87,6 +87,20 @@
     hint: "向已授权的站点发送请求并保存响应", outputType: "object", outputName: "HTTP 响应", fields: [
     data.field("url", "URL"), data.field("headers", "请求头", "object", {}), data.field("body", "请求体", "any", ""),
   ] });
+  const translationLanguages = root.STConfig.translationLanguages.map(([id, label]) => [id, label]);
+  const microsoft = Object.freeze({ id: "microsoft-translate", name: "微软翻译", category: "网络", icon: "language", order: 20,
+    chatAccess: "network", hint: "翻译文本或文本列表，按原顺序返回译文", outputType: "list", outputName: "译文列表",
+    fields: [
+      { ...data.field("texts", "原文", "any", ""), selectLiteralType: true },
+      data.field("from", "源语言", "text", "auto", [["auto", "自动识别"], ...translationLanguages]),
+      data.field("to", "目标语言", "text", "", translationLanguages),
+    ],
+  });
+  function microsoftTexts(value) {
+    if (typeof value === "string" && value.trim()) return [value];
+    if (Array.isArray(value) && value.every(text => typeof text === "string")) return value;
+    throw configurationError("请填写微软翻译的原文或绑定文本列表", "workflow_microsoft_input_invalid");
+  }
   const aiTool = Object.freeze({ id: "tool-call", name: "调用工具", category: "AI", icon: "link", order: 20,
     hint: "执行登记的工具，或为 AI 记录一条已有结果", outputType: "object", outputName: "工具结果", fields: [
     data.field("toolRequest", "工具请求", "object", {}),
@@ -220,7 +234,7 @@
     request: ["toolRequest", "toolArgs"], registered: ["toolArgs"],
     result: ["toolRequest", "toolData"], skipped: ["toolRequest", "toolReason"], failed: ["toolRequest", "toolReason"],
   });
-  const definitions = Object.freeze({ ...data.byId, ...effects, [http.id]: http, [aiTool.id]: aiTool, ...providerQueries });
+  const definitions = Object.freeze({ ...data.byId, ...effects, [http.id]: http, [microsoft.id]: microsoft, [aiTool.id]: aiTool, ...providerQueries });
   const actionFields = node => node.action === "record" && Object.hasOwn(node, "entries") ? [] : definitions[node.action]?.fields.filter(field =>
     node.action !== aiTool.id || toolFields[node.toolMode]?.includes(field.key) &&
       (field.key !== "toolArgs" || node.toolMode !== "request" || node.toolArgsSource === "configured"));
@@ -239,7 +253,7 @@
     return changed;
   }
   const failable = node => !!definitions[node.action] || ["script", "ai-call", "library-call"].includes(node.action);
-  const catalog = [...data.definitions, ...effectDefinitions, http, aiTool, ...providerDefinitions, ...[
+  const catalog = [...data.definitions, ...effectDefinitions, http, microsoft, aiTool, ...providerDefinitions, ...[
     ["if", "IF 判断", "条件判断", "git-branch", 10, "条件满足时执行内部指令"],
     ["if-many", "IF 多条件", "条件判断", "sitemap", 20, "按全部满足或任一满足组合多个条件"],
     ["else-if", "Else IF", "条件判断", "git-compare", 40, "前面的条件不满足时继续判断"],
@@ -676,6 +690,20 @@
             if (definitions[node.action]) {
               output(node.output, true);
               if (node.action === "set" && node.valueType !== undefined && !["any", "text", "number", "boolean", "list", "object"].includes(node.valueType)) throw configurationError("变量类型无效", "workflow_error_var_type");
+            }
+            if (node.action === microsoft.id) {
+              for (const field of microsoft.fields.slice(1)) {
+                const value = activeValue(node[field.key]);
+                if (Object.hasOwn(value, "literal") && !field.choices.some(([id]) => id === value.literal)) {
+                  throw field.key === "to"
+                    ? configurationError("请选择有效的微软翻译目标语言", "workflow_microsoft_target_required")
+                    : configurationError("请选择有效的微软翻译源语言", "workflow_microsoft_source_required");
+                }
+              }
+              const texts = activeValue(node.texts);
+              if (Object.hasOwn(texts, "literal")) microsoftTexts(texts.literal);
+              if (!["any", "list"].includes(workflow.variables.find(item => item.id === node.output).type))
+                throw configurationError("微软译文需要保存到列表或任意数据变量", "workflow_microsoft_output_invalid");
             }
             if (node.action === "record" && Object.hasOwn(node, "entries")) {
               if (Object.hasOwn(node, "value") || !Array.isArray(node.entries)) throw configurationError("请选择一种字典输入方式", "workflow_record_input_invalid");
@@ -1302,7 +1330,7 @@
       if (node.disabled) { frame.index++; return { kind: "control" }; }
       if (node.kind === "action") {
         // 宿主先确认配置和权限，再求值；脚本只读取代码中的变量引用。
-        if (!Object.hasOwn(providerQueries, node.action) && !["ai-call", aiTool.id, http.id, "library-call", "script"].includes(node.action)) await evaluateValues(inputs(node, state), state, evaluate);
+        if (!Object.hasOwn(providerQueries, node.action) && !["ai-call", aiTool.id, http.id, microsoft.id, "library-call", "script"].includes(node.action)) await evaluateValues(inputs(node, state), state, evaluate);
         return { kind: "action", node };
       }
       const path = [...frame.path, frame.index];
@@ -1551,11 +1579,11 @@
     return out;
   }
   const previewable = node => node.kind === "if" || !directSteamToolId(node.action) &&
-    !!(data.byId[node.action] || effects[node.action]?.gameField || Object.hasOwn(providerQueries, node.action) || ["script", "ai-call", http.id].includes(node.action));
+    !!(data.byId[node.action] || effects[node.action]?.gameField || Object.hasOwn(providerQueries, node.action) || ["script", "ai-call", http.id, microsoft.id].includes(node.action));
   root.STWorkflow = Object.freeze({ catalog: Object.freeze(catalog), definitions, actionFields, effects, providerQueries, outdatedQuery, queryDefaults, failable, previewable, names: Object.freeze(names), loops, markers, operations, clone, literal, constant, reference, isToolId, isProviderToolId, isLibraryId, instructionAvailable, toolIds,
     instructions, instruction, entryInstruction, instructionContext, directSteamInstructionIssue, directSteamToolId, migrateToolArgumentSources,
     staleToolIds, availableToolIds, requireCurrentToolReferences,
-    httpMethods, httpMaxTimeout, hasHttpBody, httpUrl, staticHttpOrigin, instructionPermission, permissionNotice, permissionDenial,
+    httpMethods, httpMaxTimeout, hasHttpBody, httpUrl, staticHttpOrigin, microsoft, microsoftTexts, instructionPermission, permissionNotice, permissionDenial,
     numericId, variable, condition, comparison, multiple, unary, inputs, conditionInputs, inputValue, activeValue, references, nodeReferences, implicitToolInput, optionalRecordVariables, scopes, outputFields, evaluateValues, type, walk, createNode, validate, validateValue, validateCondition, read, write, matches, state, next, local, failed,
     complete, currentNode, raise, transfer, rows, insertionIndex, endMarker, foldPairs, foldLayout, entryRowLayout, entryPositionError, validateEntryPosition, validateLibraryOutputPosition, visitSequences, pathGet, errorData, errorObject, parameterVariableType, entryParameters, gameAppId });
 })(globalThis);
