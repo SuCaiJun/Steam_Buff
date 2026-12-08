@@ -1162,6 +1162,7 @@ summary { cursor: pointer; padding: 4px 2px; }
 .composer-image-preview {
   max-inline-size: calc(100dvw - 32px);
   max-block-size: calc(100dvh - 32px);
+  margin: auto;
   padding: 8px;
   border: 1px solid var(--st-dialog-border);
   border-radius: var(--st-radius-xl);

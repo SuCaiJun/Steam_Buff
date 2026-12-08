@@ -17,6 +17,7 @@
           width: min(680px, calc(100% - 32px));
           max-height: min(640px, calc(100% - 40px));
           flex-direction: column;
+          margin: auto;
           padding: 0;
           overflow: hidden;
           color: var(--st-dialog-text-color);

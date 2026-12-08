@@ -23,7 +23,9 @@
       .st-player-stats__loading-bar:first-child{height:36%}
       .st-player-stats:not(.st-player-stats--steam) .st-player-stats__grid{grid-template-columns:repeat(3,minmax(0,1fr))}
       .st-player-stats-modal__head h2{margin:0}.st-player-stats-modal__brand{display:flex;flex-direction:column;gap:4px;line-height:1}.st-player-stats-modal__brand-name{color:#d6d7d8;font-size:18px;font-weight:700}.st-player-stats-modal__brand-name em{color:#67c1f5;font-style:normal}.st-player-stats-modal__brand-tagline{color:#8f98a0;font-size:10px;font-weight:700;letter-spacing:.3px}
-      .st-player-stats-modal,.st-player-stats-modal *{-webkit-app-region:no-drag!important}.st-player-stats-modal--steam{padding:48px 16px 16px}.st-player-stats-modal--steam .st-player-stats-modal__dialog{max-height:calc(100vh - 64px)}
+      .st-player-stats-modal,.st-player-stats-modal *{-webkit-app-region:no-drag!important}
+      .st-player-stats-modal--steam{padding:48px 16px}
+      .st-player-stats-modal--steam .st-player-stats-modal__dialog{max-height:100%}
     `,
   });
   function text(value) { return String(value ?? "").trim(); }
