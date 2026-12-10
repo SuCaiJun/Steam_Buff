@@ -168,7 +168,9 @@
     if (window.appStore.m_bIsInitialized !== true) throw unset("Steam 游戏库尚未就绪");
     if (action === "collections") return collections();
     if (action === "achievements") {
-      if (!inLibrary(window.appStore.GetAppOverviewByAppID(args.appId))) throw unset("游戏已不在 Steam 库中");
+      const app = window.appStore.GetAppOverviewByAppID(args.appId);
+      if (!app) throw unset("当前 Steam 库未找到该 AppID");
+      if (!inLibrary(app) && app.installed !== true) throw unset("无法核实此游戏在当前 Steam 库中的状态");
       const result = await achievements(args.appId);
       selectedOwner(steamId);
       return result;
@@ -179,10 +181,15 @@
     });
     if (action !== "library-game") throw new TypeError("Steam 账号查询动作无效");
     const { appId } = args, app = window.appStore.GetAppOverviewByAppID(appId);
-    if (!inLibrary(app)) return { appId, found: false };
+    if (!app) return { appId, found: false };
+    const owned = app.BIsOwned() ?? null, borrowed = app.BIsBorrowed() ?? null;
+    if (!owned && !borrowed && app.installed !== true) {
+      if (owned === null || borrowed === null) throw unset("无法核实此游戏在当前 Steam 库中的状态");
+      return { appId, found: false };
+    }
     const fields = Object.keys(window.STWorkflowFields.query.fields.library);
     const context = api.nameFilterMetadata.context({ fields, appids: [appId] });
-    const detail = libraryRow(app, fields, readers, context, streamingStatus(fields));
+    const detail = { ...libraryRow(app, fields, readers, context, streamingStatus(fields)), owned, borrowed };
     try {
       const response = await achievements(appId);
       signal?.throwIfAborted();
