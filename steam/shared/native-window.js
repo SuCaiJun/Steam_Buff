@@ -156,12 +156,12 @@
         content.appendChild(handle); return handle;
       });
       function release(g) {
+        content.removeAttribute("data-st-native-gesture");
         if (g.target?.hasPointerCapture(g.pointerId)) g.target.releasePointerCapture(g.pointerId);
       }
       function finishGesture(g) {
         g.endedAt ??= time();
         gesture = null;
-        content.removeAttribute("data-st-native-gesture");
         release(g);
       }
       function saveBounds(g) {
@@ -179,37 +179,54 @@
               if (gesture === g) finishGesture(g);
               return;
             }
-            if (stopped || state.closed || gesture !== g) return;
+            if (stopped || state.closed || gesture !== g || g.discarded) return;
             g.restore = await win.SteamClient.Window.GetWindowRestoreDetails();
           }
           const restore = g.restore;
-          if (stopped || state.closed || gesture !== g) return;
+          if (stopped || state.closed || gesture !== g || g.discarded) return;
           if (typeof restore !== "string") throw new TypeError(uiText("nativeWindow.badPosition", "Steam 窗口位置格式无效"));
           const next = g.next; g.next = null;
           if (next) {
             await win.SteamClient.Window.PositionWindowRelative(restore, next.x, next.y, next.width, next.height);
             g.applied = next;
           }
-          if (stopped || state.closed || gesture !== g) return;
+          if (stopped || state.closed || gesture !== g || g.discarded) return;
           if (!g.next && g.ended) {
             finishGesture(g);
             saveBounds(g);
           }
         } finally {
           g.running = false;
-          if (gesture === g && g.next) schedule(g);
+          if (g.discarded && gesture === g) finishGesture(g);
         }
+        if (gesture === g && g.next) schedule(g);
       }
       function schedule(g) {
-        if (frame || g.running || stopped || state.closed) return;
-        frame = win.requestAnimationFrame(() => {
+        if (g.running || stopped || state.closed) return;
+        const run = () => {
           frame = 0;
           void flush(g).catch(error => {
             if (stopped || state.closed) return;
-            finishGesture(g); reportFailure(error, g.edge ? "window-resize" : "window-drag");
+            if (gesture === g) finishGesture(g);
+            reportFailure(error, g.edge ? "window-resize" : "window-drag");
           });
-        });
+        };
+        // 松手时独立归还 iframe 输入，并提交最后一次坐标；隐藏窗口可能没有下一帧
+        if (g.ended) { win.cancelAnimationFrame(frame); run(); }
+        else if (!frame) frame = win.requestAnimationFrame(run);
       }
+      function discardGesture() {
+        if (!gesture) return;
+        win.cancelAnimationFrame(frame);
+        frame = 0;
+        const g = gesture;
+        g.next = null;
+        g.discarded = g.cancelled = g.ended = true;
+        g.endedAt ??= time();
+        if (g.running) release(g);
+        else finishGesture(g);
+      }
+      function visibilityChanged() { if (state.doc.hidden) discardGesture(); }
       function begin(target, event) {
         if (gesture || resetting || stopped || !state.ready || !options.canResize()) return null;
         const g = { target, pointerId: event?.pointerId, startX: event?.screenX, startY: event?.screenY,
@@ -236,7 +253,7 @@
         if (event.type === "pointerdown") {
           const target = event.target.closest("[data-st-native-resize]") ??
             (options.draggable ? event.target.closest("[data-st-native-drag]") : null);
-          if (!target || event.button !== 0 || !event.isPrimary) return;
+          if (!target || event.button !== 0 || !event.isPrimary || state.doc.hidden) return;
           event.preventDefault();
           const g = begin(target, event);
           if (g) {
@@ -264,6 +281,8 @@
         schedule(g);
       }
       for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture"]) content.addEventListener(type, pointer);
+      state.doc.addEventListener("visibilitychange", visibilityChanged);
+      win.addEventListener("blur", discardGesture);
       return {
         cancel,
         async resize(width, height) {
@@ -279,6 +298,8 @@
           } finally { resetting = false; }
         },
         stop() {
+          state.doc.removeEventListener("visibilitychange", visibilityChanged);
+          win.removeEventListener("blur", discardGesture);
           stopped = true; win.cancelAnimationFrame(frame); frame = 0;
           content.removeAttribute("data-st-native-gesture");
           const g = gesture; gesture = null; if (g) release(g);
