@@ -13237,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "请打开当前账号已登录的 Steam 购物车。"
   },
+  "ai_chat_open_account_licenses": {
+    "message": "打开账户许可证页"
+  },
+  "ai_chat_client_store_login": {
+    "message": "Steam 客户端已登录，请在客户端内打开账户页面，完成商店网页登录后重试。"
+  },
+  "ai_chat_store_login_title": {
+    "message": "允许打开 Steam 商店？"
+  },
+  "ai_chat_store_login_description": {
+    "message": "「$tool$」需要确认 Steam 商店网页登录。将在客户端内打开对应页面。",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "手动访问"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "等待 Steam 商店登录"
+  },
+  "ai_chat_store_login_return": {
+    "message": "在 Steam 确认已登录后，返回这里继续查询。"
+  },
+  "ai_chat_store_login_continue": {
+    "message": "继续查询"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "还未确认 Steam 商店登录。请在 Steam 完成登录后再继续查询。"
+  },
   "ai_chat_steam_store_login_required": {
     "message": "请在当前 Steam 商店登录后重试。"
   },

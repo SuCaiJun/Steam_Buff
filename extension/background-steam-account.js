@@ -23,9 +23,12 @@
         if (error.name !== "TypeError") throw error;
         throw Object.assign(new Error("Steam 请求未能连接", { cause: error }), { code: "STEAM_NETWORK_FAILED" });
       }
+      const final = new URL(response.url || url), expected = new URL(url);
+      if (authenticated && (response.status === 401 || final.origin === expected.origin && /^\/login(?:\/|$)/.test(final.pathname)))
+        throw Object.assign(new Error("请在 Steam 商店网页登录后重试"), { code: "FAMILY_LOGIN_REQUIRED" });
       if (!response.ok) throw Object.assign(new Error("Steam HTTP " + response.status), { status: response.status });
-      if (new URL(response.url || url).hostname !== new URL(url).hostname)
-        throw Object.assign(new Error("Steam 登录状态发生变化，请打开商店确认登录"), { code: "FAMILY_LOGIN_REQUIRED" });
+      if (final.origin !== expected.origin || authenticated && final.pathname !== expected.pathname)
+        throw Object.assign(new Error("Steam 返回了意外的页面"), { code: "FAMILY_RESPONSE_INVALID" });
       return response.text();
     }, parentSignal);
   }

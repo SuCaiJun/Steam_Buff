@@ -13237,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "請開啟目前帳號已登入的 Steam 購物車。"
   },
+  "ai_chat_open_account_licenses": {
+    "message": "開啟帳戶授權紀錄"
+  },
+  "ai_chat_client_store_login": {
+    "message": "Steam 用戶端已登入。請在用戶端內開啟帳戶頁面，登入 Steam 商店網頁後再試一次。"
+  },
+  "ai_chat_store_login_title": {
+    "message": "允許開啟 Steam 商店？"
+  },
+  "ai_chat_store_login_description": {
+    "message": "「$tool$」需要確認 Steam 商店網頁登入。將在用戶端開啟對應頁面。",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "手動造訪"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "等待 Steam 商店登入"
+  },
+  "ai_chat_store_login_return": {
+    "message": "在 Steam 確認已登入後，返回這裡繼續查詢。"
+  },
+  "ai_chat_store_login_continue": {
+    "message": "繼續查詢"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "尚未確認 Steam 商店登入。請在 Steam 完成登入後再繼續查詢。"
+  },
   "ai_chat_steam_store_login_required": {
     "message": "請在目前的 Steam 商店登入後再試一次。"
   },

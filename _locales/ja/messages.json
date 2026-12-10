@@ -13237,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "現在のアカウントでログイン済みの Steam カートを開いてください。"
   },
+  "ai_chat_open_account_licenses": {
+    "message": "アカウントのライセンスを開く"
+  },
+  "ai_chat_client_store_login": {
+    "message": "Steam クライアントにはログイン済みです。クライアント内でアカウントページを開き、ストアにログインしてから再試行してください。"
+  },
+  "ai_chat_store_login_title": {
+    "message": "Steam ストアを開きますか？"
+  },
+  "ai_chat_store_login_description": {
+    "message": "「$tool$」には Steam ストアへのログインの確認が必要です。該当ページを Steam クライアントで開きます。",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "Steam で開く"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "Steam ストアへのログイン待ち"
+  },
+  "ai_chat_store_login_return": {
+    "message": "Steam でログイン済みであることを確認してから、ここに戻って続行してください。"
+  },
+  "ai_chat_store_login_continue": {
+    "message": "照会を続行"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "Steam ストアへのログインを確認できていません。Steam でログインしてから続行してください。"
+  },
   "ai_chat_steam_store_login_required": {
     "message": "Steam ストアにログインして、もう一度お試しください。"
   },

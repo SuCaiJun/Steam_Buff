@@ -13237,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "Open the Steam cart for the current account."
   },
+  "ai_chat_open_account_licenses": {
+    "message": "Open account licenses"
+  },
+  "ai_chat_client_store_login": {
+    "message": "You’re signed in to the Steam client. Open the account page in Steam, sign in to the Store, then try again."
+  },
+  "ai_chat_store_login_title": {
+    "message": "Open the Steam Store?"
+  },
+  "ai_chat_store_login_description": {
+    "message": "“$tool$” requires you to confirm your Steam Store sign-in. The page will open in the Steam client.",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "Open in Steam"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "Waiting for Steam Store sign-in"
+  },
+  "ai_chat_store_login_return": {
+    "message": "Confirm that you’re signed in on Steam, then return here to continue."
+  },
+  "ai_chat_store_login_continue": {
+    "message": "Continue query"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "Steam Store sign-in hasn’t been confirmed yet. Sign in on Steam before continuing."
+  },
   "ai_chat_steam_store_login_required": {
     "message": "Sign in to the Steam Store and try again."
   },

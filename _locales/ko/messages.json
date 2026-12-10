@@ -13237,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "현재 계정으로 로그인한 Steam 장바구니를 여세요."
   },
+  "ai_chat_open_account_licenses": {
+    "message": "계정 라이선스 열기"
+  },
+  "ai_chat_client_store_login": {
+    "message": "Steam 클라이언트에 로그인되어 있습니다. 클라이언트에서 계정 페이지를 열어 상점에 로그인한 후 다시 시도하세요."
+  },
+  "ai_chat_store_login_title": {
+    "message": "Steam 상점을 열까요?"
+  },
+  "ai_chat_store_login_description": {
+    "message": "‘$tool$’을(를) 실행하려면 Steam 상점 웹 로그인 확인이 필요합니다. 해당 페이지를 Steam 클라이언트에서 엽니다.",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "Steam에서 열기"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "Steam 상점 로그인 대기 중"
+  },
+  "ai_chat_store_login_return": {
+    "message": "Steam에서 로그인 상태를 확인한 뒤 여기로 돌아와 조회를 계속하세요."
+  },
+  "ai_chat_store_login_continue": {
+    "message": "조회 계속"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "아직 Steam 상점 로그인이 확인되지 않았습니다. Steam에서 로그인한 다음 조회를 계속하세요."
+  },
   "ai_chat_steam_store_login_required": {
     "message": "Steam 상점에 로그인한 후 다시 시도하세요."
   },

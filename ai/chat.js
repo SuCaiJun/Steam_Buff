@@ -183,6 +183,14 @@
     composerView?.syncSize();
     followLatest();
   }
+  function mountApproval(card, decide, afterMount) {
+    toolApproval = { card, decide };
+    composer.hidden = true;
+    composer.after(card);
+    afterMount?.();
+    card.focus({ preventScroll: true });
+    followLatest();
+  }
   function approvalRows(message, category) {
     const rows = [];
     const { appIds, term, nickname, searchProvider, steamId, steamAccountId, country, estimatedSubtotal, walletBalance, query,
@@ -293,6 +301,7 @@
   }
   function showApproval(notice, message, sendDecision) {
     clearApproval();
+    if (message.storeLogin) return showSteamStoreLogin(notice, message, sendDecision);
     const card = document.createElement("article"), title = document.createElement("h2");
     const name = message.toolName ?? toolName(message.toolId);
     const kinds = new Set(message.operations.map(operation => operation.kind));
@@ -410,14 +419,73 @@
     }
     header.append(category, stop);
     card.append(header, title, body, actions);
-    toolApproval = { card, decide };
     notice.dataset.phase = "tool";
     notice.textContent = text("ai_chat_approval_waiting", "等待授权");
-    composer.hidden = true;
-    composer.after(card);
-    updateBodyFocus();
-    card.focus({ preventScroll: true });
-    followLatest();
+    mountApproval(card, decide, updateBodyFocus);
+  }
+
+  function showSteamStoreLogin(notice, message, sendDecision) {
+    const { accountLicenses, familyManagement, wishlistPage } = STConfig.vendors.steamStore;
+    const targets = { licenses: accountLicenses, family_library: familyManagement(), wishlist: wishlistPage };
+    const url = targets[message.storeLogin.page];
+    if (!Object.hasOwn(targets, message.storeLogin.page)) { sendDecision(false); return; }
+    const card = document.createElement("article"), header = document.createElement("header");
+    const title = document.createElement("h2"), body = document.createElement("div"), description = document.createElement("div");
+    const actions = document.createElement("footer"), decline = document.createElement("button"), resume = document.createElement("button");
+    const visit = Object.assign(document.createElement("a"), {
+      href: "steam://openurl/" + url, textContent: text("ai_chat_store_login_visit", "手动访问"),
+    });
+    const waiting = text("ai_chat_store_login_waiting", "等待 Steam 商店登录");
+    let visited = message.storeLogin.resumed === true;
+    card.className = "chat-tool-approval";
+    card.dataset.kind = "steam-read";
+    card.tabIndex = -1;
+    title.id = "chat-tool-approval-title";
+    card.setAttribute("aria-labelledby", title.id);
+    body.className = "chat-approval-body";
+    description.setAttribute("role", "status");
+    const rows = approvalRows(message, "steam-read");
+    body.append(description);
+    if (rows.length) body.append(approvalList(rows));
+    decline.type = resume.type = "button";
+    decline.textContent = text("ai_chat_approval_reject", "拒绝");
+    decline.setAttribute("aria-keyshortcuts", "Escape");
+    resume.textContent = text("ai_chat_store_login_continue", "继续查询");
+    resume.className = "chat-approval-allow";
+    visit.className = "chat-approval-visit";
+    function renderState(retry = false) {
+      title.textContent = visited ? waiting : text("ai_chat_store_login_title", "允许打开 Steam 商店？");
+      description.textContent = retry ? text("ai_chat_store_login_unconfirmed", "还未确认 Steam 商店登录。请在 Steam 完成登录后再继续查询。")
+        : visited ? text("ai_chat_store_login_return", "在 Steam 确认已登录后，返回这里继续查询。")
+          : text("ai_chat_store_login_description", "「$tool$」需要确认 Steam 商店网页登录。将在 Steam 客户端内打开对应页面。",
+            { tool: message.toolName ?? toolName(message.toolId) });
+      resume.hidden = !visited;
+      visit.classList.toggle("chat-approval-allow", !visited);
+      notice.dataset.phase = "tool";
+      notice.textContent = visited ? waiting : text("ai_chat_approval_waiting", "等待授权");
+    }
+    function decide(approved) {
+      if (toolApproval?.card !== card || approved && !visited) return;
+      clearApproval();
+      notice.dataset.phase = "active";
+      notice.textContent = approved ? text("ai_chat_approval_executing", "正在执行…") : text("ai_chat_approval_declined", "已拒绝本次操作");
+      stop.focus({ preventScroll: true });
+      sendDecision(approved);
+    }
+    visit.addEventListener("click", event => {
+      if (toolApproval?.card !== card) { event.preventDefault(); return; }
+      if (visited) return;
+      visited = true;
+      renderState();
+      resume.focus({ preventScroll: true });
+    });
+    decline.addEventListener("click", () => decide(false));
+    resume.addEventListener("click", () => decide(true));
+    header.append(title, stop);
+    actions.append(decline, visit, resume);
+    card.append(header, body, actions);
+    renderState(visited);
+    mountApproval(card, decide);
   }
 
   function connect() {
@@ -806,8 +874,14 @@
     return id === "bocha" ? text("settings_ai_search_bocha", "博查 Web Search") : STAI.searchProvider(id)?.name;
   }
 
+  function openSteamLink(url, label) {
+    return desktop || STClientEnvironment.isSteamClientPage()
+      ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
+      : sourceLink({ url }, label);
+  }
+
   function toolRecoveryLink({ errorCode: code, source, facts }) {
-    const { origin, cartPage, app, familyManagement, walletRedeemPage, accountLicenses } = STConfig.vendors.steamStore;
+    const { origin, cartPage, app, familyManagement, walletRedeemPage, accountLicenses, wishlistPage } = STConfig.vendors.steamStore;
     let product;
     if (facts?.license && (facts.license.nativeRequired || ["STEAM_LICENSE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED", "STEAM_LICENSE_READ_FAILED"].includes(code)) &&
       URL.canParse(source?.url)) {
@@ -817,18 +891,17 @@
     }
     const cart = code === "STEAM_CART_PAGE_REQUIRED" || source?.url === cartPage &&
       ["STEAM_LOGIN_REQUIRED", "STEAM_CART_READ_PAGE_UNAVAILABLE", "STEAM_CART_UNCONFIRMED"].includes(code);
-    const family = ["STEAM_LOGIN_REQUIRED", "FAMILY_GROUP_MISSING", "FAMILY_STORE_PAGE_UNAVAILABLE"].includes(code) && source?.url === familyManagement();
+    const family = ["STEAM_LOGIN_REQUIRED", "FAMILY_GROUP_MISSING", "FAMILY_STORE_PAGE_UNAVAILABLE", "FAMILY_STORE_PAGE_REQUIRED"].includes(code) && source?.url === familyManagement();
+    const wishlist = ["FAMILY_STORE_PAGE_REQUIRED", "STEAM_WISHLIST_SESSION_REQUIRED"].includes(code) && source?.url === wishlistPage;
     const wallet = facts?.walletOutcome === "native_required" && source?.url === walletRedeemPage;
     const licenses = Boolean(code) && source?.url === accountLicenses;
-    if (!product && !cart && !family && !wallet && !licenses && !["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(code)) return null;
-    const url = product ?? (cart ? cartPage : family || wallet || licenses ? source.url : origin + "/");
+    if (!product && !cart && !family && !wishlist && !wallet && !licenses && !["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(code)) return null;
+    const url = product ?? (cart ? cartPage : family || wishlist || wallet || licenses ? source.url : origin + "/");
     const label = licenses ? text("ai_chat_open_account_licenses", "打开账户许可证页")
       : wallet ? text("ai_chat_wallet_open_steam", "打开 Steam 兑换页")
       : family ? text("workflow_ui_family_library", "家庭库") : cart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
       : text("ai_chat_steam_open_store", "打开 Steam 商店");
-    return desktop || STClientEnvironment.isSteamClientPage()
-      ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
-      : sourceLink({ url }, label);
+    return openSteamLink(url, label);
   }
 
   function toolFailure(step) {
@@ -2321,6 +2394,7 @@
     const request = { id: thread.id, revision: thread.revision, serviceId, serviceRevision, approvalMode,
       ...(!continuing && { text: message, appId }),
       approvalVersion: STAI.CHAT_APPROVAL_VERSION, supportsWishlistApproval: true, supportsCommerceApproval: true, supportsCheckoutApproval: true, supportsSettingsApproval: true,
+      supportsSteamStoreLoginRecovery: true,
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
       ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),

@@ -1517,8 +1517,21 @@
           querySnapshots.set(jobId, wishlist);
         }
       }
-      const result = await services.aiTool(id, args, signal, { expectedSteamId, ...accountChat?.queryOptions?.(id, args), wishlist,
-        personalNames: queryPersonalNames, withDetails: !!accountChat?.recordQuery });
+      const { retryStoreRead, bindWishlistRead, replaceWishlistSession, ...options } = { expectedSteamId, ...accountChat?.queryOptions?.(id, args), wishlist,
+        personalNames: queryPersonalNames, withDetails: !!accountChat?.recordQuery };
+      const read = async resumed => {
+        const verifyOwner = await bindWishlistRead?.();
+        const queryOptions = resumed ? { ...options, preferTarget: true } : options;
+        const value = resumed && replaceWishlistSession
+          ? await root.STBackgroundSteamWishlist.withSession(signal, queryOptions, wishlistSession => {
+            replaceWishlistSession(wishlistSession);
+            return services.aiTool(id, args, signal, { ...queryOptions, wishlistSession });
+          })
+          : await services.aiTool(id, args, signal, queryOptions);
+        await verifyOwner?.();
+        return value;
+      };
+      const result = await (retryStoreRead ? retryStoreRead(read) : read());
       if (!definition.filter) return result;
       accountChat?.recordQuery?.(node, result);
       return result.appIds;
@@ -1532,6 +1545,7 @@
       if (isWishlistQuery(node) && error.wishlistUrl) failure.wishlistUrl = error.wishlistUrl;
       if (error.cartUrl && error.cartUrl === root.STConfig.vendors.steamStore.cartPage) failure.cartUrl = error.cartUrl;
       if (error.licenseUrl) failure.licenseUrl = error.licenseUrl;
+      if (error.clientStoreLogin) failure.clientStoreLogin = true;
       if (error.familyUrl) failure.familyUrl = error.familyUrl;
       if (["STEAM_CART_READ_RESULT", "FAMILY_SERVICE_FAILED"].includes(error.code) && Number.isInteger(error.steamResult))
         failure.steamResult = error.steamResult;
@@ -1812,6 +1826,22 @@
     return { frame, epoch, owner };
   }
 
+  /** 商店只读工具在 CEF 核对当前原生账号，审批后的读取沿用同一窗口与账号代次 */
+  async function captureStoreClient(signal, previous) {
+    const frame = await approvalFrame(), accounts = root.STBackgroundSteamAccount;
+    const snapshot = accounts.snapshot(), epoch = snapshot.accountEpoch;
+    if (previous && !sameApprovalFrame(previous.frame, frame)) throw approvalStale();
+    if (previous && previous.epoch !== epoch) {
+      // 首次读取 B 的商店页会把此前记住的 A 更新为 B；此后每次切号都应使旧审批失效。
+      if (previous.storeAligned !== false || epoch !== previous.epoch + 1 || !accounts.accountCurrent(snapshot, previous.owner))
+        throw approvalStale();
+    }
+    if (!frame) return null;
+    const owner = await readChatSteamOwner(frame, epoch, signal);
+    if (previous && previous.owner !== owner) throw actionError("Steam 客户端账号已切换", "ACCOUNT_CHANGED");
+    return { frame, epoch, owner, storeAligned: accounts.accountCurrent(snapshot, owner) };
+  }
+
   async function bindChatSteamOwner(chat, signal) {
     const account = chat.account;
     const frame = await approvalFrame(), epoch = steamAccountEpoch();
@@ -1902,14 +1932,23 @@
     if (spec?.id === ids.wishlist_game && model.isPackagedProviderTool(frame.workflow)) {
       const snapshot = legacyApproval?.wishlist?.() ?? {};
       const queryOptions = legacyApproval?.queryOptions;
-      const { sourceTab, expectedSteamId } = queryOptions?.(ids.wishlist_game, {}) ?? {};
-      return root.STBackgroundSteamWishlist.withSession(options.signal, { sourceTab,
-        expectedSteamId: expectedSteamId ?? options.expectedSteamId }, wishlistSession => previewDefinition(frame, {
-        ...options, plan: options.plan, legacyApproval: {
-          ...legacyApproval, wishlist: () => snapshot,
-          queryOptions: (id, args) => ({ ...queryOptions?.(id, args), ...(id === ids.wishlist_game && { wishlistSession }) }),
-        },
-      }));
+      const { sourceTab, expectedSteamId, existingOnly, preferTarget, retryStoreRead } = queryOptions?.(ids.wishlist_game, {}) ?? {};
+      let preparing = true;
+      const read = resumed => root.STBackgroundSteamWishlist.withSession(options.signal, { sourceTab, existingOnly, preferTarget: resumed || preferTarget,
+        expectedSteamId: expectedSteamId ?? options.expectedSteamId }, wishlistSession => {
+        // 已进入工具流程时只允许重试单条只读指令，不能重放整个流程
+        preparing = false;
+        let currentSession = wishlistSession;
+        return previewDefinition(frame, {
+          ...options, plan: options.plan, legacyApproval: {
+            ...legacyApproval, wishlist: () => snapshot,
+            queryOptions: (id, args) => ({ ...queryOptions?.(id, args), ...(id === ids.wishlist_game && {
+              wishlistSession: currentSession, replaceWishlistSession(session) { currentSession = session; },
+            }) }),
+          },
+        });
+      });
+      return retryStoreRead ? retryStoreRead(read, () => preparing) : read();
     }
     if (spec?.id === ids.wishlist_game && !legacyApproval?.wishlist) {
       const snapshot = {};
@@ -2088,6 +2127,32 @@
   }
 
   /** 拿到本次调用的确认后才开始执行，逐项写入继续记录实际回执 */
+  // 仅这些出厂聊天指令可在 Steam 客户端内续办同账号的商店读取
+  function clientStoreReadKind(definition, provider) {
+    if (!model.isPackagedProviderTool(definition)) return;
+    const { licenses, family_library, wishlist, wishlist_game } = root.STAI.PROVIDER_TOOL_IDS;
+    if (provider === licenses) return "licenses";
+    if (provider === family_library) return "family_library";
+    if (provider === wishlist || provider === wishlist_game) return "wishlist";
+  }
+
+  /** 只读商店请求自行结束后交给当前对话确认。每次重试均由确认回调核对账号 */
+  async function continueStoreRead(read, signal, onLogin, canRecover) {
+    let resumed = false;
+    for (;;) {
+      signal.throwIfAborted();
+      try { return await read(resumed); }
+      catch (error) {
+        signal.throwIfAborted();
+        const needsPage = ["FAMILY_STORE_PAGE_REQUIRED", "STEAM_WISHLIST_SESSION_REQUIRED"].includes(error.code) ||
+          error.code === "STEAM_LOGIN_REQUIRED" && error.clientStoreLogin === true;
+        if (!onLogin || canRecover?.() === false || !needsPage) throw error;
+      }
+      if (!await onLogin(resumed)) throw actionError("用户拒绝了本次 Steam 商店查询", "CHAT_TOOL_DECLINED");
+      resumed = true;
+    }
+  }
+
   async function runAccountChatTool(definition, args, signal, permission, bundle) {
     const workflow = model.validateTool(definition);
     const input = model.toolArguments(workflow, args);
@@ -2132,14 +2197,57 @@
       if (owners.size > 1) throw actionError("已核对的 Steam 账号不一致，请重新发起" + operation + "查询或变更", "ACCOUNT_CHANGED");
       return owners.values().next().value;
     };
+    const ids = root.STAI.PROVIDER_TOOL_IDS;
+    const storeKind = permission.existingSteamStoreOnly && clientStoreReadKind(workflow, selectedProvider);
+    let storeClient, storeOwner;
+    if (storeKind) {
+      const client = sourceTab?.incognito ? null : await captureStoreClient(signal);
+      if (client) {
+        const expected = expectedStoreOwner("商店");
+        if (expected && client.owner !== expected) throw actionError("Steam 账号已切换，无法继续原查询", "ACCOUNT_CHANGED");
+        storeClient = client;
+        storeOwner = client.owner;
+        session.nativeOwners.add(storeOwner);
+      }
+      session.existingSteamStoreOnly = true;
+    }
+    const onStoreLogin = storeOwner && permission.confirmStoreLogin ? async () => {
+      if (!session.storeLoginDeclined)
+        session.storeLoginDeclined = !await permission.confirmStoreLogin({ page: storeKind, resumed: session.storeLoginVisited === true }, {
+          ...approvalParameters(input, selectedProvider), steamAccountId: storeOwner,
+        });
+      if (session.storeLoginDeclined) return false;
+      session.storeLoginVisited = true;
+      await checkDefinition();
+      storeClient = await captureStoreClient(signal, storeClient);
+      return true;
+    } : undefined;
+    const retryStoreRead = (read, canRecover) => continueStoreRead(resumed => {
+      check();
+      return read(resumed);
+    }, signal, onStoreLogin, canRecover);
+    const captureStore = (kind, read) => storeKind === kind ? retryStoreRead(read) : read();
+    const storePageOptions = kind => storeKind === kind
+      ? { existingOnly: true, preferTarget: session.storeLoginVisited === true } : undefined;
+    const bindWishlistRead = storeKind === "wishlist" && storeOwner ? async () => {
+      const client = await resumeChatSteamOwner(storeOwner, signal);
+      return async () => {
+        if (await readChatSteamOwner(client.frame, client.epoch, signal) !== storeOwner)
+          throw actionError("Steam 账号已切换，无法交付原查询结果", "ACCOUNT_CHANGED");
+      };
+    } : undefined;
     const wishlistApproval = mode === "ask" && chatScope.operations.has("steam-wishlist")
-      ? await root.STBackgroundSteamWishlist.captureAccount(signal, sourceTab, expectedStoreOwner("愿望单")) : null;
+      ? await captureStore("wishlist", () => root.STBackgroundSteamWishlist.captureAccount(signal, sourceTab,
+        expectedStoreOwner("愿望单"), storePageOptions("wishlist"))) : null;
     const familyScope = mode === "ask" && chatScope.usesFamilyLibrary;
     const familyOwner = familyScope ? expectedStoreOwner("家庭库") : undefined;
     const licenseApproval = mode === "ask" && licensesApproval
-      ? await root.STBackgroundSteamRead.captureLicenseAccount(signal, sourceTab, wishlistApproval ?? familyOwner) : null;
+      ? await captureStore("licenses", () => root.STBackgroundSteamRead.captureLicenseAccount(signal, sourceTab,
+        wishlistApproval ?? expectedStoreOwner("许可证"), storePageOptions("licenses"))) : null;
     const familyApproval = familyScope
-      ? await root.STBackgroundSteamRead.captureAccount(signal, licenseApproval?.steamId ?? wishlistApproval ?? familyOwner, true, sourceTab) : null;
+      ? await captureStore("family_library", () => root.STBackgroundSteamRead.captureAccount(signal,
+        licenseApproval?.steamId ?? wishlistApproval ?? familyOwner, true, sourceTab,
+        storePageOptions("family_library"))) : null;
     const webApproval = mode === "ask" && chatScope.usesSteamWebAccount
       ? await root.STBackgroundSteamRead.captureAccount(signal, familyApproval?.steamId ?? licenseApproval?.steamId ?? wishlistApproval ?? undefined) : null;
     if (familyApproval) chat.bindStoreOwner?.(familyApproval.steamId, true);
@@ -2172,6 +2280,7 @@
     const state = await childState(workflow, input);
     let writeUsed = false;
     const queryOptions = (toolId, args) => {
+      const storeOptions = storeKind && toolId === selectedProvider ? { ...storePageOptions(storeKind), retryStoreRead } : undefined;
       if (toolId === root.STAI.STORE_SEARCH_TOOL_ID) return { recordStoreSearch: chat.recordStoreSearch };
       if (root.STAI.isDirectSteamTool(toolId)) {
         if (toolId !== selectedProvider || writeUsed)
@@ -2196,20 +2305,20 @@
           }) } };
       }
       const tool = Object.values(root.STAI.ACCOUNT_TOOLS).find(item => item.id === toolId);
-      const ids = root.STAI.PROVIDER_TOOL_IDS;
       if (toolId === ids.wishlist || toolId === ids.wishlist_game) return {
         sourceTab, expectedSteamId: wishlistApproval ?? expectedStoreOwner("愿望单"), bindStoreOwner: chat.bindStoreOwner,
+        ...storeOptions, ...(storeOptions && { bindWishlistRead }),
       };
       if (!tool?.writes) {
         if (tool?.steamWeb === "family_library") {
           const expectedOwner = expectedStoreOwner("家庭库");
-          return { sourceTab, bindStoreOwner: chat.bindStoreOwner, ...(mode === "ask" && { webApproval: familyApproval }),
+          return { sourceTab, bindStoreOwner: chat.bindStoreOwner, ...storeOptions, ...(mode === "ask" && { webApproval: familyApproval }),
             ...(expectedOwner && { expectedSteamId: expectedOwner }) };
         }
         return { checkFrame: chat.account?.checkFrame, ...(tool?.steamWeb && {
           ...(mode === "ask" && { webApproval: tool.steamWeb === "licenses" ? licenseApproval : webApproval }), bindStoreOwner: chat.bindStoreOwner,
-          ...(tool.steamWeb === "licenses" && { sourceTab }),
-          ...(session?.expectedOwner && { expectedSteamId: session.expectedOwner }),
+          expectedSteamId: tool.steamWeb === "licenses" ? expectedStoreOwner("许可证") : session?.expectedOwner,
+          ...(tool.steamWeb === "licenses" && { sourceTab, ...storeOptions }),
         }) };
       }
       if (toolId !== selectedProvider || writeUsed) throw actionError("单次聊天工具调用只允许执行一次对应的批量修改指令", "CHAT_TOOL_NOT_ALLOWED");
@@ -4097,8 +4206,11 @@
     checkReset,
     invalidateNativeFrame,
     runAccountChatTool,
+    clientStoreReadKind,
+    continueStoreRead,
     reset,
     resumeChatSteamOwner,
+    captureStoreClient,
     start,
     ready,
     async completeSetup() {
