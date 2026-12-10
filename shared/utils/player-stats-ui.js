@@ -95,15 +95,16 @@
     function closeModal() { removeTooltip(); activeModal?.remove?.(); activeModal = null; if (modalKeyHandler) { root.removeEventListener?.("keydown", modalKeyHandler); modalKeyHandler = null; } }
     function statCell(label, key) { const cell = root.document.createElement("div"), caption = root.document.createElement("span"), value = root.document.createElement("div"); cell.className = `as_stat st-player-stats__stat st-player-stats__stat--${key}`; caption.className = "st-player-stats__label"; caption.textContent = label; value.className = "st-player-stats__value"; value.dataset.stPlayerStat = key; value.textContent = "--"; cell.append(caption, value); return cell; }
     function playtimeCell(label, key) { const cell = root.document.createElement("div"), caption = root.document.createElement("span"), value = root.document.createElement("div"); cell.className = "st-player-stats__playtime-stat"; caption.className = "st-player-stats__playtime-label"; caption.textContent = label; value.className = "st-player-stats__playtime-value"; value.dataset.stPlayerPlaytime = key; value.textContent = "--"; cell.append(caption, value); return cell; }
-    function createCard() {
+    function createCard(target) {
       const card = root.document.createElement("div");
       const steam = cardLayout === "steam-library";
+      const classes = steam ? options.libraryClasses(target) : null;
       const surface = steam ? root.document.createElement("div") : card;
       card.id = rootId;
-      card.className = cardClass;
+      card.className = steam ? `${cardClass} ${classes.card}` : cardClass;
       card.dataset.status = "loading";
       if (steam) {
-        surface.className = "_2r4TK4BAuU-J4FuF_O7v_5 Panel st-player-stats__surface";
+        surface.className = `${classes.section} Panel st-player-stats__surface`;
         surface.setAttribute("role", "region");
         card.appendChild(surface);
       }
@@ -115,9 +116,9 @@
       const playtime = root.document.createElement("section");
       const playtimeGrid = root.document.createElement("div");
       const preview = root.document.createElement("div");
-      title.className = steam ? "_3A_c3YHYd4YIjA8Y-olnPl _1Q2q_tQ9_Eq8YdEHNAHS3F _3jY6xWI4URhFyYsanh9VKL st-player-stats__title" : "block responsive_apppage_details_right heading st-player-stats__title";
+      title.className = steam ? `${classes.heading} st-player-stats__title` : "block responsive_apppage_details_right heading st-player-stats__title";
       title.textContent = steam ? uiText("playerStats.brandedTitle", "Steam Buff · 玩家统计") : uiText("settings_feature_steam_player_stats_name", "玩家统计");
-      panel.className = steam ? "_31ptFGGMZrSQc5BCX1e5lm _2G5B7o_YoI__u11--EFjal _3KfxIwlXEvum7FCD_AM2_t Panel st-player-stats__panel" : "block responsive_apppage_details_right st-player-stats__panel";
+      panel.className = steam ? `${classes.panel} Panel st-player-stats__panel` : "block responsive_apppage_details_right st-player-stats__panel";
       content.className = steam ? "st-player-stats__content" : "block_content_inner as_players st-player-stats__content";
       grid.className = "st-player-stats__grid";
       grid.append(
@@ -342,7 +343,7 @@
       const modalFocus = activeModal?.contains(focused);
       const modalScroll = activeModal?.querySelector(".st-player-stats-modal__dialog")?.scrollTop ?? 0;
       removeTooltip();
-      activeCard.replaceChildren(...createCard().childNodes);
+      activeCard.replaceChildren(...createCard(activeCard.parentElement).childNodes);
       restoreLoadState(activeLoad);
       if (activeModal) {
         closeModal();
@@ -358,7 +359,7 @@
       } else if (retryFocused) activeCard.querySelector("[data-player-stats-failures] button")?.focus({ preventScroll: true });
       else if (moreFocused) activeCard.querySelector(".st-player-stats__more")?.focus({ preventScroll: true });
     }
-    function start(appId, targetOverride = null) { const parsed = Number.parseInt(String(appId || ""), 10); if (!Number.isInteger(parsed) || parsed <= 0 || Number(getCurrentAppId()) !== parsed) return null; if (activeAppId !== parsed) { closeModal(); removeCard(); activeAppId = parsed; activeData = null; activeLoad = null; activeCurrent = null; } const target = targetOverride || getTarget(parsed); if (!target?.isConnected) { removeCard(); return null; } const existing = root.document.getElementById(rootId); if (existing && existing.parentElement === target && isCurrentCard(existing)) activeCard = existing; else { removeCard(); activeCard = createCard(); insertCard(activeCard, target); if (root.STI18n?.CHANGE_EVENT) root.addEventListener?.(root.STI18n.CHANGE_EVENT, onLocaleChange); } restoreLoadState(load(parsed)); return activeCard; }
+    function start(appId, targetOverride = null) { const parsed = Number.parseInt(String(appId || ""), 10); if (!Number.isInteger(parsed) || parsed <= 0 || Number(getCurrentAppId()) !== parsed) return null; if (activeAppId !== parsed) { closeModal(); removeCard(); activeAppId = parsed; activeData = null; activeLoad = null; activeCurrent = null; } const target = targetOverride || getTarget(parsed); if (!target?.isConnected) { removeCard(); return null; } const existing = root.document.getElementById(rootId); if (existing && existing.parentElement === target && isCurrentCard(existing)) activeCard = existing; else { removeCard(); activeCard = createCard(target); insertCard(activeCard, target); if (root.STI18n?.CHANGE_EVENT) root.addEventListener?.(root.STI18n.CHANGE_EVENT, onLocaleChange); } restoreLoadState(load(parsed)); return activeCard; }
     function stop() { closeModal(); removeCard(); activeAppId = 0; activeData = null; activeLoad = null; activeCurrent = null; return true; }
     return Object.freeze({ start, stop });
   }

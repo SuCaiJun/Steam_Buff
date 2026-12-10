@@ -12,8 +12,9 @@
   "use strict";
   const api = window.SteamBuff, model = window.STMessageCenter;
   const ROOT = "__RickyMessageCenter", PANEL = "__RickyMessageCenterPopover", DIALOG = "__RickyMessageCenterDialog", DETAIL = "__RickyMessageCenterDetail";
-  const CONTROLS = "._3cykd-VfN_xBxf3Qxriccm";
-  const NAVIGATION = "._3Z3ohQ8-1NKnCZkbS6fvy > ._2D64jIEK7wpUR_NlObDW76";
+  // 正式版和 publicbeta 的同一顶栏控件使用不同的 Steam CSS 类。
+  const CONTROLS = "._3cykd-VfN_xBxf3Qxriccm, .lTKivHuJlDM-";
+  const NAVIGATION = "._3Z3ohQ8-1NKnCZkbS6fvy > ._2D64jIEK7wpUR_NlObDW76, .AvYYV-KXj-0- > .TeJUR2Ktcfk-";
   const MODE_SETTING = "message-center-navigation", SETTINGS_ATTR = "data-steam-buff-settings";
   const MOUNT_TASK = "steam-message-center-controls";
   const ROW_HEIGHT = 96, OVERSCAN = 3;

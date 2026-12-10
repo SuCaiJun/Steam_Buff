@@ -109,8 +109,13 @@
 
   async function wishlist(steamId, signal) {
     if (!wishlistService) {
-      // Valve 当前客户端 Webpack 模块 60291 导出 Wishlist RPC，用当前 CM 登录传输调用
       const chunks = window.webpackChunksteamui;
+      // ES 模块客户端的 Wishlist RPC 位于包内私有作用域。由发起命令的后台在同账号商店会话中读取。
+      if (!chunks && document.querySelector('script[type="module"][src^="/library.js?"]')) {
+        return { provider: "steam-store-wishlist" };
+      }
+      if (typeof chunks?.push !== "function") throw unset("当前 Steam 客户端的愿望单接口不可用");
+      // Webpack 客户端的 60291 模块导出 Wishlist RPC，沿用当前 CM 登录传输。
       chunks.push([["steam-buff-account-wishlist"], {}, load => { wishlistService = load(60291).FQ; }]);
       if (typeof wishlistService?.GetWishlist !== "function") throw unset("当前 Steam 客户端的愿望单接口不可用");
     }

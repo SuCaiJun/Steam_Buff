@@ -440,7 +440,7 @@
     "store/main.js": ["store/features/features.js"],
   });
   const CONTENT_MARK = "steamBuffContentStarted";
-  const CONTENT_MARK_VERSION = "steam-buff-runtime-v85";
+  const CONTENT_MARK_VERSION = "steam-buff-runtime-v86";
   const RUNTIME_READY_ATTR = "steamBuffRuntimeReady";
   const RUNTIME_READY_OPERATION_ATTR = "steamBuffRuntimeReadyOperationId";
   const STEAM_RUNTIME_READY_WAIT_MS = 6000;
@@ -3374,6 +3374,18 @@
     const frame = (await chrome.storage.session.get(nativeAutomationFrameKey))[nativeAutomationFrameKey];
     permission?.checkFrame?.(frame);
     if (!frame) throw Object.assign(new Error("请打开 Steam 客户端，等待游戏库加载"), { code: "STEAM_CLIENT_REQUIRED", aiToolFailure: true });
+    if (action === "account-query" && value.action === "wishlist") {
+      const signal = permission?.signal;
+      const native = await automationNative(frame, action, value, signal);
+      if (native?.provider !== "steam-store-wishlist") return native;
+      const sourceTab = await chrome.tabs.get(frame.tabId);
+      const result = await globalThis.STBackgroundSteamWishlist.withQuery(signal,
+        { sourceTab, expectedSteamId: value.steamId }, items => ({ items: [...items.values()] }));
+      const owner = await automationNative(frame, action, { action: "owner" }, signal);
+      if (owner !== value.steamId)
+        throw Object.assign(new Error("Steam 客户端账号已切换"), { code: "ACCOUNT_CHANGED" });
+      return result;
+    }
     if (action !== "account-save-sort" && action !== "account-add-collections") return automationNative(frame, action, value, permission?.signal);
     if (!permission) throw new Error("Steam 写入缺少已确认的操作授权");
     const ticket = crypto.randomUUID();

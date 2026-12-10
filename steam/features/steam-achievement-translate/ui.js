@@ -11,10 +11,22 @@
 (() => {
   "use strict";
   const api = window.SteamBuff, model = window.STAchievementTranslations;
-  const ID = model.FEATURE, PANEL = "div._2FqpD91Xarb7f0uIOuXFOR", LIST = "div._1BnbXfdEvRubouJucJRU7z";
-  const HEADER = "div._1-yfCTWkj4tOFfb3EKXx6N div.Rrxq_LH_m0cYEls4MuNtG";
-  const ROW = "[data-tableindex]", TITLE = "h1._12ldq1_X5RuLWAAs_ODwt7", DESCRIPTION = "span.f6hU22EA7Z8peFWZVBJU";
-  const GROUP = "div._22S4Af9ZUjd6IavgboVcEC", GROUP_TITLE = "span.mGlMCg85s0ULA8kYCZzMB.f6hU22EA7Z8peFWZVBJU";
+  const ID = model.FEATURE;
+  const BETA_PANEL = "div.zzZHPq5ySQ8-";
+  const PANEL = `div._2FqpD91Xarb7f0uIOuXFOR, ${BETA_PANEL}`;
+  const STABLE_LAYOUT = {
+    list: "div._1BnbXfdEvRubouJucJRU7z",
+    actions: "div._1-yfCTWkj4tOFfb3EKXx6N div.Rrxq_LH_m0cYEls4MuNtG > div._1SxQuUnaM-MXeF5UfssWve",
+    schemaKey: "schema",
+  };
+  const BETA_LAYOUT = {
+    list: "div.mO--At6y9Bk-",
+    actions: "div.MeE0fNNPy-8- > div.yIGUGD6-xG0- > div.h31r9FtdgH0-.AwByPYmuf2E-",
+    schemaKey: "schema_v2",
+  };
+  const ROW = "[data-tableindex]", TITLE = "h1._12ldq1_X5RuLWAAs_ODwt7, h1.CYJ1C2fZ7fQ-", DESCRIPTION = "span.f6hU22EA7Z8peFWZVBJU, span.oDEFTUumdv8-";
+  const GROUP = "div._22S4Af9ZUjd6IavgboVcEC, div._7ohU-JDDS-M-";
+  const GROUP_TITLE = "span.mGlMCg85s0ULA8kYCZzMB.f6hU22EA7Z8peFWZVBJU, span.RIS7imY3rYQ-.oDEFTUumdv8-";
   const log = window.STLoggerFactory.createLogger("steam", ID);
   const uiText = (key, fallback, params) => window.STI18n.text(key, fallback, params);
   const bindLabel = window.STComponents.bindLabel;
@@ -38,10 +50,10 @@
     for (const target of context.targets || []) {
       const panel = target.querySelector(PANEL);
       if (!panel) continue;
-      const list = panel.querySelector(LIST), header = panel.querySelector(HEADER);
-      const actions = header?.querySelector(":scope > div._1SxQuUnaM-MXeF5UfssWve");
+      const layout = panel.matches(BETA_PANEL) ? BETA_LAYOUT : STABLE_LAYOUT;
+      const list = panel.querySelector(layout.list), actions = panel.querySelector(layout.actions);
       const appId = api.ctx.achievementAppId(panel);
-      if (list && actions) return { panel, list, actions, appId };
+      if (list && actions) return { panel, list, actions, appId, schemaKey: layout.schemaKey };
     }
     return null;
   }
@@ -348,7 +360,7 @@
           }
           discardDrafts(d);
         }
-        const grouped = model.grouped(native.items, api.ctx.achievementSchema(current.list, current.appId), current.appId);
+        const grouped = model.grouped(native.items, api.ctx.achievementSchema(current.list, current.appId, current.schemaKey), current.appId);
         current.items = grouped.items.map(item => ({ ...item, kind: "achievement", key: `a:${item.id}` })); current.groups = grouped.groups; current.gameName = native.gameName;
         current.itemById = new Map(current.items.map(item => [item.id, item]));
         current.pendingLanguage = null;

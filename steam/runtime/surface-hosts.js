@@ -12,7 +12,7 @@
   "use strict";
 
   const api = window.SteamBuff = window.SteamBuff || {};
-  const VERSION = "steam-buff-surface-hosts-v6";
+  const VERSION = "steam-buff-surface-hosts-v7";
   const PROPERTY_HOST_ID = "property-customization";
   const PROPERTY_TASK = "surface-host-property-customization";
   const PROPERTY_SCAN_MS = 1000;
@@ -21,7 +21,7 @@
   const MAIN_POPUP_HOST_ID = "main-popup";
   const MAIN_POPUP_TASK = "surface-host-main-popup";
   const MAIN_POPUP_ROOT_ID = "popup_target";
-  const MAIN_POPUP_SLOT_SELECTOR = "div._2Nq6ov7A1hGcHXVOXNt_OE > div._37MAYpIjl0IDA1xVhhsuX8";
+  const MAIN_POPUP_SLOT_SELECTOR = "div._2Nq6ov7A1hGcHXVOXNt_OE > div._37MAYpIjl0IDA1xVhhsuX8, div.Ts7QPz3pNsA- > div._94dqu89EqN0-";
   const MAIN_POPUP_SCAN_MS = 1000;
   const MAIN_POPUP_SCROLL_DEBOUNCE_MS = 120;
   const manager = globalThis.STSurfaceManager;

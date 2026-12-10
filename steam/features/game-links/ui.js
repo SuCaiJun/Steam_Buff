@@ -46,7 +46,7 @@
     window.addEventListener("message", onMessage);
     const controller = window.STGameLinksUi.createController({
       api: { styles: { ensureStyle: (...args) => api.styles.ensureStyle(...args), css: window.STComponents.css } },
-      id: "st-game-links-library", surface: "library", cardClass: "vzLedtsu3TtTlKLEKzIhH", logger: log,
+      id: "st-game-links-library", surface: "library", libraryClasses: api.libraryDetailCards.classesFor, logger: log,
       currentAppId, gameName: () => "", loadName: appId => request("name", appId),
       getTarget: api.libraryDetailCards.target,
       insertCard(card, parent) { const stats = document.getElementById("st-player-stats"); parent.insertBefore(card, stats?.parentElement === parent ? stats.nextSibling : parent.firstChild); },

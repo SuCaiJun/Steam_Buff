@@ -10,15 +10,33 @@
 (() => {
   "use strict";
   const api = window.SteamBuff = window.SteamBuff || {};
-  if (api.libraryDetailCards) return;
+  const VERSION = "steam-buff-library-detail-cards-v2";
+  if (api.libraryDetailCards?.version === VERSION) return;
   const TASK = "library-detail-cards";
+  const BETA_COLUMN = "LcjeGTqjtIs-";
+  const STABLE_CLASSES = Object.freeze({
+    card: "vzLedtsu3TtTlKLEKzIhH",
+    section: "_2r4TK4BAuU-J4FuF_O7v_5",
+    heading: "_3A_c3YHYd4YIjA8Y-olnPl _1Q2q_tQ9_Eq8YdEHNAHS3F _3jY6xWI4URhFyYsanh9VKL",
+    panel: "_31ptFGGMZrSQc5BCX1e5lm _2G5B7o_YoI__u11--EFjal _3KfxIwlXEvum7FCD_AM2_t",
+  });
+  const BETA_CLASSES = Object.freeze({
+    card: "r-tPXWVPjIQ-",
+    section: "pPDrGEY0Zu4-",
+    heading: "xtBr-L5Owus- dAbleiHmMlo- OhK0egJc6q0-",
+    panel: "EbDIB4Z1fD4- UYn9R04LdYY- zWuReAvfrRg-",
+  });
   const entries = new Map();
   let appId = 0, routeSubscription = null;
   function currentAppId() {
     return Number(String(api.ctx.route()).match(/^\/library\/app\/(\d+)$/)?.[1]) || 0;
   }
   function target() {
-    return document.querySelector("div._2aor4XVOYzN1PBSREk0UbO");
+    return document.querySelector(`div._2aor4XVOYzN1PBSREk0UbO, div.${BETA_COLUMN}`);
+  }
+  // 从已挂载的右栏选择同一版原生卡片样式，供相关链接与玩家统计共同使用。
+  function classesFor(column) {
+    return column.classList.contains(BETA_COLUMN) ? BETA_CLASSES : STABLE_CLASSES;
   }
   function reconcile() {
     const next = currentAppId();
@@ -64,5 +82,5 @@
       appId = 0;
     } });
   }
-  api.libraryDetailCards = Object.freeze({ currentAppId, target, register });
+  api.libraryDetailCards = Object.freeze({ version: VERSION, currentAppId, target, register, classesFor });
 })();

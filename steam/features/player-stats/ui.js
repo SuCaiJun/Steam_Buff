@@ -86,7 +86,8 @@
     getTarget: libraryColumnTarget,
     getRoute: (appId) => `/library/app/${appId}`,
     requestStats,
-    cardClass: "st-player-stats st-player-stats--steam vzLedtsu3TtTlKLEKzIhH",
+    cardClass: "st-player-stats st-player-stats--steam",
+    libraryClasses: api.libraryDetailCards.classesFor,
     cardLayout: "steam-library",
     logger: window.STLoggerFactory?.createLogger?.("steam", ID),
   });

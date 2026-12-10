@@ -299,7 +299,7 @@
    * 只读新版成就列表所属组件的 React Query schema；按 AppID 校验缓存，不发请求或遍历组件子树。
    * 列表父链与组件依赖来自原生 AchievementsList / useQuery，未就绪时返回 null，由调用方提示刷新。
    */
-  function achievementSchema(list, appId) {
+  function achievementSchema(list, appId, schemaKey = "schema") {
     if (!list?.isConnected || !Number.isSafeInteger(appId) || appId <= 0) return null;
     for (let fiber = reactFiber(list), depth = 0; fiber && depth < 8; depth += 1, fiber = fiber.return) {
       const props = fiber.memoizedProps;
@@ -310,7 +310,7 @@
       for (let dependency = first, count = 0; dependency && count < 8; count += 1, dependency = dependency.next) {
         const client = dependency.memoizedValue;
         if (typeof client?.getQueryData === "function") {
-          const schema = client.getQueryData(["achievements", appId, "schema"]);
+          const schema = client.getQueryData(["achievements", appId, schemaKey]);
           return schema?.appid === appId ? schema : null;
         }
       }
