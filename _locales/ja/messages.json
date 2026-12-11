@@ -17409,5 +17409,11 @@
         "content": "$2"
       }
     }
+  },
+  "workflow_command_runtime_environment_name": {
+    "message": "実行環境を取得"
+  },
+  "workflow_command_runtime_environment_hint": {
+    "message": "実行環境、Steam のログインおよびオフライン状態、ローカルのサービス設定を取得します"
   }
 }

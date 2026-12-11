@@ -22,7 +22,7 @@
     return value;
   }
   const definitions = [], handlers = new Map();
-  const readingActions = Object.freeze(["text-pinyin", "text-mnemonic"]);
+  const readingActions = Object.freeze(["text-pinyin", "text-mnemonic", "runtime-environment"]);
   const fail = (message, cause) => Object.assign(new Error(message, cause ? { cause } : undefined), { code: "WORKFLOW_DATA_ERROR" });
   const check = (test, message) => { if (!test) throw fail(message); };
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -69,6 +69,7 @@
   }
   define("receive", "接收输入", "输入与变量", { icon: "download", context: "workflow", legacy: true }, [field("value", "接收的数据", "any", null)], "any", args => args.value, "将触发器传入的数据保存为工作流变量");
   define("set", "设置变量", "输入与变量", { icon: "variable", order: 50 }, [field("value", "变量值", "any", "")], "any", args => args.value, "创建变量并赋值，或更新已有变量");
+  define("runtime-environment", "获取运行环境", "输入与变量", { icon: "variable", order: 55 }, [], "object", null, "读取运行宿主、Steam 登录与离线状态，以及本机服务配置状态");
   define("get", "读取项目", "输入与变量", { icon: "file-search", order: 60 }, [field("value", "列表或字典", "any", {}), field("key", "字段或位置（从 0 开始）", "any", "")], "any", args => {
     check(object(args.value) || Array.isArray(args.value), "请选择列表或字典");
     if (!Object.hasOwn(args.value, args.key)) throw Object.assign(new Error("数据未赋值：" + args.key), { code: "WORKFLOW_VALUE_UNSET" });

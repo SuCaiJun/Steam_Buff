@@ -3358,7 +3358,7 @@
         } catch (error) { finish(reject, error); }
       });
     };
-    const preflight = action === "configuration" || action === "account-query" && value.action === "owner";
+    const preflight = action === "configuration" || action === "account-query" && ["owner", "runtime-environment"].includes(value.action);
     try {
       return await (preflight ? globalThis.STNetworkRequest.run(10_000, send, signal) : send(signal));
     } catch (error) {

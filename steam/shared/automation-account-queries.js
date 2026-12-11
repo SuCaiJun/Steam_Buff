@@ -160,6 +160,16 @@
     signal?.throwIfAborted();
     const { action, args, steamId } = value;
     if (action === "owner") return owner();
+    if (action === "runtime-environment") {
+      const offline = window.App?.BIsOfflineMode() ?? null;
+      if (offline !== null && typeof offline !== "boolean") throw new TypeError("Steam 离线模式状态无效");
+      if (!window.appStore?.m_cm?.steamid) return { offline, steamId: null, loggedIn: null };
+      try { return { offline, steamId: owner(), loggedIn: true }; }
+      catch (error) {
+        if (error.code !== "STEAM_LOGIN_REQUIRED") throw error;
+        return { offline, steamId: null, loggedIn: false };
+      }
+    }
     selectedOwner(steamId);
     if (action === "filter-options") return filterOptions(args.fields);
     if (action === "library") return library(args, steamId, readers, signal);

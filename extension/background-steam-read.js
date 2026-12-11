@@ -349,8 +349,8 @@
   /** 审批等待前绑定当前商店账号，查询时用同一身份重新核对 */
   async function captureAccount(signal, expectedSteamId, family = false, sourceTab, { existingOnly, preferTarget } = {}) {
     try {
-      if (family) {
-        const client = await storeClient({ sourceTab, expectedSteamId }, signal);
+      if (family || sourceTab?.incognito) {
+        const client = family ? await storeClient({ sourceTab, expectedSteamId }, signal) : null;
         if (client) return { steamId: client.owner, client };
         return await withFamilySession({ sourceTab, expectedSteamId, existingOnly, preferTarget }, signal, binding => binding);
       }

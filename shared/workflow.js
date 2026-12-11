@@ -956,6 +956,10 @@
     if (node.action === http.id) return [["status", "HTTP 状态码"], ["ok", "是否成功"], ["headers", "响应头"], ["body", "响应体"]];
     if (node.action === aiTool.id) return [["status", "执行状态"], ["toolId", "工具 ID"], ["data", "工具数据"], ["reason", "原因"], ["code", "原因代码"]];
     if (node.action === "notify") return Object.entries(node.messageType === "interactive" ? { ...result, decision: "用户操作", decisionLabel: "按钮名称" } : result);
+    if (node.action === "runtime-environment") return [
+      "type", "userAgent", "language", "extensionVersion", "steamSession", "steamLoggedIn", "steamLoginError",
+      "aiConfigured", "steamApiConfigured", "itadApiConfigured", "steamOffline",
+    ].map(key => [key, key]);
 
     if (node.action === "steam-save-translations") return [["saved", "已保存的译文"]];
     if (node.action === "steam-add-collections") return [["saved", "已确认保存"]];

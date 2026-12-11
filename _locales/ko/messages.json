@@ -17409,5 +17409,11 @@
         "content": "$2"
       }
     }
+  },
+  "workflow_command_runtime_environment_name": {
+    "message": "실행 환경 가져오기"
+  },
+  "workflow_command_runtime_environment_hint": {
+    "message": "실행 환경, Steam 로그인 및 오프라인 상태, 로컬 서비스 구성 상태를 읽습니다"
   }
 }

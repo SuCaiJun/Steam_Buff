@@ -17409,5 +17409,11 @@
         "content": "$2"
       }
     }
+  },
+  "workflow_command_runtime_environment_name": {
+    "message": "Get runtime environment"
+  },
+  "workflow_command_runtime_environment_hint": {
+    "message": "Read the runtime, Steam sign-in and offline status, and local service configuration"
   }
 }

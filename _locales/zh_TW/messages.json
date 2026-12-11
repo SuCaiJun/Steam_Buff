@@ -17409,5 +17409,11 @@
         "content": "$2"
       }
     }
+  },
+  "workflow_command_runtime_environment_name": {
+    "message": "取得執行環境"
+  },
+  "workflow_command_runtime_environment_hint": {
+    "message": "讀取執行環境、Steam 登入與離線狀態，以及本機服務設定狀態"
   }
 }
