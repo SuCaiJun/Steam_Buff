@@ -1,7 +1,7 @@
 {
   ".name": "My Steam Library",
   ".note": "filter — Filter my Steam library · details — Get my Steam game details",
-  ".description": "filter — Filter my Steam library. Filter the current Steam library by individual fields. Never launched: status=[{op:\"equals\",value:\"unplayed\"}]. Most played: sortBy=playtime_minutes and direction=desc.\ndetails — Get my Steam game details. Read one library game by AppID, including names, playtime and achievement progress. found:false means the game is absent from the library.",
+  ".description": "filter — Filter my Steam library. Filter the current Steam library by individual fields. Never launched: status=[{op:\"equals\",value:\"unplayed\"}]. Most played: sortBy=playtime_minutes and direction=desc. In browsers, this uses the saved Steam Web API key and supports Steam name, AppID and total playtime.\ndetails — Get my Steam game details. Read one library game by AppID, including names, playtime and achievement progress. found:false means the game is absent from the library.",
   ".parameters.operation": "filter / details",
   ".parameters.official": "Original Steam name. Pass op and value per condition, or omit this parameter.",
   ".parameters.current": "Current name. Pass op and value per condition, or omit this parameter.",
@@ -38,5 +38,6 @@
   ".variables.operation": "Operation",
   ".filter.variables.result": "AppID list · filter",
   ".details.variables.result": "Query result · details",
-  ".error.operation": "Choose a supported operation."
+  ".error.operation": "Choose a supported operation.",
+  ".filter.variables.environment": "Runtime environment"
 }

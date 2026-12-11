@@ -17415,5 +17415,14 @@
   },
   "workflow_command_runtime_environment_hint": {
     "message": "Read the runtime, Steam sign-in and offline status, and local service configuration"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "Filter my Steam library (Web API)"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "Use the saved Steam Web API key to read the current Store account's visible personal library by AppID, Steam name or total playtime"
+  },
+  "workflow_query_client_required": {
+    "message": "Steam client required"
   }
 }

@@ -1540,7 +1540,7 @@
       : info.sortEnabled ? row.values.current : row.name };
   }
 
-  async function runQuery(node, state, signal, tool, checkpoint, beforeSend, expectedSteamId, accountChat, jobId) {
+  async function runQuery(node, state, signal, tool, checkpoint, beforeSend, expectedSteamId, accountChat, jobId, sourceTab) {
     if (node.action === flow.microsoft.id) {
       const args = Object.fromEntries(flow.microsoft.fields.map(field => [field.key, flow.read(node[field.key], state)]));
       root.STWorkflowData.validateArguments(flow.microsoft, args);
@@ -1563,7 +1563,8 @@
           querySnapshots.set(jobId, wishlist);
         }
       }
-      const { retryStoreRead, bindWishlistRead, replaceWishlistSession, ...options } = { expectedSteamId, ...accountChat?.queryOptions?.(id, args), wishlist,
+      const { retryStoreRead, bindWishlistRead, replaceWishlistSession, ...options } = { expectedSteamId,
+        ...(provider === "library_web" && sourceTab && { sourceTab }), ...accountChat?.queryOptions?.(id, args), wishlist,
         personalNames: queryPersonalNames, withDetails: !!accountChat?.recordQuery };
       const read = async resumed => {
         const verifyOwner = await bindWishlistRead?.();
@@ -1789,7 +1790,7 @@
     const available = new Map([...bundle.tools, ...bundle.libraries ?? []].filter(model.definitionEnabled).map(item => [item.id, item]));
     const definitions = new Map(), operations = new Map(), writes = new Map(), scanned = new Map(), planned = new Map();
     const expressions = new Map();
-    let usesSteam = false, usesSteamWebAccount = false, usesFamilyLibrary = false;
+    let usesSteam = false, usesSteamWebAccount = false, usesFamilyLibrary = false, usesWebLibrary = false;
     const remember = (definition, node) => {
       const operation = approvalOperation(definition, node, mode);
       if (operation && !operations.has(operation.key)) operations.set(operation.key, operation);
@@ -1825,6 +1826,7 @@
         remember(definition, node);
         const steamData = steamWebQuery(node);
         if (steamData === "family_library") usesFamilyLibrary = true;
+        else if (steamData === "library_web") usesWebLibrary = true;
         else if (steamData && steamData !== "licenses" && !usesSteamWebAccount) {
           const steamId = savedApprovalValue(node.steamId, state);
           const page = savedApprovalValue(node.cardPage, state);
@@ -1867,7 +1869,7 @@
       }
       writes.set(spec.id, byApp);
     }
-    return { epoch: bundle.epoch, definitions, operations, writes, expressions, usesSteam, usesSteamWebAccount, usesFamilyLibrary };
+    return { epoch: bundle.epoch, definitions, operations, writes, expressions, usesSteam, usesSteamWebAccount, usesFamilyLibrary, usesWebLibrary };
   }
 
   const approvalFrame = async () => (await chrome.storage.session.get(FRAME_KEY))[FRAME_KEY];
@@ -2135,7 +2137,8 @@
           await checkChatStep(workflow, node, options);
           await flow.evaluateValues(flow.inputs(node), state, evaluate);
           check();
-          value = await runQuery(node, state, signal, workflow, undefined, checkLibrary, options.chat?.account?.steamId ?? undefined, options.legacyApproval);
+          value = await runQuery(node, state, signal, workflow, undefined, checkLibrary, options.chat?.account?.steamId ?? undefined,
+            options.legacyApproval, undefined, options.sourceTab);
         } else {
           if (options.chatScope && flow.instruction(node.action)?.chatAccess === "steam-write")
             throw outsideApproval("Steam 写入指令「" + flow.names[node.action] + "」");
@@ -2337,10 +2340,21 @@
       ? await captureStore("family_library", () => root.STBackgroundSteamRead.captureAccount(signal,
         licenseApproval?.steamId ?? wishlistApproval ?? familyOwner, true, sourceTab,
         storePageOptions("family_library"))) : null;
+    const expectedWebOwner = familyApproval?.steamId ?? licenseApproval?.steamId ?? wishlistApproval ?? undefined;
     const webApproval = mode === "ask" && chatScope.usesSteamWebAccount
-      ? await root.STBackgroundSteamRead.captureAccount(signal, familyApproval?.steamId ?? licenseApproval?.steamId ?? wishlistApproval ?? undefined) : null;
+      ? await root.STBackgroundSteamRead.captureAccount(signal, expectedWebOwner) : null;
+    let libraryApproval = null;
+    if (mode === "ask" && chatScope.usesWebLibrary) {
+      const expected = webApproval?.steamId ?? expectedWebOwner ?? expectedStoreOwner("游戏库");
+      const environment = observed?.value.type === "browser" ? observed.steam : null;
+      if (environment?.error) throw environment.error;
+      libraryApproval = environment?.store ?? await root.STBackgroundSteamRead.captureAccount(signal, expected, false, sourceTab);
+      if (expected && libraryApproval.steamId !== expected)
+        throw actionError("Steam 账号已切换，无法继续原查询", "ACCOUNT_CHANGED");
+    }
     if (familyApproval) chat.bindStoreOwner?.(familyApproval.steamId, true);
     if (webApproval) chat.bindStoreOwner?.(webApproval.steamId);
+    if (libraryApproval) chat.bindStoreOwner?.(libraryApproval.steamId, false, false, false, true);
     if (licenseApproval) chat.bindStoreOwner?.(licenseApproval.steamId, false, true);
     if (wishlistApproval) chat.bindStoreOwner?.(wishlistApproval, false, false, true);
     if (chatScope?.usesSteam) chat.account.approval = { frame: await approvalFrame(), epoch: steamAccountEpoch() };
@@ -2353,11 +2367,14 @@
       if (chatScope.usesSteam && items.length && session?.nativeOwners && !session.nativeOwners.size && !session.storeOwners.size)
         session.unboundNativeWrite = true;
       const operations = [...chatScope.operations.values()].map(({ key, ...details }) => details);
-      const parameters = model.isPackagedProviderTool(workflow) && operations.some(operation => operation.kind === "steam-read")
-        ? approvalParameters(input, selectedProvider) : {};
+      const libraryFilter = selectedProvider === ids.library && operations.some(operation => operation.kind === "steam-read");
+      const parameters = libraryFilter ? { toolInputs: input }
+        : model.isPackagedProviderTool(workflow) && operations.some(operation => operation.kind === "steam-read")
+          ? approvalParameters(input, selectedProvider) : {};
       if (workflow.chatEnabled === true && !model.isWalletTool(workflow)) parameters.toolInputs = input;
-      if (webApproval || familyApproval || licenseApproval || wishlistApproval)
-        parameters.steamAccountId = webApproval?.steamId ?? familyApproval?.steamId ?? licenseApproval?.steamId ?? wishlistApproval;
+      const approvalOwner = libraryApproval?.steamId ?? webApproval?.steamId ?? familyApproval?.steamId ??
+        licenseApproval?.steamId ?? wishlistApproval ?? (libraryFilter && chatScope.usesSteam ? observed?.steam.steamId : undefined);
+      if (approvalOwner) parameters.steamAccountId = approvalOwner;
       if (!await chat.requestApproval({ operations, parameters, items })) {
         check();
         throw actionError("用户拒绝了本次工具操作", "CHAT_TOOL_DECLINED");
@@ -2405,8 +2422,11 @@
             ...(expectedOwner && { expectedSteamId: expectedOwner }) };
         }
         return { checkFrame: chat.account?.checkFrame, ...(tool?.steamWeb && {
-          ...(mode === "ask" && { webApproval: tool.steamWeb === "licenses" ? licenseApproval : webApproval }), bindStoreOwner: chat.bindStoreOwner,
-          expectedSteamId: tool.steamWeb === "licenses" ? expectedStoreOwner("许可证") : session?.expectedOwner,
+          ...(mode === "ask" && { webApproval: tool.steamWeb === "licenses" ? licenseApproval
+            : tool.steamWeb === "library_web" ? libraryApproval : webApproval }), bindStoreOwner: chat.bindStoreOwner,
+          expectedSteamId: tool.steamWeb === "licenses" ? expectedStoreOwner("许可证")
+            : tool.steamWeb === "library_web" ? expectedStoreOwner("游戏库") ?? observed?.steam.store?.steamId : session?.expectedOwner,
+          ...(tool.steamWeb === "library_web" && { sourceTab }),
           ...(tool.steamWeb === "licenses" && { sourceTab, ...storeOptions }),
         }) };
       }
@@ -2420,7 +2440,8 @@
       queryOptions, scope: chatScope,
       wishlist: () => chat.steamSession ? (chat.steamSession.wishlist ??= {}) : undefined,
       recordQuery: packagedFilter ? (node, result) => {
-        if (root.STAI.PROVIDER_TOOL_IDS[flow.providerQueries[node.action].provider] === selectedProvider) queryResult = result;
+        const provider = root.STAI.PROVIDER_TOOL_IDS[flow.providerQueries[node.action].provider];
+        if (provider === selectedProvider || selectedProvider === ids.library && provider === ids.library_web) queryResult = result;
       } : undefined,
     };
     const value = await runDefinition({ workflow, flow: state }, { id, signal, check, checkLibrary: chatScope ? checkDefinition : permission.checkTool, confirmNetwork: true,
@@ -2926,7 +2947,8 @@
                   }
                   await flow.evaluateValues(flow.inputs(node), state, evaluate);
                   if (node.action === flow.microsoft.id && request.confirmNetwork !== true) throw httpError("请确认试运行将向微软发送待翻译文本");
-                  check(); value = await runQuery(node, state, signal, null, writes.checkpoint, isToolQuery(node) ? undefined : verifyAccount);
+                   check(); value = await runQuery(node, state, signal, null, writes.checkpoint, isToolQuery(node) ? undefined : verifyAccount,
+                     undefined, undefined, undefined, sourceTab);
                 } else throw new TypeError("未登记的草稿试运行指令");
               }
               check(); ensureAccount();
@@ -4018,7 +4040,8 @@
             } else if (node.action === "http-request" || node.action === flow.microsoft.id || isToolQuery(node)) {
               if (node.action === flow.microsoft.id && request.confirmNetwork !== true) throw httpError("请确认试运行将向微软发送待翻译文本");
               output = await runQuery(node, state, controller.signal,
-                flow.isToolId(workflow.id) || flow.isLibraryId(workflow.id) ? workflow : null, writes.checkpoint);
+                flow.isToolId(workflow.id) || flow.isLibraryId(workflow.id) ? workflow : null, writes.checkpoint, undefined, undefined, undefined,
+                undefined, sender.tab);
               flow.complete(workflow, state, node, output);
             } else if (node.action === "script" || root.STWorkflowData.readingActions.includes(node.action)) {
               const network = !flow.isToolId(workflow.id) && node.action === "script" ? writes.network : undefined;

@@ -180,21 +180,28 @@
     return { ...source, ...batch, items: batch.items.map(row => friendDetails(row, players.get(row.steamid))) };
   }
 
-  async function friendLibrary(steamId, args, credential, signal) {
+  async function readOwnedGames(steamId, credential, signal, own = false) {
     const data = (await api(steamApi.ownedGames(steamId), credential, signal))?.response;
     if (valueObject(data) && Object.keys(data).length === 0)
-      throw fault("STEAM_LIBRARY_UNAVAILABLE", "Steam 未返回可见的好友游戏库，请检查好友的游戏详情可见性");
+      throw fault("STEAM_LIBRARY_UNAVAILABLE", own ? "Steam 未返回当前账号的可见游戏库，请检查游戏详情可见性和 Steam Web API Key"
+        : "Steam 未返回可见的好友游戏库，请检查好友的游戏详情可见性");
     const { game_count: libraryCount, games = libraryCount === 0 ? [] : undefined } = data ?? {};
+    const subject = own ? "个人" : "好友";
     if (!nonnegative(libraryCount) || !Array.isArray(games) || games.length !== libraryCount)
-      throw invalid("Steam 好友游戏库的数量或列表无效");
+      throw invalid("Steam " + subject + "游戏库的数量或列表无效");
     const unique = new Set();
     const rows = games.map(row => {
       if (!root.STAI.isToolAppId(row?.appid) || unique.has(row.appid) ||
         row.name !== undefined && typeof row.name !== "string" ||
-        row.playtime_forever !== undefined && !nonnegative(row.playtime_forever)) throw invalid("Steam 好友游戏库的条目无效");
+        row.playtime_forever !== undefined && !nonnegative(row.playtime_forever)) throw invalid("Steam " + subject + "游戏库的条目无效");
       unique.add(row.appid);
       return { appId: row.appid, name: row.name?.trim() ? row.name : null, playtimeMinutes: row.playtime_forever ?? null };
     });
+    return rows;
+  }
+
+  async function friendLibrary(steamId, args, credential, signal) {
+    const rows = await readOwnedGames(steamId, credential, signal);
     const keyword = args.term?.trim().toLowerCase();
     let unavailableNames = 0;
     const matches = keyword ? rows.filter(row => {
@@ -203,8 +210,17 @@
       return false;
     }) : rows;
     if (args.sortBy === "playtime") matches.sort((a, b) => (b.playtimeMinutes ?? -1) - (a.playtimeMinutes ?? -1));
-    return { ...info("Steam Web API", steamCommunity.profile(steamId)), steamId, libraryCount,
+    return { ...info("Steam Web API", steamCommunity.profile(steamId)), steamId, libraryCount: rows.length,
       ...page(matches, args.start, args.limit), ...(keyword && { unavailableNames }) };
+  }
+
+  async function ownLibrary(steamId, args, request, credential, signal) {
+    const games = await readOwnedGames(steamId, credential, signal, true);
+    const rows = games.map(row => ({
+      ...row, values: { appid: row.appId, official: row.name, playtime_minutes: row.playtimeMinutes },
+    }));
+    const filtered = await root.STBackgroundAccountTools.filterLibrary("library_web", rows, request, args, signal);
+    return { ...info("Steam Web API", steamCommunity.profile(steamId)), steamId, ...filtered };
   }
 
   async function friendAchievements(steamId, args, credential, signal) {
@@ -636,7 +652,8 @@
     try {
       const tool = root.STAI.ACCOUNT_TOOLS[kind];
       if (tool?.steamWeb !== kind) throw new TypeError("Steam 查询工具未登记");
-      argumentsFor(tool, args);
+      const library = kind === "library_web" ? root.STWorkflowFields.query.validate(kind, args) : null;
+      if (!library) argumentsFor(tool, args);
       return await root.STNetworkRequest.run(TIMEOUT_MS, async active => {
         const credential = ["licenses", "family_library"].includes(kind) ? null : await key();
         if (kind === "friend_library") return friendLibrary(args.steamId, args, credential, active);
@@ -646,14 +663,24 @@
         if (own && webApproval === null) throw fault("CHAT_APPROVAL_SCOPE", "本次工具授权未覆盖当前 Steam 账号");
         if (own && webApproval && expectedSteamId && webApproval.steamId !== expectedSteamId) throw changed();
         if (kind === "licenses" || kind === "family_library") return readStore(kind, args, active, options);
+        if (library && webApproval && Boolean(webApproval.privateBinding) !== Boolean(options.sourceTab?.incognito)) throw changed();
+        if (library && options.sourceTab?.incognito) {
+          return withFamilySession(options, active, async (binding, _request, read) => {
+            bindStoreOwner?.(binding.steamId, false, false, false, true);
+            const result = await ownLibrary(binding.steamId, args, library, credential, active);
+            requireSameStoreSession(binding, await bindPrivateStore(active, binding.steamId, read));
+            return result;
+          });
+        }
         const binding = own ? webApproval ?? await bind(active, expectedSteamId) : null;
         const steamId = binding?.steamId ?? args.steamId;
         const snapshot = binding?.snapshot;
         if (own && webApproval) await confirmOwner(steamId, snapshot, active);
-        if (own) bindStoreOwner?.(steamId);
+        if (own) bindStoreOwner?.(steamId, false, false, false, !!library);
         if (args.steamId && args.steamId !== steamId) throw fault("CHAT_TOOL_INVALID", "只能读取当前 Steam 账号的卡牌进度");
         if (kind === "badges") return badges(steamId, args, credential, active, own, snapshot);
-        const result = kind === "profile" ? await profile(steamId, credential, active) : await friends(steamId, args, credential, active);
+        const result = library ? await ownLibrary(steamId, args, library, credential, active)
+          : kind === "profile" ? await profile(steamId, credential, active) : await friends(steamId, args, credential, active);
         if (own) await confirmOwner(steamId, snapshot, active);
         return result;
       }, signal);

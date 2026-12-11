@@ -3141,15 +3141,21 @@
     }
     function filterQueryInputs() {
       const kind = query.filter, fields = queryRules.fields[kind];
+      const web = query.provider === "library_web" ? queryRules.fields.library_web : null;
+      const supported = field => !web || Object.hasOwn(web, field);
       const conditionRow = ([field, label]) => {
-        const spec = fields[field], name = queryFieldLabel(field, label), open = editingFilter === field;
+        const spec = fields[field], open = editingFilter === field;
+        const name = queryFieldLabel(field, label) + (supported(field) ? "" : " · " + tr("workflow_query_client_required", "需 Steam 客户端"));
         const input = valueField(name, working.filterBindings[field], "filterBindings." + field,
           workspace, [], "list", false, [], false, true, { filter: { field, text: queryConditionSummary(field, spec), open } });
         return input + (open ? queryConditionEditor(field, spec, name) : "");
       };
       const groups = kind === "wishlist" ? Object.entries(fields).map(([key, spec]) => conditionRow([key, spec.label])).join("") :
-        root.STWorkflowFields.groups.map(([title, entries]) => `<section class="aw-query-group">
-          <h5>${esc(instructions.schemaLabel(title))}</h5>${entries.map(conditionRow).join("")}</section>`).join("");
+        root.STWorkflowFields.groups.map(([title, entries]) => {
+          const visible = entries.filter(([field]) => supported(field) || hasFilterBinding(working.filterBindings[field]) || working.filterRows[field]?.op);
+          return visible.length ? `<section class="aw-query-group">
+            <h5>${esc(instructions.schemaLabel(title))}</h5>${visible.map(conditionRow).join("")}</section>` : "";
+        }).join("");
       const conditions = valueField(tr("workflow_query_extra_condition_list", "附加条件列表"), working.conditions,
         "conditions", workspace, [], "list", false, [], false, true, { clearable: true });
       return `<div class="aw-query-controls">${groups}${conditions}</div>`;

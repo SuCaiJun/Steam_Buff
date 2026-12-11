@@ -17415,5 +17415,14 @@
   },
   "workflow_command_runtime_environment_hint": {
     "message": "実行環境、Steam のログインおよびオフライン状態、ローカルのサービス設定を取得します"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "自分の Steam ゲームライブラリを絞り込む（Web API）"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "保存済みの Steam Web API キーでストアの現在のアカウントのゲームライブラリを読み取り、AppID、Steam 名、総プレイ時間で絞り込みます"
+  },
+  "workflow_query_client_required": {
+    "message": "Steam クライアントが必要"
   }
 }

@@ -1,7 +1,7 @@
 {
   ".name": "自分の Steam ライブラリ",
   ".note": "filter — Steam ライブラリを絞り込む · details — ライブラリのゲーム詳細を取得",
-  ".description": "filter — Steam ライブラリを絞り込む. 現在の Steam ライブラリを項目別に絞り込みます。未起動は status=[{op:\"equals\",value:\"unplayed\"}]、プレイ時間順は sortBy=playtime_minutes と direction=desc を指定します。\ndetails — ライブラリのゲーム詳細を取得. 単一の AppID でライブラリ内の名前、プレイ時間、実績進捗を取得します。found が false の場合はライブラリにありません。",
+  ".description": "filter — Steam ライブラリを絞り込む. 現在の Steam ライブラリを項目別に絞り込みます。未起動は status=[{op:\"equals\",value:\"unplayed\"}]、プレイ時間順は sortBy=playtime_minutes と direction=desc を指定します。 ブラウザーでは保存済みの Steam Web API キーを使い、Steam 名、AppID、総プレイ時間で絞り込めます。\ndetails — ライブラリのゲーム詳細を取得. 単一の AppID でライブラリ内の名前、プレイ時間、実績進捗を取得します。found が false の場合はライブラリにありません。",
   ".parameters.operation": "filter / details",
   ".parameters.official": "Steamの元の名前。各条件に op と value を指定します。省略できます。",
   ".parameters.current": "現在の名前。各条件に op と value を指定します。省略できます。",
@@ -38,5 +38,6 @@
   ".variables.operation": "操作",
   ".filter.variables.result": "AppID リスト · filter",
   ".details.variables.result": "検索結果 · details",
-  ".error.operation": "有効な操作を選択してください。"
+  ".error.operation": "有効な操作を選択してください。",
+  ".filter.variables.environment": "実行環境"
 }

@@ -181,6 +181,7 @@
       }],
     }],
     ["steam-account-library", "library", "筛选我的 Steam 游戏库", "按条件筛选整个 Steam 库并返回 AppID 列表", "游戏库与愿望单", { order: 10, account: true, filter: "library", replaced: "taskArgs" }],
+    ["steam-web-account-library", "library_web", "筛选我的 Steam 游戏库（网页 API）", "用已保存的 Steam Web API Key 读取当前商店账号可见的个人库，支持 AppID、Steam 原名和累计时长", "游戏库与愿望单", { order: 15, filter: "library", fields: filterInputs("library_web") }],
     ["steam-account-game", "library_game", "查询我的游戏详情", "按一个 AppID 读取库内详情和成就进度", "游戏库与愿望单", { order: 20, account: true, argument: "appId", replaced: "taskArgs" }],
     ["steam-account-wishlist", "wishlist", "筛选 Steam 愿望单", "按条件筛选当前账号愿望单并返回 AppID 列表", "游戏库与愿望单", { order: 30, account: true, filter: "wishlist", replaced: "taskArgs" }],
     ["steam-account-wishlist-game", "wishlist_game", "查询我的 Steam 愿望单", "按一个 AppID 读取愿望单条目和报价", "游戏库与愿望单", { order: 40, account: true, argument: "appId" }],

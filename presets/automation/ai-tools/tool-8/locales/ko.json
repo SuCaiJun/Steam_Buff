@@ -1,7 +1,7 @@
 {
   ".name": "내 Steam 라이브러리",
   ".note": "filter — 내 Steam 라이브러리 필터링 · details — 라이브러리 게임 상세 조회",
-  ".description": "filter — 내 Steam 라이브러리 필터링. 현재 Steam 라이브러리를 필드별로 필터링합니다. 실행한 적 없는 게임은 status=[{op:\"equals\",value:\"unplayed\"}], 플레이 시간 순위는 sortBy=playtime_minutes와 direction=desc를 사용합니다.\ndetails — 라이브러리 게임 상세 조회. AppID 하나로 라이브러리의 게임 이름, 플레이 시간 및 도전 과제 진행도를 조회합니다. found가 false면 라이브러리에 없는 게임입니다.",
+  ".description": "filter — 내 Steam 라이브러리 필터링. 현재 Steam 라이브러리를 필드별로 필터링합니다. 실행한 적 없는 게임은 status=[{op:\"equals\",value:\"unplayed\"}], 플레이 시간 순위는 sortBy=playtime_minutes와 direction=desc를 사용합니다. 브라우저에서는 저장된 Steam Web API 키를 사용하며 Steam 이름, AppID, 누적 플레이 시간으로 필터링할 수 있습니다.\ndetails — 라이브러리 게임 상세 조회. AppID 하나로 라이브러리의 게임 이름, 플레이 시간 및 도전 과제 진행도를 조회합니다. found가 false면 라이브러리에 없는 게임입니다.",
   ".parameters.operation": "filter / details",
   ".parameters.official": "원래 Steam 이름. 조건마다 op와 value를 전달하거나 생략합니다.",
   ".parameters.current": "현재 이름. 조건마다 op와 value를 전달하거나 생략합니다.",
@@ -38,5 +38,6 @@
   ".variables.operation": "작업",
   ".filter.variables.result": "AppID 목록 · filter",
   ".details.variables.result": "조회 결과 · details",
-  ".error.operation": "유효한 작업을 선택하세요."
+  ".error.operation": "유효한 작업을 선택하세요.",
+  ".filter.variables.environment": "실행 환경"
 }

@@ -17415,5 +17415,14 @@
   },
   "workflow_command_runtime_environment_hint": {
     "message": "讀取執行環境、Steam 登入與離線狀態，以及本機服務設定狀態"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "篩選我的 Steam 遊戲庫（網頁 API）"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "使用已儲存的 Steam Web API Key 讀取目前商店帳號可見的個人遊戲庫，支援 AppID、Steam 原名和累計時間"
+  },
+  "workflow_query_client_required": {
+    "message": "需要 Steam 用戶端"
   }
 }

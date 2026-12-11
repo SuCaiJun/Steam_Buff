@@ -17415,5 +17415,14 @@
   },
   "workflow_command_runtime_environment_hint": {
     "message": "실행 환경, Steam 로그인 및 오프라인 상태, 로컬 서비스 구성 상태를 읽습니다"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "내 Steam 라이브러리 필터링(Web API)"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "저장된 Steam Web API 키로 현재 상점 계정에서 볼 수 있는 개인 라이브러리를 읽고 AppID, Steam 이름, 누적 플레이 시간으로 필터링합니다"
+  },
+  "workflow_query_client_required": {
+    "message": "Steam 클라이언트 필요"
   }
 }

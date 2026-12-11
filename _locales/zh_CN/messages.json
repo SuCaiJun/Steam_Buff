@@ -17415,5 +17415,14 @@
   },
   "workflow_command_runtime_environment_hint": {
     "message": "读取运行宿主、Steam 登录与离线状态，以及本机服务配置状态"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "筛选我的 Steam 游戏库（网页 API）"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "用已保存的 Steam Web API Key 读取当前商店账号可见的个人库，支持 AppID、Steam 原名和累计时长"
+  },
+  "workflow_query_client_required": {
+    "message": "需 Steam 客户端"
   }
 }

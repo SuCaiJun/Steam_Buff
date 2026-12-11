@@ -180,6 +180,12 @@
       conditions: original.conditions ?? [], sortBy: request.sortBy, direction: request.direction };
   }
 
+  async function filterLibrary(kind, rows, request, args, signal) {
+    const unavailable = new Set();
+    const selected = await selectRows(kind, rows, request.conditions, unavailable, signal);
+    return rankedRows(kind, selected, request, args, unavailable);
+  }
+
   function addPersonalNames(row, fields, reader) {
     const record = reader?.(row.appId);
     for (const field of fields) row.values[field] = reader ? record?.[field] ?? (field === "aliases" ? [] : "") : null;
@@ -395,9 +401,7 @@
         addPersonalNames(row, personal, names?.record);
         if (fields.includes("current") && names) row.values.current = names.current(row);
       }
-      const unavailable = new Set();
-      const selected = await selectRows("library", items, request.conditions, unavailable, signal);
-      return rankedRows("library", selected, request, args, unavailable);
+      return filterLibrary("library", items, request, args, signal);
     }
 
     async function wishlist(args, items, queryNames, signal, checkOwner, withDetails) {
@@ -532,5 +536,5 @@
     }
     return Object.freeze({ execute, batchPlan });
   }
-  root.STBackgroundAccountTools = Object.freeze({ argumentsFor, create, writeApprovalTargets, matchesWriteTarget });
+  root.STBackgroundAccountTools = Object.freeze({ argumentsFor, create, filterLibrary, writeApprovalTargets, matchesWriteTarget });
 })(globalThis);

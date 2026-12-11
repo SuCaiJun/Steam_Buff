@@ -763,7 +763,9 @@
       await verify("wishlist", options => root.STBackgroundSteamWishlist.captureAccount(signal, sourceTab, resume.storeOwner, options));
     if (resume.storeFamilySession)
       await verify("family_library", options => root.STBackgroundSteamRead.captureAccount(signal, resume.storeOwner, true, sourceTab, options));
-    if (resume.storeDefaultSession || !resume.storeFamilySession && !resume.storeLicenseSession && !resume.storeWishlistSession)
+    if (resume.storeLibrarySession)
+      await root.STBackgroundSteamRead.captureAccount(signal, resume.storeOwner, false, sourceTab);
+    if (resume.storeDefaultSession || !resume.storeFamilySession && !resume.storeLicenseSession && !resume.storeWishlistSession && !resume.storeLibrarySession)
       await root.STBackgroundSteamRead.captureAccount(signal, resume.storeOwner);
     if (client) await automation.captureStoreClient(signal, client);
     return visited;
@@ -1350,7 +1352,7 @@
                 },
                 reportWalletResult(result) { walletResult = Object.freeze({ ...result }); },
               }),
-              bindStoreOwner(steamId, familyLibrary = false, licenses = false, wishlist = false) {
+              bindStoreOwner(steamId, familyLibrary = false, licenses = false, wishlist = false, library = false) {
                 signal.throwIfAborted();
                 const expected = steamSession.expectedOwner ?? steamSession.wishlistOwner ?? (wishlist ? steamSession.binding?.owner : undefined);
                 if (expected && steamId !== expected)
@@ -1361,7 +1363,8 @@
                 if (familyLibrary) steamSession.storeFamilySession = true;
                 if (licenses) steamSession.storeLicenseSession = true;
                 if (wishlist) steamSession.wishlistOwner = steamId;
-                if (!familyLibrary && !licenses && !wishlist) steamSession.storeDefaultSession = true;
+                if (library) steamSession.storeLibrarySession = true;
+                if (!familyLibrary && !licenses && !wishlist && !library) steamSession.storeDefaultSession = true;
               },
               queryResult(details) { queryResult = details; },
               recordStoreSearch(details) { current.storeSearches.push(details); },
@@ -1656,6 +1659,7 @@
         storeOwners: new Set(resume?.storeOwner ? [resume.storeOwner] : []),
         storeFamilySession: resume?.storeFamilySession === true,
         storeLicenseSession: resume?.storeLicenseSession === true,
+        storeLibrarySession: resume?.storeLibrarySession === true,
         wishlistOwner: resume?.storeWishlistSession ? resume.storeOwner : undefined,
         storeDefaultSession: resume?.storeDefaultSession === true,
         existingSteamStoreOnly: resume?.existingSteamStoreOnly === true,
@@ -1954,9 +1958,10 @@
             steamOwner: [...nativeOwners][0], storeOwner: [...storeOwners][0],
             ...(turn.steamSession.storeFamilySession && { storeFamilySession: true }),
             ...(turn.steamSession.storeLicenseSession && { storeLicenseSession: true }),
+            ...(turn.steamSession.storeLibrarySession && { storeLibrarySession: true }),
             ...(turn.steamSession.wishlistOwner && { storeWishlistSession: true }),
             ...(turn.steamSession.existingSteamStoreOnly && { existingSteamStoreOnly: true }),
-            ...((turn.steamSession.storeFamilySession || turn.steamSession.storeLicenseSession || turn.steamSession.wishlistOwner) &&
+            ...((turn.steamSession.storeFamilySession || turn.steamSession.storeLicenseSession || turn.steamSession.wishlistOwner || turn.steamSession.storeLibrarySession) &&
               turn.steamSession.storeDefaultSession && { storeDefaultSession: true }) };
         }
         try {

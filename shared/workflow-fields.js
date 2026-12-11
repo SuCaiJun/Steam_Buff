@@ -222,6 +222,9 @@
     optionalSetFields.has(field) ? [...enumOps, "empty", "notEmpty"] : enumOps : type === "text" ? textOps :
     type === "list" ? listOps : type === "boolean" ? ["equals", "notEquals", "unknown"] : numberOps });
   const libraryFields = Object.freeze(Object.fromEntries(Object.entries(labels).map(([key, label]) => [key, fieldSpec(label, fieldType(key), key)])));
+  const webLibraryFields = Object.freeze({
+    official: libraryFields.official, appid: libraryFields.appid, playtime_minutes: libraryFields.playtime_minutes,
+  });
   const wishlistFields = Object.freeze({
     appid: libraryFields.appid, name: fieldSpec("游戏名称", "text"), addedAt: fieldSpec("添加日期", "date"),
     originalPrice: fieldSpec("原价", "number"), currentPrice: fieldSpec("现价", "number"),
@@ -230,12 +233,13 @@
   const priceFields = Object.freeze(["originalPrice", "currentPrice", "discounted", "discountPercent"]);
   const querySorts = Object.freeze({
     library: Object.freeze(["name", "appid", "playtime_minutes", "recentPlaytimeMinutes", "date_last_played", "date_added"]),
+    library_web: Object.freeze(["name", "appid", "playtime_minutes"]),
     wishlist: Object.freeze(["priority", "name", "appid", "addedAt", "currentPrice", "discountPercent"]),
   });
   const sortLabels = Object.freeze({ name: "名称", appid: "AppID", playtime_minutes: "累计游戏时间",
     recentPlaytimeMinutes: "近两周游玩时间", date_last_played: "最后运行日期", date_added: "添加到库日期",
     priority: "愿望单顺序", addedAt: "添加日期", currentPrice: "现价", discountPercent: "折扣幅度" });
-  const queryFields = Object.freeze({ library: libraryFields, wishlist: wishlistFields });
+  const queryFields = Object.freeze({ library: libraryFields, library_web: webLibraryFields, wishlist: wishlistFields });
   const foldText = value => String(value).trim().toLocaleLowerCase();
   const dynamicOptions = Object.freeze(["collections", "tags"]);
   const choiceId = (field, id) => field === "languages" && String(id) === "sc_schinese" ? "schinese" : String(id);
@@ -339,6 +343,10 @@
 
   function validateCondition(kind, input, { catalogs, now = Date.now() } = {}) {
     const fields = queryFields[kind], field = input?.field, op = input?.op, spec = Object.hasOwn(fields, field) && fields[field];
+    if (kind === "library_web" && !spec && Object.hasOwn(libraryFields, field))
+      throw Object.assign(new TypeError("「" + libraryFields[field].label + "」筛选需要在 Steam 客户端执行"), {
+        code: "CHAT_TOOL_INVALID", field,
+      });
     if (!spec || !spec.ops.includes(op) || Object.keys(input).some(key => !["field", "op", "value"].includes(key))) {
       const label = spec ? spec.label + " · " + (opLabels[op] ?? String(op)) : String(field ?? "字段");
       throw queryInputError(label, undefined, field);
@@ -399,6 +407,10 @@
       throw queryInputError("查询输入");
     const { conditions = [], sortBy = querySorts[kind][0], direction = "asc", limit } = input;
     if (!Array.isArray(conditions)) throw queryInputError("筛选条件");
+    if (kind === "library_web" && !querySorts.library_web.includes(sortBy) && querySorts.library.includes(sortBy))
+      throw Object.assign(new TypeError("「" + sortLabels[sortBy] + "」排序需要在 Steam 客户端执行"), {
+        code: "CHAT_TOOL_INVALID", field: "sortBy",
+      });
     if (!querySorts[kind].includes(sortBy)) throw queryInputError("排序字段");
     if (!["asc", "desc"].includes(direction)) throw queryInputError("排序方向");
     if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) throw queryInputError("取前几项");
@@ -443,7 +455,7 @@
     return matchText(op, values, value);
   }
 
-  const sortByField = (kind, sort) => sort === "name" && kind === "library" ? "official" : sort;
+  const sortByField = (kind, sort) => sort === "name" && kind !== "wishlist" ? "official" : sort;
   const regexValues = actual => (Array.isArray(actual) ? actual : [actual]).map(item => String(item ?? "").trim()).filter(Boolean);
   const query = Object.freeze({ fields: queryFields, sorts: querySorts, sortLabels, opLabels, unaryOps, priceFields, matchText, sortByField,
     validate: validateQuery, validateCondition, fieldRows, matches: matchesQuery, regexValues, options, dynamicOptions, resolveOption, validateCatalog, datePresets,
