@@ -105,15 +105,18 @@
           if (current.language !== account.language || current.country !== account.country) throw failure("ACCOUNT_CHANGED");
         };
         return consume(account, checkOwner, request);
-      }, options.sourceTab);
+      }, options.sourceTab, options.existingOnly ? steamStore.wishlistPage : undefined,
+      { existingOnly: options.existingOnly, preferTarget: options.preferTarget });
     } catch (cause) {
+      if (cause.code === "FAMILY_STORE_PAGE_REQUIRED") cause.wishlistUrl = steamStore.wishlistPage;
       if (cause.code !== "FAMILY_STORE_PAGE_UNAVAILABLE") throw cause;
       throw failure("STEAM_WISHLIST_READ_FAILED", { cause, wishlistUrl: steamStore.wishlistPage });
     }
   }
 
   /** 审批前只核对当前商店账号。愿望单条目在用户同意后读取。 */
-  const captureAccount = (signal, sourceTab, expectedSteamId) => withAccount(signal, { sourceTab, expectedSteamId },
+  const captureAccount = (signal, sourceTab, expectedSteamId, { existingOnly, preferTarget } = {}) =>
+    withAccount(signal, { sourceTab, expectedSteamId, existingOnly, preferTarget },
     ({ accountSteamId }) => accountSteamId);
 
   /** 批量详情在本次获准的调用范围内复用一个商店文档。 */

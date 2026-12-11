@@ -1114,7 +1114,7 @@
   }
 
   /** 两版共用顺序生成、取消与结果汇总。调用方提供单款请求、当前窗口校验以及草稿写入 */
-  async function runAiNames(host, i18n, run, targets, { generate, apply, isCurrent, restoreFocus, log }) {
+  async function runGeneratedNames(host, i18n, run, targets, { generate, apply, isCurrent, restoreFocus, log, microsoft = false }) {
     const accessAttr = "data-steam-buff-user-names-access-revision";
     const accessRevision = window.document.documentElement.getAttribute(accessAttr);
     const checkAccess = () => {
@@ -1126,37 +1126,54 @@
     const total = targets.length;
     const message = current => i18n("steam.nameBatch.aiProgress", "已处理 $current$ / $total$ 款", { current, total });
     const progress = run.progress = openProgress(host, i18n, {
-      heading: i18n("steam.libraryCustomName.aiGenerate", "AI生成"), total, message: message(0), restoreFocus,
+      heading: microsoft ? i18n("translate.microsoft", "微软翻译") : i18n("steam.libraryCustomName.aiGenerate", "AI生成"), total, message: message(0), restoreFocus,
       onCancel: () => run.controller.abort(),
     });
     const ready = targets.filter(target => target.official);
     let success = 0, failed = total - ready.length, fatalError;
     let firstError = failed ? new Error(i18n("steam.nameBatch.aiMissingOriginal", "部分游戏缺少 Steam 原名称。")) : null;
-    const rejectItem = error => { firstError ??= error; failed += 1; };
-    log.info("name-batch-ai-start", "开始批量生成名称", { count: total, operationId: run.operationId });
+    const rejectItems = (error, count = 1) => { firstError ??= error; failed += count; };
+    const provider = microsoft ? "microsoft" : "ai";
+    log.info("name-batch-" + provider + "-start", "开始批量生成名称", { provider, count: total, operationId: run.operationId });
     if (failed) progress.update(failed, message(failed));
-    for (const target of ready) {
+    // 属性桥只有一个请求槽，按批串行派发。AI 保留每个游戏各自的提示词请求
+    const size = microsoft ? 50 : 1;
+    for (let offset = 0; offset < ready.length; offset += size) {
       if (signal.aborted || !isCurrent()) break;
+      const batch = ready.slice(offset, offset + size);
+      let processed = 0;
       try {
         checkAccess();
-        // 属性桥只保留一条请求，串行发送可防止覆盖未读取的消息，取消后停止派发
-        const name = await generate(target, accessRevision);
+        const names = await generate(batch, accessRevision);
         if (signal.aborted || !isCurrent()) break;
         checkAccess();
-        if (typeof name !== "string" || !name.trim()) throw new TypeError("AI 名称响应无效");
-        if (apply(target, name)) success += 1;
-        else rejectItem(new Error(i18n("steam.libraryCustomName.aiInputChanged", "当前名称已变化，已保留你的修改，请重新生成。")));
+        if (!Array.isArray(names) || names.length !== batch.length) throw new TypeError("生成的名称数量与请求不一致");
+        for (const [index, raw] of names.entries()) {
+          if (typeof raw !== "string" || !raw.trim()) throw new TypeError("名称生成响应无效");
+          const name = microsoft ? raw.trim() : raw;
+          if (microsoft && (name.length > 200 || /[\r\n]/.test(name))) {
+            rejectItems(new TypeError(i18n("translate.microsoftInvalidName", "微软翻译未返回有效的游戏名称。")));
+          } else if (apply(batch[index], name)) {
+            success += 1;
+          } else {
+            rejectItems(new Error(i18n("steam.libraryCustomName.aiInputChanged", "当前名称已变化，已保留你的修改，请重新生成。")));
+          }
+          processed += 1;
+        }
       } catch (error) {
         if (signal.aborted || !isCurrent()) break;
-        rejectItem(error);
+        rejectItems(error, batch.length - processed);
         // 只有单款输出不符合名称格式时继续。配置、账号或其他失败立即停止派发
         if (error?.code !== "AI_GAME_NAME_INVALID") {
           fatalError = error ?? new Error("AI 名称操作失败", { cause: error });
+          log.error("name-batch-" + provider + "-failed", "批量名称生成失败", {
+            error: fatalError, provider, success, failed, remaining: total - success - failed, count: total, operationId: run.operationId,
+          });
           break;
         }
       }
-      const processed = success + failed;
-      progress.update(processed, message(processed));
+      const done = success + failed;
+      progress.update(done, message(done));
     }
     if (!isCurrent()) return;
     const remaining = total - success - failed;
@@ -1165,10 +1182,18 @@
     const detail = error?.code === "AI_GAME_NAME_INVALID"
       ? i18n("steam.independentName.aiInvalidName", "AI 未返回有效的单个游戏名称，请重试。") : error?.message;
     progress.complete(detail ? `${result}\n${detail}` : result, success + failed);
-    const meta = { count: total, success, failed, remaining, cancelled: signal.aborted, operationId: run.operationId };
-    if (fatalError || (failed && !success)) log.error("name-batch-ai-failed", "批量名称生成失败", { ...meta, error });
-    else if (firstError) log.warn("name-batch-ai-partial", "部分游戏未填入 AI 生成的名称", { ...meta, error: firstError });
-    else log.info("name-batch-ai-finished", "批量名称生成结束", meta);
+    const meta = { provider, count: total, success, failed, remaining, cancelled: signal.aborted, operationId: run.operationId };
+    if (!fatalError) {
+      if (failed && !success) log.error("name-batch-" + provider + "-failed", "批量名称生成失败", { ...meta, error });
+      else if (firstError) log.warn("name-batch-" + provider + "-partial", "部分游戏未填入生成的名称", { ...meta, error: firstError });
+      else log.info("name-batch-" + provider + "-finished", "批量名称生成结束", meta);
+    }
+  }
+
+  function runAiNames(host, i18n, run, targets, options) {
+    return runGeneratedNames(host, i18n, run, targets, {
+      ...options, async generate([target], accessRevision) { return [await options.generate(target, accessRevision)]; },
+    });
   }
 
   window.SteamBuff.nameBatch = Object.freeze({
@@ -1180,6 +1205,7 @@
     openProgress,
     openCommunityProgress,
     runAiNames,
+    runGeneratedNames,
     matchesText,
     operators,
   });

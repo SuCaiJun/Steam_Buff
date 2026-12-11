@@ -91,7 +91,10 @@
     async function achievements(appid) {
       const response = await window.SteamClient.Apps.GetMyAchievementsForApp(String(appid));
       if (stopped) throw new Error("自动化数据入口已停止");
-      if (response?.result !== 1) throw Object.assign(new Error("Steam 成就数据读取失败"), { code: "STEAM_ACHIEVEMENTS_UNAVAILABLE" });
+      if (response?.result !== 1) {
+        const result = Number.isInteger(response?.result) ? "（EResult " + response.result + "）" : "";
+        throw Object.assign(new Error("Steam 暂未返回此游戏的成就列表" + result), { code: "STEAM_ACHIEVEMENTS_UNAVAILABLE" });
+      }
       return window.STAchievementTranslations.nativeItems(response);
     }
     const collections = () => window.collectionStore.userCollections.map(item => ({ id: item.m_strId, name: item.m_strName,

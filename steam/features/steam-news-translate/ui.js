@@ -70,17 +70,16 @@
   ].join(",");
   const BLOCK_TEXT_SELECTOR = "p,li,tr,[role='row'],blockquote,pre,dd,dt,h1,h2,h3,h4,h5,h6";
   const NEWS_ENTRY_SELECTOR = "a[href^='steam://openurl/https://store.steampowered.com/news/app/']";
-  const NEWS_PANEL_SELECTOR = "div._3CJsgSK-y815Zeoe6bz6dh > div._1XLRr8eh1ip-E17C8Jzrmc";
-  const NEWS_LIST_CLASS = "_3GCEyyVil-cCS-8hoI2Zo1";
-  const NEWS_CARD_CLASS = "_1KsYSVzmvIfRivBTcx-_GE";
-  const NEWS_TOOLBAR_SLOT_CLASS = "_2pA5CW91XQQDfo6yZEdPd-";
-  const NEWS_TOOLBAR_CLASS = "_2tSyrRxMCRWK6K09JErgI_";
+  const NEWS_PANEL_SELECTOR = "div._3CJsgSK-y815Zeoe6bz6dh > div._1XLRr8eh1ip-E17C8Jzrmc, div.CmGdbGDNSV4- > div.LwJMhK0HNVM-";
+  const NEWS_LIST = "._3GCEyyVil-cCS-8hoI2Zo1, .oN6p82rKRck-";
+  const NEWS_CARD = "._1KsYSVzmvIfRivBTcx-_GE, .vO1QeI3w9Dk-";
+  const NEWS_TOOLBAR_SLOT = "._2pA5CW91XQQDfo6yZEdPd-, .xrOiSU9R97s-";
+  const NEWS_TOOLBAR = "._2tSyrRxMCRWK6K09JErgI_, .jcxmsuUFA2M-";
   const OWN_SURFACE_SELECTOR = `.${BUTTON_CLASS},.${TOOL_CLASS},.${BOX_CLASS},.${SEL_ACTION_CLASS},.${SEL_TIP_CLASS}`;
-  const LIBRARY_EVENT_TITLE_CONTAINER_CLASS = "ZHAfj0MPg1zDLXRnCzSsx";
-  const EVENT_TYPE_CLASS = "Udzrpqr8534T5DvVZveNP";
-  const LIBRARY_EVENT_BODY_CONTAINER_CLASS = "_32mHvRSmD7AVK9OIOPlaFu";
-  const EVENT_DETAILS_BODY_CLASS = "A_A2B6fTn_MPLlGCmsLtd";
-  const LIBRARY_EVENT_DETAILS_BODY_CLASS = "_3NW5vEM9HgfQrgR4W-Xy_s";
+  const LIBRARY_EVENT_TITLE_CONTAINER = ".ZHAfj0MPg1zDLXRnCzSsx, .DCoTBaIhgjA-";
+  const EVENT_TYPE = ".Udzrpqr8534T5DvVZveNP, .KwOhtU9RR3w-";
+  const LIBRARY_EVENT_BODY_CONTAINER = "._32mHvRSmD7AVK9OIOPlaFu, .Dw62Gq5AJZE-";
+  const LIBRARY_EVENT_BODY = ".A_A2B6fTn_MPLlGCmsLtd._3NW5vEM9HgfQrgR4W-Xy_s, .aFhUTUuEGZ4-._3aW3Mxt8m1Q-";
   const mounted = new WeakMap();
   const buttonMotion = new WeakMap();
   const styles = window.SteamBuff?.styles;
@@ -169,8 +168,8 @@
   }
 
   // 只接受所属容器的唯一直属节点，正文、播放器里的同名后代不参与结构识别
-  function newsChild(root, className) {
-    const children = Array.from(root?.children || []).filter((child) => child.classList.contains(className));
+  function newsChild(root, selector) {
+    const children = Array.from(root?.children || []).filter((child) => child.matches(selector));
     return children.length === 1 ? children[0] : null;
   }
 
@@ -196,9 +195,9 @@
       surface.reason = "panel-disconnected";
       return surface;
     }
-    surface.list = newsChild(panel, NEWS_LIST_CLASS);
-    surface.toolbarSlot = newsChild(panel, NEWS_TOOLBAR_SLOT_CLASS);
-    const toolbars = Array.from(surface.toolbarSlot?.querySelectorAll(`.${NEWS_TOOLBAR_CLASS}`) || []);
+    surface.list = newsChild(panel, NEWS_LIST);
+    surface.toolbarSlot = newsChild(panel, NEWS_TOOLBAR_SLOT);
+    const toolbars = Array.from(surface.toolbarSlot?.querySelectorAll(NEWS_TOOLBAR) || []);
     surface.target = toolbars.length === 1 ? toolbars[0] : null;
     if (!surface.list || !surface.target) {
       surface.reason = !surface.list ? "news-list-mismatch" : "news-toolbar-mismatch";
@@ -212,7 +211,7 @@
     let largestArea = 0;
     // 选择面板与窗口交集内显示最多的卡片，等面积时保留原生顺序
     for (const candidate of surface.list.children) {
-      if (!candidate.classList.contains(NEWS_CARD_CLASS)) {
+      if (!candidate.matches(NEWS_CARD)) {
         continue;
       }
       const rect = candidate.getBoundingClientRect();
@@ -254,11 +253,11 @@
     if (!card?.isConnected) {
       return newsContentResult(false, "card-disconnected", nodes);
     }
-    if (!card.classList.contains(NEWS_CARD_CLASS) || !list.classList.contains(NEWS_LIST_CLASS) ||
+    if (!card.matches(NEWS_CARD) || !list?.matches(NEWS_LIST) ||
         !panel?.matches(NEWS_PANEL_SELECTOR)) {
       return newsContentResult(false, "card-container-mismatch", nodes);
     }
-    nodes.titleContainer = newsChild(card, LIBRARY_EVENT_TITLE_CONTAINER_CLASS);
+    nodes.titleContainer = newsChild(card, LIBRARY_EVENT_TITLE_CONTAINER);
     if (!nodes.titleContainer) {
       return newsContentResult(false, "title-container-mismatch", nodes);
     }
@@ -267,15 +266,14 @@
     if (!newsEntryMeta(nodes.link)) {
       return newsContentResult(false, "news-link-missing", nodes);
     }
-    nodes.typeHost = nodes.titleContainer.querySelector(`.${EVENT_TYPE_CLASS}`);
+    nodes.typeHost = nodes.titleContainer.querySelector(EVENT_TYPE);
     // 直播播放器位于标题与正文之间，正文只按当前卡片的直属容器定位
-    nodes.bodyContainer = newsChild(card, LIBRARY_EVENT_BODY_CONTAINER_CLASS);
+    nodes.bodyContainer = newsChild(card, LIBRARY_EVENT_BODY_CONTAINER);
     if (!nodes.bodyContainer) {
       return newsContentResult(false, "body-container-mismatch", nodes);
     }
     nodes.bodyHost = nodes.bodyContainer.firstElementChild || null;
-    if (!nodes.bodyHost?.classList.contains(EVENT_DETAILS_BODY_CLASS) ||
-        !nodes.bodyHost.classList.contains(LIBRARY_EVENT_DETAILS_BODY_CLASS)) {
+    if (!nodes.bodyHost?.matches(LIBRARY_EVENT_BODY)) {
       return newsContentResult(false, "body-host-mismatch", nodes);
     }
     return newsContentResult(true, "", nodes);
@@ -1736,7 +1734,7 @@
       return null;
     }
     const element = anchor.nodeType === 1 ? anchor : anchor.parentElement;
-    const card = element?.closest(`.${NEWS_CARD_CLASS}`) || null;
+    const card = element?.closest(NEWS_CARD) || null;
     if (!card?.contains(focus)) {
       return null;
     }

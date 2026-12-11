@@ -94,7 +94,7 @@
   function session(html) {
     if (typeof html !== "string" || html.length > 2_000_000) throw Object.assign(new TypeError("Steam 登录页面响应无效"), { code: "FAMILY_RESPONSE_INVALID" });
     const tag = html.match(/<div\b[^>]*\bid="application_config"[^>]*>/i)?.[0];
-    if (!tag) throw Object.assign(new Error("无法读取 Steam 登录配置，请打开商店确认登录后重试"), { code: "FAMILY_LOGIN_REQUIRED" });
+    if (!tag) throw Object.assign(new Error("Steam 页面缺少可核对的账号配置"), { code: "FAMILY_RESPONSE_INVALID" });
     const raw = tag.match(/\bdata-userinfo="([^"]*)"/)?.[1];
     if (raw === undefined) throw Object.assign(new TypeError("Steam 登录配置属性缺失"), { code: "FAMILY_RESPONSE_INVALID" });
     return userSession(json(decodeAttribute(raw)));

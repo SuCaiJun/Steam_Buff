@@ -304,7 +304,7 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
   border-radius: var(--st-control-radius);
 }
 .chat-tool-approval footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.chat-tool-approval button, .reply-continue {
+.chat-tool-approval :is(button, .chat-approval-visit), .reply-continue {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -313,8 +313,10 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
   border-radius: var(--st-radius-pill);
   background: var(--st-dialog-secondary-bg);
 }
-.chat-tool-approval button:hover:not(:disabled),
+.chat-tool-approval :is(button, .chat-approval-visit):hover:not(:disabled),
 .reply-continue:hover:not([aria-disabled="true"]) { background: var(--st-dialog-secondary-bg-hover); }
+.chat-tool-approval .chat-approval-visit { color: inherit; text-decoration: none; }
+.chat-tool-approval button[hidden] { display: none; }
 .reply-continue { justify-self: start; min-block-size: var(--st-control-height-compact); }
 .reply-continue[aria-disabled="true"] { opacity: .5; cursor: default; }
 .chat-tool-approval #stop {
@@ -1162,6 +1164,7 @@ summary { cursor: pointer; padding: 4px 2px; }
 .composer-image-preview {
   max-inline-size: calc(100dvw - 32px);
   max-block-size: calc(100dvh - 32px);
+  margin: auto;
   padding: 8px;
   border: 1px solid var(--st-dialog-border);
   border-radius: var(--st-radius-xl);

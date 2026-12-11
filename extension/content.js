@@ -26,7 +26,7 @@
   const { cleanAuth } = authSession;
 
   const RUN_MARK = "steamBuffContentStarted";
-  const RUN_VERSION = "steam-buff-runtime-v85";
+  const RUN_VERSION = "steam-buff-runtime-v86";
   const RUN_PENDING = `${RUN_VERSION}:pending`;
   const EXCLUDED_STEAM_CLEANUP_SCRIPT = "steam/runtime/cleanup-stale.js";
   const SETTINGS_RAIL_LOAD_MARK = "__steamBuffSettingsRailChunk";
@@ -1358,7 +1358,7 @@
         window.addEventListener("pagehide", onPageHide, { once: true });
       }
       try {
-        const response = await globalThis.STMessageBus.send({ type: "ACHIEVEMENT_TRANSLATIONS", action: data.action, kind: data.kind, appId: data.appId, language: data.language, entries: data.entries, items: data.items, gameName: data.gameName, operationId: data.operationId, requestId: data.rid }, { timeoutMs: 90000, logFailures: false, signal: controller?.signal });
+        const response = await globalThis.STMessageBus.send({ type: "ACHIEVEMENT_TRANSLATIONS", action: data.action, kind: data.kind, appId: data.appId, language: data.language, entries: data.entries, items: data.items, gameName: data.gameName, provider: data.provider, operationId: data.operationId, requestId: data.rid }, { timeoutMs: 90000, logFailures: false, signal: controller?.signal });
         reply(response);
       } catch (error) {
         if (controller?.signal.aborted && error.name === "AbortError") return;
@@ -1728,7 +1728,7 @@
       return;
     }
     if (data.script !== NAME_ID || data.side !== "page"
-        || !["query", "community", "open-account", "recover-backend", "table-settings-get", "table-settings-save", "ai-generate"].includes(data.type)) {
+        || !["query", "community", "open-account", "recover-backend", "table-settings-get", "table-settings-save", "ai-generate", "microsoft-translate", "cancel-microsoft-translate"].includes(data.type)) {
       return;
     }
     if (seenName(data)) {
@@ -1747,6 +1747,10 @@
           postName({ type: "community-result", rid: data.rid, ok: false, code: Number(error.code) || 0, error: detail });
         }
       })();
+    }
+    if (data.type === "microsoft-translate" || data.type === "cancel-microsoft-translate") {
+      if (globalThis.STPageContext?.snapshot?.().domain !== "steam") return;
+      return handleMicrosoftNames(data, nativeNameOwner, postName);
     }
     if (data.type === "ai-generate") {
       if (globalThis.STPageContext?.snapshot?.().domain !== "steam") return;
@@ -2405,19 +2409,23 @@
   }
 
   const referenceRuns = new Map();
+  const microsoftNameRuns = new Map();
 
+  async function nameRequestGuard(readOwner, accessRevision) {
+    const ownerId = await readOwner();
+    return async () => {
+      if (!(await namesOwnerStill(ownerId)) || (accessRevision !== undefined && root().getAttribute(USER_NAMES_ACCESS_ATTR) !== accessRevision)) {
+        throw ownerChangedError();
+      }
+    };
+  }
 
   // 两版只发送当前原名称，readOwner 由各自入口提供；密钥留在扩展侧，返回前再次核对账号。
   async function generateGameName(appid, name, diagnostics = {}, readOwner = independentNameOwner, accessRevision) {
     if (!Number.isSafeInteger(appid) || appid <= 0 || typeof name !== "string" || !name.trim()) {
       throw new TypeError("AI 名称生成需要有效的 AppID 和 Steam 原名称");
     }
-    const ownerId = await readOwner();
-    const checkOwner = async () => {
-      if (!(await namesOwnerStill(ownerId)) || (accessRevision !== undefined && root().getAttribute(USER_NAMES_ACCESS_ATTR) !== accessRevision)) {
-        throw ownerChangedError();
-      }
-    };
+    const checkOwner = await nameRequestGuard(readOwner, accessRevision);
     await checkOwner();
     const response = await globalThis.STMessageBus.request({
       type: "AI_CHAT_COMPLETIONS",
@@ -2435,6 +2443,49 @@
       throw Object.assign(new TypeError("AI 未返回有效的单个游戏名称，请重试"), { code: "AI_GAME_NAME_INVALID" });
     }
     return response.text.trim();
+  }
+
+  async function handleMicrosoftNames(data, readOwner, post) {
+    const { rid, operationId, accessRevision, names, to } = data;
+    const key = data.script + ":" + rid;
+    if (data.type === "cancel-microsoft-translate") {
+      microsoftNameRuns.get(key)?.abort();
+      return;
+    }
+    if (microsoftNameRuns.has(key)) return;
+    const controller = new AbortController(), { signal } = controller;
+    const abort = () => controller.abort();
+    microsoftNameRuns.set(key, controller);
+    window.addEventListener("pagehide", abort, { once: true });
+    try {
+      if (!Array.isArray(names) || !names.length || names.some(value => typeof value !== "string" || !value.trim())) {
+        throw new TypeError("微软翻译需要有效的 Steam 原名称");
+      }
+      const checkOwner = await nameRequestGuard(readOwner, accessRevision);
+      await checkOwner();
+      const response = await globalThis.STMessageBus.send({ type: "MICROSOFT_NAME_TRANSLATIONS", texts: names,
+        to, requestId: rid, operationId }, { signal, logFailures: false });
+      await checkOwner();
+      signal.throwIfAborted();
+      if (response?.success !== true) {
+        throw Object.assign(new Error(response?.error || "微软翻译未返回有效结果"), {
+          code: response?.code, status: response?.status, reported: response?.success === false,
+        });
+      }
+      if (!Array.isArray(response.texts) || response.texts.length !== names.length || typeof response.to !== "string") {
+        throw new TypeError("微软翻译响应格式无效");
+      }
+      post({ type: "microsoft-translate-result", rid, ok: true, data: { names: response.texts, to: response.to } });
+    } catch (error) {
+      if (signal.aborted) return;
+      if (!error.reported) globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "translate",
+        event: "microsoft-name-bridge-failed", message: "游戏名称微软翻译未完成", requestId: rid, operationId });
+      const detail = error.message;
+      post({ type: "microsoft-translate-result", rid, ok: false, error: detail, code: error.code });
+    } finally {
+      microsoftNameRuns.delete(key);
+      window.removeEventListener("pagehide", abort);
+    }
   }
 
   // 单条与批量共用社区查询校验；一次批量始终绑定同一账号，取消后不再发下一批
@@ -2515,6 +2566,10 @@
       if (data.type === "ai-generate") {
         const name = await generateGameName(data.appid, data.name, diagnostics, independentNameOwner, data.accessRevision);
         postUserNames({ type: "ai-generate-result", rid, ok: true, name });
+        return;
+      }
+      if (data.type === "microsoft-translate" || data.type === "cancel-microsoft-translate") {
+        await handleMicrosoftNames(data, independentNameOwner, postUserNames);
         return;
       }
       if (data.type === "cancel-reference") {

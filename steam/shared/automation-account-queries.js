@@ -109,8 +109,13 @@
 
   async function wishlist(steamId, signal) {
     if (!wishlistService) {
-      // Valve 当前客户端 Webpack 模块 60291 导出 Wishlist RPC，用当前 CM 登录传输调用
       const chunks = window.webpackChunksteamui;
+      // ES 模块客户端的 Wishlist RPC 位于包内私有作用域。由发起命令的后台在同账号商店会话中读取。
+      if (!chunks && document.querySelector('script[type="module"][src^="/library.js?"]')) {
+        return { provider: "steam-store-wishlist" };
+      }
+      if (typeof chunks?.push !== "function") throw unset("当前 Steam 客户端的愿望单接口不可用");
+      // Webpack 客户端的 60291 模块导出 Wishlist RPC，沿用当前 CM 登录传输。
       chunks.push([["steam-buff-account-wishlist"], {}, load => { wishlistService = load(60291).FQ; }]);
       if (typeof wishlistService?.GetWishlist !== "function") throw unset("当前 Steam 客户端的愿望单接口不可用");
     }
@@ -155,6 +160,16 @@
     signal?.throwIfAborted();
     const { action, args, steamId } = value;
     if (action === "owner") return owner();
+    if (action === "runtime-environment") {
+      const offline = window.App?.BIsOfflineMode() ?? null;
+      if (offline !== null && typeof offline !== "boolean") throw new TypeError("Steam 离线模式状态无效");
+      if (!window.appStore?.m_cm?.steamid) return { offline, steamId: null, loggedIn: null };
+      try { return { offline, steamId: owner(), loggedIn: true }; }
+      catch (error) {
+        if (error.code !== "STEAM_LOGIN_REQUIRED") throw error;
+        return { offline, steamId: null, loggedIn: false };
+      }
+    }
     selectedOwner(steamId);
     if (action === "filter-options") return filterOptions(args.fields);
     if (action === "library") return library(args, steamId, readers, signal);
@@ -163,7 +178,9 @@
     if (window.appStore.m_bIsInitialized !== true) throw unset("Steam 游戏库尚未就绪");
     if (action === "collections") return collections();
     if (action === "achievements") {
-      if (!inLibrary(window.appStore.GetAppOverviewByAppID(args.appId))) throw unset("游戏已不在 Steam 库中");
+      const app = window.appStore.GetAppOverviewByAppID(args.appId);
+      if (!app) throw unset("当前 Steam 库未找到该 AppID");
+      if (!inLibrary(app) && app.installed !== true) throw unset("无法核实此游戏在当前 Steam 库中的状态");
       const result = await achievements(args.appId);
       selectedOwner(steamId);
       return result;
@@ -174,10 +191,15 @@
     });
     if (action !== "library-game") throw new TypeError("Steam 账号查询动作无效");
     const { appId } = args, app = window.appStore.GetAppOverviewByAppID(appId);
-    if (!inLibrary(app)) return { appId, found: false };
+    if (!app) return { appId, found: false };
+    const owned = app.BIsOwned() ?? null, borrowed = app.BIsBorrowed() ?? null;
+    if (!owned && !borrowed && app.installed !== true) {
+      if (owned === null || borrowed === null) throw unset("无法核实此游戏在当前 Steam 库中的状态");
+      return { appId, found: false };
+    }
     const fields = Object.keys(window.STWorkflowFields.query.fields.library);
     const context = api.nameFilterMetadata.context({ fields, appids: [appId] });
-    const detail = libraryRow(app, fields, readers, context, streamingStatus(fields));
+    const detail = { ...libraryRow(app, fields, readers, context, streamingStatus(fields)), owned, borrowed };
     try {
       const response = await achievements(appId);
       signal?.throwIfAborted();

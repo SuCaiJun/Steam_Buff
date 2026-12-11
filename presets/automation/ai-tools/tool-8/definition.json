@@ -414,6 +414,11 @@
       "id": "var-result-details",
       "name": "$text:.details.variables.result",
       "type": "object"
+    },
+    {
+      "id": "var-runtime-environment",
+      "name": "$text:.filter.variables.environment",
+      "type": "object"
     }
   ],
   "steps": [
@@ -435,170 +440,383 @@
           },
           "steps": [
             {
-              "id": "step-operation-filter",
+              "id": "step-read-runtime-environment",
               "kind": "action",
-              "action": "steam-account-library",
-              "conditions": {
-                "literal": []
-              },
-              "sortBy": {
-                "source": "variable",
-                "id": "var-sortBy",
-                "path": []
-              },
-              "direction": {
-                "source": "variable",
-                "id": "var-direction",
-                "path": []
-              },
-              "limit": {
-                "source": "variable",
-                "id": "var-limit",
-                "path": []
-              },
-              "output": "var-app-ids-filter",
-              "filterBindings": {
-                "official": {
-                  "source": "variable",
-                  "id": "var-official",
-                  "path": []
+              "action": "runtime-environment",
+              "output": "var-runtime-environment"
+            },
+            {
+              "id": "step-filter-by-environment",
+              "kind": "if",
+              "branches": [
+                {
+                  "condition": {
+                    "op": "equals",
+                    "left": {
+                      "source": "variable",
+                      "id": "var-runtime-environment",
+                      "path": [
+                        "type"
+                      ]
+                    },
+                    "right": {
+                      "literal": "steam-client"
+                    }
+                  },
+                  "steps": [
+                    {
+                      "id": "step-operation-filter",
+                      "kind": "action",
+                      "action": "steam-account-library",
+                      "conditions": {
+                        "literal": []
+                      },
+                      "sortBy": {
+                        "source": "variable",
+                        "id": "var-sortBy",
+                        "path": []
+                      },
+                      "direction": {
+                        "source": "variable",
+                        "id": "var-direction",
+                        "path": []
+                      },
+                      "limit": {
+                        "source": "variable",
+                        "id": "var-limit",
+                        "path": []
+                      },
+                      "output": "var-app-ids-filter",
+                      "filterBindings": {
+                        "official": {
+                          "source": "variable",
+                          "id": "var-official",
+                          "path": []
+                        },
+                        "current": {
+                          "source": "variable",
+                          "id": "var-current",
+                          "path": []
+                        },
+                        "custom_name": {
+                          "source": "variable",
+                          "id": "var-custom_name",
+                          "path": []
+                        },
+                        "sort": {
+                          "source": "variable",
+                          "id": "var-sort",
+                          "path": []
+                        },
+                        "aliases": {
+                          "source": "variable",
+                          "id": "var-aliases",
+                          "path": []
+                        },
+                        "mnemonic": {
+                          "source": "variable",
+                          "id": "var-mnemonic",
+                          "path": []
+                        },
+                        "pinyin": {
+                          "source": "variable",
+                          "id": "var-pinyin",
+                          "path": []
+                        },
+                        "original_language": {
+                          "source": "variable",
+                          "id": "var-original_language",
+                          "path": []
+                        },
+                        "appid": {
+                          "source": "variable",
+                          "id": "var-appid",
+                          "path": []
+                        },
+                        "app_type": {
+                          "source": "variable",
+                          "id": "var-app_type",
+                          "path": []
+                        },
+                        "sources": {
+                          "source": "variable",
+                          "id": "var-sources",
+                          "path": []
+                        },
+                        "collections": {
+                          "source": "variable",
+                          "id": "var-collections",
+                          "path": []
+                        },
+                        "collection_names": {
+                          "source": "variable",
+                          "id": "var-collection_names",
+                          "path": []
+                        },
+                        "modes": {
+                          "source": "variable",
+                          "id": "var-modes",
+                          "path": []
+                        },
+                        "status": {
+                          "source": "variable",
+                          "id": "var-status",
+                          "path": []
+                        },
+                        "privacy": {
+                          "source": "variable",
+                          "id": "var-privacy",
+                          "path": []
+                        },
+                        "languages": {
+                          "source": "variable",
+                          "id": "var-languages",
+                          "path": []
+                        },
+                        "genres": {
+                          "source": "variable",
+                          "id": "var-genres",
+                          "path": []
+                        },
+                        "features": {
+                          "source": "variable",
+                          "id": "var-features",
+                          "path": []
+                        },
+                        "tags": {
+                          "source": "variable",
+                          "id": "var-tags",
+                          "path": []
+                        },
+                        "hardware": {
+                          "source": "variable",
+                          "id": "var-hardware",
+                          "path": []
+                        },
+                        "accessibility": {
+                          "source": "variable",
+                          "id": "var-accessibility",
+                          "path": []
+                        },
+                        "review_score": {
+                          "source": "variable",
+                          "id": "var-review_score",
+                          "path": []
+                        },
+                        "metacritic_score": {
+                          "source": "variable",
+                          "id": "var-metacritic_score",
+                          "path": []
+                        },
+                        "date_added": {
+                          "source": "variable",
+                          "id": "var-date_added",
+                          "path": []
+                        },
+                        "date_release": {
+                          "source": "variable",
+                          "id": "var-date_release",
+                          "path": []
+                        },
+                        "date_last_played": {
+                          "source": "variable",
+                          "id": "var-date_last_played",
+                          "path": []
+                        },
+                        "playtime_minutes": {
+                          "source": "variable",
+                          "id": "var-playtime_minutes",
+                          "path": []
+                        }
+                      }
+                    }
+                  ]
                 },
-                "current": {
-                  "source": "variable",
-                  "id": "var-current",
-                  "path": []
-                },
-                "custom_name": {
-                  "source": "variable",
-                  "id": "var-custom_name",
-                  "path": []
-                },
-                "sort": {
-                  "source": "variable",
-                  "id": "var-sort",
-                  "path": []
-                },
-                "aliases": {
-                  "source": "variable",
-                  "id": "var-aliases",
-                  "path": []
-                },
-                "mnemonic": {
-                  "source": "variable",
-                  "id": "var-mnemonic",
-                  "path": []
-                },
-                "pinyin": {
-                  "source": "variable",
-                  "id": "var-pinyin",
-                  "path": []
-                },
-                "original_language": {
-                  "source": "variable",
-                  "id": "var-original_language",
-                  "path": []
-                },
-                "appid": {
-                  "source": "variable",
-                  "id": "var-appid",
-                  "path": []
-                },
-                "app_type": {
-                  "source": "variable",
-                  "id": "var-app_type",
-                  "path": []
-                },
-                "sources": {
-                  "source": "variable",
-                  "id": "var-sources",
-                  "path": []
-                },
-                "collections": {
-                  "source": "variable",
-                  "id": "var-collections",
-                  "path": []
-                },
-                "collection_names": {
-                  "source": "variable",
-                  "id": "var-collection_names",
-                  "path": []
-                },
-                "modes": {
-                  "source": "variable",
-                  "id": "var-modes",
-                  "path": []
-                },
-                "status": {
-                  "source": "variable",
-                  "id": "var-status",
-                  "path": []
-                },
-                "privacy": {
-                  "source": "variable",
-                  "id": "var-privacy",
-                  "path": []
-                },
-                "languages": {
-                  "source": "variable",
-                  "id": "var-languages",
-                  "path": []
-                },
-                "genres": {
-                  "source": "variable",
-                  "id": "var-genres",
-                  "path": []
-                },
-                "features": {
-                  "source": "variable",
-                  "id": "var-features",
-                  "path": []
-                },
-                "tags": {
-                  "source": "variable",
-                  "id": "var-tags",
-                  "path": []
-                },
-                "hardware": {
-                  "source": "variable",
-                  "id": "var-hardware",
-                  "path": []
-                },
-                "accessibility": {
-                  "source": "variable",
-                  "id": "var-accessibility",
-                  "path": []
-                },
-                "review_score": {
-                  "source": "variable",
-                  "id": "var-review_score",
-                  "path": []
-                },
-                "metacritic_score": {
-                  "source": "variable",
-                  "id": "var-metacritic_score",
-                  "path": []
-                },
-                "date_added": {
-                  "source": "variable",
-                  "id": "var-date_added",
-                  "path": []
-                },
-                "date_release": {
-                  "source": "variable",
-                  "id": "var-date_release",
-                  "path": []
-                },
-                "date_last_played": {
-                  "source": "variable",
-                  "id": "var-date_last_played",
-                  "path": []
-                },
-                "playtime_minutes": {
-                  "source": "variable",
-                  "id": "var-playtime_minutes",
-                  "path": []
+                {
+                  "condition": {
+                    "op": "equals",
+                    "left": {
+                      "source": "variable",
+                      "id": "var-runtime-environment",
+                      "path": [
+                        "type"
+                      ]
+                    },
+                    "right": {
+                      "literal": "browser"
+                    }
+                  },
+                  "steps": [
+                    {
+                      "id": "step-operation-filter-web",
+                      "kind": "action",
+                      "action": "steam-web-account-library",
+                      "conditions": {
+                        "literal": []
+                      },
+                      "sortBy": {
+                        "source": "variable",
+                        "id": "var-sortBy",
+                        "path": []
+                      },
+                      "direction": {
+                        "source": "variable",
+                        "id": "var-direction",
+                        "path": []
+                      },
+                      "limit": {
+                        "source": "variable",
+                        "id": "var-limit",
+                        "path": []
+                      },
+                      "output": "var-app-ids-filter",
+                      "filterBindings": {
+                        "official": {
+                          "source": "variable",
+                          "id": "var-official",
+                          "path": []
+                        },
+                        "current": {
+                          "source": "variable",
+                          "id": "var-current",
+                          "path": []
+                        },
+                        "custom_name": {
+                          "source": "variable",
+                          "id": "var-custom_name",
+                          "path": []
+                        },
+                        "sort": {
+                          "source": "variable",
+                          "id": "var-sort",
+                          "path": []
+                        },
+                        "aliases": {
+                          "source": "variable",
+                          "id": "var-aliases",
+                          "path": []
+                        },
+                        "mnemonic": {
+                          "source": "variable",
+                          "id": "var-mnemonic",
+                          "path": []
+                        },
+                        "pinyin": {
+                          "source": "variable",
+                          "id": "var-pinyin",
+                          "path": []
+                        },
+                        "original_language": {
+                          "source": "variable",
+                          "id": "var-original_language",
+                          "path": []
+                        },
+                        "appid": {
+                          "source": "variable",
+                          "id": "var-appid",
+                          "path": []
+                        },
+                        "app_type": {
+                          "source": "variable",
+                          "id": "var-app_type",
+                          "path": []
+                        },
+                        "sources": {
+                          "source": "variable",
+                          "id": "var-sources",
+                          "path": []
+                        },
+                        "collections": {
+                          "source": "variable",
+                          "id": "var-collections",
+                          "path": []
+                        },
+                        "collection_names": {
+                          "source": "variable",
+                          "id": "var-collection_names",
+                          "path": []
+                        },
+                        "modes": {
+                          "source": "variable",
+                          "id": "var-modes",
+                          "path": []
+                        },
+                        "status": {
+                          "source": "variable",
+                          "id": "var-status",
+                          "path": []
+                        },
+                        "privacy": {
+                          "source": "variable",
+                          "id": "var-privacy",
+                          "path": []
+                        },
+                        "languages": {
+                          "source": "variable",
+                          "id": "var-languages",
+                          "path": []
+                        },
+                        "genres": {
+                          "source": "variable",
+                          "id": "var-genres",
+                          "path": []
+                        },
+                        "features": {
+                          "source": "variable",
+                          "id": "var-features",
+                          "path": []
+                        },
+                        "tags": {
+                          "source": "variable",
+                          "id": "var-tags",
+                          "path": []
+                        },
+                        "hardware": {
+                          "source": "variable",
+                          "id": "var-hardware",
+                          "path": []
+                        },
+                        "accessibility": {
+                          "source": "variable",
+                          "id": "var-accessibility",
+                          "path": []
+                        },
+                        "review_score": {
+                          "source": "variable",
+                          "id": "var-review_score",
+                          "path": []
+                        },
+                        "metacritic_score": {
+                          "source": "variable",
+                          "id": "var-metacritic_score",
+                          "path": []
+                        },
+                        "date_added": {
+                          "source": "variable",
+                          "id": "var-date_added",
+                          "path": []
+                        },
+                        "date_release": {
+                          "source": "variable",
+                          "id": "var-date_release",
+                          "path": []
+                        },
+                        "date_last_played": {
+                          "source": "variable",
+                          "id": "var-date_last_played",
+                          "path": []
+                        },
+                        "playtime_minutes": {
+                          "source": "variable",
+                          "id": "var-playtime_minutes",
+                          "path": []
+                        }
+                      }
+                    }
+                  ]
                 }
-              }
+              ],
+              "otherwise": null
             },
             {
               "id": "step-result-filter",
@@ -665,5 +883,5 @@
     }
   ],
   "presetToolId": "tool-8",
-  "presetVersion": 1
+  "presetVersion": 2
 }

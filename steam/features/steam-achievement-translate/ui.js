@@ -11,10 +11,22 @@
 (() => {
   "use strict";
   const api = window.SteamBuff, model = window.STAchievementTranslations;
-  const ID = model.FEATURE, PANEL = "div._2FqpD91Xarb7f0uIOuXFOR", LIST = "div._1BnbXfdEvRubouJucJRU7z";
-  const HEADER = "div._1-yfCTWkj4tOFfb3EKXx6N div.Rrxq_LH_m0cYEls4MuNtG";
-  const ROW = "[data-tableindex]", TITLE = "h1._12ldq1_X5RuLWAAs_ODwt7", DESCRIPTION = "span.f6hU22EA7Z8peFWZVBJU";
-  const GROUP = "div._22S4Af9ZUjd6IavgboVcEC", GROUP_TITLE = "span.mGlMCg85s0ULA8kYCZzMB.f6hU22EA7Z8peFWZVBJU";
+  const ID = model.FEATURE;
+  const BETA_PANEL = "div.zzZHPq5ySQ8-";
+  const PANEL = `div._2FqpD91Xarb7f0uIOuXFOR, ${BETA_PANEL}`;
+  const STABLE_LAYOUT = {
+    list: "div._1BnbXfdEvRubouJucJRU7z",
+    actions: "div._1-yfCTWkj4tOFfb3EKXx6N div.Rrxq_LH_m0cYEls4MuNtG > div._1SxQuUnaM-MXeF5UfssWve",
+    schemaKey: "schema",
+  };
+  const BETA_LAYOUT = {
+    list: "div.mO--At6y9Bk-",
+    actions: "div.MeE0fNNPy-8- > div.yIGUGD6-xG0- > div.h31r9FtdgH0-.AwByPYmuf2E-",
+    schemaKey: "schema_v2",
+  };
+  const ROW = "[data-tableindex]", TITLE = "h1._12ldq1_X5RuLWAAs_ODwt7, h1.CYJ1C2fZ7fQ-", DESCRIPTION = "span.f6hU22EA7Z8peFWZVBJU, span.oDEFTUumdv8-";
+  const GROUP = "div._22S4Af9ZUjd6IavgboVcEC, div._7ohU-JDDS-M-";
+  const GROUP_TITLE = "span.mGlMCg85s0ULA8kYCZzMB.f6hU22EA7Z8peFWZVBJU, span.RIS7imY3rYQ-.oDEFTUumdv8-";
   const log = window.STLoggerFactory.createLogger("steam", ID);
   const uiText = (key, fallback, params) => window.STI18n.text(key, fallback, params);
   const bindLabel = window.STComponents.bindLabel;
@@ -38,10 +50,10 @@
     for (const target of context.targets || []) {
       const panel = target.querySelector(PANEL);
       if (!panel) continue;
-      const list = panel.querySelector(LIST), header = panel.querySelector(HEADER);
-      const actions = header?.querySelector(":scope > div._1SxQuUnaM-MXeF5UfssWve");
+      const layout = panel.matches(BETA_PANEL) ? BETA_LAYOUT : STABLE_LAYOUT;
+      const list = panel.querySelector(layout.list), actions = panel.querySelector(layout.actions);
       const appId = api.ctx.achievementAppId(panel);
-      if (list && actions) return { panel, list, actions, appId };
+      if (list && actions) return { panel, list, actions, appId, schemaKey: layout.schemaKey };
     }
     return null;
   }
@@ -204,7 +216,7 @@
         if (dialog?.current === current) renderList();
       }
       if (!error.reported) log.error("achievement-operation-failed", "成就翻译操作失败", { error, phase, appid: current?.appId });
-      if (phase !== "ai-batch" && dialog?.current === current) status(error.message, true);
+      if (phase !== "translation-batch" && dialog?.current === current) status(error.message, true);
     }
     function assertCurrent(current) {
       if (stopped || mounted !== current || !current.panel.isConnected || !current.list.isConnected ||
@@ -348,7 +360,7 @@
           }
           discardDrafts(d);
         }
-        const grouped = model.grouped(native.items, api.ctx.achievementSchema(current.list, current.appId), current.appId);
+        const grouped = model.grouped(native.items, api.ctx.achievementSchema(current.list, current.appId, current.schemaKey), current.appId);
         current.items = grouped.items.map(item => ({ ...item, kind: "achievement", key: `a:${item.id}` })); current.groups = grouped.groups; current.gameName = native.gameName;
         current.itemById = new Map(current.items.map(item => [item.id, item]));
         current.pendingLanguage = null;
@@ -473,7 +485,7 @@
       if (!d.drafts.has(item.key)) {
         const record = d.current.records.get(item.key), valid = model.current(record, item);
         const title = valid ? record.translatedTitle : "", description = valid ? record.translatedDescription : "";
-        d.drafts.set(item.key, { title, description, baseTitle: title, baseDescription: description, baseCleared: record?.cleared === true, clear: false, origin: valid ? record.origin : "manual", revision: record?.revision || 0, pendingAI: false });
+        d.drafts.set(item.key, { title, description, baseTitle: title, baseDescription: description, baseCleared: record?.cleared === true, clear: false, origin: valid ? record.origin : "manual", provider: valid ? record.provider : undefined, revision: record?.revision || 0, pendingTranslation: false });
       }
       return d.drafts.get(item.key);
     }
@@ -484,7 +496,7 @@
     // 编辑和选择只维护增量计数，不随每次按键扫描全部草稿或整个分组。
     function syncDirty(key, d = dialog) {
       const draft = d.drafts.get(key), before = d.dirty.has(key);
-      const changed = !!draft && (draft.pendingAI || draft.title !== draft.baseTitle || draft.description !== draft.baseDescription || (draft.clear && !draft.baseCleared && !!draft.revision));
+      const changed = !!draft && (draft.pendingTranslation || draft.title !== draft.baseTitle || draft.description !== draft.baseDescription || (draft.clear && !draft.baseCleared && !!draft.revision));
       if (changed) d.dirty.add(key); else d.dirty.delete(key);
       if (d.selected.has(key) && changed !== before) d.selectedDirty += changed ? 1 : -1;
     }
@@ -532,20 +544,22 @@
       const tools = element("div", "st-ach-tools"), search = element("input"); search.type = "search"; bindLabel(search, "placeholder", () => uiText("achievementManager.searchHint", "搜索原文、译文或成就 ID")); bindLabel(search, "aria-label", () => uiText("achievementManager.search", "搜索成就"));
       const groupFilter = element("select"); bindLabel(groupFilter, "aria-label", () => uiText("achievementManager.groups", "成就分组"));
       const filter = element("select"); bindLabel(filter, "aria-label", () => uiText("achievementManager.status", "翻译状态"));
-      for (const [value, label] of [["all", () => uiText("achievementManager.all", "全部成就")], ["missing", () => uiText("achievementManager.missing", "未翻译 / 原文已变")], ["draft", () => uiText("achievementManager.draft", "待保存")], ["manual", () => uiText("achievementManager.manual", "手动译文")], ["ai", () => uiText("achievementManager.ai", "AI 译文")], ["hidden", () => uiText("achievementManager.hidden", "隐藏成就")]]) { const option = element("option", "", label); option.value = value; filter.append(option); }
+      for (const [value, label] of [["all", () => uiText("achievementManager.all", "全部成就")], ["missing", () => uiText("achievementManager.missing", "未翻译 / 原文已变")], ["draft", () => uiText("achievementManager.draft", "待保存")], ["manual", () => uiText("achievementManager.manual", "手动译文")], ["ai", () => uiText("achievementManager.ai", "AI 译文")], ["microsoft", () => uiText("achievementManager.microsoft", "微软译文")], ["hidden", () => uiText("achievementManager.hidden", "隐藏成就")]]) { const option = element("option", "", label); option.value = value; filter.append(option); }
       const refresh = button(() => uiText("common_refresh", "刷新"), "refresh"); tools.append(search, groupFilter, filter, refresh);
       const selection = element("div", "st-ach-selection"), selectionTools = element("div", "st-ach-selection-tools"), actions = element("div", "st-ach-selection-actions");
       const select = button(() => uiText("common_selectAll", "全选"), "select"), invert = button(() => uiText("common_invertSelection", "反选"), "invert"), clearSelection = button(() => uiText("achievementManager.deselect", "取消勾选"), "clear-selection");
       bindLabel(select, "title", () => uiText("achievementManager.selectHint", "勾选全部筛选结果，包含隐藏成就与分组名称"));
-      const ai = button(() => uiText("achievementManager.translateSelected", "翻译选中"), "ai", true), save = button(() => uiText("achievementManager.saveSelected", "保存选中"), "save");
-      const count = element("span", "st-ach-count"); selectionTools.append(select, invert, clearSelection); actions.append(ai, save); selection.append(selectionTools, actions, count);
+      const ai = button(() => uiText("achievementManager.aiTranslate", "AI翻译"), "ai", true);
+      const microsoft = button(() => uiText("translate.microsoft", "微软翻译"), "microsoft");
+      const save = button(() => uiText("achievementManager.saveSelected", "保存选中"), "save");
+      const count = element("span", "st-ach-count"); selectionTools.append(select, invert, clearSelection); actions.append(ai, microsoft, save); selection.append(selectionTools, actions, count);
       const workspace = element("div", "st-ach-workspace"), list = element("div", "st-ach-list"), content = element("div", "st-ach-canvas");
       const columns = element("div", "st-ach-columns"); columns.setAttribute("aria-hidden", "true"); columns.append(element("span", "", () => uiText("achievementManager.source", "原文")), element("span", "", () => uiText("achievementManager.translation", "译文")));
       bindLabel(list, "aria-label", () => uiText("achievementManager.list", "成就翻译列表")); list.setAttribute("role", "list"); list.append(columns, content); workspace.append(list);
       const footer = element("footer", "st-ach-footer"), message = element("p", "st-ach-status"); message.setAttribute("role", "status"); message.setAttribute("aria-live", "polite");
       const discard = button(() => uiText("achievementManager.discard", "放弃修改并关闭"), "discard"); discard.hidden = true;
       footer.append(message, discard); box.append(head, tools, selection, workspace, footer); root.append(box); document.body.append(root);
-      const d = dialog = { root, current, subtitle, search, groupFilter, filter, refresh, ai, save, select, invert, clearSelection, progress: null, count, status: message, discard, list, columns, content,
+      const d = dialog = { root, current, subtitle, search, groupFilter, filter, refresh, ai, microsoft, save, select, invert, clearSelection, progress: null, count, status: message, discard, list, columns, content,
         drafts: new Map(), dirty: new Set(), selected: new Set(), autoSelected: new Set(), selectionCounts: new Map(), selectedDirty: 0, revealed: new Set(), collapsed: new Set(), nodes: new Map(), views: new Map(),
         entries: [], filtered: [], window: window.STVirtualList.createMeasuredWindow(), scrollFrame: 0, filterFrame: 0, focusAfterReveal: null, width: list.clientWidth, job: null, saving: false };
       d.lifecycle = window.STDialogLifecycle.open({ root, trap: box, initial: search, isActive: () => !d.progress, onEscape: () => closeManager(), restore: current.entry.querySelector("button") });
@@ -582,7 +596,7 @@
         const input = event.target, key = input.closest("[data-key]")?.dataset.key;
         if (!key || !["title", "description"].includes(input.dataset.edit)) return;
         const item = current.entities.get(key); if (!item || !detailsVisible(item)) return;
-        const draft = draftFor(item); draft[input.dataset.edit] = input.value; draft.origin = "manual"; draft.pendingAI = false; draft.clear = false;
+        const draft = draftFor(item); draft[input.dataset.edit] = input.value; draft.origin = "manual"; draft.provider = undefined; draft.pendingTranslation = false; draft.clear = false;
         syncDirty(key);
         // 只自动选择当前草稿；分组名称不能借此勾选整个分组，输入节点也不重建。
         if (d.dirty.has(key)) setSelected(key, true, true);
@@ -594,9 +608,14 @@
     }
     function recordStatus(item) {
       const d = dialog, draft = d.drafts.get(item.key), record = d.current.records.get(item.key);
-      if (d.dirty.has(item.key)) return draft.clear ? uiText("achievementManager.cleared", "待清除 · 尚未保存") : (draft.origin === "ai" ? uiText("achievementManager.aiDraft", "AI 草稿 · 尚未保存") : uiText("achievementManager.manualDraft", "手动修改 · 尚未保存"));
+      if (d.dirty.has(item.key)) {
+        if (draft.clear) return uiText("achievementManager.cleared", "待清除 · 尚未保存");
+        if (draft.provider === "microsoft") return uiText("achievementManager.microsoftDraft", "微软译文 · 尚未保存");
+        return draft.origin === "ai" ? uiText("achievementManager.aiDraft", "AI 草稿 · 尚未保存") : uiText("achievementManager.manualDraft", "手动修改 · 尚未保存");
+      }
       if (!record || record.cleared) return uiText("achievementManager.untranslated", "未翻译");
       if (!model.current(record, item)) return uiText("achievementManager.changed", "原文已变化");
+      if (record.provider === "microsoft") return uiText("achievementManager.microsoft", "微软译文");
       return record.origin === "ai" ? uiText("achievementManager.ai", "AI 译文") : uiText("achievementManager.manual", "手动译文");
     }
     function displayGroup(group) {
@@ -608,7 +627,7 @@
       if (mode === "missing" && valid) return false;
       if (mode === "draft" && !d.dirty.has(item.key)) return false;
       if (mode === "hidden" && !item.hidden) return false;
-      if (["manual", "ai"].includes(mode) && (!valid || record.origin !== mode)) return false;
+      if (["manual", "ai", "microsoft"].includes(mode) && (!valid || (record.provider ?? record.origin) !== mode)) return false;
       if (!query) return true;
       if (!detailsVisible(item)) return `${item.id}\n${uiText("achievementManager.hidden", "隐藏成就")}`.toLocaleLowerCase().includes(query);
       return d.current.searchIndex.get(item.key).includes(query) || !!draft && `${draft.title}\n${draft.description}`.toLocaleLowerCase().includes(query);
@@ -720,6 +739,7 @@
       if (!dialog) return;
       const d = dialog, busy = !!d.job || d.saving, unavailable = busy || !d.current.ready;
       d.ai.disabled = unavailable || !d.current.aiReady || !d.selected.size;
+      d.microsoft.disabled = unavailable || !d.selected.size;
       d.save.disabled = unavailable || !d.selectedDirty;
       for (const node of [d.select, d.invert, d.clearSelection]) node.disabled = unavailable;
       d.refresh.disabled = busy; d.filter.disabled = busy; d.groupFilter.disabled = busy; d.search.disabled = busy;
@@ -736,7 +756,7 @@
     }
     function showGuide(d) {
       status(() => d.current.aiReady
-          ? uiText("achievementManager.guide", "手动编辑后自动勾选。AI 翻译只生成草稿，点击保存选中才生效。未解锁的隐藏成就可点击查看。")
+          ? uiText("achievementManager.translationGuide", "手动编辑后自动勾选。翻译生成草稿，点击保存选中才生效。未解锁的隐藏成就可点击查看。")
           : uiText("achievementManager.errorGuide", "$errors$。手动编辑后自动勾选，点击保存选中才生效。", { errors: [...new Set(Object.keys(d.current.aiErrors).map(kind => aiError(d.current, kind)))].join(" ") }));
     }
     function renderManager(reset = false) {
@@ -758,7 +778,7 @@
       const entries = keys.filter(key => d.dirty.has(key)).map(key => {
         const item = d.current.entities.get(key), draft = d.drafts.get(key);
         if (!item) throw new Error(uiText("achievementManager.changedBeforeSave", "待保存成就已变化，请刷新核对"));
-        return { ...item, translatedTitle: draft.title, translatedDescription: draft.description, expectedRevision: draft.revision, origin: draft.origin, clear: draft.clear };
+        return { ...item, translatedTitle: draft.title, translatedDescription: draft.description, expectedRevision: draft.revision, origin: draft.origin, provider: draft.provider, clear: draft.clear };
       });
       if (!entries.length) { status(() => uiText("achievementManager.nothingToSave", "选中项没有待保存修改。"), false, true); return; }
       const operationId = crypto.randomUUID(); d.saving = true; updateControls(); let saved = 0, cleared = 0, conflicts = 0, displaySaved = false;
@@ -826,7 +846,7 @@
       action.type = "button"; action.autofocus = true;
       function activate() {
         if (running()) cancelTranslation(job);
-        else closeProgress(d, d.save.disabled ? d.ai : d.save);
+        else closeProgress(d, d.save.disabled ? job.opener : d.save);
       }
       action.addEventListener("click", activate);
       popup.addEventListener("keydown", event => {
@@ -847,12 +867,13 @@
       render(); popup.showModal();
       return render;
     }
-    async function translate(keys) {
-      const d = dialog; if (!d || !d.current.ready || d.saving || d.progress || d.job || !d.current.aiReady) return;
+    async function translate(keys, provider) {
+      const d = dialog, microsoft = provider === "microsoft";
+      if (!d || !d.current.ready || d.saving || d.progress || d.job || (!microsoft && !d.current.aiReady)) return;
       const items = keys.map(key => d.current.entities.get(key));
       if (!items.length) { status(() => uiText("achievementManager.selectFirst", "请先勾选需要翻译的成就或分组。"), false, true); return; }
       if (items.some(item => !item)) { status(() => uiText("achievementManager.selectionChanged", "勾选内容已变化，请刷新后重新勾选。"), true); return; }
-      const unavailable = items.find(item => !d.current.aiReadyByKind[item.kind]);
+      const unavailable = !microsoft && items.find(item => !d.current.aiReadyByKind[item.kind]);
       if (unavailable) {
         status(aiError(d.current, unavailable.kind), true);
         return;
@@ -860,20 +881,20 @@
       const revisions = new Map(items.map(item => [item.key, d.current.records.get(item.key)?.revision || 0]));
       const conceal = [];
       for (const item of items) if (item.hidden && d.revealed.delete(item.key)) conceal.push(item.key);
-      const job = { operationId: crypto.randomUUID(), controller: new AbortController(), total: items.length, batch: 0, generated: 0, failed: 0, waiting: false, error: null };
+      const job = { operationId: crypto.randomUUID(), controller: new AbortController(), total: items.length, batch: 0, generated: 0, failed: 0, waiting: false, error: null, opener: microsoft ? d.microsoft : d.ai };
       const { signal } = job.controller;
       job.queue = window.STBatchQueue.createQueue({ batchSize: 1, worker: async ({ kind, items: batch }) => {
         job.batch++;
         await ensureContext(d.current, job.operationId, signal);
         signal.throwIfAborted();
         job.waiting = true; renderProgress();
-        const response = await client.request("translate", { kind, appId: d.current.appId, language: d.current.language, gameName: d.current.gameName, items: batch, operationId: job.operationId }, signal);
+        const response = await client.request("translate", { kind, appId: d.current.appId, language: d.current.language, gameName: d.current.gameName, items: batch, provider, operationId: job.operationId }, signal);
         await ensureContext(d.current, job.operationId, signal);
         // 只接收已完成并再次确认归属的整批结果，取消后的旧回复不能覆盖草稿
         signal.throwIfAborted();
         for (const row of response.data.items) {
           const key = `${kind === "group" ? "g" : "a"}:${row.id}`, item = d.current.entities.get(key), draft = draftFor(item);
-          Object.assign(draft, { title: row.translatedTitle, description: row.translatedDescription, origin: "ai", revision: revisions.get(key), pendingAI: true, clear: false }); syncDirty(key);
+          Object.assign(draft, { title: row.translatedTitle, description: row.translatedDescription, origin: "ai", provider, revision: revisions.get(key), pendingTranslation: true, clear: false }); syncDirty(key);
           const view = d.views.get(key); if (view?.name) view.name.value = draft.title; if (view?.description) view.description.value = draft.description;
         }
         job.generated += batch.length;
@@ -881,9 +902,9 @@
       }, onError(error, batch) {
         if (signal.aborted) return;
         job.failed += batch.items.length; job.waiting = false;
-        if (error.name === "AchievementContextError") job.queue.cancel();
+        if (microsoft || error.name === "AchievementContextError") job.queue.cancel();
         if (!job.error || error.name === "AchievementContextError") job.error = error;
-        reportFailure(error, "ai-batch", d.current);
+        reportFailure(error, "translation-batch", d.current);
         renderProgress();
       } });
       d.job = job;
@@ -897,14 +918,14 @@
           for (const kind of ["achievement", "group"]) job.queue.enqueue(model.batches(items.filter(item => item.kind === kind)).map(batch => ({ kind, items: batch })));
           await job.queue.run();
         }
-        if (!job.queue.snapshot().cancelled) log[job.failed ? "warn" : "info"]("achievement-drafts-generated", "AI 译文草稿生成完成，等待用户保存", { operationId: job.operationId, appid: d.current.appId, generatedCount: job.generated, failedCount: job.failed, selectedCount: keys.length });
+        if (!job.queue.snapshot().cancelled) log[job.failed ? "warn" : "info"]("achievement-drafts-generated", "成就译文草稿生成完成，等待用户保存", { operationId: job.operationId, appid: d.current.appId, generatedCount: job.generated, failedCount: job.failed, selectedCount: keys.length });
       } finally {
         window.removeEventListener("pagehide", onPageHide);
         d.job = null;
         if (dialog === d) {
           renderList(); updateControls();
           if (renderProgress && (signal.aborted || job.failed)) renderProgress();
-          else closeProgress(d, d.save.disabled ? d.ai : d.save);
+          else closeProgress(d, d.save.disabled ? job.opener : d.save);
         }
       }
       if (dialog === d && !signal.aborted && !job.failed) {
@@ -924,6 +945,7 @@
       else if (action === "clear-selection") { d.selected.clear(); d.autoSelected.clear(); d.selectionCounts.clear(); d.selectedDirty = 0; updateControls(); }
       else if (action === "save") saveTranslations([...d.selected]).catch(error => reportFailure(error, "save", d.current));
       else if (action === "ai") translate([...d.selected]).catch(error => reportFailure(error, "translate", d.current));
+      else if (action === "microsoft") translate([...d.selected], "microsoft").catch(error => reportFailure(error, "translate", d.current));
       else if (action === "refresh") { load(d.current, true); }
     }
     // 草稿和进行中的操作保留原请求语言，由用户刷新时确认切换。

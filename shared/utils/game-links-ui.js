@@ -204,14 +204,15 @@
       configReady = false;
       card = root.document.createElement("div");
       card.id = ID;
-      card.className = `st-game-links st-game-links--${options.surface} ${options.cardClass || ""}`;
       const library = options.surface === "library";
+      const classes = library ? options.libraryClasses(parent) : null;
+      card.className = `st-game-links st-game-links--${options.surface} ${classes?.card || options.cardClass || ""}`;
       const head = root.document.createElement(library ? "h2" : "div"), title = root.document.createElement("span");
-      head.className = library ? "_3A_c3YHYd4YIjA8Y-olnPl _1Q2q_tQ9_Eq8YdEHNAHS3F _3jY6xWI4URhFyYsanh9VKL st-game-links__head" : "block responsive_apppage_details_right heading st-game-links__head";
+      head.className = library ? `${classes.heading} st-game-links__head` : "block responsive_apppage_details_right heading st-game-links__head";
       title.textContent = `${library ? "Steam Buff · " : ""}${tr("title", "相关链接")}`;
       head.append(title);
       const panel = root.document.createElement("div");
-      panel.className = options.surface === "library" ? "_31ptFGGMZrSQc5BCX1e5lm _2G5B7o_YoI__u11--EFjal _3KfxIwlXEvum7FCD_AM2_t Panel st-game-links__panel" : "block responsive_apppage_details_right st-game-links__panel";
+      panel.className = library ? `${classes.panel} Panel st-game-links__panel` : "block responsive_apppage_details_right st-game-links__panel";
       grid = root.document.createElement("div");
       grid.className = "st-game-links__grid";
       note = root.document.createElement("p");

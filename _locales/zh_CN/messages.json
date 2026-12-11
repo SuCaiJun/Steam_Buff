@@ -1,4 +1,64 @@
 {
+  "workflow_output_microsoft_translate": {
+    "message": "译文列表"
+  },
+  "workflow_microsoft_input_invalid": {
+    "message": "请填写微软翻译的原文或绑定文本列表"
+  },
+  "workflow_command_microsoft_translate_name": {
+    "message": "微软翻译"
+  },
+  "translate_microsoft": {
+    "message": "微软翻译"
+  },
+  "translate_microsoftRunning": {
+    "message": "翻译中…"
+  },
+  "translate_microsoftTimeout": {
+    "message": "微软翻译超时，请稍后重试。"
+  },
+  "translate_microsoftFailed": {
+    "message": "微软翻译失败"
+  },
+  "translate_microsoftInvalidName": {
+    "message": "微软翻译未返回有效的游戏名称。"
+  },
+  "achievementManager_aiTranslate": {
+    "message": "AI翻译"
+  },
+  "achievementManager_microsoft": {
+    "message": "微软译文"
+  },
+  "achievementManager_microsoftDraft": {
+    "message": "微软译文 · 尚未保存"
+  },
+  "achievementManager_translationGuide": {
+    "message": "手动编辑后自动勾选。翻译生成草稿，点击保存选中才生效。未解锁的隐藏成就可点击查看。"
+  },
+  "workflow_command_microsoft_translate_hint": {
+    "message": "翻译文本或文本列表，按原顺序返回译文"
+  },
+  "workflow_microsoft_preview": {
+    "message": "试运行会向微软发送待翻译文本。"
+  },
+  "workflow_microsoft_source_language": {
+    "message": "源语言"
+  },
+  "workflow_microsoft_auto_detect": {
+    "message": "自动识别"
+  },
+  "workflow_microsoft_input": {
+    "message": "原文"
+  },
+  "workflow_microsoft_target_required": {
+    "message": "请选择有效的微软翻译目标语言"
+  },
+  "workflow_microsoft_source_required": {
+    "message": "请选择有效的微软翻译源语言"
+  },
+  "workflow_microsoft_output_invalid": {
+    "message": "微软译文需要保存到列表或任意数据变量"
+  },
   "settings_account_benefits_title": {
     "message": "捐赠权益"
   },
@@ -13177,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "请打开当前账号已登录的 Steam 购物车。"
   },
+  "ai_chat_open_account_licenses": {
+    "message": "打开账户许可证页"
+  },
+  "ai_chat_client_store_login": {
+    "message": "Steam 客户端已登录，请在客户端内打开账户页面，完成商店网页登录后重试。"
+  },
+  "ai_chat_store_login_title": {
+    "message": "允许打开 Steam 商店？"
+  },
+  "ai_chat_store_login_description": {
+    "message": "「$tool$」需要确认 Steam 商店网页登录。将在客户端内打开对应页面。",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "手动访问"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "等待 Steam 商店登录"
+  },
+  "ai_chat_store_login_return": {
+    "message": "在 Steam 确认已登录后，返回这里继续查询。"
+  },
+  "ai_chat_store_login_continue": {
+    "message": "继续查询"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "还未确认 Steam 商店登录。请在 Steam 完成登录后再继续查询。"
+  },
   "ai_chat_steam_store_login_required": {
     "message": "请在当前 Steam 商店登录后重试。"
   },
@@ -17319,5 +17409,20 @@
         "content": "$2"
       }
     }
+  },
+  "workflow_command_runtime_environment_name": {
+    "message": "获取运行环境"
+  },
+  "workflow_command_runtime_environment_hint": {
+    "message": "读取运行宿主、Steam 登录与离线状态，以及本机服务配置状态"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "筛选我的 Steam 游戏库（网页 API）"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "用已保存的 Steam Web API Key 读取当前商店账号可见的个人库，支持 AppID、Steam 原名和累计时长"
+  },
+  "workflow_query_client_required": {
+    "message": "需 Steam 客户端"
   }
 }

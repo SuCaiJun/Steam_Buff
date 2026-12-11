@@ -978,8 +978,9 @@
         flex: none;
         align-self: auto;
         justify-content: center;
+        flex-wrap: wrap;
         width: max-content;
-        max-width: min(500px, calc(100vw - 24px));
+        max-width: min(500px, calc(100vw - 24px), var(--st-lcn-bar-area-width));
         margin: 0;
         padding: 0;
         background: transparent;
@@ -1265,7 +1266,7 @@
       #${LIBRARY_CUSTOM_NAME_MODAL} tr.fail td { background: var(--st-lcn-row-fail); }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk [hidden] { display: none; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk {
-        width: min(880px, calc(100vw - 48px)); max-height: calc(100vh - 48px); box-sizing: border-box; padding: 16px;
+        width: min(880px, calc(100vw - 48px)); max-height: calc(100vh - 48px); box-sizing: border-box; margin: auto; padding: 16px;
         border: 1px solid var(--st-color-border-normal); border-radius: 8px;
         background: var(--st-color-steam-property-window); color: var(--st-color-text-primary); font: inherit;
       }

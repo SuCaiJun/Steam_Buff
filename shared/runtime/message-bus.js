@@ -17,7 +17,7 @@
 
   const DEFAULT_TIMEOUT_MS = 12 * 1000;
   const MAX_IN_FLIGHT = 80;
-  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", "CART_RESTORE_ITEMS"]);
+  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", "CART_RESTORE_ITEMS", "MICROSOFT_NAME_TRANSLATIONS"]);
   const log = root.STLoggerFactory?.createLogger?.("shared", "message-bus") || {
     warn() {},
   };
@@ -48,6 +48,7 @@
     AI_TRANSLATE_CACHE_GET: { timeoutMs: 8 * 1000, owner: "translate" },
     AI_TRANSLATE_CACHE_SET: { timeoutMs: 8 * 1000, owner: "translate" },
     ACHIEVEMENT_TRANSLATIONS: { timeoutMs: 90 * 1000, owner: "steam-achievement-translate" },
+    MICROSOFT_NAME_TRANSLATIONS: { timeoutMs: 25 * 1000, owner: "translate" },
     MESSAGE_CENTER: { timeoutMs: 12 * 1000, owner: "message-center" },
     LOG_APPEND: { timeoutMs: 8 * 1000, owner: "logger" },
     LOG_EXPORT: { timeoutMs: 12 * 1000, owner: "logger" },

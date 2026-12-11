@@ -12,8 +12,9 @@
   "use strict";
   const api = window.SteamBuff, model = window.STMessageCenter;
   const ROOT = "__RickyMessageCenter", PANEL = "__RickyMessageCenterPopover", DIALOG = "__RickyMessageCenterDialog", DETAIL = "__RickyMessageCenterDetail";
-  const CONTROLS = "._3cykd-VfN_xBxf3Qxriccm";
-  const NAVIGATION = "._3Z3ohQ8-1NKnCZkbS6fvy > ._2D64jIEK7wpUR_NlObDW76";
+  // 正式版和 publicbeta 的同一顶栏控件使用不同的 Steam CSS 类。
+  const CONTROLS = "._3cykd-VfN_xBxf3Qxriccm, .lTKivHuJlDM-";
+  const NAVIGATION = "._3Z3ohQ8-1NKnCZkbS6fvy > ._2D64jIEK7wpUR_NlObDW76, .AvYYV-KXj-0- > .TeJUR2Ktcfk-";
   const MODE_SETTING = "message-center-navigation", SETTINGS_ATTR = "data-steam-buff-settings";
   const MOUNT_TASK = "steam-message-center-controls";
   const ROW_HEIGHT = 96, OVERSCAN = 3;
@@ -354,6 +355,7 @@
       .st-mc-empty .st-mc-icon { width: 32px; height: 32px; margin-bottom: 8px; }
       .st-mc-empty strong { color: var(--st-color-text-primary); font-size: 14px; font-weight: 400; }
       #${DETAIL} { display: flex; flex-direction: column; width: min(560px, var(--st-mc-detail-max-width)); height: min(420px, var(--st-mc-detail-max-height)); max-width: var(--st-mc-detail-max-width); max-height: var(--st-mc-detail-max-height); }
+      .st-mc-detail-modal, .st-mc-delete-confirm { margin: auto; }
       .st-mc-detail-modal { box-sizing: border-box; width: min(560px, calc(100% - 32px)); height: min(420px, calc(100% - 32px)); max-width: none; max-height: none; padding: 0; border: 1px solid var(--st-color-black); border-radius: 8px; background: var(--st-color-steam-message-surface); box-shadow: var(--st-shadow-panel-menu); overflow: hidden; overscroll-behavior: contain; }
       .st-mc-detail-modal::backdrop { background: var(--st-color-overlay); overflow: hidden; overscroll-behavior: contain; }
       .st-mc-detail-modal #${DETAIL} { width: 100%; height: 100%; min-width: 0; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; }

@@ -437,6 +437,7 @@
     vip: join(ORIGINS.site, "/user/vip/"),
     helpSearch,
     aiTranslateProxy: join(ORIGINS.aiProxy, "/"),
+    microsoftTranslate: "https://edge.microsoft.com/translate/translatetext",
     onboardingOrigin: ORIGINS.onboarding,
     onboardingPath,
     onboardingWizard,
@@ -680,7 +681,23 @@
     normalize: value => isAiChatNickname(value) && value.trim() ? value : DEFAULT_AI_CHAT_NAME,
   });
 
+  // 网页翻译设置的语种及 translate.js Edge 服务对应的语言代码
+  const translationLanguages = Object.freeze([
+    ["chinese_simplified", "简体中文", "zh-CHS"],
+    ["chinese_traditional", "繁体中文", "zh-CHT"],
+    ["english", "英语", "en"],
+    ["japanese", "日语", "ja"],
+    ["korean", "韩语", "ko"],
+    ["french", "法语", "fr"],
+    ["italian", "意大利语", "it"],
+    ["deutsch", "德语", "de"],
+    ["portuguese", "葡萄牙语", "pt"],
+    ["spanish", "西班牙语", "es"],
+    ["russian", "俄语", "ru"],
+  ].map(Object.freeze));
+
   root.STConfig = Object.freeze({
+    translationLanguages,
     aiProviders,
     aiSearchProviders,
     aiSearchKey: "st.settings.ai-search.v1",

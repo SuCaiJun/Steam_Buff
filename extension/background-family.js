@@ -114,14 +114,17 @@
     if (request.action === "refresh") return { cache: await manualRefresh(expectedOwner, source) };
     throw new TypeError("家庭库操作无效");
   }
-  /** AI 查询复用本账号的有效快照；旧快照缺游戏名或过期时走同一个刷新入口。 */
-  async function query(expectedOwner, signal, storeRequest) {
+  /** 仅读取同账号、仍有效且带游戏名的快照。返回 null 时需要重新向 Steam 取数 */
+  async function currentCache(expectedOwner, signal) {
     signal?.throwIfAborted();
     const { cache, unavailable } = await record(expectedOwner);
     signal?.throwIfAborted();
     if (!unavailable && cache && cache.expiresAt > Math.floor(Date.now() / 1000) &&
         Object.values(cache.appsById).every(app => Object.hasOwn(app, "name"))) return cache;
-    return refresh({ expectedOwner, signal, storeRequest });
+    return null;
   }
-  root.STBackgroundFamily = Object.freeze({ refresh, execute, query, errorMessage });
+  async function query(expectedOwner, signal, storeRequest) {
+    return await currentCache(expectedOwner, signal) ?? refresh({ expectedOwner, signal, storeRequest });
+  }
+  root.STBackgroundFamily = Object.freeze({ refresh, execute, query, currentCache, errorMessage });
 })(globalThis);

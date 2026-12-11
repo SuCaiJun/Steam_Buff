@@ -971,7 +971,7 @@
     profile: "tool-16", friends: "tool-17", badges: "tool-18", licenses: "tool-19",
     friend_library: "tool-20", friend_achievements: "tool-21", game_batch: "tool-22", reviews: "tool-23", news: "tool-24",
     wishlist_change: "tool-25", cart_read: "tool-26", cart_change: "tool-27", free_eligibility: "tool-28", free_claim: "tool-29",
-    checkout_preview: "tool-30", wallet_checkout: "tool-31", wallet_redeem: "tool-32", family_library: "tool-33" });
+    checkout_preview: "tool-30", wallet_checkout: "tool-31", wallet_redeem: "tool-32", family_library: "tool-33", library_web: "tool-34" });
   const STORE_SEARCH_TOOL_ID = PROVIDER_TOOL_IDS.search;
   const WEB_SEARCH_TOOL_ID = "web_search";
   const searchProvider = id => globalThis.STConfig.aiSearchProviders.find(provider => provider.id === id);
@@ -1024,6 +1024,7 @@
       language: nonemptyText, appId: appIdProperty, ...achievementFields, changes: achievementChanges,
     }, ["language", "changes"], true],
     ["library", "筛选我的 Steam 游戏库", "按条件筛选整个 Steam 游戏库，排序后返回 AppID 列表。查询玩得最久时按累计游戏时间降序排序。", () => globalThis.STWorkflowFields.query.schema("library"), []],
+    ["library_web", "筛选我的 Steam 游戏库（网页 API）", "读取当前商店账号可见的个人库，按 AppID、Steam 原名或累计时长筛选。", () => globalThis.STWorkflowFields.query.schema("library_web"), [], false, true],
     ["library_game", "查询我的游戏详情", "按一个 AppID 查询当前账号 Steam 游戏库中的一条详情。", { appId: appIdProperty }, ["appId"]],
     ["wishlist", "筛选 Steam 愿望单", "按条件筛选当前账号的 Steam 愿望单，排序后返回 AppID 列表。", () => globalThis.STWorkflowFields.query.schema("wishlist"), []],
     ["custom_name", "批量修改游戏自定义名称", "按 AppID 设置一款或多款游戏的 Steam Buff 独立自定义名称。", { ...nameFields, changes: nameChanges }, ["changes"], true],

@@ -1,4 +1,64 @@
 {
+  "workflow_output_microsoft_translate": {
+    "message": "번역 목록"
+  },
+  "workflow_microsoft_input_invalid": {
+    "message": "원문을 입력하거나 텍스트 목록을 연결하세요"
+  },
+  "workflow_command_microsoft_translate_name": {
+    "message": "Microsoft 번역"
+  },
+  "translate_microsoft": {
+    "message": "Microsoft 번역"
+  },
+  "translate_microsoftRunning": {
+    "message": "번역 중…"
+  },
+  "translate_microsoftTimeout": {
+    "message": "Microsoft 번역 시간이 초과되었습니다. 나중에 다시 시도하세요."
+  },
+  "translate_microsoftFailed": {
+    "message": "Microsoft 번역 실패"
+  },
+  "translate_microsoftInvalidName": {
+    "message": "Microsoft 번역에서 유효한 게임 이름을 받지 못했습니다."
+  },
+  "achievementManager_aiTranslate": {
+    "message": "AI 번역"
+  },
+  "achievementManager_microsoft": {
+    "message": "Microsoft 번역문"
+  },
+  "achievementManager_microsoftDraft": {
+    "message": "Microsoft 번역문 · 저장 안 됨"
+  },
+  "achievementManager_translationGuide": {
+    "message": "직접 편집하면 항목이 자동으로 선택됩니다. 번역은 초안으로 작성되며 선택 항목을 저장하면 적용됩니다. 잠긴 숨겨진 도전 과제는 클릭해서 확인할 수 있습니다."
+  },
+  "workflow_command_microsoft_translate_hint": {
+    "message": "텍스트 또는 텍스트 목록을 번역하고 입력 순서대로 반환합니다"
+  },
+  "workflow_microsoft_preview": {
+    "message": "시험 실행 시 원문이 Microsoft로 전송됩니다."
+  },
+  "workflow_microsoft_source_language": {
+    "message": "원문 언어"
+  },
+  "workflow_microsoft_auto_detect": {
+    "message": "자동 감지"
+  },
+  "workflow_microsoft_input": {
+    "message": "원문"
+  },
+  "workflow_microsoft_target_required": {
+    "message": "Microsoft 번역에서 지원하는 대상 언어를 선택하세요"
+  },
+  "workflow_microsoft_source_required": {
+    "message": "Microsoft 번역에서 지원하는 원문 언어를 선택하세요"
+  },
+  "workflow_microsoft_output_invalid": {
+    "message": "Microsoft 번역문을 목록 또는 임의 데이터 변수에 저장하세요"
+  },
   "settings_account_benefits_title": {
     "message": "후원 혜택"
   },
@@ -13177,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "현재 계정으로 로그인한 Steam 장바구니를 여세요."
   },
+  "ai_chat_open_account_licenses": {
+    "message": "계정 라이선스 열기"
+  },
+  "ai_chat_client_store_login": {
+    "message": "Steam 클라이언트에 로그인되어 있습니다. 클라이언트에서 계정 페이지를 열어 상점에 로그인한 후 다시 시도하세요."
+  },
+  "ai_chat_store_login_title": {
+    "message": "Steam 상점을 열까요?"
+  },
+  "ai_chat_store_login_description": {
+    "message": "‘$tool$’을(를) 실행하려면 Steam 상점 웹 로그인 확인이 필요합니다. 해당 페이지를 Steam 클라이언트에서 엽니다.",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "Steam에서 열기"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "Steam 상점 로그인 대기 중"
+  },
+  "ai_chat_store_login_return": {
+    "message": "Steam에서 로그인 상태를 확인한 뒤 여기로 돌아와 조회를 계속하세요."
+  },
+  "ai_chat_store_login_continue": {
+    "message": "조회 계속"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "아직 Steam 상점 로그인이 확인되지 않았습니다. Steam에서 로그인한 다음 조회를 계속하세요."
+  },
   "ai_chat_steam_store_login_required": {
     "message": "Steam 상점에 로그인한 후 다시 시도하세요."
   },
@@ -17319,5 +17409,20 @@
         "content": "$2"
       }
     }
+  },
+  "workflow_command_runtime_environment_name": {
+    "message": "실행 환경 가져오기"
+  },
+  "workflow_command_runtime_environment_hint": {
+    "message": "실행 환경, Steam 로그인 및 오프라인 상태, 로컬 서비스 구성 상태를 읽습니다"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "내 Steam 라이브러리 필터링(Web API)"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "저장된 Steam Web API 키로 현재 상점 계정에서 볼 수 있는 개인 라이브러리를 읽고 AppID, Steam 이름, 누적 플레이 시간으로 필터링합니다"
+  },
+  "workflow_query_client_required": {
+    "message": "Steam 클라이언트 필요"
   }
 }

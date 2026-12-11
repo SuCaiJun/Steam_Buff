@@ -1,4 +1,64 @@
 {
+  "workflow_output_microsoft_translate": {
+    "message": "Translation list"
+  },
+  "workflow_microsoft_input_invalid": {
+    "message": "Enter the source text or bind a text list"
+  },
+  "workflow_command_microsoft_translate_name": {
+    "message": "Microsoft Translate"
+  },
+  "translate_microsoft": {
+    "message": "Microsoft Translate"
+  },
+  "translate_microsoftRunning": {
+    "message": "Translating…"
+  },
+  "translate_microsoftTimeout": {
+    "message": "Microsoft Translate timed out. Try again later."
+  },
+  "translate_microsoftFailed": {
+    "message": "Microsoft Translate failed"
+  },
+  "translate_microsoftInvalidName": {
+    "message": "Microsoft Translate returned an invalid game name."
+  },
+  "achievementManager_aiTranslate": {
+    "message": "AI Translate"
+  },
+  "achievementManager_microsoft": {
+    "message": "Microsoft translation"
+  },
+  "achievementManager_microsoftDraft": {
+    "message": "Microsoft translation · Unsaved"
+  },
+  "achievementManager_translationGuide": {
+    "message": "Editing a row selects it automatically. Translations stay as drafts until you choose Save selected. Select a locked hidden achievement to reveal it."
+  },
+  "workflow_command_microsoft_translate_hint": {
+    "message": "Translate text or a list of texts and return translations in input order"
+  },
+  "workflow_microsoft_preview": {
+    "message": "The test sends the source text to Microsoft."
+  },
+  "workflow_microsoft_source_language": {
+    "message": "Source language"
+  },
+  "workflow_microsoft_auto_detect": {
+    "message": "Auto-detect"
+  },
+  "workflow_microsoft_input": {
+    "message": "Source text"
+  },
+  "workflow_microsoft_target_required": {
+    "message": "Select a valid target language for Microsoft Translate"
+  },
+  "workflow_microsoft_source_required": {
+    "message": "Select a valid source language for Microsoft Translate"
+  },
+  "workflow_microsoft_output_invalid": {
+    "message": "Save Microsoft translations to a list or any-data variable"
+  },
   "settings_account_benefits_title": {
     "message": "Donation benefits"
   },
@@ -13177,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "Open the Steam cart for the current account."
   },
+  "ai_chat_open_account_licenses": {
+    "message": "Open account licenses"
+  },
+  "ai_chat_client_store_login": {
+    "message": "You’re signed in to the Steam client. Open the account page in Steam, sign in to the Store, then try again."
+  },
+  "ai_chat_store_login_title": {
+    "message": "Open the Steam Store?"
+  },
+  "ai_chat_store_login_description": {
+    "message": "“$tool$” requires you to confirm your Steam Store sign-in. The page will open in the Steam client.",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "Open in Steam"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "Waiting for Steam Store sign-in"
+  },
+  "ai_chat_store_login_return": {
+    "message": "Confirm that you’re signed in on Steam, then return here to continue."
+  },
+  "ai_chat_store_login_continue": {
+    "message": "Continue query"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "Steam Store sign-in hasn’t been confirmed yet. Sign in on Steam before continuing."
+  },
   "ai_chat_steam_store_login_required": {
     "message": "Sign in to the Steam Store and try again."
   },
@@ -17319,5 +17409,20 @@
         "content": "$2"
       }
     }
+  },
+  "workflow_command_runtime_environment_name": {
+    "message": "Get runtime environment"
+  },
+  "workflow_command_runtime_environment_hint": {
+    "message": "Read the runtime, Steam sign-in and offline status, and local service configuration"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "Filter my Steam library (Web API)"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "Use the saved Steam Web API key to read the current Store account's visible personal library by AppID, Steam name or total playtime"
+  },
+  "workflow_query_client_required": {
+    "message": "Steam client required"
   }
 }

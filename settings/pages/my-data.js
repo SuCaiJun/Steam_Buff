@@ -120,11 +120,13 @@
 
   function achievementDetails(row, time) {
     const box = node("details");
+    const source = row.provider === "microsoft" ? root.STI18n.text("translate.microsoft", "微软翻译")
+      : row.origin === "ai" ? "AI" : t("manual", "手动");
     box.append(node("summary", row.translatedTitle || row.sourceTitle, "my-data-title"), detailFields([
       [t("original", "成就原文"), [row.sourceTitle, row.sourceDescription].filter(Boolean).join("\n")],
       [t("translation", "已保存译文"), [row.translatedTitle, row.translatedDescription].filter(Boolean).join("\n")],
       [t("language", "目标语言"), row.language],
-      [t("source", "翻译来源"), row.origin === "ai" ? "AI" : t("manual", "手动")],
+      [t("source", "翻译来源"), source],
       [t("updated", "更新时间"), time(row.updatedAt)],
     ]));
     return box;

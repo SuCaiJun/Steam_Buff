@@ -35,6 +35,7 @@
   importScripts(chrome.runtime.getURL("shared/i18n.js"));
   importScripts(chrome.runtime.getURL("shared/settings-bus.js"));
   importScripts(chrome.runtime.getURL("shared/utils/network-request.js"));
+  importScripts(chrome.runtime.getURL("translate/microsoft.js"));
   importScripts(chrome.runtime.getURL("shared/utils/steam-protobuf.js"));
   importScripts(chrome.runtime.getURL("extension/background-cart.js"));
   importScripts(chrome.runtime.getURL("shared/lifecycle-prompt-contract.js"));
@@ -439,7 +440,7 @@
     "store/main.js": ["store/features/features.js"],
   });
   const CONTENT_MARK = "steamBuffContentStarted";
-  const CONTENT_MARK_VERSION = "steam-buff-runtime-v85";
+  const CONTENT_MARK_VERSION = "steam-buff-runtime-v86";
   const RUNTIME_READY_ATTR = "steamBuffRuntimeReady";
   const RUNTIME_READY_OPERATION_ATTR = "steamBuffRuntimeReadyOperationId";
   const STEAM_RUNTIME_READY_WAIT_MS = 6000;
@@ -3357,7 +3358,7 @@
         } catch (error) { finish(reject, error); }
       });
     };
-    const preflight = action === "configuration" || action === "account-query" && value.action === "owner";
+    const preflight = action === "configuration" || action === "account-query" && ["owner", "runtime-environment"].includes(value.action);
     try {
       return await (preflight ? globalThis.STNetworkRequest.run(10_000, send, signal) : send(signal));
     } catch (error) {
@@ -3373,6 +3374,18 @@
     const frame = (await chrome.storage.session.get(nativeAutomationFrameKey))[nativeAutomationFrameKey];
     permission?.checkFrame?.(frame);
     if (!frame) throw Object.assign(new Error("请打开 Steam 客户端，等待游戏库加载"), { code: "STEAM_CLIENT_REQUIRED", aiToolFailure: true });
+    if (action === "account-query" && value.action === "wishlist") {
+      const signal = permission?.signal;
+      const native = await automationNative(frame, action, value, signal);
+      if (native?.provider !== "steam-store-wishlist") return native;
+      const sourceTab = await chrome.tabs.get(frame.tabId);
+      const result = await globalThis.STBackgroundSteamWishlist.withQuery(signal,
+        { sourceTab, expectedSteamId: value.steamId }, items => ({ items: [...items.values()] }));
+      const owner = await automationNative(frame, action, { action: "owner" }, signal);
+      if (owner !== value.steamId)
+        throw Object.assign(new Error("Steam 客户端账号已切换"), { code: "ACCOUNT_CHANGED" });
+      return result;
+    }
     if (action !== "account-save-sort" && action !== "account-add-collections") return automationNative(frame, action, value, permission?.signal);
     if (!permission) throw new Error("Steam 写入缺少已确认的操作授权");
     const ticket = crypto.randomUUID();
@@ -4087,7 +4100,24 @@
     globalThis.STBackgroundUserNamesSync.handleMessage(request, sendResponse);
   }
 
-  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS"]);
+  async function microsoftNameTranslation(request, sender, respond) {
+    if (sender.id !== chrome.runtime.id || !isSteamRuntimeSender(sender)) throw new Error("游戏名称翻译只允许 Steam 客户端访问");
+    try {
+      const to = request.to ?? (await globalThis.STSettings.storage.getTranslate()).to;
+      const texts = await globalThis.STMicrosoftTranslate.translate(request.texts, { from: "auto", to, signal: request.signal });
+      respond({ success: true, texts, to });
+    } catch (error) {
+      if (!request.signal?.aborted) {
+        globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "translate",
+          event: "microsoft-name-translation-failed", message: "游戏名称微软翻译失败",
+          requestId: request.requestId, operationId: request.operationId });
+      }
+      const detail = error.message;
+      respond({ success: false, error: detail, code: error.code, status: error.status });
+    }
+  }
+
+  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS", "MICROSOFT_NAME_TRANSLATIONS"]);
   const networkRequests = new Map();
 
   function networkRequestKey(request, sender, type = request.type) {
@@ -4298,6 +4328,7 @@
     AI_TRANSLATE_CACHE_GET: cacheGet,
     AI_TRANSLATE_CACHE_SET: cacheSet,
     ACHIEVEMENT_TRANSLATIONS: networkRoute(achievementTranslations),
+    MICROSOFT_NAME_TRANSLATIONS: networkRoute(microsoftNameTranslation),
     MESSAGE_CENTER: messageCenter,
     AUTOMATION: automationRoute,
     [ONBOARDING_OPEN_LOCAL_MESSAGE]: openOnboardingLocalPage,

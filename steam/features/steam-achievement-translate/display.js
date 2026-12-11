@@ -12,11 +12,13 @@
   "use strict";
   const model = root.STAchievementTranslations;
   const CHANNEL = "steam-buff-achievement-display-v1";
-  const ACTIVITY = "._26QliGU0MSP6WN4r-RtI5q";
-  const SUMMARY = "._14U8eM1W6Z4uJhCc5zvbKC";
+  const ACTIVITY = "._26QliGU0MSP6WN4r-RtI5q, .Gx7eqwMln4w-";
+  const SUMMARY = "._14U8eM1W6Z4uJhCc5zvbKC, ._7mJocCW7zqE-";
   const CARD = `${ACTIVITY},${SUMMARY}`;
-  const NAME = "._39Y01uSRcLiDg5DneTTR0m", DESCRIPTION = "._2gLHbXukQBdrIKhqEYVvOe";
-  const ACTIVITY_DAY = "._3yTl3RiWfo-Itg-xp967wP ._2EEApFUXB7aWXBtitgV5dk > .Panel > .S2Fu9HxHCA5MaCLGrN2ib";
+  const NAME = "._39Y01uSRcLiDg5DneTTR0m, .wbX1SNFc-dk-", DESCRIPTION = "._2gLHbXukQBdrIKhqEYVvOe, .ZwALGlXkFIw-";
+  const ACTIVITY_DAY = "._3yTl3RiWfo-Itg-xp967wP ._2EEApFUXB7aWXBtitgV5dk > .Panel > .S2Fu9HxHCA5MaCLGrN2ib, .zt9a8XZk-Pw- .riCKCQMfuLI- > .Panel > .BGEtRLmyj4E-";
+  const TOAST_NAME = "._1juF1NbXeVbg06v1506lgi, .vrYocdQ3Vas-";
+  const TOAST_DESCRIPTION = "._2zm3GcVDieR0YsBNy6jQmX, .ZgqLrqmkqtg-";
   const TASK = "achievement-library-display";
   const NOTIFICATION_TYPE = 5;
 
@@ -166,10 +168,10 @@
         }
         if (!entry.loaded) { load(entry); return; }
         if (!model.current(entry.record, item)) return;
-        if (!entry.target.querySelector("._1juF1NbXeVbg06v1506lgi")) throw new Error("Steam 成就通知名称节点不可读");
+        if (!entry.target.querySelector(TOAST_NAME)) throw new Error("Steam 成就通知名称节点不可读");
         entry.bindings = entry.bindings.filter(binding => binding.node.isConnected && entry.target.contains(binding.node));
         // 进度通知不渲染说明节点，保留其进度组件，只替换真实存在的名称和说明
-        for (const [selector, original, translated] of [["._1juF1NbXeVbg06v1506lgi", item.title, entry.record.translatedTitle], ["._2zm3GcVDieR0YsBNy6jQmX", item.description, entry.record.translatedDescription]]) {
+        for (const [selector, original, translated] of [[TOAST_NAME, item.title, entry.record.translatedTitle], [TOAST_DESCRIPTION, item.description, entry.record.translatedDescription]]) {
           const node = entry.target.querySelector(selector);
           if (!node) continue;
           let binding = entry.bindings.find(value => value.node === node);
@@ -322,8 +324,9 @@
       if (next !== appId) { detach(); appId = next; identityFailed = false; }
       if (!appId || document.hidden || stopped) { observer.disconnect(); return; }
       const nextFeed = feed?.isConnected ? feed : document.querySelector(ACTIVITY_DAY)?.parentElement;
-      const card = summary?.isConnected ? null : api.libraryDetailCards.target()?.querySelector(SUMMARY);
-      const nextSummary = summary?.isConnected ? summary : card?.closest(".vzLedtsu3TtTlKLEKzIhH");
+      const column = summary?.isConnected ? null : api.libraryDetailCards.target();
+      const card = column?.querySelector(SUMMARY);
+      const nextSummary = summary?.isConnected ? summary : card?.closest(`.${api.libraryDetailCards.classesFor(column).card}`);
       if (nextFeed === feed && nextSummary === summary && roots.size) return;
       detach(); feed = nextFeed; summary = nextSummary;
       for (const target of [feed, summary]) if (target) {

@@ -95,7 +95,7 @@
   function achievementValue(row) {
     if (!row) return "";
     return cloud.canonical([row.language, row.sourceTitle, row.sourceDescription, row.translatedTitle, row.translatedDescription,
-      row.origin, row.cleared === true]);
+      row.origin, row.cleared === true, ...(row.provider ? [row.provider] : [])]);
   }
 
   function normalizeGame(game, appId) {

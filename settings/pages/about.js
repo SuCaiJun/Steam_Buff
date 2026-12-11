@@ -52,7 +52,6 @@
       layerZIndex: "var(--st-z-index-overlay)",
       width: "min(520px, calc(100% - 24px))",
       maxHeight: "calc(100% - 40px)",
-      layerPadding: "74px 20px 20px",
     }),
     sharedCss.button(".about-log-action", {
       variant: "secondary",

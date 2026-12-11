@@ -73,19 +73,7 @@
     [TRANSLATE_KEYS.hover]: true,
   });
 
-  const LANGUAGES = Object.freeze([
-    { value: "chinese_simplified", label: "简体中文" },
-    { value: "chinese_traditional", label: "繁体中文" },
-    { value: "english", label: "英语" },
-    { value: "japanese", label: "日语" },
-    { value: "korean", label: "韩语" },
-    { value: "french", label: "法语" },
-    { value: "italian", label: "意大利语" },
-    { value: "deutsch", label: "德语" },
-    { value: "portuguese", label: "葡萄牙语" },
-    { value: "spanish", label: "西班牙语" },
-    { value: "russian", label: "俄语" },
-  ]);
+  const LANGUAGES = Object.freeze(globalThis.STConfig.translationLanguages.map(([value, label]) => ({ value, label })));
 
   const TRANSLATE_FIELDS = Object.freeze([
     {

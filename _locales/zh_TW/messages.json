@@ -1,4 +1,64 @@
 {
+  "workflow_output_microsoft_translate": {
+    "message": "譯文列表"
+  },
+  "workflow_microsoft_input_invalid": {
+    "message": "請填寫 Microsoft 翻譯的原文或繫結文字清單"
+  },
+  "workflow_command_microsoft_translate_name": {
+    "message": "Microsoft 翻譯"
+  },
+  "translate_microsoft": {
+    "message": "Microsoft 翻譯"
+  },
+  "translate_microsoftRunning": {
+    "message": "翻譯中…"
+  },
+  "translate_microsoftTimeout": {
+    "message": "Microsoft 翻譯逾時，請稍後重試。"
+  },
+  "translate_microsoftFailed": {
+    "message": "Microsoft 翻譯失敗"
+  },
+  "translate_microsoftInvalidName": {
+    "message": "Microsoft 翻譯未傳回有效的遊戲名稱。"
+  },
+  "achievementManager_aiTranslate": {
+    "message": "AI 翻譯"
+  },
+  "achievementManager_microsoft": {
+    "message": "Microsoft 譯文"
+  },
+  "achievementManager_microsoftDraft": {
+    "message": "Microsoft 譯文 · 尚未儲存"
+  },
+  "achievementManager_translationGuide": {
+    "message": "手動編輯後會自動勾選。翻譯會產生草稿，按「儲存選取項目」後生效。點選可查看未解鎖的隱藏成就。"
+  },
+  "workflow_command_microsoft_translate_hint": {
+    "message": "翻譯文字或文字清單，依原順序傳回譯文"
+  },
+  "workflow_microsoft_preview": {
+    "message": "試執行會將待譯文字傳送給 Microsoft。"
+  },
+  "workflow_microsoft_source_language": {
+    "message": "來源語言"
+  },
+  "workflow_microsoft_auto_detect": {
+    "message": "自動偵測"
+  },
+  "workflow_microsoft_input": {
+    "message": "原文"
+  },
+  "workflow_microsoft_target_required": {
+    "message": "請選擇有效的 Microsoft 翻譯目標語言"
+  },
+  "workflow_microsoft_source_required": {
+    "message": "請選擇有效的 Microsoft 翻譯來源語言"
+  },
+  "workflow_microsoft_output_invalid": {
+    "message": "請將 Microsoft 譯文儲存至清單或任意資料變數"
+  },
   "settings_account_benefits_title": {
     "message": "捐贈權益"
   },
@@ -13177,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "請開啟目前帳號已登入的 Steam 購物車。"
   },
+  "ai_chat_open_account_licenses": {
+    "message": "開啟帳戶授權紀錄"
+  },
+  "ai_chat_client_store_login": {
+    "message": "Steam 用戶端已登入。請在用戶端內開啟帳戶頁面，登入 Steam 商店網頁後再試一次。"
+  },
+  "ai_chat_store_login_title": {
+    "message": "允許開啟 Steam 商店？"
+  },
+  "ai_chat_store_login_description": {
+    "message": "「$tool$」需要確認 Steam 商店網頁登入。將在用戶端開啟對應頁面。",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "手動造訪"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "等待 Steam 商店登入"
+  },
+  "ai_chat_store_login_return": {
+    "message": "在 Steam 確認已登入後，返回這裡繼續查詢。"
+  },
+  "ai_chat_store_login_continue": {
+    "message": "繼續查詢"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "尚未確認 Steam 商店登入。請在 Steam 完成登入後再繼續查詢。"
+  },
   "ai_chat_steam_store_login_required": {
     "message": "請在目前的 Steam 商店登入後再試一次。"
   },
@@ -17319,5 +17409,20 @@
         "content": "$2"
       }
     }
+  },
+  "workflow_command_runtime_environment_name": {
+    "message": "取得執行環境"
+  },
+  "workflow_command_runtime_environment_hint": {
+    "message": "讀取執行環境、Steam 登入與離線狀態，以及本機服務設定狀態"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "篩選我的 Steam 遊戲庫（網頁 API）"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "使用已儲存的 Steam Web API Key 讀取目前商店帳號可見的個人遊戲庫，支援 AppID、Steam 原名和累計時間"
+  },
+  "workflow_query_client_required": {
+    "message": "需要 Steam 用戶端"
   }
 }

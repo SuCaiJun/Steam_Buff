@@ -29,7 +29,7 @@
   const isStore = tab => Number.isInteger(tab?.id) && tab.id >= 0 && tab.url?.startsWith(origin + "/") && !tab.pendingUrl;
   const canReuseStoreTab = tab => isStore(tab) && tab.status === "complete" &&
     tab.url !== familyBrowser.document && !temporaryTabs.has(tab.id);
-  async function findStore(source, signal, sessionTab, select = () => true) {
+  async function findStore(source, signal, sessionTab, select = () => true, preferredUrl, preferTarget = false) {
     signal?.throwIfAborted();
     if (source) {
       if (!isStore({ ...source.tab, url: source.url || source.tab?.url })) throw changed();
@@ -39,16 +39,20 @@
     const tabs = (await chrome.tabs.query({ url: origin + "/*" })).filter(usable);
     signal?.throwIfAborted();
     const preferred = tabs.find(item => item.id === sessionTab?.id);
-    let tab = preferred ?? tabs.find(item => item.active) ?? tabs[0];
+    const official = item => preferredUrl && item?.url === preferredUrl;
+    const officialTab = tabs.find(official);
+    let tab = (preferTarget ? officialTab ?? preferred : preferred ?? officialTab) ?? tabs.find(item => item.active) ?? tabs[0];
     // Steam CEF 的原生商店视图可能不在 tabs.query 列表中，沿用购物车使用的真实 tabId。
-    if (!preferred && (!tab || isStore(sessionTab)) && !sessionTab?.incognito && root.STClientEnvironment.isSteamClientRuntime() &&
+    if (!(preferTarget ? officialTab : preferred) && (!tab || isStore(sessionTab) || preferredUrl && !official(tab)) &&
+      !sessionTab?.incognito && root.STClientEnvironment.isSteamClientRuntime() &&
       typeof chrome.debugger?.getTargets === "function") {
       const targets = await chrome.debugger.getTargets();
       const ids = new Set(targets.filter(item => item.type === "page" && item.url?.startsWith(origin + "/") &&
-        Number.isInteger(item.tabId) && item.tabId >= 0 && (!tab || item.tabId === sessionTab.id)).map(item => item.tabId));
+        Number.isInteger(item.tabId) && item.tabId >= 0 && (!tab || item.tabId === sessionTab?.id || official(item))).map(item => item.tabId));
       const checked = await Promise.allSettled([...ids].map(id => chrome.tabs.get(id)));
       const nativeTabs = checked.filter(item => item.status === "fulfilled" && usable(item.value)).map(item => item.value);
-      tab = nativeTabs.find(item => item.id === sessionTab?.id) ?? tab ?? nativeTabs[0];
+      const nativeSource = nativeTabs.find(item => item.id === sessionTab?.id), nativeOfficial = nativeTabs.find(official);
+      tab = (preferTarget ? nativeOfficial ?? nativeSource : nativeSource ?? nativeOfficial) ?? tab ?? nativeTabs[0];
       const failed = !tab && checked.find(item => item.status === "rejected");
       if (failed) throw failure("FAMILY_STORE_PAGE_UNAVAILABLE", "无法确认 Steam 商店页面", { cause: failed.reason });
     }
@@ -66,9 +70,16 @@
     requests.set(requestId, controller);
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
     try {
-      const response = await fetch(url.href, { credentials: "same-origin", redirect: "manual", cache: "no-store", signal });
-      if (response.type === "opaqueredirect" || response.status === 401) return { kind: "login" };
+      const response = await fetch(url.href, { credentials: "same-origin", mode: "same-origin",
+        redirect: accountRequest ? "follow" : "manual", cache: "no-store", signal });
+      if (response.status === 401) return { kind: "login" };
+      if (response.type === "opaqueredirect") return { kind: "invalid" };
       if (!response.ok) return { kind: "http", status: response.status };
+      if (accountRequest && response.redirected) {
+        const final = new URL(response.url);
+        if (final.origin === expectedOrigin && /^\/login(?:\/|$)/.test(final.pathname)) return { kind: "login" };
+        if (final.href !== endpoint) return { kind: "invalid" };
+      }
       const type = response.headers.get("content-type")?.split(";")[0]?.trim();
       if (licenses) {
         if (type !== "text/html" || response.url !== endpoint) return { kind: "invalid" };
@@ -78,7 +89,7 @@
         if (type !== "text/html") return { kind: "invalid" };
         const config = new DOMParser().parseFromString(await response.text(), "text/html").getElementById("application_config");
         const raw = config?.getAttribute("data-userinfo");
-        if (!raw) return { kind: "login" };
+        if (!raw) return { kind: "invalid" };
         const user = JSON.parse(raw);
         const page = storeContext ? JSON.parse(config.getAttribute("data-config")) : null;
         return { kind: "account", account: { steamid: user?.steamid, logged_in: user?.logged_in },
@@ -163,9 +174,10 @@
   }
 
   /** 复用当前会话的商店文档，在没有可用页面时创建并负责关闭临时页 */
-  async function withPage(source, timeoutMs, signal, consume, sessionTab) {
-    const target = await findStore(source, signal, sessionTab);
+  async function withPage(source, timeoutMs, signal, consume, sessionTab, preferredUrl, { existingOnly = false, preferTarget = false } = {}) {
+    const target = await findStore(source, signal, sessionTab, undefined, preferredUrl, preferTarget);
     if (target) return consume(documentRequest(target));
+    if (existingOnly) throw failure("FAMILY_STORE_PAGE_REQUIRED", "请在 Steam 客户端打开对应的商店页面，确认登录后继续查询", { aiToolFailure: true });
     const url = familyBrowser.document;
     return withTemporaryPage(url, candidate => candidate === url, changed, timeoutMs, signal,
       target => consume(documentRequest(target, url)), sessionTab);

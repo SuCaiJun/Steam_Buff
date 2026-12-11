@@ -159,7 +159,7 @@
   }
   `;
 
-  const COMPONENT_VERSION = 'steam-buff-components-v5';
+  const COMPONENT_VERSION = 'steam-buff-components-v6';
 
   if (root.STComponents?.version === COMPONENT_VERSION) {
     return;
@@ -426,7 +426,6 @@
     shell: {
       width: 'min(880px, calc(100vw - 40px))',
       maxHeight: 'calc(100vh - 80px)',
-      layerAlign: 'center',
       layerPadding: '40px 20px',
       surfaceBackground: 'var(--st-dialog-surface)',
       surfaceShadow: 'var(--st-dialog-panel-shadow)',
@@ -438,8 +437,7 @@
     standard: {
       width: 'min(420px, calc(100vw - 32px))',
       maxHeight: 'calc(100vh - 40px)',
-      layerAlign: 'flex-start',
-      layerPadding: '74px 20px 20px',
+      layerPadding: '20px',
       surfaceBackground: 'var(--st-dialog-surface-raised)',
       surfaceShadow: 'var(--st-dialog-shadow)',
       headerHeight: 'var(--st-dialog-header-height)',
@@ -450,8 +448,7 @@
     content: {
       width: 'min(520px, calc(100vw - 32px))',
       maxHeight: 'calc(100vh - 40px)',
-      layerAlign: 'flex-start',
-      layerPadding: 'max(56px, 8vh) 20px 20px',
+      layerPadding: '20px',
       surfaceBackground: 'var(--st-dialog-surface-raised)',
       surfaceShadow: 'var(--st-dialog-shadow)',
       headerHeight: 'var(--st-dialog-header-height)',
@@ -462,7 +459,6 @@
     data: {
       width: 'min(880px, calc(100vw - 48px))',
       maxHeight: 'calc(100vh - 48px)',
-      layerAlign: 'center',
       layerPadding: '24px',
       surfaceBackground: 'var(--st-dialog-surface)',
       surfaceShadow: 'var(--st-dialog-panel-shadow)',
@@ -474,7 +470,6 @@
     progress: {
       width: 'min(420px, calc(100vw - 48px))',
       maxHeight: 'calc(100vh - 48px)',
-      layerAlign: 'center',
       layerPadding: '24px',
       surfaceBackground: 'var(--st-dialog-surface)',
       surfaceShadow: 'var(--st-dialog-panel-shadow)',
@@ -626,7 +621,7 @@
         'inset: 0',
         `z-index: ${variant.layerZIndex || 'var(--st-z-index-dialog)'}`,
         'display: flex',
-        `align-items: ${variant.layerAlign}`,
+        `align-items: ${variant.layerAlign || 'center'}`,
         'justify-content: center',
         'box-sizing: border-box',
         `padding: ${variant.layerPadding}`,
@@ -640,6 +635,8 @@
         'pointer-events: auto',
       ]),
       buildRule(surface, surfaceRules),
+      // Steam 商店会清零全页外边距，原生弹窗需要显式保留四边的自动外边距
+      buildRule(surface && `dialog:is(${selectorList(surface)})`, ['margin: auto']),
       buildRule(options.openSurfaceSelectors, [
         'transform: none',
       ]),

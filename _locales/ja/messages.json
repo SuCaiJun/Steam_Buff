@@ -1,4 +1,64 @@
 {
+  "workflow_output_microsoft_translate": {
+    "message": "翻訳リスト"
+  },
+  "workflow_microsoft_input_invalid": {
+    "message": "原文を入力するかテキストのリストを割り当ててください"
+  },
+  "workflow_command_microsoft_translate_name": {
+    "message": "Microsoft 翻訳"
+  },
+  "translate_microsoft": {
+    "message": "Microsoft 翻訳"
+  },
+  "translate_microsoftRunning": {
+    "message": "翻訳中…"
+  },
+  "translate_microsoftTimeout": {
+    "message": "Microsoft 翻訳がタイムアウトしました。後でもう一度お試しください。"
+  },
+  "translate_microsoftFailed": {
+    "message": "Microsoft 翻訳に失敗しました"
+  },
+  "translate_microsoftInvalidName": {
+    "message": "Microsoft 翻訳から有効なゲーム名が返されませんでした。"
+  },
+  "achievementManager_aiTranslate": {
+    "message": "AI 翻訳"
+  },
+  "achievementManager_microsoft": {
+    "message": "Microsoft の訳文"
+  },
+  "achievementManager_microsoftDraft": {
+    "message": "Microsoft の訳文 · 未保存"
+  },
+  "achievementManager_translationGuide": {
+    "message": "手動で編集すると自動的に選択されます。翻訳は下書きとして作成され、「選択項目を保存」を押すと反映されます。未解除の隠し実績はクリックして表示できます。"
+  },
+  "workflow_command_microsoft_translate_hint": {
+    "message": "テキストまたはテキストのリストを翻訳し、入力順に返します"
+  },
+  "workflow_microsoft_preview": {
+    "message": "試行すると原文が Microsoft に送信されます。"
+  },
+  "workflow_microsoft_source_language": {
+    "message": "原文の言語"
+  },
+  "workflow_microsoft_auto_detect": {
+    "message": "自動検出"
+  },
+  "workflow_microsoft_input": {
+    "message": "原文"
+  },
+  "workflow_microsoft_target_required": {
+    "message": "Microsoft 翻訳で有効な翻訳先言語を選択してください"
+  },
+  "workflow_microsoft_source_required": {
+    "message": "Microsoft 翻訳で有効な原文の言語を選択してください"
+  },
+  "workflow_microsoft_output_invalid": {
+    "message": "Microsoft の訳文はリスト型または任意型の変数に保存してください"
+  },
   "settings_account_benefits_title": {
     "message": "寄付特典"
   },
@@ -13177,6 +13237,36 @@
   "ai_chat_steam_cart_page_required": {
     "message": "現在のアカウントでログイン済みの Steam カートを開いてください。"
   },
+  "ai_chat_open_account_licenses": {
+    "message": "アカウントのライセンスを開く"
+  },
+  "ai_chat_client_store_login": {
+    "message": "Steam クライアントにはログイン済みです。クライアント内でアカウントページを開き、ストアにログインしてから再試行してください。"
+  },
+  "ai_chat_store_login_title": {
+    "message": "Steam ストアを開きますか？"
+  },
+  "ai_chat_store_login_description": {
+    "message": "「$tool$」には Steam ストアへのログインの確認が必要です。該当ページを Steam クライアントで開きます。",
+    "placeholders": {
+      "tool": { "content": "$1" }
+    }
+  },
+  "ai_chat_store_login_visit": {
+    "message": "Steam で開く"
+  },
+  "ai_chat_store_login_waiting": {
+    "message": "Steam ストアへのログイン待ち"
+  },
+  "ai_chat_store_login_return": {
+    "message": "Steam でログイン済みであることを確認してから、ここに戻って続行してください。"
+  },
+  "ai_chat_store_login_continue": {
+    "message": "照会を続行"
+  },
+  "ai_chat_store_login_unconfirmed": {
+    "message": "Steam ストアへのログインを確認できていません。Steam でログインしてから続行してください。"
+  },
   "ai_chat_steam_store_login_required": {
     "message": "Steam ストアにログインして、もう一度お試しください。"
   },
@@ -17319,5 +17409,20 @@
         "content": "$2"
       }
     }
+  },
+  "workflow_command_runtime_environment_name": {
+    "message": "実行環境を取得"
+  },
+  "workflow_command_runtime_environment_hint": {
+    "message": "実行環境、Steam のログインおよびオフライン状態、ローカルのサービス設定を取得します"
+  },
+  "ai_chat_tool_library_web": {
+    "message": "自分の Steam ゲームライブラリを絞り込む（Web API）"
+  },
+  "workflow_command_steam_web_account_library_hint": {
+    "message": "保存済みの Steam Web API キーでストアの現在のアカウントのゲームライブラリを読み取り、AppID、Steam 名、総プレイ時間で絞り込みます"
+  },
+  "workflow_query_client_required": {
+    "message": "Steam クライアントが必要"
   }
 }

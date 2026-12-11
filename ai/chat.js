@@ -131,17 +131,65 @@
     claim: ["ai_chat_approval_free_claim", "确认免费领取"],
     checkout: ["ai_chat_approval_checkout_open", "前往 Steam 购物车"],
   };
-  const atTranscriptEnd = () => transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop < 40;
+  let followTranscript = true, readingPointer = null, scrollScheduled = false;
+  const pendingSelection = new Map();
+  function reading(node) {
+    if (readingPointer && node.contains(readingPointer.target)) return true;
+    const selection = document.getSelection();
+    return selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(node);
+  }
+  function afterSelection(node, update, protectedNode = node) {
+    if (reading(protectedNode)) pendingSelection.set(node, { update, protectedNode });
+    else { pendingSelection.delete(node); update(); }
+  }
+  function resumeSelectionUpdates() {
+    for (const [node, { update, protectedNode }] of pendingSelection) {
+      if (!node.isConnected) pendingSelection.delete(node);
+      else if (!reading(protectedNode)) { pendingSelection.delete(node); update(); }
+    }
+  }
+  function followLatest() {
+    if (!followTranscript || scrollScheduled) return;
+    scrollScheduled = true;
+    queueMicrotask(() => {
+      scrollScheduled = false;
+      if (followTranscript && !reading(transcript)) transcript.scrollTop = transcript.scrollHeight;
+    });
+  }
+  // 用户开始回看时立即让出滚动权，手动回到底部才重新跟随
+  transcript.addEventListener("wheel", event => { if (event.deltaY < 0) followTranscript = false; }, { passive: true });
+  transcript.addEventListener("scroll", () => {
+    followTranscript = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 1;
+  }, { passive: true });
+  transcript.addEventListener("pointerdown", event => {
+    if (event.isPrimary && event.button === 0) readingPointer = { id: event.pointerId, target: event.target };
+  });
+  function pointerEnded(event) {
+    if (readingPointer?.id !== event.pointerId) return;
+    readingPointer = null;
+    resumeSelectionUpdates();
+  }
+  window.addEventListener("pointerup", pointerEnded, true);
+  window.addEventListener("pointercancel", pointerEnded, true);
+  window.addEventListener("blur", () => { readingPointer = null; resumeSelectionUpdates(); });
+  document.addEventListener("selectionchange", resumeSelectionUpdates);
 
   function clearApproval() {
     if (!toolApproval) return;
-    const follow = atTranscriptEnd();
     send.before(stop);
     toolApproval.card.remove();
     toolApproval = null;
     composer.hidden = false;
     composerView?.syncSize();
-    if (follow) transcript.scrollTop = transcript.scrollHeight;
+    followLatest();
+  }
+  function mountApproval(card, decide, afterMount) {
+    toolApproval = { card, decide };
+    composer.hidden = true;
+    composer.after(card);
+    afterMount?.();
+    card.focus({ preventScroll: true });
+    followLatest();
   }
   function approvalRows(message, category) {
     const rows = [];
@@ -253,6 +301,7 @@
   }
   function showApproval(notice, message, sendDecision) {
     clearApproval();
+    if (message.storeLogin) return showSteamStoreLogin(notice, message, sendDecision);
     const card = document.createElement("article"), title = document.createElement("h2");
     const name = message.toolName ?? toolName(message.toolId);
     const kinds = new Set(message.operations.map(operation => operation.kind));
@@ -368,17 +417,75 @@
       button.addEventListener("click", () => { void decide(approved); });
       actions.append(button);
     }
-    const follow = atTranscriptEnd();
     header.append(category, stop);
     card.append(header, title, body, actions);
-    toolApproval = { card, decide };
     notice.dataset.phase = "tool";
     notice.textContent = text("ai_chat_approval_waiting", "等待授权");
-    composer.hidden = true;
-    composer.after(card);
-    updateBodyFocus();
-    card.focus({ preventScroll: true });
-    if (follow) transcript.scrollTop = transcript.scrollHeight;
+    mountApproval(card, decide, updateBodyFocus);
+  }
+
+  function showSteamStoreLogin(notice, message, sendDecision) {
+    const { accountLicenses, familyManagement, wishlistPage } = STConfig.vendors.steamStore;
+    const targets = { licenses: accountLicenses, family_library: familyManagement(), wishlist: wishlistPage };
+    const url = targets[message.storeLogin.page];
+    if (!Object.hasOwn(targets, message.storeLogin.page)) { sendDecision(false); return; }
+    const card = document.createElement("article"), header = document.createElement("header");
+    const title = document.createElement("h2"), body = document.createElement("div"), description = document.createElement("div");
+    const actions = document.createElement("footer"), decline = document.createElement("button"), resume = document.createElement("button");
+    const visit = Object.assign(document.createElement("a"), {
+      href: "steam://openurl/" + url, textContent: text("ai_chat_store_login_visit", "手动访问"),
+    });
+    const waiting = text("ai_chat_store_login_waiting", "等待 Steam 商店登录");
+    let visited = message.storeLogin.resumed === true;
+    card.className = "chat-tool-approval";
+    card.dataset.kind = "steam-read";
+    card.tabIndex = -1;
+    title.id = "chat-tool-approval-title";
+    card.setAttribute("aria-labelledby", title.id);
+    body.className = "chat-approval-body";
+    description.setAttribute("role", "status");
+    const rows = approvalRows(message, "steam-read");
+    body.append(description);
+    if (rows.length) body.append(approvalList(rows));
+    decline.type = resume.type = "button";
+    decline.textContent = text("ai_chat_approval_reject", "拒绝");
+    decline.setAttribute("aria-keyshortcuts", "Escape");
+    resume.textContent = text("ai_chat_store_login_continue", "继续查询");
+    resume.className = "chat-approval-allow";
+    visit.className = "chat-approval-visit";
+    function renderState(retry = false) {
+      title.textContent = visited ? waiting : text("ai_chat_store_login_title", "允许打开 Steam 商店？");
+      description.textContent = retry ? text("ai_chat_store_login_unconfirmed", "还未确认 Steam 商店登录。请在 Steam 完成登录后再继续查询。")
+        : visited ? text("ai_chat_store_login_return", "在 Steam 确认已登录后，返回这里继续查询。")
+          : text("ai_chat_store_login_description", "「$tool$」需要确认 Steam 商店网页登录。将在 Steam 客户端内打开对应页面。",
+            { tool: message.toolName ?? toolName(message.toolId) });
+      resume.hidden = !visited;
+      visit.classList.toggle("chat-approval-allow", !visited);
+      notice.dataset.phase = "tool";
+      notice.textContent = visited ? waiting : text("ai_chat_approval_waiting", "等待授权");
+    }
+    function decide(approved) {
+      if (toolApproval?.card !== card || approved && !visited) return;
+      clearApproval();
+      notice.dataset.phase = "active";
+      notice.textContent = approved ? text("ai_chat_approval_executing", "正在执行…") : text("ai_chat_approval_declined", "已拒绝本次操作");
+      stop.focus({ preventScroll: true });
+      sendDecision(approved);
+    }
+    visit.addEventListener("click", event => {
+      if (toolApproval?.card !== card) { event.preventDefault(); return; }
+      if (visited) return;
+      visited = true;
+      renderState();
+      resume.focus({ preventScroll: true });
+    });
+    decline.addEventListener("click", () => decide(false));
+    resume.addEventListener("click", () => decide(true));
+    header.append(title, stop);
+    actions.append(decline, visit, resume);
+    card.append(header, body, actions);
+    renderState(visited);
+    mountApproval(card, decide);
   }
 
   function connect() {
@@ -418,7 +525,7 @@
       pending = null;
       if (message.type === "done") resolve(message.result);
       else reject(Object.assign(new Error("AI chat operation failed"), {
-        code: message.code, parameter: message.parameter, detail: message.detail, familyUrl: message.familyUrl,
+        code: message.code, parameter: message.parameter, detail: message.detail, familyUrl: message.familyUrl, licenseUrl: message.licenseUrl,
       }));
     });
     opened.onDisconnect.addListener(() => {
@@ -547,9 +654,9 @@
   }
 
   /** 根据解析 token 更新允许的节点，只有当前回复真实引用的教程图片可加载 */
-  function renderMarkdown(root, tokens, images = []) {
+  function renderMarkdown(root, tokens, images = [], { first = root.firstChild, protect, trackBlock } = {}) {
     let parent = root;
-    let next = parent.firstChild;
+    let next = first;
     const media = images.length ? new Map(images.map(item => [item.id, item])) : null;
 
     function place(tag) {
@@ -566,13 +673,25 @@
       while (next) {
         const child = next;
         next = child.nextSibling;
-        child.remove();
+        if (parent !== root || !protect?.(child)) child.remove();
       }
     }
 
     function render(list) {
-      for (const token of list) {
+      for (let i = 0; i < list.length; i++) {
+        const token = list[i];
         if (token.hidden) continue;
+        if (parent === root && token.level === 0 && token.map) {
+          trackBlock?.(token.map[0], next ? next.previousSibling : root.lastChild);
+          // 先保留用户正在选择的块，后面的段落仍在原顺序追加。
+          if (next && protect?.(next)) {
+            next = next.nextSibling;
+            if (token.nesting === 1) {
+              do { i++; } while (i + 1 < list.length && list[i].level > 0);
+            }
+            continue;
+          }
+        }
         if (token.type === "inline") {
           render(token.children);
         } else if (["text", "text_special", "image"].includes(token.type)) {
@@ -585,16 +704,19 @@
             }
           }
           const node = place();
-          if (node.data !== token.content) node.data = token.content;
+          if (node.data !== token.content) {
+            if (token.content.startsWith(node.data)) node.appendData(token.content.slice(node.length));
+            else node.data = token.content;
+          }
         } else if (token.type === "softbreak" || token.type === "hardbreak") {
           place("br");
         } else if (token.type === "code_inline") {
           const code = place("code");
-          if (code.textContent !== token.content) code.textContent = token.content;
+          updateCode(code, token.content);
         } else if (token.type === "fence" || token.type === "code_block") {
           const pre = place("pre");
           const code = pre.firstElementChild ?? pre.appendChild(document.createElement("code"));
-          if (code.textContent !== token.content) code.textContent = token.content;
+          updateCode(code, token.content);
         } else if (markdownTags.has(token.tag)) {
           if (token.nesting === -1) {
             trimChildren();
@@ -620,6 +742,13 @@
     }
     render(tokens);
     trimChildren();
+  }
+
+  function updateCode(code, value) {
+    const node = code.firstChild;
+    if (node && value.startsWith(node.data)) {
+      if (value.length > node.length) node.appendData(value.slice(node.length));
+    } else code.textContent = value;
   }
 
   function messageFrame(role) {
@@ -654,8 +783,7 @@
     parent.insertBefore(prose, before);
   }
 
-  function previewTokens(source) {
-    const env = {};
+  function previewTokens(source, env = {}) {
     const tokens = markdown.parse(source, env);
     const index = tokens.findLastIndex(token => token.type === "inline");
     if (index < 0 || tokens.slice(index + 1).some(token => token.nesting >= 0) || /\n[ \t]*\n[ \t]*$/.test(source))
@@ -746,8 +874,14 @@
     return id === "bocha" ? text("settings_ai_search_bocha", "博查 Web Search") : STAI.searchProvider(id)?.name;
   }
 
+  function openSteamLink(url, label) {
+    return desktop || STClientEnvironment.isSteamClientPage()
+      ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
+      : sourceLink({ url }, label);
+  }
+
   function toolRecoveryLink({ errorCode: code, source, facts }) {
-    const { origin, cartPage, app, familyManagement, walletRedeemPage } = STConfig.vendors.steamStore;
+    const { origin, cartPage, app, familyManagement, walletRedeemPage, accountLicenses, wishlistPage } = STConfig.vendors.steamStore;
     let product;
     if (facts?.license && (facts.license.nativeRequired || ["STEAM_LICENSE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED", "STEAM_LICENSE_READ_FAILED"].includes(code)) &&
       URL.canParse(source?.url)) {
@@ -757,16 +891,17 @@
     }
     const cart = code === "STEAM_CART_PAGE_REQUIRED" || source?.url === cartPage &&
       ["STEAM_LOGIN_REQUIRED", "STEAM_CART_READ_PAGE_UNAVAILABLE", "STEAM_CART_UNCONFIRMED"].includes(code);
-    const family = ["STEAM_LOGIN_REQUIRED", "FAMILY_GROUP_MISSING", "FAMILY_STORE_PAGE_UNAVAILABLE"].includes(code) && source?.url === familyManagement();
+    const family = ["STEAM_LOGIN_REQUIRED", "FAMILY_GROUP_MISSING", "FAMILY_STORE_PAGE_UNAVAILABLE", "FAMILY_STORE_PAGE_REQUIRED"].includes(code) && source?.url === familyManagement();
+    const wishlist = ["FAMILY_STORE_PAGE_REQUIRED", "STEAM_WISHLIST_SESSION_REQUIRED"].includes(code) && source?.url === wishlistPage;
     const wallet = facts?.walletOutcome === "native_required" && source?.url === walletRedeemPage;
-    if (!product && !cart && !family && !wallet && !["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(code)) return null;
-    const url = product ?? (cart ? cartPage : family || wallet ? source.url : origin + "/");
-    const label = wallet ? text("ai_chat_wallet_open_steam", "打开 Steam 兑换页")
+    const licenses = Boolean(code) && source?.url === accountLicenses;
+    if (!product && !cart && !family && !wishlist && !wallet && !licenses && !["STEAM_CART_STORE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(code)) return null;
+    const url = product ?? (cart ? cartPage : family || wishlist || wallet || licenses ? source.url : origin + "/");
+    const label = licenses ? text("ai_chat_open_account_licenses", "打开账户许可证页")
+      : wallet ? text("ai_chat_wallet_open_steam", "打开 Steam 兑换页")
       : family ? text("workflow_ui_family_library", "家庭库") : cart ? text("ai_chat_approval_checkout_open", "前往 Steam 购物车")
       : text("ai_chat_steam_open_store", "打开 Steam 商店");
-    return desktop || STClientEnvironment.isSteamClientPage()
-      ? Object.assign(document.createElement("a"), { href: "steam://openurl/" + url, textContent: label })
-      : sourceLink({ url }, label);
+    return openSteamLink(url, label);
   }
 
   function toolFailure(step) {
@@ -809,6 +944,7 @@
       return facts;
     }
     const { source, facts: data } = step;
+    if (data?.familyUpdatedAt) field(text("ai_chat_tool_data_at", "数据时间"), localeTime(data.familyUpdatedAt));
     if (step.search) {
       const { count, references } = step.search;
       if (count === 0) field(text("ai_chat_tool_result", "结果"), text("ai_chat_search_no_results", "没有找到相关网页"));
@@ -853,7 +989,7 @@
       if (typeof data.found === "boolean") field(text("ai_chat_tool_result", "结果"), data.found ? data.name : text("common_none", "暂无"));
     }
     if (source) {
-      field(text("ai_chat_tool_data_at", "数据时间"), localeTime(source.checkedAt));
+      if (!data?.familyUpdatedAt) field(text("ai_chat_tool_data_at", "数据时间"), localeTime(source.checkedAt));
       const index = sources.findIndex(item => !item.kind && item.url === source.url);
       if (index >= 0) field(text("ai_chat_references", "参考资料"), referenceLink(sources[index], index));
     }
@@ -1013,8 +1149,11 @@
   }
 
   function replyToolActivity(step, activity) {
-    if (activity) activity.lastChild.textContent = toolStateText(step);
-    else {
+    if (activity) {
+      const state = activity.lastChild, label = toolStateText(step);
+      if (state.textContent !== label || pendingSelection.has(state))
+        afterSelection(state, () => { state.textContent = label; });
+    } else {
       activity = document.createElement("div");
       activity.className = "reply-tool-activity";
       toolRow(activity, step);
@@ -1270,6 +1409,8 @@
   }
 
   function render() {
+    pendingSelection.clear();
+    followTranscript = true;
     failedTurn = null;
     resumeButton = null;
     liveUsage = undefined;
@@ -1791,6 +1932,8 @@
   }
 
   function failureText(code, parameter, detail) {
+    if (code === "STEAM_LOGIN_REQUIRED" && parameter === "client-store")
+      return text("ai_chat_client_store_login", "Steam 客户端已登录，请在客户端内打开账户页面，完成商店网页登录后重试。");
     const captions = {
       CHAT_STOPPED: ["ai_chat_stopped", "已停止生成"],
       CHAT_TIMEOUT: ["ai_chat_timeout", "请求超时。可以重新发送。"],
@@ -1911,7 +2054,8 @@
 
   function failed(error, notice = status) {
     notice.textContent = failureText(error.code, error.parameter, error.detail ?? STLoggerSchema.redactText(error.message));
-    const recovery = error.familyUrl && toolRecoveryLink({ errorCode: error.code, source: { url: error.familyUrl } });
+    const storeUrl = error.familyUrl ?? error.licenseUrl;
+    const recovery = storeUrl && toolRecoveryLink({ errorCode: error.code, source: { url: storeUrl } });
     if (recovery) notice.append(" ", recovery);
     if (["AI_HOST_PERMISSION_REQUIRED", "AI_CONFIG_UNAVAILABLE", "PROVIDER_CONFIG_MISSING", "PROVIDER_DISABLED", "CHAT_REASONING_INVALID",
       "CHAT_SEARCH_CONFIG", "CHAT_SEARCH_ACCESS", "CHAT_SEARCH_PERMISSION"].includes(error.code))
@@ -1950,6 +2094,9 @@
     let liveText;
     let liveSource = "";
     let previewSource = "";
+    let stableOffset = 0, stableNode = null;
+    let plainTail = null, openFence = null, selectionReplay = null;
+    let prefixRefs = Object.create(null), pendingRefs = Object.create(null);
 
     function renderText() {
       if (liveSource === previewSource) return;
@@ -1958,28 +2105,112 @@
         liveText.className = "message-markdown reply-stream";
         notice.before(liveText);
       }
-      renderMarkdown(liveText, previewTokens(liveSource));
+      // 普通长段落只追加字符。可能改变结构的字符仍交给同一个 Markdown 解析器
+      const added = liveSource.slice(previewSource.length);
+      if (openFence && !added.includes(openFence.marker) && !/[\r\0]/.test(added)) {
+        openFence.node.appendData(added);
+        previewSource = liveSource;
+        return;
+      }
+      if (plainTail && /^[\p{L}\p{M}\p{N}。，、！？；： ]+$/u.test(added)) {
+        plainTail.appendData(added);
+        previewSource = liveSource;
+        return;
+      }
+      let tail = liveSource.slice(stableOffset);
+      let env = { references: Object.create(prefixRefs) };
+      let tokens = previewTokens(tail, env);
+      const referencesChanged = Object.keys(pendingRefs).some(key => !Object.hasOwn(env.references, key)) ||
+        Object.entries(env.references).some(([key, ref]) => ref.href !== pendingRefs[key]?.href || ref.title !== pendingRefs[key]?.title);
+      // 后到或尚在编辑的定义可以改写前文链接；已稳定的定义供后续各批直接查用。
+      if (referencesChanged && stableOffset) {
+        stableOffset = 0; stableNode = null; tail = liveSource;
+        prefixRefs = Object.create(null);
+        env = { references: Object.create(prefixRefs) };
+        if (selectionReplay) selectionReplay = { offset: 0, before: null, refs: prefixRefs };
+        tokens = previewTokens(tail, env);
+      }
+      let skipped = false;
+      const protect = reading(liveText) ? node => {
+        if (!reading(node)) return false;
+        skipped = true;
+        return true;
+      } : undefined;
+      const lines = /\r\n?|\n/g, lastBreak = Math.max(tail.lastIndexOf("\n"), tail.lastIndexOf("\r"));
+      let line = 0, blockStart = 0, settledOffset = 0, settledNode = stableNode, afterBlank = false;
+      renderMarkdown(liveText, tokens, [], {
+        first: stableNode ? stableNode.nextSibling : liveText.firstChild, protect,
+        trackBlock(start, before) {
+          for (; line < start; line++) {
+            const newline = lines.exec(tail);
+            afterBlank = /^[ \t]*$/.test(tail.slice(blockStart, newline.index));
+            blockStart = lines.lastIndex;
+          }
+          // 无空行的列表续行、引用及暂时成形的表格保留上下文，直到确定下一段的边界。
+          if (afterBlank && blockStart <= lastBreak) { settledOffset = blockStart; settledNode = before; }
+        },
+      });
+      if (skipped && (!selectionReplay || stableOffset < selectionReplay.offset))
+        selectionReplay = { offset: stableOffset, before: stableNode, refs: prefixRefs };
+      const newRefs = Object.keys(env.references);
+      if (settledOffset && newRefs.length) {
+        const committed = Object.create(prefixRefs);
+        markdown.parse(tail.slice(0, settledOffset), { references: committed });
+        if (Object.keys(committed).length) prefixRefs = Object.assign(Object.create(null), prefixRefs, committed);
+      }
+      pendingRefs = Object.create(null);
+      for (const key of newRefs) if (!Object.hasOwn(prefixRefs, key)) pendingRefs[key] = env.references[key];
+      stableOffset += settledOffset;
+      stableNode = settledNode;
+      const last = liveText.lastChild;
+      const lastToken = tokens.at(-1), activeSource = tail.slice(blockStart);
+      const code = lastToken?.type === "fence" && last?.localName === "pre" && last.firstChild?.firstChild;
+      const newline = code ? activeSource.indexOf("\n") : -1;
+      openFence = code && newline >= 0 && activeSource.startsWith(lastToken.markup) &&
+        activeSource.slice(newline + 1) === code.data ? { node: code, marker: lastToken.markup[0] } : null;
+      plainTail = last?.localName === "p" && last.childNodes.length === 1 &&
+        last.firstChild.nodeType === Node.TEXT_NODE && last.firstChild.data === activeSource &&
+        /^[\p{L}\p{M}\p{N}。，、！？；： ]+$/u.test(last.firstChild.data) ? last.firstChild : null;
       previewSource = liveSource;
+      if (skipped) afterSelection(liveText, () => {
+        stableOffset = selectionReplay.offset;
+        stableNode = selectionReplay.before;
+        prefixRefs = selectionReplay.refs;
+        pendingRefs = Object.create(null);
+        selectionReplay = plainTail = openFence = null;
+        previewSource = "";
+        renderText();
+      });
     }
 
     function finishText(value = liveSource, parent = content, images) {
       const prose = liveText;
+      const reuse = !selectionReplay && value === liveSource && !images?.length && stableNode && !liveSource.slice(stableOffset).includes("]:");
+      const before = reuse ? stableNode : null, source = reuse ? value.slice(stableOffset) : value;
+      const env = { references: Object.create(reuse ? prefixRefs : null) };
       liveText = null;
       liveSource = previewSource = "";
+      stableOffset = 0; stableNode = plainTail = openFence = null;
+      selectionReplay = null;
+      prefixRefs = Object.create(null); pendingRefs = Object.create(null);
+      if (prose) pendingSelection.delete(prose);
       if (!value?.trim()) {
-        prose?.remove();
+        if (prose) afterSelection(prose, () => prose.remove());
       } else if (prose) {
-        renderMarkdown(prose, markdown.parse(value, {}), images);
-        prose.classList.remove("reply-stream");
-        if (parent !== content) parent.append(prose);
+        const place = parent !== content ? document.createComment("") : null;
+        if (place) parent.append(place);
+        afterSelection(prose, () => {
+          renderMarkdown(prose, markdown.parse(source, env), images, { first: before ? before.nextSibling : prose.firstChild });
+          prose.classList.remove("reply-stream");
+          place?.replaceWith(prose);
+        });
       } else {
         replyText(parent, value, parent === content ? notice : null, images);
       }
     }
 
-    function flush(preview = true) {
+    function flush() {
       previewTimer = 0;
-      const follow = atTranscriptEnd();
       const additions = new Map();
       for (const update of updates) {
         if (update.type === "thinking") {
@@ -2030,8 +2261,8 @@
       }
       for (const [node, value] of additions) node.appendData(value);
       updates.length = 0;
-      if (preview) renderText();
-      if (follow) transcript.scrollTop = transcript.scrollHeight;
+      renderText();
+      followLatest();
     }
 
     return {
@@ -2047,12 +2278,10 @@
         if (!previewTimer) previewTimer = setTimeout(flush, STREAM_PREVIEW_MS);
       },
       finish(answer, error) {
-        const follow = atTranscriptEnd();
         if (previewTimer) clearTimeout(previewTimer);
-        flush(false);
+        flush();
         const focused = timeline.contains(document.activeElement) ? document.activeElement : null;
         const focusedEarlier = earlier.contains(document.activeElement);
-        earlier.remove();
         const interruption = error?.code ?? answer?.interrupted;
         const interrupted = Boolean(answer?.interrupted || error);
         notice.removeAttribute("data-phase");
@@ -2063,11 +2292,12 @@
         const references = answer ? [...(answer.sources ?? []), ...sources.filter(source => source.transient)] : sources;
         if (references.some(source => source.transient)) references.sort((a, b) => a.reference - b.reference);
         const resumed = error ? undefined : previous;
+        const toolSteps = [...(resumed?.steps ?? [])];
+        const completed = [];
         const earlierSteps = resumed?.steps ?? [];
         const restored = new Set(earlierSteps.map(step => step.detailId));
         const unshown = new Map((answer?.steps ?? []).filter(step => step.detailId && !restored.has(step.detailId))
           .map(step => [step.detailId, step]));
-        const toolSteps = [...earlierSteps];
         for (const { step, activity } of tools.values()) {
           const saved = unshown.get(step.detailId);
           const final = interrupted && ["running", "waiting"].includes(step.state)
@@ -2075,19 +2305,29 @@
             : step;
           unshown.delete(step.detailId);
           toolSteps.push(final);
-          activity.replaceWith(replyTool(final, references, answer));
+          completed.push([activity, final]);
         }
         for (const step of unshown.values()) {
           toolSteps.push(step);
-          timeline.append(replyTool(step, references, answer));
+          completed.push([null, step]);
         }
-        if (timeline.childElementCount || earlierSteps.length || resumed?.reasoningSteps?.length) {
-          const process = replyProcess(content, timeline, answer?.elapsedMs, interrupted);
-          if (resumed) appendSavedSteps(process.body, resumed);
-          process.body.append(...timeline.childNodes);
-          if (focused || focusedEarlier) (interrupted && focused?.isConnected ? focused : process.summary).focus({ preventScroll: true });
-        }
-        timeline.remove();
+        // 完成时保留正在选取的过程、工具行或正文，回执与失败信息仍立即可见
+        afterSelection(row, () => {
+          earlier.remove();
+          for (const [activity, step] of completed) {
+            const tool = replyTool(step, references, answer);
+            if (activity) activity.replaceWith(tool);
+            else timeline.append(tool);
+          }
+          if (timeline.childElementCount || earlierSteps.length || resumed?.reasoningSteps?.length) {
+            const process = replyProcess(content, timeline, answer?.elapsedMs, interrupted || !followTranscript);
+            if (resumed) appendSavedSteps(process.body, resumed);
+            process.body.append(...timeline.childNodes);
+            if (focused || focusedEarlier) (interrupted && focused?.isConnected ? focused : process.summary).focus({ preventScroll: true });
+          }
+          timeline.remove();
+          followLatest();
+        });
         if (interrupted)
           failed(error ?? { code: answer.interrupted, parameter: answer.interruptedParameter, detail: answer.interruptedDetail }, notice);
         else notice.remove();
@@ -2095,7 +2335,7 @@
         appendToolIssues(content, toolSteps, interruption);
         appendSources(content, references);
         appendContinue(content, answer);
-        if (follow) transcript.scrollTop = transcript.scrollHeight;
+        followLatest();
       },
     };
   }
@@ -2147,12 +2387,14 @@
     }
     if (!direct && !continuing) input.value = "";
     syncComposer();
-    transcript.scrollTop = transcript.scrollHeight;
+    followTranscript = true;
+    followLatest();
     let failure, refreshed = false;
     liveUsage = undefined;
     const request = { id: thread.id, revision: thread.revision, serviceId, serviceRevision, approvalMode,
       ...(!continuing && { text: message, appId }),
       approvalVersion: STAI.CHAT_APPROVAL_VERSION, supportsWishlistApproval: true, supportsCommerceApproval: true, supportsCheckoutApproval: true, supportsSettingsApproval: true,
+      supportsSteamStoreLoginRecovery: true,
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
       ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),
@@ -2193,7 +2435,7 @@
       if (failure) failedTurn = question ? [question, reply.row] : [reply.row];
       reply.finish(failure ? null : thread.messages.at(-1), failure);
       renderControls();
-      if (!document.activeElement?.closest(".reply-card")) input.focus();
+      if (followTranscript && !reading(transcript) && !document.activeElement?.closest(".reply-card")) input.focus({ preventScroll: true });
     }
     return failure;
   }

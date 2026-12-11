@@ -1,7 +1,7 @@
 {
   ".name": "我的 Steam 游戏库",
   ".note": "filter — 筛选我的 Steam 游戏库 · details — 查询我的游戏详情",
-  ".description": "filter — 筛选我的 Steam 游戏库. 当前 Steam 账号的游戏库。按字段提供筛选条件。查从未打开的游戏用 status=[{op:\"equals\",value:\"unplayed\"}]；查游玩最久用 sortBy=playtime_minutes、direction=desc。\ndetails — 查询我的游戏详情. 按一个 AppID 查询当前 Steam 游戏库中的详情，包括名称、游玩时间和成就进度。found 为 false 表示该 AppID 不在库中。",
+  ".description": "filter — 筛选我的 Steam 游戏库. 当前 Steam 账号的游戏库。按字段提供筛选条件。查从未打开的游戏用 status=[{op:\"equals\",value:\"unplayed\"}]；查游玩最久用 sortBy=playtime_minutes、direction=desc。 网页端使用已配置的 Steam Web API Key。仅支持 Steam 原名、AppID 和累计游戏时长。\ndetails — 查询我的游戏详情. 按一个 AppID 查询当前 Steam 游戏库中的详情，包括名称、游玩时间和成就进度。found 为 false 表示该 AppID 不在库中。",
   ".parameters.operation": "filter / details",
   ".parameters.official": "Steam 原名。每项传 op 和 value，可省略整行。",
   ".parameters.current": "当前名称。每项传 op 和 value，可省略整行。",
@@ -38,5 +38,6 @@
   ".variables.operation": "操作",
   ".filter.variables.result": "AppID 列表 · filter",
   ".details.variables.result": "查询结果 · details",
-  ".error.operation": "请选择有效操作。"
+  ".error.operation": "请选择有效操作。",
+  ".filter.variables.environment": "运行环境"
 }

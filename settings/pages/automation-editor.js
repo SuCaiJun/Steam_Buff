@@ -2048,11 +2048,12 @@
     const sites = scripts.map(node => scriptNetwork(node.code));
     return { used: sites.some(site => site.used), origins: sites.flatMap(site => site.origins) };
   }
-  const previewHttpOrigin = node => node.origin || flow.staticHttpOrigin(node.url);
+  const microsoftOrigin = () => new URL(root.STConfig.urls.microsoftTranslate).origin;
+  const previewHttpOrigin = node => node.action === flow.microsoft.id ? microsoftOrigin() : node.origin || flow.staticHttpOrigin(node.url);
   async function toolPreview(tool, bundle) {
     const { steps, scripts, libraryVersions, toolVersions } = previewPlan(tool, bundle);
     const network = await previewScriptNetwork(scripts);
-    const requests = steps.filter(node => node.action === "http-request");
+    const requests = steps.filter(node => node.action === "http-request" || node.action === flow.microsoft.id);
     const sites = [...new Set([...requests.map(previewHttpOrigin).filter(Boolean), ...network.origins])];
     const providers = [...new Set(steps.filter(node => Object.hasOwn(flow.providerQueries, node.action)).map(node => instructions.name(node.action)))];
     return { sites, providers, scriptNetwork: network.used,
@@ -2232,9 +2233,11 @@
         const steps = [...flow.walk(draft.steps, true)];
         const { steps: effects, scripts, libraryVersions, toolVersions } = previewPlan(draft, config.bundle);
         previewRequest = { libraryVersions, toolVersions };
-        const confirmNetwork = effects.some(node => node.action === "http-request") || (await previewScriptNetwork(scripts)).used;
+        const microsoft = effects.some(node => node.action === flow.microsoft.id);
+        const otherNetwork = effects.some(node => node.action === "http-request") || (await previewScriptNetwork(scripts)).used;
+        const confirmNetwork = microsoft || otherNetwork;
         if (!config.current()) return;
-        samples = await testValues(state, draft, steps, { includeVariables: false, confirmNetwork });
+        samples = await testValues(state, draft, steps, { includeVariables: false, confirmNetwork, microsoft, otherNetwork });
       }
     } finally { editor.preparingRun = false; if (!editor.signal.aborted) runControl(editor); }
     if (!samples || editor.signal.aborted) return;
@@ -2906,7 +2909,7 @@
     return { clean, resolved };
   }
   const parameterSample = type => flow.literal(({ integer: 0, number: 0, boolean: false, list: [], object: {}, result: {} })[type] ?? "");
-  async function testValues(state, workflow, nodes, { includeVariables = true, confirmNetwork = false } = {}) {
+  async function testValues(state, workflow, nodes, { includeVariables = true, confirmNetwork = false, microsoft = false, otherNetwork = false } = {}) {
     const ids = new Set(); let needsInput = false, needsTrigger = false;
     for (const node of nodes) for (const value of flow.nodeReferences(node)) {
       if (includeVariables && value.source === "variable") ids.add(value.id);
@@ -2924,7 +2927,8 @@
     let container, result = null;
     const triggerTypes = [["manual", triggerModes.manual], ...Object.entries(gameEvents), ["schedule", triggerModes.schedule]];
     const render = () => formHtml(container, `<div class="aw aw-form">
-      ${confirmNetwork ? `<p>${esc(tr("workflow_script_network_preview", "脚本可能发送真实 HTTP 请求并修改目标站点的数据。"))}</p>` : ""}<div class="aw-grid">
+      ${microsoft ? `<p>${esc(tr("workflow_microsoft_preview", "试运行会向微软发送待翻译文本。"))}</p>` : ""}
+      ${otherNetwork ? `<p>${esc(tr("workflow_script_network_preview", "脚本可能发送真实 HTTP 请求并修改目标站点的数据。"))}</p>` : ""}<div class="aw-grid">
       ${needsTrigger ? parameterProp(tr("workflow_ui_sample_trigger_name", "触发器名称样例"), "meta.triggerName", sample.meta.triggerName) +
         parameterProp(tr("workflow_ui_sample_trigger_type", "触发类型样例"), "meta.triggerType", sample.meta.triggerType, triggerTypes) : ""}
       ${needsInput ? valueField(tr("workflow_ui_sample_trigger_input", "触发器输入样例"), sample.input, "input", scope, [], "object") : ""}
@@ -3137,15 +3141,21 @@
     }
     function filterQueryInputs() {
       const kind = query.filter, fields = queryRules.fields[kind];
+      const web = query.provider === "library_web" ? queryRules.fields.library_web : null;
+      const supported = field => !web || Object.hasOwn(web, field);
       const conditionRow = ([field, label]) => {
-        const spec = fields[field], name = queryFieldLabel(field, label), open = editingFilter === field;
+        const spec = fields[field], open = editingFilter === field;
+        const name = queryFieldLabel(field, label) + (supported(field) ? "" : " · " + tr("workflow_query_client_required", "需 Steam 客户端"));
         const input = valueField(name, working.filterBindings[field], "filterBindings." + field,
           workspace, [], "list", false, [], false, true, { filter: { field, text: queryConditionSummary(field, spec), open } });
         return input + (open ? queryConditionEditor(field, spec, name) : "");
       };
       const groups = kind === "wishlist" ? Object.entries(fields).map(([key, spec]) => conditionRow([key, spec.label])).join("") :
-        root.STWorkflowFields.groups.map(([title, entries]) => `<section class="aw-query-group">
-          <h5>${esc(instructions.schemaLabel(title))}</h5>${entries.map(conditionRow).join("")}</section>`).join("");
+        root.STWorkflowFields.groups.map(([title, entries]) => {
+          const visible = entries.filter(([field]) => supported(field) || hasFilterBinding(working.filterBindings[field]) || working.filterRows[field]?.op);
+          return visible.length ? `<section class="aw-query-group">
+            <h5>${esc(instructions.schemaLabel(title))}</h5>${visible.map(conditionRow).join("")}</section>` : "";
+        }).join("");
       const conditions = valueField(tr("workflow_query_extra_condition_list", "附加条件列表"), working.conditions,
         "conditions", workspace, [], "list", false, [], false, true, { clearable: true });
       return `<div class="aw-query-controls">${groups}${conditions}</div>`;
@@ -3651,10 +3661,12 @@
         samples = await testValues(state, clean, [trial]);
         const networkScript = samples && trial.action === "script" && editor.context !== "tool" &&
           (await import(root.chrome.runtime.getURL("settings/pages/workflow-code.js"))).scriptNetwork(trial.code).used;
-        if (samples && (http || networkScript)) {
+        const microsoft = trial.action === flow.microsoft.id;
+        if (samples && (http || networkScript || microsoft)) {
           const answer = await state.ctx.dialog(state.shadow, { title: tr("workflow_ui_send_test_request", "发送测试请求"), className: "aw-automation-dialog",
             message: networkScript ? tr("workflow_script_network_preview", "脚本可能发送真实 HTTP 请求并修改目标站点的数据。") :
-              [trial.method + " " + (flow.staticHttpOrigin(trial.url) || ""), tr("workflow_ui_this_sends_a_real_request_to_this_site", "本次操作会向该站点发送真实请求。")].join("\n"),
+              microsoft ? `POST ${microsoftOrigin()}\n${tr("workflow_microsoft_preview", "试运行会向微软发送待翻译文本。")}` :
+                [trial.method + " " + (flow.staticHttpOrigin(trial.url) || ""), tr("workflow_ui_this_sends_a_real_request_to_this_site", "本次操作会向该站点发送真实请求。")].join("\n"),
             actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "send", label: tr("workflow_ui_send_request", "发送请求"), primary: true }],
           });
           if (answer !== "send") samples = null;
