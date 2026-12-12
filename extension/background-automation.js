@@ -1905,6 +1905,22 @@
     return binding.native ? binding.accountEpoch : undefined;
   };
 
+  // 只依赖原生登录的查询不应因商店 Cookie 变化而失效。核验仍须覆盖审批等待和取数期间的切号、重连。
+  async function captureNativeAccount(signal, expectedSteamId, previous) {
+    signal?.throwIfAborted();
+    const frame = await approvalFrame(), accounts = root.STBackgroundSteamAccount;
+    const snapshot = await accounts.identity({ host: true });
+    signal?.throwIfAborted();
+    const steamId = snapshot.steamAccountId;
+    if (!snapshot.native || !steamId)
+      throw actionError(snapshot.accountError || "请在 Steam 客户端登录后重试", snapshot.accountErrorCode || "STEAM_LOGIN_REQUIRED");
+    if (!frame || !sameApprovalFrame(frame, await approvalFrame()) || !accounts.current(snapshot) ||
+        expectedSteamId && steamId !== expectedSteamId ||
+        previous && (!sameApprovalFrame(previous.frame, frame) || !accounts.current(previous.snapshot)))
+      throw actionError("Steam 客户端连接或账号已变化，请重新查询", "ACCOUNT_CHANGED");
+    return { steamId, native: true, frame, snapshot };
+  }
+
   /** 一次家庭库读取绑定同一原生连接和账号代次。只传递家庭库协议的请求体与响应体 */
   function nativeFamilyReader(owner, approved) {
     const epoch = approved?.nativeEpoch ?? nativeAccountEpoch();
@@ -2356,6 +2372,11 @@
       return owners.values().next().value;
     };
     const ids = root.STAI.PROVIDER_TOOL_IDS;
+    const bindNativeOwner = steamId => {
+      const expected = expectedStoreOwner("账号");
+      if (expected && steamId !== expected) throw actionError("Steam 账号已切换，请重新查询", "ACCOUNT_CHANGED");
+      session?.nativeOwners?.add(steamId);
+    };
     const storeKind = permission.existingSteamStoreOnly && clientStoreReadKind(workflow, selectedProvider);
     let storeClient, storeOwner;
     if (storeKind) {
@@ -2408,7 +2429,7 @@
         storePageOptions("family_library"))) : null;
     const expectedWebOwner = familyApproval?.steamId ?? licenseApproval?.steamId ?? wishlistApproval ?? undefined;
     const webApproval = mode === "ask" && chatScope.usesSteamWebAccount
-      ? await root.STBackgroundSteamRead.captureAccount(signal, expectedWebOwner) : null;
+      ? await root.STBackgroundSteamRead.captureAccount(signal, expectedWebOwner ?? expectedStoreOwner("账号"), false, sourceTab, { api: true }) : null;
     let libraryApproval = null;
     if (mode === "ask" && chatScope.usesWebLibrary) {
       const expected = webApproval?.steamId ?? expectedWebOwner ?? expectedStoreOwner("游戏库");
@@ -2419,7 +2440,8 @@
         throw actionError("Steam 账号已切换，无法继续原查询", "ACCOUNT_CHANGED");
     }
     if (familyApproval) chat.bindStoreOwner?.(familyApproval.steamId, true);
-    if (webApproval) chat.bindStoreOwner?.(webApproval.steamId);
+    if (webApproval?.native) bindNativeOwner(webApproval.steamId);
+    else if (webApproval) chat.bindStoreOwner?.(webApproval.steamId);
     if (libraryApproval) chat.bindStoreOwner?.(libraryApproval.steamId, false, false, false, true);
     if (licenseApproval) chat.bindStoreOwner?.(licenseApproval.steamId, false, true);
     if (wishlistApproval) chat.bindStoreOwner?.(wishlistApproval, false, false, true);
@@ -2491,9 +2513,9 @@
           ...(mode === "ask" && { webApproval: tool.steamWeb === "licenses" ? licenseApproval
             : tool.steamWeb === "library_web" ? libraryApproval : webApproval }), bindStoreOwner: chat.bindStoreOwner,
           expectedSteamId: tool.steamWeb === "licenses" ? expectedStoreOwner("许可证")
-            : tool.steamWeb === "library_web" ? expectedStoreOwner("游戏库") ?? observed?.steam.store?.steamId : session?.expectedOwner,
-          ...(tool.steamWeb === "library_web" && { sourceTab }),
-          ...(tool.steamWeb === "licenses" && { sourceTab, ...storeOptions }),
+            : tool.steamWeb === "library_web" ? expectedStoreOwner("游戏库") ?? observed?.steam.store?.steamId
+              : root.STBackgroundSteamRead.usesSession(tool.steamWeb, args) ? expectedStoreOwner("账号") : session?.expectedOwner,
+          sourceTab, bindNativeOwner, ...(tool.steamWeb === "licenses" && storeOptions),
         }) };
       }
       if (toolId !== selectedProvider || writeUsed) throw actionError("单次聊天工具调用只允许执行一次对应的批量修改指令", "CHAT_TOOL_NOT_ALLOWED");
@@ -4402,6 +4424,7 @@
     invalidateNativeFrame,
     readNativeSession,
     nativeFamilyReader,
+    captureNativeAccount,
     runAccountChatTool,
     clientStoreReadKind,
     continueStoreRead,

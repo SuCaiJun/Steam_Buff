@@ -362,9 +362,13 @@
     return { steamId: snapshot.steamAccountId, snapshot };
   }
 
-  /** 审批等待前绑定当前商店账号，查询时用同一身份重新核对 */
-  async function captureAccount(signal, expectedSteamId, family = false, sourceTab, { existingOnly, preferTarget } = {}) {
+  const nativeApiSession = sourceTab => !sourceTab?.incognito && root.STClientEnvironment.isSteamClientRuntime();
+
+  /** 审批等待前按数据来源绑定当前账号，查询时用同一身份重新核对 */
+  async function captureAccount(signal, expectedSteamId, family = false, sourceTab, { existingOnly, preferTarget, api } = {}) {
     try {
+      if (api && nativeApiSession(sourceTab)) return await root.STBackgroundAutomation.captureNativeAccount(signal, expectedSteamId);
+      if (api) return await bind(signal, expectedSteamId);
       if (family || sourceTab?.incognito) {
         const client = family ? await storeClient({ sourceTab, expectedSteamId }, signal, true) : null;
         if (client) return { steamId: client.owner, client };
@@ -496,7 +500,7 @@
     }
   }
 
-  async function badges(steamId, args, credential, signal, own, snapshot) {
+  async function badges(steamId, args, credential, signal, own) {
     const data = (await api(steamApi.playerBadges(steamId), credential, signal))?.response;
     if (!Array.isArray(data?.badges) || data.badges.some(row => !nonnegative(row?.badgeid) || !nonnegative(row.level)))
       throw invalid("Steam 未返回有效的徽章列表");
@@ -516,7 +520,6 @@
         result.cards = { status: "unavailable", code: error.code, reason: error.message };
         log().warn("steam-cards-unavailable", "Steam 徽章已读取，卡牌进度暂不可用", { error });
       }
-      await confirmOwner(steamId, snapshot, signal);
     } else result.cards = { status: "current_account_only" };
     return result;
   }
@@ -676,16 +679,23 @@
             return result;
           });
         }
-        const binding = own ? webApproval ?? await bind(active, expectedSteamId) : null;
+        const native = own && !library && nativeApiSession(options.sourceTab);
+        if (own && webApproval && !!webApproval.native !== native) throw changed();
+        const binding = native ? await root.STBackgroundAutomation.captureNativeAccount(active, expectedSteamId, webApproval)
+          : own ? webApproval ?? await bind(active, expectedSteamId) : null;
         const steamId = binding?.steamId ?? args.steamId;
         const snapshot = binding?.snapshot;
-        if (own && webApproval) await confirmOwner(steamId, snapshot, active);
-        if (own) bindStoreOwner?.(steamId, false, false, false, !!library);
+        if (native) options.bindNativeOwner?.(steamId);
+        else if (own) {
+          if (webApproval) await confirmOwner(steamId, snapshot, active);
+          bindStoreOwner?.(steamId, false, false, false, !!library);
+        }
         if (args.steamId && args.steamId !== steamId) throw fault("CHAT_TOOL_INVALID", "只能读取当前 Steam 账号的卡牌进度");
-        if (kind === "badges") return badges(steamId, args, credential, active, own, snapshot);
-        const result = library ? await ownLibrary(steamId, args, library, credential, active)
+        const result = kind === "badges" ? await badges(steamId, args, credential, active, own)
+          : library ? await ownLibrary(steamId, args, library, credential, active)
           : kind === "profile" ? await profile(steamId, credential, active) : await friends(steamId, args, credential, active);
-        if (own) await confirmOwner(steamId, snapshot, active);
+        if (native) await root.STBackgroundAutomation.captureNativeAccount(active, steamId, binding);
+        else if (own) await confirmOwner(steamId, snapshot, active);
         return result;
       }, signal);
     } catch (error) {
