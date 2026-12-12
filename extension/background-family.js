@@ -23,7 +23,7 @@
     else if (error.name === "SyntaxError") error.familyResult = "FAMILY_RESPONSE_INVALID";
     else if (Number.isInteger(error.status)) error.familyResult = "FAMILY_HTTP_FAILED";
     else if (["FAMILY_NETWORK_FAILED", "FAMILY_GROUP_MISSING", "FAMILY_LOGIN_REQUIRED", "FAMILY_RESPONSE_INVALID",
-      "FAMILY_STORE_PAGE_UNAVAILABLE", "FAMILY_SERVICE_FAILED", "STEAM_OFFLINE", "STEAM_NATIVE_DISCONNECTED",
+      "FAMILY_STORE_PAGE_UNAVAILABLE", "FAMILY_STORE_PAGE_REQUIRED", "FAMILY_SERVICE_FAILED", "STEAM_OFFLINE", "STEAM_NATIVE_DISCONNECTED",
       "STEAM_NATIVE_TIMEOUT", "STEAM_CLIENT_REQUIRED", "STEAM_LOGIN_REQUIRED", "STEAM_DATA_UNAVAILABLE"].includes(error.code))
       error.familyResult = error.code;
     error.familyRetryable = error.familyResult === "FAMILY_NETWORK_FAILED" || error.name === "TimeoutError" ||
@@ -45,7 +45,8 @@
     catch (error) { throw Object.assign(new Error("家庭库结果保存失败", { cause: error }), { familyResult: "FAMILY_SAVE_FAILED" }); }
   }
   /** 只执行一次读取与账号缓存保存；首尾会话核验后交由 commit(write, owner) 最终校验，调用方负责重试与反馈 */
-  function refresh({ expectedOwner = null, requestTimeoutSeconds = null, commit = null, signal = null, source = null, storeRequest = null, nativeRequest = null } = {}) {
+  function refresh({ expectedOwner = null, requestTimeoutSeconds = null, commit = null, signal = null, source = null,
+    storeRequest = null, nativeRequest = null, existingOnly = false } = {}) {
     if (expectedOwner !== null) model.accountId(expectedOwner);
     if (requestTimeoutSeconds !== null && (!Number.isSafeInteger(requestTimeoutSeconds) || requestTimeoutSeconds < 1 || requestTimeoutSeconds > 3600))
       throw new TypeError("家庭库请求超时无效");
@@ -106,7 +107,8 @@
       await writeCache({ cache, unavailable: false });
       return cache;
     };
-    const result = nativeRequest || storeRequest ? load(storeRequest) : root.STBackgroundFamilyStore.withPage(source, timeoutMs, signal, load);
+    const result = nativeRequest || storeRequest ? load(storeRequest) :
+      root.STBackgroundFamilyStore.withPage(source, timeoutMs, signal, load, undefined, familyManagement(), { existingOnly });
     return result.catch(error => { throw operationError(error); });
   }
   function manualRefresh(expectedOwner, source) {

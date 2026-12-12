@@ -128,18 +128,19 @@
     if (options.sourceTab?.incognito || !root.STClientEnvironment.isSteamClientRuntime()) {
       if (options.nativeApproval) throw failure("ACCOUNT_CHANGED");
       return withAccount(signal, options, (account, checkOwner, request) => consume({
-        account, checkOwner, requestPage: input => request(steamStore.wishlistQuery, btoa(String.fromCharCode(...input)), timeout, signal),
+        account, checkOwner, requestPage: (input, active) => request(steamStore.wishlistQuery, btoa(String.fromCharCode(...input)), timeout, active),
       }));
     }
     const { captureNativeAccount, nativeWishlistQuery } = root.STBackgroundAutomation;
     const binding = await captureNativeAccount(signal, options.expectedSteamId, options.nativeApproval);
-    const language = await nativeWishlistQuery(binding, null, signal, timeout);
+    const request = (input, active) => root.STNetworkRequest.run(timeout, bounded => nativeWishlistQuery(binding, input, bounded, timeout), active);
+    const language = await request(null, signal);
     const { isthereanydeal } = await root.STSettings.storage.getThirdPartyServices({ strict: true });
     const account = { accountSteamId: binding.steamId, language, country: isthereanydeal.country };
     checkContext(account);
     const checkOwner = active => captureNativeAccount(active, binding.steamId, binding);
-    const requestPage = async input => {
-      const reply = await nativeWishlistQuery(binding, input, signal, timeout);
+    const requestPage = async (input, active) => {
+      const reply = await request(input, active);
       if (Number.isInteger(reply?.steamResult)) throw failure("STEAM_WISHLIST_READ_FAILED", {
         message: "Steam 愿望单请求失败（EResult " + reply.steamResult + "）", steamResult: reply.steamResult,
       });
@@ -164,7 +165,7 @@
         if (snapshot?.binding) await root.STBackgroundAutomation.captureNativeAccount(signal, accountSteamId, snapshot.binding);
         options.bindNativeOwner?.(accountSteamId);
       } else bindStoreOwner?.(accountSteamId, false, false, true);
-      const read = async start => wishlistRows(await requestPage(wishlistInput(account, start)));
+      const read = async start => wishlistRows(await requestPage(wishlistInput(account, start), signal));
       const first = snapshot?.items ? [] : await read(0);
       const items = snapshot?.items ?? new Map(first.map(({ name, ...item }) => [item.appId, item]));
       const byIndex = snapshot?.byIndex ?? [...items.values()];

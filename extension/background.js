@@ -4618,6 +4618,7 @@
     family: (job, node, commit, signal, nativeRequest) =>
       globalThis.STBackgroundFamily.refresh({
         expectedOwner: job.owner || null, requestTimeoutSeconds: node.requestTimeoutSeconds, commit, signal, nativeRequest,
+        existingOnly: job.event.type === "schedule",
       }),
   });
   globalThis.addEventListener("error", event => globalThis.STLoggerFactory.reportError(event.error || event.message, {

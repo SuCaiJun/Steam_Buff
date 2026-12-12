@@ -1564,7 +1564,7 @@
       : info.sortEnabled ? row.values.current : row.name };
   }
 
-  async function runQuery(node, state, signal, tool, checkpoint, beforeSend, expectedSteamId, accountChat, jobId, sourceTab) {
+  async function runQuery(node, state, signal, tool, checkpoint, beforeSend, expectedSteamId, accountChat, job, sourceTab) {
     if (node.action === flow.microsoft.id) {
       const args = Object.fromEntries(flow.microsoft.fields.map(field => [field.key, flow.read(node[field.key], state)]));
       root.STWorkflowData.validateArguments(flow.microsoft, args);
@@ -1578,17 +1578,21 @@
       const definition = flow.providerQueries[node.action], { provider, legacy } = definition;
       const args = queryArguments(node, definition, state);
       const id = root.STAI.PROVIDER_TOOL_IDS[provider];
+      // 设备运行记录不承接启动后才登录的私人数据。显式指定其他账号的公开查询仍可执行。
+      if (job && !job.owner && (isWishlistQuery(node) || ["profile", "friends", "badges", "licenses"].includes(provider) &&
+          root.STBackgroundSteamRead.usesSession(provider, args)))
+        throw actionError("任务启动时未确认 Steam 账号，无法读取当前账号的数据", "ACCOUNT_UNCONFIRMED");
       if (legacy) return await runLegacyBatch(id, args, signal, expectedSteamId, accountChat?.queryOptions?.(id, args), beforeSend);
       let wishlist;
       if (provider === "wishlist" || provider === "wishlist_game") {
         wishlist = accountChat?.wishlist?.();
-        if (!wishlist && jobId) {
-          wishlist = querySnapshots.get(jobId) ?? {};
-          querySnapshots.set(jobId, wishlist);
+        if (!wishlist && job) {
+          wishlist = querySnapshots.get(job.id) ?? {};
+          querySnapshots.set(job.id, wishlist);
         }
       }
       const { retryStoreRead, bindWishlistRead, replaceWishlistSession, ...options } = { expectedSteamId,
-        ...(provider === "library_web" && sourceTab && { sourceTab }), ...accountChat?.queryOptions?.(id, args), wishlist,
+        ...(sourceTab && { sourceTab }), ...(job?.event.type === "schedule" && { existingOnly: true }), ...accountChat?.queryOptions?.(id, args), wishlist,
         personalNames: queryPersonalNames, withDetails: !!accountChat?.recordQuery };
       const read = async resumed => {
         const verifyOwner = await bindWishlistRead?.();
@@ -1672,7 +1676,7 @@
         await requireWorkflowPermission(node);
         return scriptHttp(request, seconds, signal, checkpoint, true, checkChildren);
       } : undefined;
-      const value = await (query ? runQuery(node, state, controller.signal, frames.length ? active.workflow : null, checkpoint, checkChildren, current.owner, undefined, job.id) :
+      const value = await (query ? runQuery(node, state, controller.signal, frames.length ? active.workflow : null, checkpoint, checkChildren, current.owner, undefined, job) :
         runScriptOrReading(node, state, job.id, controller.signal, network));
       controller.signal.throwIfAborted();
       if (writePending)
@@ -2013,7 +2017,8 @@
     if (account.steamId) return account.steamId;
     const owner = await readChatSteamOwner(frame, epoch, signal, account.checkFrame);
     const expected = chat.steamSession?.expectedOwner ?? chat.steamSession?.wishlistOwner;
-    if (expected && owner !== expected || chat.runtimeOwner && owner !== chat.runtimeOwner)
+    if (expected && owner !== expected || chat.runtimeOwner && owner !== chat.runtimeOwner ||
+        [...chat.steamSession?.nativeOwners ?? []].some(previous => previous !== owner))
       throw actionError("Steam 账号已切换，无法继续原对话操作", "ACCOUNT_CHANGED");
     const previous = chat.steamSession?.binding;
     if (previous && sameApprovalFrame(previous.frame, frame) && previous.epoch === epoch && previous.owner !== owner)
