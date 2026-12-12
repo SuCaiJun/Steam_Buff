@@ -3522,14 +3522,14 @@
     if (!globalThis.STMessageCenter.READ_ACTIONS.includes(request.action)) throw new Error("消息中心操作无效");
     if (request.withUnread !== undefined && typeof request.withUnread !== "boolean") throw new TypeError("消息快照参数无效");
     if (request.expectedSteamAccountId !== undefined && request.expectedSteamAccountId !== null && (typeof request.expectedSteamAccountId !== "string" || !/^\d{17}$/.test(request.expectedSteamAccountId))) throw new TypeError("消息账号前置条件无效");
-    const binding = await globalThis.STBackgroundSteamAccount.identity();
+    const binding = await globalThis.STBackgroundSteamAccount.identity({ message: true });
     if (request.expectedSteamAccountId !== undefined && request.expectedSteamAccountId !== binding.steamAccountId) throw new Error("Steam 账号已变化，请重新打开消息中心");
     if (!globalThis.STBackgroundSteamAccount.current(binding)) throw new Error("Steam 账号已变化，请重新打开消息中心");
     const previewOnly = request.action === "summary" && request.withUnread === true;
     let value = await globalThis.STBackgroundMessages.execute(previewOnly ? { action: "list", filter: "unread" } : request, binding.steamAccountId);
     // 业务动作或终止等待可能跨越异步执行；向原窗口返回前复核账号
     if (["act", "delete", "delete-all"].includes(request.action)) {
-      const latest = await globalThis.STBackgroundSteamAccount.identity();
+      const latest = await globalThis.STBackgroundSteamAccount.identity({ message: true });
       if (latest.steamAccountId !== binding.steamAccountId || !globalThis.STBackgroundSteamAccount.current(binding))
         throw new Error("Steam 账号已变化，请重新打开消息中心");
     }

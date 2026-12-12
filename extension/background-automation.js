@@ -32,6 +32,7 @@
     resetReason = null,
     accountBinding = null,
     accountCleanup = null,
+    messageAwaitingConnection = false,
     reconcileRequested = false,
     pumping = null,
     pumpRequested = false,
@@ -139,20 +140,21 @@
       throw new Error("无法确认当前 Steam 账号，请先登录 Steam 后重试");
     return value;
   }
-  async function identity() {
-    const binding = await taskIdentity();
+  async function identity(options) {
+    const binding = await taskIdentity(options);
     requiredOwner(binding.steamAccountId);
     if (!root.STBackgroundSteamAccount.current(binding)) throw new Error("Steam 账号已改变");
     return binding.steamAccountId;
   }
   // 账号清理只由自动化自己的入口发起，身份读取器不会反向调度自动化
-  async function taskIdentity() {
-    const binding = await root.STBackgroundSteamAccount.identity();
+  async function taskIdentity(options) {
+    const binding = await root.STBackgroundSteamAccount.identity(options);
     return acceptIdentity(binding);
   }
   async function acceptIdentity(binding) {
     if (binding.steamAccountId === null || !root.STBackgroundSteamAccount.current(binding)) return binding;
-    const same = previous => previous?.epoch === binding.epoch && previous.steamAccountId === binding.steamAccountId;
+    const same = previous => previous?.epoch === binding.epoch && previous.accountEpoch === binding.accountEpoch &&
+      previous.steamAccountId === binding.steamAccountId;
     if (same(accountBinding)) return binding;
     if (!same(accountCleanup?.binding)) {
       const pending = { binding };
@@ -184,10 +186,11 @@
       const registry = await root.STSettings.storage.getAi(), service = root.STAI.findService(registry, job.service.id);
       if (!registry.enabled || !service?.enabled || service.revision !== job.service.revision) throw Object.assign(new Error("AI 服务已变化"), { code: "AUTOMATION_EXPIRED" });
     }
-    const node = nodeOf(execution(job)), requiresIdentity = ["ai-call", "tool-call"].includes(node?.action) || node?.action === "notify" && node.scope === "account" || flow.effects[node?.action] && node.action !== "family-refresh";
+    const node = nodeOf(execution(job)), accountNotice = node?.action === "notify" && node.scope === "account";
+    const requiresIdentity = accountNotice || ["ai-call", "tool-call"].includes(node?.action) || flow.effects[node?.action] && node.action !== "family-refresh";
     if (requiresIdentity && !job.owner) throw Object.assign(new Error("暂时无法确认工作流的 Steam 账号"), { code: "ACCOUNT_UNCONFIRMED" });
     if (job.owner) {
-      const binding = verifiedBinding ?? await taskIdentity();
+      const binding = verifiedBinding ?? await taskIdentity({ message: accountNotice });
       if (!root.STBackgroundSteamAccount.current(binding) || !sameJobEpoch(job, binding) ||
         binding.steamAccountId !== null && binding.steamAccountId !== job.owner) throw Object.assign(new Error("Steam 账号已切换"), { code: "ACCOUNT_CHANGED" });
       // 本地数据不访问账号资源；家庭库指令自行核验首尾会话，不再借定时任务类型绕过检查。
@@ -1191,10 +1194,10 @@
       return store.change(job.id, current => current.finalized || nodeOf(execution(current))?.id !== node.id ? null : pushFrame(current, child));
     } finally { if (requests.get(job.id) === controller) requests.delete(job.id); }
   }
-  async function runtimeSteamSession(client, signal, sourceTab) {
+  async function runtimeSteamSession(client, signal, sourceTab, checkFrame) {
     try {
       if (!client) return { store: await root.STBackgroundSteamRead.captureAccount(signal, undefined, false, sourceTab), loggedIn: true };
-      const state = await services.nativeFrameCommand("account-query", { action: "runtime-environment" }, { signal });
+      const state = await services.nativeFrameCommand("account-query", { action: "runtime-environment" }, { signal, checkFrame });
       const error = state.loggedIn === true ? null : state.loggedIn === false
         ? actionError("请先登录 Steam 客户端", "STEAM_LOGIN_REQUIRED")
         : actionError("Steam 客户端账号状态尚未就绪", "STEAM_DATA_UNAVAILABLE");
@@ -1207,6 +1210,17 @@
           "STEAM_NETWORK_FAILED"].includes(error.code)) throw error;
       return { loggedIn: error.code === "STEAM_LOGIN_REQUIRED" ? false : null, error };
     }
+  }
+
+  /** 从已登记的 SharedJSContext 读取当前通知所属账号，拒绝旧连接的迟到回复 */
+  async function readNativeMessageSession() {
+    let frame;
+    const session = await runtimeSteamSession(true, undefined, undefined, current => { frame = current; });
+    messageAwaitingConnection = ["STEAM_CLIENT_REQUIRED", "STEAM_NATIVE_DISCONNECTED"].includes(session.error?.code);
+    if (session.error) throw Object.assign(session.error, { accountUnavailable: true });
+    if (!frame || !sameApprovalFrame(frame, await approvalFrame()))
+      throw Object.assign(new Error("Steam 数据连接已变化，请重试"), { code: "ACCOUNT_CHANGED" });
+    return { accountSteamId: root.STFamilyLibrary.accountId(session.steamId) };
   }
 
   /** 输出只含状态，已经核对的账号留在本次运行中供审批和查询复核 */
@@ -2753,7 +2767,7 @@
     const before = await store.get(jobId);
     if (!before || before.owner !== owner || before.definition !== model.VERSION) throw new Error("当前账号不能处理此任务或任务已失效");
     if (expectedStep !== null && before.step !== expectedStep) throw new Error("该消息对应的指令已处理");
-    const binding = await taskIdentity();
+    const binding = await taskIdentity({ message: true });
     if (binding.steamAccountId === null) throw Object.assign(new Error("暂时无法确认 Steam 账号"), { code: "ACCOUNT_UNCONFIRMED" });
     try { guardFrames(await guard(before, binding), before); }
     catch (error) {
@@ -3880,7 +3894,7 @@
               if (current.finalized || current.status !== "waiting-delay" || current.deadline > Date.now()) return null;
               current.status = "queued"; current.deadline = 0; return current;
             });
-          } else await decide(job.id, "timeout", await identity(), job.step);
+          } else await decide(job.id, "timeout", await identity({ message: true }), job.step);
         } catch (error) {
           const current = await store.get(job.id);
           if (current.status === job.status && current.step === job.step && !current.finalized)
@@ -3947,6 +3961,11 @@
         if (request.epoch !== bundle.epoch || request.revision !== bundle.revision) return { configuration: model.nativeConfig(bundle) };
         await changeNativeFrame(() => frame);
         accountBinding = null;
+        // 未读预取可能早于原生握手。只在确实缺少连接时通知消息中心重新读取
+        if (messageAwaitingConnection) {
+          messageAwaitingConnection = false;
+          await root.STBackgroundSteamAccount.signalIdentityChange();
+        }
         if (configured !== false) requestReconcile();
         return { connected: true };
       });
@@ -4317,6 +4336,7 @@
     execute,
     checkReset,
     invalidateNativeFrame,
+    readNativeMessageSession,
     runAccountChatTool,
     clientStoreReadKind,
     continueStoreRead,
