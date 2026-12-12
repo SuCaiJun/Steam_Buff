@@ -37,8 +37,8 @@
     const utf8 = new TextEncoder();
     const context = [...bytesField(1, utf8.encode(language)), ...bytesField(3, utf8.encode(country))];
     // 商店愿望单使用 fixed64。报价仍由现有地区设置决定，这里只请求基础游戏资料。
-    return btoa(String.fromCharCode(...fixed64Field(1, accountSteamId), ...bytesField(2, context),
-      ...bytesField(3, numberField(19, 0)), ...bytesField(5, []), ...numberField(6, start), ...numberField(7, pageSize)));
+    return [...fixed64Field(1, accountSteamId), ...bytesField(2, context),
+      ...bytesField(3, numberField(19, 0)), ...bytesField(5, []), ...numberField(6, start), ...numberField(7, pageSize)];
   }
 
   function wishlistRows(bytes) {
@@ -80,6 +80,12 @@
     }
   }
 
+  function checkContext({ language, country }) {
+    if (typeof language !== "string" || !/^[a-z0-9_-]+$/i.test(language) ||
+        typeof country !== "string" || !/^[A-Z]{2}$/.test(country))
+      throw failure("STEAM_WISHLIST_READ_FAILED", { message: "Steam 未返回愿望单所需的语言或地区" });
+  }
+
   async function withAccount(signal, options, consume) {
     try {
       return await root.STBackgroundFamilyStore.withPage(null, timeout, signal, async requestPage => {
@@ -94,9 +100,7 @@
         const readAccount = async (expected, active = signal) => {
           const account = await request(steamStore.familyManagement(), null, timeout, active, true);
           if (expected && account.accountSteamId !== expected) throw failure("ACCOUNT_CHANGED");
-          if (typeof account.language !== "string" || !/^[a-z0-9_-]+$/i.test(account.language) ||
-              typeof account.country !== "string" || !/^[A-Z]{2}$/.test(account.country))
-            throw failure("STEAM_WISHLIST_READ_FAILED", { message: "Steam 商店未返回愿望单所需的语言或地区" });
+          checkContext(account);
           return account;
         };
         const account = await readAccount(options.expectedSteamId);
@@ -119,22 +123,48 @@
     withAccount(signal, { sourceTab, expectedSteamId, existingOnly, preferTarget },
     ({ accountSteamId }) => accountSteamId);
 
-  /** 批量详情在本次获准的调用范围内复用一个商店文档。 */
-  const withSession = (signal, options, consume) => withAccount(signal, options,
-    (account, checkOwner, requestPage) => consume({ account, checkOwner, requestPage }));
+  /** 批量详情在本次获准的调用范围内复用一个商店文档或原生连接。两端共用分页协议和解码器。 */
+  async function withSession(signal, options, consume) {
+    if (options.sourceTab?.incognito || !root.STClientEnvironment.isSteamClientRuntime()) {
+      if (options.nativeApproval) throw failure("ACCOUNT_CHANGED");
+      return withAccount(signal, options, (account, checkOwner, request) => consume({
+        account, checkOwner, requestPage: input => request(steamStore.wishlistQuery, btoa(String.fromCharCode(...input)), timeout, signal),
+      }));
+    }
+    const { captureNativeAccount, nativeWishlistQuery } = root.STBackgroundAutomation;
+    const binding = await captureNativeAccount(signal, options.expectedSteamId, options.nativeApproval);
+    const language = await nativeWishlistQuery(binding, null, signal, timeout);
+    const { isthereanydeal } = await root.STSettings.storage.getThirdPartyServices({ strict: true });
+    const account = { accountSteamId: binding.steamId, language, country: isthereanydeal.country };
+    checkContext(account);
+    const checkOwner = active => captureNativeAccount(active, binding.steamId, binding);
+    const requestPage = async input => {
+      const reply = await nativeWishlistQuery(binding, input, signal, timeout);
+      if (Number.isInteger(reply?.steamResult)) throw failure("STEAM_WISHLIST_READ_FAILED", {
+        message: "Steam 愿望单请求失败（EResult " + reply.steamResult + "）", steamResult: reply.steamResult,
+      });
+      if (typeof reply?.data !== "string") throw failure("STEAM_WISHLIST_READ_FAILED");
+      return Uint8Array.from(atob(reply.data), char => char.charCodeAt(0));
+    };
+    return consume({ account, checkOwner, requestPage, binding });
+  }
 
-  /** 以同一商店文档读取全量条目。只给本次需要的资料补页，快照限当前对话轮次或工作流。 */
+  /** 只给本次需要的资料补页，快照限当前对话轮次或工作流。 */
   async function withQuery(signal, options, consume) {
-    const execute = async ({ account, checkOwner, requestPage }) => {
+    const execute = async ({ account, checkOwner, requestPage, binding }) => {
       const { wishlist: snapshot, bindStoreOwner, expectedSteamId, wishlistSession } = options;
       const { accountSteamId, country, language } = account;
       const verify = () => checkOwner(signal);
       if (expectedSteamId && expectedSteamId !== accountSteamId) throw failure("ACCOUNT_CHANGED");
       if (wishlistSession) await verify();
-      if (snapshot?.steamId && (snapshot.steamId !== accountSteamId || snapshot.country !== country || snapshot.language !== language))
+      if (snapshot?.steamId && (snapshot.steamId !== accountSteamId || snapshot.country !== country ||
+          snapshot.language !== language || !!binding !== !!snapshot.binding))
         throw failure("ACCOUNT_CHANGED");
-      bindStoreOwner?.(accountSteamId, false, false, true);
-      const read = async start => wishlistRows(await requestPage(steamStore.wishlistQuery, wishlistInput(account, start), timeout, signal));
+      if (binding) {
+        if (snapshot?.binding) await root.STBackgroundAutomation.captureNativeAccount(signal, accountSteamId, snapshot.binding);
+        options.bindNativeOwner?.(accountSteamId);
+      } else bindStoreOwner?.(accountSteamId, false, false, true);
+      const read = async start => wishlistRows(await requestPage(wishlistInput(account, start)));
       const first = snapshot?.items ? [] : await read(0);
       const items = snapshot?.items ?? new Map(first.map(({ name, ...item }) => [item.appId, item]));
       const byIndex = snapshot?.byIndex ?? [...items.values()];
@@ -161,7 +191,7 @@
       };
       const result = await consume(items, queryNames, verify);
       await verify();
-      if (snapshot) Object.assign(snapshot, { steamId: accountSteamId, country, language, items, byIndex, indexes, names, pages });
+      if (snapshot) Object.assign(snapshot, { steamId: accountSteamId, country, language, items, byIndex, indexes, names, pages, binding });
       return result;
     };
     return options.wishlistSession ? execute(options.wishlistSession) : withSession(signal, options, execute);

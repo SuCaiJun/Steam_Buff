@@ -34,8 +34,8 @@
     names: "Player.GetPlayerLinkDetails#1",
   });
 
-  // Steam 服务传输负责设置消息类型和目标。三个固定的服务名都只需单字节长度
-  class FamilyRequest {
+  // Steam 服务传输负责设置消息类型和目标。下方固定的服务名都只需单字节长度
+  class ServiceRequest {
     constructor(input) { this.input = input; }
     GetEMsg() { return this.type; }
     SetEMsg(type) { this.type = type; }
@@ -54,21 +54,23 @@
       return bytes;
     }
   }
-  class FamilyResponse {
+  class ServiceResponse {
     static deserializeBinaryFromReader(message, reader) {
-      // 此时 Steam 已解析消息头。只把正文交给后台既有的家庭库解码器
+      // 此时 Steam 已解析消息头。只把正文交给后台对应的解码器
       message.bytes = reader.getBuffer().subarray(reader.getCursor());
       return message;
     }
   }
 
-  async function family({ method, input }, steamId, signal) {
-    if (typeof method !== "string" || !Object.hasOwn(familyMethods, method) || !Array.isArray(input) ||
-        !input.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) throw new TypeError("家庭库读取参数无效");
-    if (window.App?.BIsOfflineMode()) throw unset("Steam 客户端处于离线模式，无法刷新家庭库", "STEAM_OFFLINE");
+  async function serviceRequest(method, input, steamId, signal, wishlist = false) {
+    const label = wishlist ? "愿望单" : "家庭库";
+    if (!Array.isArray(input) || !input.every(n => Number.isInteger(n) && n >= 0 && n <= 255))
+      throw new TypeError(label + "读取参数无效");
+    if (window.App?.BIsOfflineMode()) throw unset("Steam 客户端处于离线模式，无法刷新" + label, "STEAM_OFFLINE");
     const transport = window.appStore.m_cm.GetServiceTransport?.();
-    if (typeof transport?.SendMsg !== "function") throw unset("Steam 客户端家庭库服务尚未就绪", "FAMILY_SERVICE_FAILED");
-    const reply = await transport.SendMsg(familyMethods[method], new FamilyRequest(input), FamilyResponse);
+    if (typeof transport?.SendMsg !== "function")
+      throw unset("Steam 客户端" + label + "服务尚未就绪", wishlist ? "STEAM_WISHLIST_READ_FAILED" : "FAMILY_SERVICE_FAILED");
+    const reply = await transport.SendMsg(method, new ServiceRequest(input), ServiceResponse);
     signal?.throwIfAborted();
     selectedOwner(steamId);
     if (!reply.BSuccess()) return { steamResult: reply.GetEResult() };
@@ -221,7 +223,18 @@
       }
     }
     selectedOwner(steamId);
-    if (action === "family") return family(args, steamId, signal);
+    if (action === "family") {
+      if (typeof args.method !== "string" || !Object.hasOwn(familyMethods, args.method)) throw new TypeError("家庭库读取参数无效");
+      return serviceRequest(familyMethods[args.method], args.input, steamId, signal);
+    }
+    if (action === "wishlist-context") {
+      const language = await window.SteamClient.Settings.GetCurrentLanguage();
+      signal?.throwIfAborted();
+      selectedOwner(steamId);
+      return language;
+    }
+    if (action === "wishlist-page")
+      return serviceRequest("Wishlist.GetWishlistSortedFiltered#1", args.input, steamId, signal, true);
     if (action === "filter-options") return filterOptions(args.fields);
     if (action === "library") return library(args, steamId, readers, signal);
     if (action === "wishlist") return wishlist(steamId, signal);

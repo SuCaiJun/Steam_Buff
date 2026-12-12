@@ -1921,6 +1921,19 @@
     return { steamId, native: true, frame, snapshot };
   }
 
+  async function nativeWishlistQuery(binding, input, signal, timeoutMs) {
+    const checkFrame = frame => {
+      signal?.throwIfAborted();
+      if (!sameApprovalFrame(binding.frame, frame) || !root.STBackgroundSteamAccount.current(binding.snapshot))
+        throw actionError("Steam 客户端连接或账号已变化，请重新读取愿望单", "ACCOUNT_CHANGED");
+    };
+    const reply = await services.nativeFrameCommand("account-query", {
+      action: input ? "wishlist-page" : "wishlist-context", steamId: binding.steamId, args: { input },
+    }, { signal, checkFrame, timeoutMs });
+    checkFrame(await approvalFrame());
+    return reply;
+  }
+
   /** 一次家庭库读取绑定同一原生连接和账号代次。只传递家庭库协议的请求体与响应体 */
   function nativeFamilyReader(owner, approved) {
     const epoch = approved?.nativeEpoch ?? nativeAccountEpoch();
@@ -2083,10 +2096,10 @@
     if (spec?.id === ids.wishlist_game && model.isPackagedProviderTool(frame.workflow)) {
       const snapshot = legacyApproval?.wishlist?.() ?? {};
       const queryOptions = legacyApproval?.queryOptions;
-      const { sourceTab, expectedSteamId, existingOnly, preferTarget, retryStoreRead } = queryOptions?.(ids.wishlist_game, {}) ?? {};
+      const { sourceTab, expectedSteamId, existingOnly, preferTarget, retryStoreRead, nativeApproval } = queryOptions?.(ids.wishlist_game, {}) ?? {};
       let preparing = true;
       const read = resumed => root.STBackgroundSteamWishlist.withSession(options.signal, { sourceTab, existingOnly, preferTarget: resumed || preferTarget,
-        expectedSteamId: expectedSteamId ?? options.expectedSteamId }, wishlistSession => {
+        nativeApproval, expectedSteamId: expectedSteamId ?? options.expectedSteamId }, wishlistSession => {
         // 已进入工具流程时只允许重试单条只读指令，不能重放整个流程
         preparing = false;
         let currentSession = wishlistSession;
@@ -2377,7 +2390,9 @@
       if (expected && steamId !== expected) throw actionError("Steam 账号已切换，请重新查询", "ACCOUNT_CHANGED");
       session?.nativeOwners?.add(steamId);
     };
-    const storeKind = permission.existingSteamStoreOnly && clientStoreReadKind(workflow, selectedProvider);
+    const nativeWishlist = !sourceTab?.incognito && root.STClientEnvironment.isSteamClientRuntime();
+    const storeKind = permission.existingSteamStoreOnly && !(nativeWishlist && [ids.wishlist, ids.wishlist_game].includes(selectedProvider))
+      && clientStoreReadKind(workflow, selectedProvider);
     let storeClient, storeOwner;
     if (storeKind) {
       const client = sourceTab?.incognito ? null : await captureStoreClient(signal);
@@ -2415,7 +2430,9 @@
           throw actionError("Steam 账号已切换，无法交付原查询结果", "ACCOUNT_CHANGED");
       };
     } : undefined;
-    const wishlistApproval = mode === "ask" && chatScope.operations.has("steam-wishlist")
+    const approveWishlist = mode === "ask" && chatScope.operations.has("steam-wishlist");
+    const wishlistClient = approveWishlist && nativeWishlist ? await captureNativeAccount(signal, expectedStoreOwner("愿望单")) : null;
+    const wishlistApproval = wishlistClient ? wishlistClient.steamId : approveWishlist
       ? await captureStore("wishlist", () => root.STBackgroundSteamWishlist.captureAccount(signal, sourceTab,
         expectedStoreOwner("愿望单"), storePageOptions("wishlist"))) : null;
     const familyScope = mode === "ask" && chatScope.usesFamilyLibrary;
@@ -2444,7 +2461,8 @@
     else if (webApproval) chat.bindStoreOwner?.(webApproval.steamId);
     if (libraryApproval) chat.bindStoreOwner?.(libraryApproval.steamId, false, false, false, true);
     if (licenseApproval) chat.bindStoreOwner?.(licenseApproval.steamId, false, true);
-    if (wishlistApproval) chat.bindStoreOwner?.(wishlistApproval, false, false, true);
+    if (wishlistClient) bindNativeOwner(wishlistClient.steamId);
+    else if (wishlistApproval) chat.bindStoreOwner?.(wishlistApproval, false, false, true);
     if (chatScope?.usesSteam) chat.account.approval = { frame: await approvalFrame(), epoch: steamAccountEpoch() };
     const items = chatScope ? approvalWriteItems(chatScope, chat) : [];
     if (chatScope?.writes.has(selectedProvider) && !chatScope.writes.get(selectedProvider).size)
@@ -2501,6 +2519,7 @@
       const tool = Object.values(root.STAI.ACCOUNT_TOOLS).find(item => item.id === toolId);
       if (toolId === ids.wishlist || toolId === ids.wishlist_game) return {
         sourceTab, expectedSteamId: wishlistApproval ?? expectedStoreOwner("愿望单"), bindStoreOwner: chat.bindStoreOwner,
+        nativeApproval: wishlistClient, bindNativeOwner,
         ...storeOptions, ...(storeOptions && { bindWishlistRead }),
       };
       if (!tool?.writes) {
@@ -4425,6 +4444,7 @@
     readNativeSession,
     nativeFamilyReader,
     captureNativeAccount,
+    nativeWishlistQuery,
     runAccountChatTool,
     clientStoreReadKind,
     continueStoreRead,
