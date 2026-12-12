@@ -13243,6 +13243,33 @@
   "ai_chat_client_store_login": {
     "message": "Steam 用戶端已登入。請在用戶端內開啟帳戶頁面，登入 Steam 商店網頁後再試一次。"
   },
+  "ai_chat_login_client": {
+    "message": "請登入 Steam 用戶端後再試一次。"
+  },
+  "ai_chat_login_app": {
+    "message": "開啟商品頁"
+  },
+  "ai_chat_login_cart": {
+    "message": "開啟購物車"
+  },
+  "ai_chat_login_wallet": {
+    "message": "開啟錢包兌換頁"
+  },
+  "ai_chat_login_cards": {
+    "message": "開啟徽章頁"
+  },
+  "ai_chat_login_community": {
+    "message": "核對 Steam 社群登入"
+  },
+  "ai_chat_login_verify": {
+    "message": "繼續核對"
+  },
+  "ai_chat_login_cards_help": {
+    "message": "請在 Steam 社群徽章頁登入目前用戶端帳號，再繼續查詢卡片進度。"
+  },
+  "ai_chat_login_prepare": {
+    "message": "請在官方頁面確認目前帳號已登入，再繼續核對。如需變更，仍須另外確認。"
+  },
   "ai_chat_store_login_title": {
     "message": "允許開啟 Steam 商店？"
   },

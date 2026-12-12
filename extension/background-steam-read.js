@@ -257,11 +257,12 @@
   }
 
   const hasClass = (node, name) => (node.attribs?.class || "").split(/\s+/).includes(name);
-  function* elements(node) {
+  function* elements(node, scripts = false) {
     for (const child of node.children || []) {
+      if (scripts && child.type === "script") yield child;
       if (child.type !== "tag") continue;
       yield child;
-      yield* elements(child);
+      yield* elements(child, scripts);
     }
   }
   function find(node, match) {
@@ -286,11 +287,13 @@
     }
     if (url === steamStore.accountLicenses && response.status === 401)
       throw fault("STEAM_LOGIN_REQUIRED", "请在 Steam 商店网页登录后重试");
+    if (allowProfileRedirect && response.status === 401)
+      throw fault("STEAM_LOGIN_REQUIRED", "请在 Steam 社区徽章页登录后重试");
     if (!response.ok) throw fault("STEAM_PAGE_HTTP_FAILED", `Steam 页面请求失败（HTTP ${response.status}）`, { status: response.status });
     const final = new URL(response.url);
     if (final.origin !== expected.origin) throw invalid("Steam 页面返回了意外的来源");
     if (/^\/login(?:\/|$)/.test(final.pathname)) throw fault("STEAM_LOGIN_REQUIRED", "请登录 Steam 后重试");
-    const requestedProfile = allowProfileRedirect && (/^\/id\/[^/]+\/badges\/$/.test(final.pathname) ||
+    const requestedProfile = allowProfileRedirect && (/^\/id\/[^/]+\/badges\/?$/.test(final.pathname) ||
       final.pathname === `/profiles/${steamId}/badges/`);
     if (!requestedProfile && final.pathname !== expected.pathname) throw invalid("Steam 返回了意外的页面");
     if (allowProfileRedirect && Number(final.searchParams.get("p") ?? 1) !== Number(expected.searchParams.get("p")))
@@ -318,12 +321,18 @@
     };
   }
 
-  async function cards(steamId, number, signal) {
+  async function cards(steamId, number, signal, native = false) {
     const url = steamCommunity.badges(steamId, number);
     const { document, final } = await html(url, signal, { allowProfileRedirect: true, steamId });
     const items = [];
-    let rows = 0, nextPage = null;
-    for (const node of elements(document)) {
+    let rows = 0, nextPage = null, communityOwner;
+    for (const node of elements(document, native)) {
+      // Steam 社区允许匿名查看公开徽章。页面中的登录账号与档案地址是两个不同的身份。
+      if (node.type === "script") {
+        const identity = content(node).match(/\bg_steamID\s*=\s*(?:"(\d{17})"|false\b)/);
+        if (identity) communityOwner = identity[1] ?? null;
+        continue;
+      }
       if (hasClass(node, "badge_row")) {
         rows++;
         const item = cardRow(node, final);
@@ -335,6 +344,9 @@
         if (link.origin === final.origin && link.pathname === final.pathname && next === number + 1) nextPage = next;
       }
     }
+    if (native && communityOwner === undefined) throw fault("STEAM_CARDS_UNAVAILABLE", "无法核实 Steam 社区徽章页的登录账号");
+    if (native && communityOwner !== steamId)
+      throw fault("STEAM_LOGIN_REQUIRED", "请在 Steam 社区徽章页登录当前客户端账号后重试");
     if (!rows) throw fault("STEAM_CARDS_UNAVAILABLE", "Steam 未返回可核实的徽章页卡牌数据");
     const read = items.some(row => row.collected !== null || row.remainingDrops !== null);
     return { ...info("Steam 社区徽章页", url), status: read ? "ok" : "unavailable", page: number, nextPage, items };
@@ -432,14 +444,16 @@
     if (kind === "licenses") error.licenseUrl = steamStore.accountLicenses;
     else error.familyUrl = steamStore.familyManagement();
     if (client && ["STEAM_LOGIN_REQUIRED", "FAMILY_LOGIN_REQUIRED"].includes(error.code))
-      return fault("STEAM_LOGIN_REQUIRED", "Steam 客户端已登录，商店网页会话需要登录。请在客户端内打开对应账户页面后重试。", {
+      return fault("STEAM_LOGIN_REQUIRED", kind === "licenses" ? "Steam 客户端已登录，请在客户端内打开商店的许可证页面，确认登录后重试。"
+        : "Steam 客户端已登录，请在客户端内打开商店的家庭管理页面，确认登录后重试。", {
         cause: error, clientStoreLogin: true, ...(kind === "licenses" ? { licenseUrl: error.licenseUrl } : { familyUrl: error.familyUrl }),
       });
     return error;
   }
 
   async function withLicenseSession(options, signal, consume) {
-    const { webApproval, sourceTab, expectedSteamId, existingOnly, preferTarget } = options;
+    const { webApproval, sourceTab, expectedSteamId, preferTarget } = options;
+    const existingOnly = options.existingOnly || !!options.client;
     const expected = webApproval?.steamId ?? expectedSteamId;
     const incognito = sourceTab?.incognito === true;
     if (webApproval?.licenseIncognito !== undefined && webApproval.licenseIncognito !== incognito) throw changed();
@@ -448,11 +462,13 @@
       return consume(binding, read, requestPage);
     };
     const fromPage = async owner => {
+      let preparing = true;
       try {
         return await root.STBackgroundFamilyStore.withPage(null, TIMEOUT_MS, signal, async requestPage => {
           const { binding, read } = await bindPageAccount(sourceTab, owner, signal, requestPage);
+          preparing = false;
           return finish(binding, read, requestPage);
-        }, sourceTab, steamStore.accountLicenses, { existingOnly, preferTarget });
+        }, sourceTab, steamStore.accountLicenses, { existingOnly, preferTarget, preparing: options.client ? () => preparing : undefined });
       } catch (error) {
         if (error.code === "FAMILY_RESPONSE_INVALID") throw fault("AI_TOOL_RESPONSE_INVALID", "Steam 许可证会话或页面响应格式异常", { cause: error });
         if (error.code === "FAMILY_HTTP_FAILED") throw fault("STEAM_PAGE_HTTP_FAILED", error.message, { status: error.status, cause: error });
@@ -468,7 +484,7 @@
       catch (error) {
         if (!["FAMILY_STORE_PAGE_REQUIRED", "FAMILY_LOGIN_REQUIRED", "STEAM_LOGIN_REQUIRED"].includes(error.code)) throw error;
       }
-    } else if (options.client || webApproval?.licensePage || sourceTab?.url?.startsWith(steamStore.origin + "/"))
+    } else if (webApproval?.licensePage || sourceTab?.url?.startsWith(steamStore.origin + "/"))
       return fromPage(expected);
 
     const read = (timeoutMs, active) => root.STBackgroundSteamAccount.readSession(timeoutMs, active, { backgroundOnly: true });
@@ -500,7 +516,7 @@
     }
   }
 
-  async function badges(steamId, args, credential, signal, own) {
+  async function badges(steamId, args, credential, signal) {
     const data = (await api(steamApi.playerBadges(steamId), credential, signal))?.response;
     if (!Array.isArray(data?.badges) || data.badges.some(row => !nonnegative(row?.badgeid) || !nonnegative(row.level)))
       throw invalid("Steam 未返回有效的徽章列表");
@@ -513,15 +529,24 @@
         ...(nonnegative(xp) && { xp }), ...(nonnegative(completion_time) && { completedAt: completion_time }),
         ...(nonnegative(border_color) && { borderColor: border_color }),
       })) };
-    if (own) {
-      try { result.cards = await cards(steamId, args.cardPage ?? 1, signal); }
-      catch (error) {
-        if (!["STEAM_CARDS_UNAVAILABLE", "STEAM_LOGIN_REQUIRED"].includes(error.code)) throw error;
-        result.cards = { status: "unavailable", code: error.code, reason: error.message };
-        log().warn("steam-cards-unavailable", "Steam 徽章已读取，卡牌进度暂不可用", { error });
-      }
-    } else result.cards = { status: "current_account_only" };
     return result;
+  }
+
+  async function cardProgress(steamId, number, signal, native = false) {
+    try {
+      if (native) return await root.STNetworkRequest.run(TIMEOUT_MS, active => cards(steamId, number, active, true), signal);
+      return await cards(steamId, number, signal);
+    }
+    catch (error) {
+      signal?.throwIfAborted();
+      const connectionFailed = native && (error.name === "TimeoutError" ||
+        ["STEAM_PAGE_HTTP_FAILED", "NETWORK_REQUEST_FAILED"].includes(error.code));
+      if (!connectionFailed && !["STEAM_CARDS_UNAVAILABLE", "STEAM_LOGIN_REQUIRED"].includes(error.code)) throw error;
+      log().warn("steam-cards-unavailable", "Steam 徽章已读取，卡牌进度暂不可用", { error });
+      return { status: "unavailable", code: error.code ?? "STEAM_CARDS_UNAVAILABLE", reason: error.message,
+        ...(Number.isInteger(error.status) && { httpStatus: error.status }),
+        ...(native && { url: steamCommunity.badges(steamId, number) }) };
+    }
   }
 
   async function licenses(binding, args, signal, read, requestPage) {
@@ -661,7 +686,8 @@
       if (tool?.steamWeb !== kind) throw new TypeError("Steam 查询工具未登记");
       const library = kind === "library_web" ? root.STWorkflowFields.query.validate(kind, args) : null;
       if (!library) argumentsFor(tool, args);
-      return await root.STNetworkRequest.run(TIMEOUT_MS, async active => {
+      let cardBinding;
+      const data = await root.STNetworkRequest.run(TIMEOUT_MS, async active => {
         const credential = ["licenses", "family_library"].includes(kind) ? null : await key();
         if (kind === "friend_library") return friendLibrary(args.steamId, args, credential, active);
         if (kind === "friend_achievements") return friendAchievements(args.steamId, args, credential, active);
@@ -691,13 +717,32 @@
           bindStoreOwner?.(steamId, false, false, false, !!library);
         }
         if (args.steamId && args.steamId !== steamId) throw fault("CHAT_TOOL_INVALID", "只能读取当前 Steam 账号的卡牌进度");
-        const result = kind === "badges" ? await badges(steamId, args, credential, active, own)
+        const result = kind === "badges" ? await badges(steamId, args, credential, active)
           : library ? await ownLibrary(steamId, args, library, credential, active)
           : kind === "profile" ? await profile(steamId, credential, active) : await friends(steamId, args, credential, active);
+        if (kind === "badges") {
+          if (native) cardBinding = binding;
+          else result.cards = own ? await cardProgress(steamId, args.cardPage ?? 1, active) : { status: "current_account_only" };
+        }
         if (native) await root.STBackgroundAutomation.captureNativeAccount(active, steamId, binding);
         else if (own) await confirmOwner(steamId, snapshot, active);
         return result;
       }, signal);
+      if (cardBinding) {
+        // 社区会话与 API 独立。等待用户登录时不占用网络请求，也不重发已经完成的徽章和等级查询。
+        const { steamId } = cardBinding, number = args.cardPage ?? 1;
+        const verify = () => root.STBackgroundAutomation.captureNativeAccount(signal, steamId, cardBinding);
+        const read = () => cardProgress(steamId, number, signal, true);
+        data.cards = await read();
+        while (data.cards.code === "STEAM_LOGIN_REQUIRED" && args.cardPage !== undefined && options.confirmCommunityLogin) {
+          await verify();
+          await options.confirmCommunityLogin(steamId, number);
+          await verify();
+          data.cards = await read();
+        }
+        await verify();
+      }
+      return data;
     } catch (error) {
       signal?.throwIfAborted();
       if (error.code !== "CHAT_TOOL_INVALID") log().error("steam-account-query-failed", "Steam 账号查询失败", { error, phase: kind });

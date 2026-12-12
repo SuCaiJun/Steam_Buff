@@ -13243,6 +13243,33 @@
   "ai_chat_client_store_login": {
     "message": "Steam 客户端已登录，请在客户端内打开账户页面，完成商店网页登录后重试。"
   },
+  "ai_chat_login_client": {
+    "message": "请在 Steam 客户端登录后重试。"
+  },
+  "ai_chat_login_app": {
+    "message": "打开商品页"
+  },
+  "ai_chat_login_cart": {
+    "message": "打开购物车"
+  },
+  "ai_chat_login_wallet": {
+    "message": "打开钱包兑换页"
+  },
+  "ai_chat_login_cards": {
+    "message": "打开徽章页"
+  },
+  "ai_chat_login_community": {
+    "message": "核对 Steam 社区登录"
+  },
+  "ai_chat_login_verify": {
+    "message": "继续核验"
+  },
+  "ai_chat_login_cards_help": {
+    "message": "请在 Steam 社区徽章页登录当前客户端账号，再继续查询卡牌进度。"
+  },
+  "ai_chat_login_prepare": {
+    "message": "请在官方页面确认当前账号登录后继续核验。涉及变更时仍需单独确认。"
+  },
   "ai_chat_store_login_title": {
     "message": "允许打开 Steam 商店？"
   },

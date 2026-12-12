@@ -42,6 +42,7 @@
     const code = error?.name === "AbortError" ? "CHAT_STOPPED" : promptCode || error?.code || "CHAT_FAILED";
     const parameter = code === "PROMPT_VALUE_UNAVAILABLE" && typeof error.parameter === "string" ? error.parameter.slice(0, 160)
       : code === "HTTP_STATUS_ERROR" && Number.isInteger(error.status) ? error.status
+      : code === "STEAM_LOGIN_REQUIRED" && error.nativeLogin ? "client"
       : code === "STEAM_LOGIN_REQUIRED" && error.clientStoreLogin ? "client-store" : undefined;
     const detail = root.STLoggerSchema.redactText(error?.message ?? String(error));
     const familyUrl = error?.familyUrl;
@@ -1424,9 +1425,10 @@
             reason: detailText(turn, error.message) };
             const storeUrl = error.wishlistUrl ?? error.cartUrl ?? error.licenseUrl ?? error.familyUrl;
             if (error.clientStoreLogin) value.clientStoreLogin = true;
+            if (error.nativeLogin) value.nativeLogin = true;
             if (storeUrl) Object.assign(value, { source: error.familyUrl ? "Steam 家庭库" : "Steam 商店", url: storeUrl });
             if (["STEAM_CART_READ_HTTP", "FAMILY_HTTP_FAILED"].includes(error.code) && Number.isInteger(error.status)) value.httpStatus = error.status;
-            if (["STEAM_CART_READ_RESULT", "FAMILY_SERVICE_FAILED"].includes(error.code) && Number.isInteger(error.steamResult)) value.steamResult = error.steamResult;
+            if (["STEAM_CART_READ_RESULT", "FAMILY_SERVICE_FAILED", "STEAM_WISHLIST_READ_FAILED"].includes(error.code) && Number.isInteger(error.steamResult)) value.steamResult = error.steamResult;
           }
         }
         if (value?.declined) declined.set(key, value);
@@ -1478,7 +1480,8 @@
         if (source?.url && !sources.has(source.url)) sources.set(source.url, source);
         const failed = value?.status === "failed"
           || value?.status === "partial" && (system || provider === wishlist_change || root.STAI.storeTool(provider)?.commerce === "write");
-        const errorParameter = value?.code === "STEAM_LOGIN_REQUIRED" && value.clientStoreLogin ? "client-store"
+        const errorParameter = value?.code === "STEAM_LOGIN_REQUIRED" && value.nativeLogin ? "client"
+          : value?.code === "STEAM_LOGIN_REQUIRED" && value.clientStoreLogin ? "client-store"
           : value?.code === "STEAM_CART_READ_HTTP" ? value.httpStatus
           : value?.code === "STEAM_CART_READ_RESULT" ? value.steamResult : undefined;
         if ((failed || value?.declined) && !current.error) current.error = { phase: current.phase, code: value.code,
@@ -1486,7 +1489,7 @@
         const step = { ...tool, state: failed ? "failed" : value?.declined ? "blocked" : "done",
           ...(source && { source }), ...(value?.code && { errorCode: value.code }),
            ...(failed && typeof value.reason === "string" && { errorDetail: detailText(turn, value.reason) }),
-          ...((errorParameter === "client-store" || Number.isInteger(errorParameter)) && { errorParameter }), facts: toolFacts(provider ?? id, value, queryResult) };
+          ...(errorParameter !== undefined && { errorParameter }), facts: toolFacts(provider ?? id, value, queryResult) };
         if (transientStoreSearch) remember({ ...step, source: undefined, errorDetail: undefined, facts: { ...step.facts, term: undefined } });
         else remember(step);
         const response = queryResult ? queryToolMessage(queryResult, call.id, messages, toolSize)

@@ -13243,6 +13243,33 @@
   "ai_chat_client_store_login": {
     "message": "You’re signed in to the Steam client. Open the account page in Steam, sign in to the Store, then try again."
   },
+  "ai_chat_login_client": {
+    "message": "Sign in to the Steam client and try again."
+  },
+  "ai_chat_login_app": {
+    "message": "Open store page"
+  },
+  "ai_chat_login_cart": {
+    "message": "Open cart"
+  },
+  "ai_chat_login_wallet": {
+    "message": "Open wallet redemption"
+  },
+  "ai_chat_login_cards": {
+    "message": "Open badges"
+  },
+  "ai_chat_login_community": {
+    "message": "Verify Steam Community sign-in"
+  },
+  "ai_chat_login_verify": {
+    "message": "Continue verification"
+  },
+  "ai_chat_login_cards_help": {
+    "message": "Sign in to Steam Community on the badges page using your current Steam client account, then resume the card progress query."
+  },
+  "ai_chat_login_prepare": {
+    "message": "Check that you’re signed in to the same account on the official page, then continue. Any changes still require separate confirmation."
+  },
   "ai_chat_store_login_title": {
     "message": "Open the Steam Store?"
   },

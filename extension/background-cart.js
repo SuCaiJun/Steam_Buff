@@ -369,10 +369,15 @@
       read: () => call("get"), assertCurrent: check => call(null, check) };
   }
 
-  async function withToolCart(execScript, { expectedSteamId, sourceTab }, signal, readOnly, consume, { handoff = false } = {}) {
+  async function withToolCart(execScript, approval, signal, readOnly, consume, { handoff = false } = {}) {
+    const prepare = (enter, options) => prepareCart(execScript, approval, signal, readOnly, enter, handoff, options);
+    return approval.prepareStore ? approval.prepareStore("cart", prepare, consume) : prepare(consume);
+  }
+
+  async function prepareCart(execScript, { expectedSteamId, sourceTab }, signal, readOnly, consume, handoff, { existingOnly, preferTarget, preparing } = {}) {
     const store = globalThis.STBackgroundFamilyStore;
     try {
-      if (readOnly && !handoff) {
+      if (readOnly && !handoff && !preferTarget) {
         const session = await openForRead(execScript, expectedSteamId, signal, sourceTab).catch(error => {
           // Steam CEF 可能尚未在普通商店视图建立登录态，进入官方购物车可恢复当前会话。
           if (error.code === "STEAM_CART_STORE_PAGE_REQUIRED" ||
@@ -381,7 +386,7 @@
         });
         if (session) return await consume(session);
       }
-      const source = handoff ? await currentStoreSource(sourceTab, signal) : null;
+      const source = handoff && !preferTarget ? await currentStoreSource(sourceTab, signal) : null;
       if (source) {
         // CEF 的内置商店和独立窗口登录态可能不同，以发起页核对准备页的账号。
         ({ steamId: expectedSteamId } = await openVerifiedStore(execScript, source, expectedSteamId, signal));
@@ -389,7 +394,8 @@
       return await store.withCartPage(12_000, signal, async (target, retainPage) => {
         const session = await openVerifiedStore(execScript, { id: target.tabId }, expectedSteamId, signal, true, readOnly);
         return consume(session, retainPage);
-      }, sourceTab, { requireWindow: handoff });
+      // 结账交接需要可聚焦的独立窗口。用户明确访问后才允许按原流程准备该窗口。
+      }, sourceTab, { requireWindow: handoff, existingOnly: existingOnly && !(handoff && preferTarget), preparing });
     } catch (error) {
       signal.throwIfAborted();
       if (error.code === "STEAM_CART_PAGE_REQUIRED") error.aiToolFailure = true;

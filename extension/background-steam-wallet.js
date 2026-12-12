@@ -193,10 +193,15 @@
     return { ...injection.result, documentId: injection.documentId };
   }
 
-  async function withRedemptionPage({ expectedSteamId, sourceTab }, signal, execScript, consume) {
+  async function withRedemptionPage(approval, signal, execScript, consume) {
+    const prepare = (enter, options) => prepareRedemption(approval, signal, execScript, enter, options);
+    return approval.prepareStore ? approval.prepareStore("wallet", prepare, consume) : prepare(consume);
+  }
+
+  async function prepareRedemption({ expectedSteamId, sourceTab }, signal, execScript, consume, options) {
     let expected = { steamId: expectedSteamId };
     let excludeTabId;
-    if (Number.isInteger(sourceTab?.id) && URL.canParse(sourceTab.url) && new URL(sourceTab.url).origin === store.origin) {
+    if (!options?.preferTarget && Number.isInteger(sourceTab?.id) && URL.canParse(sourceTab.url) && new URL(sourceTab.url).origin === store.origin) {
       const source = await call(execScript, { tabId: sourceTab.id }, { operation: "source", expected }, signal);
       if (source.changed) throw changed();
       if (source.status === "identified") expected = { steamId: source.steamId, country: source.country };
@@ -205,19 +210,21 @@
         if (expectedSteamId && source.observedOwner !== expectedSteamId) throw changed();
         expected = { steamId: source.observedOwner };
         excludeTabId = sourceTab.id;
-      } else return resultFor(null, source);
+      } else if (!options?.existingOnly || source.status !== "login_required") return resultFor(null, source);
     }
     try {
       return await root.STBackgroundFamilyStore.withWalletPage(12000, signal, async ({ tabId }) => {
         const bound = await call(execScript, { tabId }, { operation: "capture", expected }, signal);
         if (bound.changed) throw changed();
         const { binding, documentId, steamId, country } = bound;
+        if (options?.existingOnly && bound.status === "login_required")
+          throw fault("STEAM_LOGIN_REQUIRED", "请在 Steam 官方钱包兑换页登录当前账号后重试");
         if (!binding) return resultFor(null, bound);
         return consume({ binding, steamId, country, target: { tabId, documentIds: [documentId] } });
-      }, sourceTab, excludeTabId);
+      }, sourceTab, excludeTabId, options);
     } catch (error) {
       signal.throwIfAborted();
-      if (error.code !== "STEAM_WALLET_PAGE_REQUIRED") throw error;
+      if (error.code !== "STEAM_WALLET_PAGE_REQUIRED" || options?.existingOnly) throw error;
       log().warn("wallet-page-unavailable", "无法准备 Steam 官方兑换页", { error });
       return resultFor(null, { status: "page_required" });
     }

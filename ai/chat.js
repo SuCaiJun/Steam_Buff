@@ -425,17 +425,26 @@
   }
 
   function showSteamStoreLogin(notice, message, sendDecision) {
-    const { accountLicenses, familyManagement, wishlistPage } = STConfig.vendors.steamStore;
-    const targets = { licenses: accountLicenses, family_library: familyManagement(), wishlist: wishlistPage };
-    const url = targets[message.storeLogin.page];
-    if (!Object.hasOwn(targets, message.storeLogin.page)) { sendDecision(false); return; }
+    const { accountLicenses, familyManagement, wishlistPage, app, cartPage, walletRedeemPage } = STConfig.vendors.steamStore;
+    const { page, appId, cardPage } = message.storeLogin, steamId = message.parameters?.steamAccountId;
+    const community = page === "cards", transaction = ["cart", "wallet", "app"].includes(page);
+    const targets = { licenses: accountLicenses, family_library: familyManagement(), wishlist: wishlistPage,
+      cart: cartPage, wallet: walletRedeemPage };
+    if (page === "app" && STAI.isToolAppId(appId)) targets.app = app(appId);
+    if (community && /^\d{17}$/.test(steamId) && Number.isSafeInteger(cardPage) && cardPage > 0)
+      targets.cards = STConfig.vendors.steamCommunity.badges(steamId, cardPage);
+    if (!Object.hasOwn(targets, page)) { sendDecision(false); return; }
+    const url = targets[page];
     const card = document.createElement("article"), header = document.createElement("header");
     const title = document.createElement("h2"), body = document.createElement("div"), description = document.createElement("div");
     const actions = document.createElement("footer"), decline = document.createElement("button"), resume = document.createElement("button");
+    const pageNames = { app: text("ai_chat_login_app", "打开商品页"), cart: text("ai_chat_login_cart", "打开购物车"),
+      wallet: text("ai_chat_login_wallet", "打开钱包兑换页"), cards: text("ai_chat_login_cards", "打开徽章页") };
     const visit = Object.assign(document.createElement("a"), {
-      href: "steam://openurl/" + url, textContent: text("ai_chat_store_login_visit", "手动访问"),
+      href: "steam://openurl/" + url, textContent: pageNames[page] ?? text("ai_chat_store_login_visit", "手动访问"),
     });
-    const waiting = text("ai_chat_store_login_waiting", "等待 Steam 商店登录");
+    const waiting = community ? text("ai_chat_login_community", "核对 Steam 社区登录")
+      : text("ai_chat_store_login_waiting", "等待 Steam 商店登录");
     let visited = message.storeLogin.resumed === true;
     card.className = "chat-tool-approval";
     card.dataset.kind = "steam-read";
@@ -450,12 +459,14 @@
     decline.type = resume.type = "button";
     decline.textContent = text("ai_chat_approval_reject", "拒绝");
     decline.setAttribute("aria-keyshortcuts", "Escape");
-    resume.textContent = text("ai_chat_store_login_continue", "继续查询");
+    resume.textContent = transaction ? text("ai_chat_login_verify", "继续核验") : text("ai_chat_store_login_continue", "继续查询");
     resume.className = "chat-approval-allow";
     visit.className = "chat-approval-visit";
     function renderState(retry = false) {
-      title.textContent = visited ? waiting : text("ai_chat_store_login_title", "允许打开 Steam 商店？");
-      description.textContent = retry ? text("ai_chat_store_login_unconfirmed", "还未确认 Steam 商店登录。请在 Steam 完成登录后再继续查询。")
+      title.textContent = visited || community ? waiting : text("ai_chat_store_login_title", "允许打开 Steam 商店？");
+      description.textContent = community ? text("ai_chat_login_cards_help", "请在 Steam 社区徽章页登录当前客户端账号，再继续查询卡牌进度。")
+        : transaction ? text("ai_chat_login_prepare", "请在官方页面确认当前账号登录后继续核验。涉及变更时仍需单独确认。")
+        : retry ? text("ai_chat_store_login_unconfirmed", "还未确认 Steam 商店登录。请在 Steam 完成登录后再继续查询。")
         : visited ? text("ai_chat_store_login_return", "在 Steam 确认已登录后，返回这里继续查询。")
           : text("ai_chat_store_login_description", "「$tool$」需要确认 Steam 商店网页登录。将在 Steam 客户端内打开对应页面。",
             { tool: message.toolName ?? toolName(message.toolId) });
@@ -880,7 +891,8 @@
       : sourceLink({ url }, label);
   }
 
-  function toolRecoveryLink({ errorCode: code, source, facts }) {
+  function toolRecoveryLink({ errorCode: code, errorParameter, source, facts }) {
+    if (code === "STEAM_LOGIN_REQUIRED" && errorParameter === "client") return null;
     const { origin, cartPage, app, familyManagement, walletRedeemPage, accountLicenses, wishlistPage } = STConfig.vendors.steamStore;
     let product;
     if (facts?.license && (facts.license.nativeRequired || ["STEAM_LICENSE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED", "STEAM_LICENSE_READ_FAILED"].includes(code)) &&
@@ -1932,6 +1944,8 @@
   }
 
   function failureText(code, parameter, detail) {
+    if (code === "STEAM_LOGIN_REQUIRED" && parameter === "client")
+      return text("ai_chat_login_client", "请在 Steam 客户端登录后重试。");
     if (code === "STEAM_LOGIN_REQUIRED" && parameter === "client-store")
       return text("ai_chat_client_store_login", "Steam 客户端已登录，请在客户端内打开账户页面，完成商店网页登录后重试。");
     const captions = {

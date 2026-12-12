@@ -13243,6 +13243,33 @@
   "ai_chat_client_store_login": {
     "message": "Steam クライアントにはログイン済みです。クライアント内でアカウントページを開き、ストアにログインしてから再試行してください。"
   },
+  "ai_chat_login_client": {
+    "message": "Steam クライアントにログインしてから、もう一度お試しください。"
+  },
+  "ai_chat_login_app": {
+    "message": "ストアページを開く"
+  },
+  "ai_chat_login_cart": {
+    "message": "カートを開く"
+  },
+  "ai_chat_login_wallet": {
+    "message": "ウォレットコードの登録ページを開く"
+  },
+  "ai_chat_login_cards": {
+    "message": "バッジページを開く"
+  },
+  "ai_chat_login_community": {
+    "message": "Steam コミュニティのログインを確認"
+  },
+  "ai_chat_login_verify": {
+    "message": "確認を続ける"
+  },
+  "ai_chat_login_cards_help": {
+    "message": "Steam コミュニティのバッジページでクライアントと同じアカウントにログインしてから、カードの進捗を再確認してください。"
+  },
+  "ai_chat_login_prepare": {
+    "message": "公式ページで同じアカウントにログインしていることを確認してから続けてください。変更には別途確認が必要です。"
+  },
   "ai_chat_store_login_title": {
     "message": "Steam ストアを開きますか？"
   },

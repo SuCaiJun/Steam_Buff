@@ -555,19 +555,26 @@
 
   async function freeTool(tool, args, signal, approval, execScript) {
     const appId = licenseAppId(args);
+    const prepare = (enter, options) => prepareLicense(appId, signal, approval, execScript, enter, options);
+    const consume = async session => {
+      approval.bindStoreOwner?.(session.steamId, false, true);
+      await authorizeRead("license", session, approval, signal, appId);
+      const preview = await inspectLicense(session, appId, args.packageId, signal, execScript);
+      if (tool.kind === "free_eligibility" || preview.eligibility !== "claimable") return preview;
+      return claimLicense(session, preview, approval, signal, execScript);
+    };
+    return approval.prepareStore ? approval.prepareStore("app", prepare, consume, appId) : prepare(consume);
+  }
+
+  async function prepareLicense(appId, signal, approval, execScript, enter, options) {
     let ready = false;
     try {
       return await root.STBackgroundFamilyStore.withAppPage(appId, 12_000, signal, async target => {
         ready = true;
         const { steamId, country, binding, documentId } = await licensePage(execScript, target,
           { appId, expected: { steamId: approval.expectedSteamId } }, signal);
-        const session = { steamId, country, binding, target: { tabId: target.tabId, documentIds: [documentId] } };
-        approval.bindStoreOwner?.(steamId, false, true);
-        await authorizeRead("license", session, approval, signal, appId);
-        const preview = await inspectLicense(session, appId, args.packageId, signal, execScript);
-        if (tool.kind === "free_eligibility" || preview.eligibility !== "claimable") return preview;
-        return claimLicense(session, preview, approval, signal, execScript);
-      }, approval.sourceTab, { exact: true });
+        return enter({ steamId, country, binding, target: { tabId: target.tabId, documentIds: [documentId] } });
+      }, approval.sourceTab, { exact: true, ...options });
     } catch (cause) {
       signal.throwIfAborted();
       if (ready) throw cause;

@@ -215,12 +215,16 @@
 
     async function verifiedAccount() {
       if (!current()) throw rejected("ACCOUNT_CHANGED");
-      const page = await fetch(familyUrl, { ...init, redirect: "manual" });
-      if (!page.ok || !page.headers.get("Content-Type")?.startsWith("text/html"))
+      const page = await fetch(familyUrl, { ...init, mode: "same-origin", redirect: "follow" });
+      if (page.status === 401 || page.redirected && /^\/login(?:\/|$)/.test(new URL(page.url).pathname))
         throw rejected("STEAM_WISHLIST_SESSION_REQUIRED", page.status);
+      if (!page.ok || page.redirected || !page.headers.get("Content-Type")?.startsWith("text/html"))
+        throw rejected("STEAM_WISHLIST_READ_FAILED", page.status);
       const config = new DOMParser().parseFromString(await page.text(), "text/html").getElementById("application_config");
-      const activeSteamId = JSON.parse(config?.getAttribute("data-userinfo") ?? "{}").steamid;
-      if (activeSteamId !== steamId || !current()) throw rejected(activeSteamId ? "ACCOUNT_CHANGED" : "STEAM_WISHLIST_SESSION_REQUIRED");
+      const user = JSON.parse(config?.getAttribute("data-userinfo") ?? "{}");
+      if (user?.logged_in === false) throw rejected("STEAM_WISHLIST_SESSION_REQUIRED");
+      if (!user?.steamid) throw rejected("STEAM_WISHLIST_READ_FAILED");
+      if (user.steamid !== steamId || !current()) throw rejected("ACCOUNT_CHANGED");
     }
 
     async function readMembership() {
@@ -302,7 +306,7 @@
         appIds, expected, proofId, ...(action && { desired: action === "add" }),
         ...(submit && { changeUrl: steamStore.wishlistChange[action] }) }] });
     if (!injection?.documentId || !injection.result)
-      throw failure(submit ? "STEAM_WISHLIST_UNCONFIRMED" : "STEAM_WISHLIST_SESSION_REQUIRED");
+      throw failure(submit ? "STEAM_WISHLIST_UNCONFIRMED" : "STEAM_WISHLIST_READ_FAILED");
     return { ...injection.result, documentId: injection.documentId };
   }
 
@@ -311,24 +315,31 @@
     if (!approval) throw failure("STEAM_WISHLIST_CONFIRMATION_REQUIRED");
     signal.throwIfAborted();
     const ids = [...new Set(appIds)];
+    const prepare = (enter, options) => prepareChange(ids[0], signal, approval, enter, options);
+    const consume = (source, before) => writeOnPage(source, before, ids, operation, signal, approval);
+    return approval.prepareStore ? approval.prepareStore("app", prepare, consume, ids[0]) : prepare(consume);
+  }
+
+  async function prepareChange(appId, signal, approval, enter, options) {
     try {
-      return await root.STBackgroundFamilyStore.withAppPage(ids[0], timeout, signal,
-        target => writeOnPage(target, ids, operation, signal, approval), approval.sourceTab);
+      return await root.STBackgroundFamilyStore.withAppPage(appId, timeout, signal, async target => {
+        const before = await request(target, null, signal, { expected: approval.expectedSteamId });
+        signal.throwIfAborted();
+        if (before.code) {
+          const error = failure(before.code, { status: before.httpStatus,
+            ...(before.code === "STEAM_WISHLIST_SESSION_REQUIRED" && { wishlistUrl: steamStore.app(appId) }) });
+          log().warn("steam-wishlist-read-failed", error.message, { error });
+          throw error;
+        }
+        return enter(target, before);
+      }, approval.sourceTab, options);
     } catch (cause) {
       if (cause.code !== "FAMILY_STORE_PAGE_UNAVAILABLE") throw cause;
-      throw failure("STEAM_WISHLIST_STORE_REQUIRED", { cause, wishlistUrl: steamStore.app(ids[0]) });
+      throw failure("STEAM_WISHLIST_STORE_REQUIRED", { cause, wishlistUrl: steamStore.app(appId) });
     }
   }
 
-  async function writeOnPage(source, ids, operation, signal, approval) {
-    const before = await request(source, null, signal, { expected: approval.expectedSteamId });
-    signal.throwIfAborted();
-    if (before.code) {
-      const error = failure(before.code, { status: before.httpStatus,
-        ...(before.code === "STEAM_WISHLIST_SESSION_REQUIRED" && { wishlistUrl: steamStore.app(ids[0]) }) });
-      log().warn("steam-wishlist-read-failed", error.message, { error });
-      throw error;
-    }
+  async function writeOnPage(source, before, ids, operation, signal, approval) {
     approval.bindStoreOwner?.(before.steamId, false, false, true);
     const desired = operation === "add";
     const items = ids.map(appId => ({ appId, wishlistAction: operation, status: "proposed" }));
