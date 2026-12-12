@@ -3324,11 +3324,11 @@
     if (results[0]?.result !== true) throw new Error("自动化只接受真实 SharedJSContext 数据入口");
   }
 
-  async function automationNative(frame, action, value = {}, signal) {
+  async function automationNative(frame, action, value = {}, signal, timeoutMs) {
     const send = requestSignal => {
       requestSignal?.throwIfAborted();
       const request = { type: "STEAM_AUTOMATION_NATIVE", rid: `automation-command-${crypto.randomUUID()}`,
-        ...(frame.connectionId && { connectionId: frame.connectionId }) };
+        ...(frame.connectionId && { connectionId: frame.connectionId }), ...(timeoutMs !== undefined && { timeoutMs }) };
       const target = { frameId: frame.frameId };
       return new Promise((resolve, reject) => {
         let pending = true;
@@ -3360,7 +3360,7 @@
     };
     const preflight = action === "configuration" || action === "account-query" && ["owner", "runtime-environment"].includes(value.action);
     try {
-      return await (preflight ? globalThis.STNetworkRequest.run(10_000, send, signal) : send(signal));
+      return await (preflight ? globalThis.STNetworkRequest.run(timeoutMs ?? 10_000, send, signal) : send(signal));
     } catch (error) {
       if (error.code === "STEAM_NATIVE_DISCONNECTED") await globalThis.STBackgroundAutomation.invalidateNativeFrame(frame);
       if (preflight && error.name === "TimeoutError" && !signal?.aborted)
@@ -3386,7 +3386,8 @@
         throw Object.assign(new Error("Steam 客户端账号已切换"), { code: "ACCOUNT_CHANGED" });
       return result;
     }
-    if (action !== "account-save-sort" && action !== "account-add-collections") return automationNative(frame, action, value, permission?.signal);
+    if (action !== "account-save-sort" && action !== "account-add-collections")
+      return automationNative(frame, action, value, permission?.signal, permission?.timeoutMs);
     if (!permission) throw new Error("Steam 写入缺少已确认的操作授权");
     const ticket = crypto.randomUUID();
     const remaining = new Set(action === "account-save-sort" ? [value.name] : value.ids);
@@ -3522,14 +3523,14 @@
     if (!globalThis.STMessageCenter.READ_ACTIONS.includes(request.action)) throw new Error("消息中心操作无效");
     if (request.withUnread !== undefined && typeof request.withUnread !== "boolean") throw new TypeError("消息快照参数无效");
     if (request.expectedSteamAccountId !== undefined && request.expectedSteamAccountId !== null && (typeof request.expectedSteamAccountId !== "string" || !/^\d{17}$/.test(request.expectedSteamAccountId))) throw new TypeError("消息账号前置条件无效");
-    const binding = await globalThis.STBackgroundSteamAccount.identity({ message: true });
+    const binding = await globalThis.STBackgroundSteamAccount.identity({ host: true });
     if (request.expectedSteamAccountId !== undefined && request.expectedSteamAccountId !== binding.steamAccountId) throw new Error("Steam 账号已变化，请重新打开消息中心");
     if (!globalThis.STBackgroundSteamAccount.current(binding)) throw new Error("Steam 账号已变化，请重新打开消息中心");
     const previewOnly = request.action === "summary" && request.withUnread === true;
     let value = await globalThis.STBackgroundMessages.execute(previewOnly ? { action: "list", filter: "unread" } : request, binding.steamAccountId);
     // 业务动作或终止等待可能跨越异步执行；向原窗口返回前复核账号
     if (["act", "delete", "delete-all"].includes(request.action)) {
-      const latest = await globalThis.STBackgroundSteamAccount.identity({ message: true });
+      const latest = await globalThis.STBackgroundSteamAccount.identity({ host: true });
       if (latest.steamAccountId !== binding.steamAccountId || !globalThis.STBackgroundSteamAccount.current(binding))
         throw new Error("Steam 账号已变化，请重新打开消息中心");
     }
@@ -4590,8 +4591,7 @@
       void aiChat({ ...input, [AI_PREPARED]: true }, {}, resolve).catch(reject);
     }),
     aiTool: (id, args, signal, options) => globalThis.STBackgroundAiChat.execute(aiTools, id, args, signal, options),
-    taskContext: async (required) => {
-      const binding = await globalThis.STBackgroundSteamAccount.identity();
+    taskContext: async (required, binding) => {
       const fields = { logged_in: !!binding.steamAccountId };
       if (binding.steamAccountId && required.includes("has_family")) {
         const model = globalThis.STFamilyLibrary,
@@ -4604,6 +4604,8 @@
         if (record.unavailable) fields.has_family = false;
         else if (record.cache) fields.has_family = true;
       }
+      if (!globalThis.STBackgroundSteamAccount.current(binding))
+        throw Object.assign(new Error("Steam 账号已切换"), { code: "ACCOUNT_CHANGED" });
       return { fields, labels: {} };
     },
     showNotification: async (id) => {
@@ -4613,9 +4615,9 @@
       if (!frame) throw new Error("Steam 消息中心入口已关闭");
       return automationNative(frame, "show-notification", { id });
     },
-    family: (job, node, commit, signal) =>
+    family: (job, node, commit, signal, nativeRequest) =>
       globalThis.STBackgroundFamily.refresh({
-        expectedOwner: job.owner || null, requestTimeoutSeconds: node.requestTimeoutSeconds, commit, signal,
+        expectedOwner: job.owner || null, requestTimeoutSeconds: node.requestTimeoutSeconds, commit, signal, nativeRequest,
       }),
   });
   globalThis.addEventListener("error", event => globalThis.STLoggerFactory.reportError(event.error || event.message, {

@@ -366,7 +366,7 @@
   async function captureAccount(signal, expectedSteamId, family = false, sourceTab, { existingOnly, preferTarget } = {}) {
     try {
       if (family || sourceTab?.incognito) {
-        const client = family ? await storeClient({ sourceTab, expectedSteamId }, signal) : null;
+        const client = family ? await storeClient({ sourceTab, expectedSteamId }, signal, true) : null;
         if (client) return { steamId: client.owner, client };
         return await withFamilySession({ sourceTab, expectedSteamId, existingOnly, preferTarget }, signal, binding => binding);
       }
@@ -409,13 +409,15 @@
     if (!same) throw changed();
   }
 
-  async function storeClient({ sourceTab, expectedSteamId, webApproval }, signal) {
+  async function storeClient({ sourceTab, expectedSteamId, webApproval }, signal, family = false) {
     if (webApproval?.steamId && expectedSteamId && webApproval.steamId !== expectedSteamId) throw changed();
     if (sourceTab?.incognito || !root.STClientEnvironment.isSteamClientRuntime()) {
       if (webApproval?.client) throw changed();
       return null;
     }
     const client = await root.STBackgroundAutomation.captureStoreClient(signal, webApproval?.client);
+    if (!client && family && (!webApproval || webApproval.client))
+      throw fault("STEAM_CLIENT_REQUIRED", "Steam 客户端数据入口尚未就绪，请等待游戏库加载");
     const expected = webApproval?.steamId ?? expectedSteamId;
     if (client && expected && client.owner !== expected) throw changed();
     return client;
@@ -612,8 +614,10 @@
   }
 
   async function readStore(kind, args, signal, options) {
-    const client = await storeClient(options, signal);
+    const client = await storeClient(options, signal, kind === "family_library");
     const expectedSteamId = client?.owner ?? options.expectedSteamId;
+    // 已绑定网页的旧审批仍按原页面验证，不能换用客户端账号
+    const nativeFamily = kind === "family_library" && client && (!options.webApproval || options.webApproval.client);
     let result;
     try {
       if (kind === "licenses") {
@@ -621,26 +625,26 @@
           options.bindStoreOwner?.(binding.steamId, false, true);
           return licenses(binding, args, signal, read, requestPage);
         });
+      } else if (nativeFamily) {
+        options.bindStoreOwner?.(client.owner, true);
+        result = familyLibrary(client.owner, args, await root.STBackgroundFamily.query(client.owner, signal, null, client));
       } else {
-        // 老商店审批仍遵循原来的账号快照，原生审批才可直接读取本账号的有效缓存
-        const nativeApproval = client && (!options.webApproval || options.webApproval.client);
-        const cached = nativeApproval && await root.STBackgroundFamily.currentCache(client.owner, signal);
-        if (cached) {
-          options.bindStoreOwner?.(client.owner, true);
-          result = familyLibrary(client.owner, args, cached);
-        } else {
-          result = await withFamilySession({ ...options, expectedSteamId, webApproval: nativeApproval ? undefined : options.webApproval }, signal, async (binding, request, read) => {
-            const { steamId, snapshot, privateBinding } = binding;
-            options.bindStoreOwner?.(steamId, true);
-            const cache = await root.STBackgroundFamily.query(steamId, signal, request);
-            if (privateBinding) requireSameStoreSession(binding, await bindPrivateStore(signal, steamId, read));
-            else await confirmOwner(steamId, snapshot, signal, read);
-            return familyLibrary(steamId, args, cache);
-          });
-        }
+        result = await withFamilySession({ ...options, expectedSteamId }, signal, async (binding, request, read) => {
+          const { steamId, snapshot, privateBinding } = binding;
+          options.bindStoreOwner?.(steamId, true);
+          const cache = await root.STBackgroundFamily.query(steamId, signal, request);
+          if (privateBinding) requireSameStoreSession(binding, await bindPrivateStore(signal, steamId, read));
+          else await confirmOwner(steamId, snapshot, signal, read);
+          return familyLibrary(steamId, args, cache);
+        });
       }
     } catch (error) {
       signal.throwIfAborted();
+      if (nativeFamily) {
+        if (error.familyResult || error.accountUnavailable || error.actionResult || error.code === "ACCOUNT_CHANGED")
+          error.aiToolFailure = true;
+        throw error;
+      }
       throw storeReadError(error, kind, client);
     }
     if (client) await root.STBackgroundAutomation.captureStoreClient(signal, client);

@@ -23,7 +23,8 @@
     else if (error.name === "SyntaxError") error.familyResult = "FAMILY_RESPONSE_INVALID";
     else if (Number.isInteger(error.status)) error.familyResult = "FAMILY_HTTP_FAILED";
     else if (["FAMILY_NETWORK_FAILED", "FAMILY_GROUP_MISSING", "FAMILY_LOGIN_REQUIRED", "FAMILY_RESPONSE_INVALID",
-      "FAMILY_STORE_PAGE_UNAVAILABLE", "FAMILY_SERVICE_FAILED"].includes(error.code))
+      "FAMILY_STORE_PAGE_UNAVAILABLE", "FAMILY_SERVICE_FAILED", "STEAM_OFFLINE", "STEAM_NATIVE_DISCONNECTED",
+      "STEAM_NATIVE_TIMEOUT", "STEAM_CLIENT_REQUIRED", "STEAM_LOGIN_REQUIRED", "STEAM_DATA_UNAVAILABLE"].includes(error.code))
       error.familyResult = error.code;
     error.familyRetryable = error.familyResult === "FAMILY_NETWORK_FAILED" || error.name === "TimeoutError" ||
       error.status === 429 || (Number.isInteger(error.status) && error.status >= 500);
@@ -44,16 +45,20 @@
     catch (error) { throw Object.assign(new Error("家庭库结果保存失败", { cause: error }), { familyResult: "FAMILY_SAVE_FAILED" }); }
   }
   /** 只执行一次读取与账号缓存保存；首尾会话核验后交由 commit(write, owner) 最终校验，调用方负责重试与反馈 */
-  function refresh({ expectedOwner = null, requestTimeoutSeconds = null, commit = null, signal = null, source = null, storeRequest = null } = {}) {
+  function refresh({ expectedOwner = null, requestTimeoutSeconds = null, commit = null, signal = null, source = null, storeRequest = null, nativeRequest = null } = {}) {
     if (expectedOwner !== null) model.accountId(expectedOwner);
     if (requestTimeoutSeconds !== null && (!Number.isSafeInteger(requestTimeoutSeconds) || requestTimeoutSeconds < 1 || requestTimeoutSeconds > 3600))
       throw new TypeError("家庭库请求超时无效");
     if (commit !== null && typeof commit !== "function") throw new TypeError("家庭库提交校验无效");
     const timeoutMs = requestTimeoutSeconds === null ? 12000 : requestTimeoutSeconds * 1000;
     const loginTimeout = requestTimeoutSeconds === null ? 6000 : timeoutMs;
+    // 两种宿主共用首尾核验、protobuf 解析和账号缓存，客户端不需要商店文档
     const load = async request => {
       const readSession = async () => {
-        try { return await request(familyManagement(), null, loginTimeout, signal); }
+        try {
+          if (nativeRequest) return await root.STNetworkRequest.run(loginTimeout, active => nativeRequest.session(active, loginTimeout), signal);
+          return await request(familyManagement(), null, loginTimeout, signal);
+        }
         catch (error) {
           operationError(error);
           if (error.familyResult && error.code !== "ACCOUNT_CHANGED") error.familyUnconfirmed = true;
@@ -61,7 +66,10 @@
         }
       };
       const api = async (method, input) => {
-        try { return await request(familyBrowser[method], btoa(String.fromCharCode(...input)), timeoutMs, signal); }
+        try {
+          if (nativeRequest) return await root.STNetworkRequest.run(timeoutMs, active => nativeRequest.request(method, input, active, timeoutMs), signal);
+          return await request(familyBrowser[method], btoa(String.fromCharCode(...input)), timeoutMs, signal);
+        }
         catch (error) { throw operationError(error); }
       };
       const login = await readSession();
@@ -98,7 +106,7 @@
       await writeCache({ cache, unavailable: false });
       return cache;
     };
-    const result = storeRequest ? load(storeRequest) : root.STBackgroundFamilyStore.withPage(source, timeoutMs, signal, load);
+    const result = nativeRequest || storeRequest ? load(storeRequest) : root.STBackgroundFamilyStore.withPage(source, timeoutMs, signal, load);
     return result.catch(error => { throw operationError(error); });
   }
   function manualRefresh(expectedOwner, source) {
@@ -123,8 +131,11 @@
         Object.values(cache.appsById).every(app => Object.hasOwn(app, "name"))) return cache;
     return null;
   }
-  async function query(expectedOwner, signal, storeRequest) {
-    return await currentCache(expectedOwner, signal) ?? refresh({ expectedOwner, signal, storeRequest });
+  async function query(expectedOwner, signal, storeRequest, client) {
+    const cached = await currentCache(expectedOwner, signal);
+    if (cached) return cached;
+    const nativeRequest = client ? root.STBackgroundAutomation.nativeFamilyReader(expectedOwner, client) : null;
+    return refresh({ expectedOwner, signal, storeRequest, nativeRequest });
   }
   root.STBackgroundFamily = Object.freeze({ refresh, execute, query, currentCache, errorMessage });
 })(globalThis);

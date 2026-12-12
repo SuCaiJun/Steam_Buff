@@ -28,6 +28,56 @@
     if (owner() !== expected) throw unset("Steam 客户端账号已切换", "ACCOUNT_CHANGED");
   }
 
+  const familyMethods = Object.freeze({
+    group: "FamilyGroups.GetFamilyGroupForUser#1",
+    apps: "FamilyGroups.GetSharedLibraryApps#1",
+    names: "Player.GetPlayerLinkDetails#1",
+  });
+
+  // Steam 服务传输负责设置消息类型和目标。三个固定的服务名都只需单字节长度
+  class FamilyRequest {
+    constructor(input) { this.input = input; }
+    GetEMsg() { return this.type; }
+    SetEMsg(type) { this.type = type; }
+    Hdr() { return this; }
+    set_target_job_name(name) { this.name = name; }
+    Serialize() {
+      // CMsgProtoBufHeader 的第 12 字段是 target_job_name，包头为小端消息类型及头长度
+      const name = new TextEncoder().encode(this.name);
+      const header = [(12 << 3) | 2, name.length, ...name];
+      const bytes = new Uint8Array(8 + header.length + this.input.length);
+      const view = new DataView(bytes.buffer);
+      view.setUint32(0, this.type | 0x80000000, true);
+      view.setUint32(4, header.length, true);
+      bytes.set(header, 8);
+      bytes.set(this.input, 8 + header.length);
+      return bytes;
+    }
+  }
+  class FamilyResponse {
+    static deserializeBinaryFromReader(message, reader) {
+      // 此时 Steam 已解析消息头。只把正文交给后台既有的家庭库解码器
+      message.bytes = reader.getBuffer().subarray(reader.getCursor());
+      return message;
+    }
+  }
+
+  async function family({ method, input }, steamId, signal) {
+    if (typeof method !== "string" || !Object.hasOwn(familyMethods, method) || !Array.isArray(input) ||
+        !input.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) throw new TypeError("家庭库读取参数无效");
+    if (window.App?.BIsOfflineMode()) throw unset("Steam 客户端处于离线模式，无法刷新家庭库", "STEAM_OFFLINE");
+    const transport = window.appStore.m_cm.GetServiceTransport?.();
+    if (typeof transport?.SendMsg !== "function") throw unset("Steam 客户端家庭库服务尚未就绪", "FAMILY_SERVICE_FAILED");
+    const reply = await transport.SendMsg(familyMethods[method], new FamilyRequest(input), FamilyResponse);
+    signal?.throwIfAborted();
+    selectedOwner(steamId);
+    if (!reply.BSuccess()) return { steamResult: reply.GetEResult() };
+    const bytes = reply.Body().bytes;
+    let body = "";
+    for (let i = 0; i < bytes.length; i += 8192) body += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return { data: btoa(body) };
+  }
+
   function row(app, nameOf) {
     const fields = api.nameFilterMetadata;
     const lastPlayed = fields.readField(app, "date_last_played");
@@ -171,6 +221,7 @@
       }
     }
     selectedOwner(steamId);
+    if (action === "family") return family(args, steamId, signal);
     if (action === "filter-options") return filterOptions(args.fields);
     if (action === "library") return library(args, steamId, readers, signal);
     if (action === "wishlist") return wishlist(steamId, signal);

@@ -32,7 +32,8 @@
     resetReason = null,
     accountBinding = null,
     accountCleanup = null,
-    messageAwaitingConnection = false,
+    awaitingNativeConnection = false,
+    scheduleAwaitingIdentity = false,
     reconcileRequested = false,
     pumping = null,
     pumpRequested = false,
@@ -140,15 +141,15 @@
       throw new Error("无法确认当前 Steam 账号，请先登录 Steam 后重试");
     return value;
   }
-  async function identity(options) {
-    const binding = await taskIdentity(options);
+  async function identity() {
+    const binding = await taskIdentity();
     requiredOwner(binding.steamAccountId);
     if (!root.STBackgroundSteamAccount.current(binding)) throw new Error("Steam 账号已改变");
     return binding.steamAccountId;
   }
   // 账号清理只由自动化自己的入口发起，身份读取器不会反向调度自动化
-  async function taskIdentity(options) {
-    const binding = await root.STBackgroundSteamAccount.identity(options);
+  async function taskIdentity() {
+    const binding = await root.STBackgroundSteamAccount.identity({ host: true });
     return acceptIdentity(binding);
   }
   async function acceptIdentity(binding) {
@@ -188,9 +189,12 @@
     }
     const node = nodeOf(execution(job)), accountNotice = node?.action === "notify" && node.scope === "account";
     const requiresIdentity = accountNotice || ["ai-call", "tool-call"].includes(node?.action) || flow.effects[node?.action] && node.action !== "family-refresh";
-    if (requiresIdentity && !job.owner) throw Object.assign(new Error("暂时无法确认工作流的 Steam 账号"), { code: "ACCOUNT_UNCONFIRMED" });
+    // 无归属的定时记录对设备可见，不能在中途登录后把私人家庭库写入其中
+    const nativeFamily = ["family-refresh", "steam-family-library"].includes(node?.action) && root.STClientEnvironment.isSteamClientRuntime();
+    if (!job.owner && (requiresIdentity || nativeFamily))
+      throw Object.assign(new Error("暂时无法确认工作流的 Steam 账号"), { code: "ACCOUNT_UNCONFIRMED" });
     if (job.owner) {
-      const binding = verifiedBinding ?? await taskIdentity({ message: accountNotice });
+      const binding = verifiedBinding ?? await taskIdentity();
       if (!root.STBackgroundSteamAccount.current(binding) || !sameJobEpoch(job, binding) ||
         binding.steamAccountId !== null && binding.steamAccountId !== job.owner) throw Object.assign(new Error("Steam 账号已切换"), { code: "ACCOUNT_CHANGED" });
       // 本地数据不访问账号资源；家庭库指令自行核验首尾会话，不再借定时任务类型绕过检查。
@@ -750,11 +754,17 @@
         value = await steamOperation(started, node, { beforeWrite, plan, signal });
       } else if (node.action === "family-refresh") {
         const binding = await taskIdentity();
+        if (binding.native && !binding.steamAccountId)
+          throw actionError(binding.accountError || "请先登录 Steam 客户端", binding.accountErrorCode || "STEAM_LOGIN_REQUIRED");
+        const nativeRequest = binding.native ? nativeFamilyReader(binding.steamAccountId) : null;
         value = await services.family(started, node, (write, owner) => configExclusive(async () => {
           await guard(started);
+          if (nativeRequest) await nativeRequest.verify();
+          if (binding.native && !root.STBackgroundSteamAccount.current(binding))
+            throw actionError("Steam 客户端账号已变化，未保存家庭库", "ACCOUNT_CHANGED");
           if (!root.STBackgroundSteamAccount.accountCurrent(binding, owner)) throw Object.assign(new Error("Steam 账号已切换"), { code: "ACCOUNT_CHANGED" });
           return write();
-        }), controller.signal);
+        }), controller.signal, nativeRequest);
       } else if (node.action.startsWith("steam-set-") || ["steam-save-translations", "steam-add-collections"].includes(node.action))
         value = await configExclusive(() => steamOperation(started, node, { beforeWrite, signal }));
       else value = await steamOperation(started, node, { beforeWrite, signal });
@@ -1194,10 +1204,10 @@
       return store.change(job.id, current => current.finalized || nodeOf(execution(current))?.id !== node.id ? null : pushFrame(current, child));
     } finally { if (requests.get(job.id) === controller) requests.delete(job.id); }
   }
-  async function runtimeSteamSession(client, signal, sourceTab, checkFrame) {
+  async function runtimeSteamSession(client, signal, sourceTab, checkFrame, timeoutMs) {
     try {
       if (!client) return { store: await root.STBackgroundSteamRead.captureAccount(signal, undefined, false, sourceTab), loggedIn: true };
-      const state = await services.nativeFrameCommand("account-query", { action: "runtime-environment" }, { signal, checkFrame });
+      const state = await services.nativeFrameCommand("account-query", { action: "runtime-environment" }, { signal, checkFrame, timeoutMs });
       const error = state.loggedIn === true ? null : state.loggedIn === false
         ? actionError("请先登录 Steam 客户端", "STEAM_LOGIN_REQUIRED")
         : actionError("Steam 客户端账号状态尚未就绪", "STEAM_DATA_UNAVAILABLE");
@@ -1212,15 +1222,15 @@
     }
   }
 
-  /** 从已登记的 SharedJSContext 读取当前通知所属账号，拒绝旧连接的迟到回复 */
-  async function readNativeMessageSession() {
+  /** 仅从已登记的 SharedJSContext 读取当前账号，拒绝旧连接的迟到回复 */
+  async function readNativeSession(timeoutMs, signal) {
     let frame;
-    const session = await runtimeSteamSession(true, undefined, undefined, current => { frame = current; });
-    messageAwaitingConnection = ["STEAM_CLIENT_REQUIRED", "STEAM_NATIVE_DISCONNECTED"].includes(session.error?.code);
+    const session = await runtimeSteamSession(true, signal, undefined, current => { frame = current; }, timeoutMs);
+    awaitingNativeConnection = ["STEAM_CLIENT_REQUIRED", "STEAM_NATIVE_DISCONNECTED"].includes(session.error?.code);
     if (session.error) throw Object.assign(session.error, { accountUnavailable: true });
     if (!frame || !sameApprovalFrame(frame, await approvalFrame()))
       throw Object.assign(new Error("Steam 数据连接已变化，请重试"), { code: "ACCOUNT_CHANGED" });
-    return { accountSteamId: root.STFamilyLibrary.accountId(session.steamId) };
+    return { accountSteamId: root.STFamilyLibrary.accountId(session.steamId), frame, offline: session.offline };
   }
 
   /** 输出只含状态，已经核对的账号留在本次运行中供审批和查询复核 */
@@ -1890,6 +1900,47 @@
   const sameApprovalFrame = (left, right) => left === right || !!left && !!right &&
     ["tabId", "frameId", "documentId", "connectionId"].every(key => left[key] === right[key]);
   const steamAccountEpoch = () => root.STBackgroundSteamAccount.snapshot().accountEpoch;
+  const nativeAccountEpoch = () => {
+    const binding = root.STBackgroundSteamAccount.snapshot({ host: true });
+    return binding.native ? binding.accountEpoch : undefined;
+  };
+
+  /** 一次家庭库读取绑定同一原生连接和账号代次。只传递家庭库协议的请求体与响应体 */
+  function nativeFamilyReader(owner, approved) {
+    const epoch = approved?.nativeEpoch ?? nativeAccountEpoch();
+    let frame = approved?.frame;
+    const check = current => {
+      if (!current || !sameApprovalFrame(frame, current) || epoch !== nativeAccountEpoch() ||
+          approved && approved.epoch !== steamAccountEpoch())
+        throw actionError("Steam 客户端连接或账号已变化，请重新读取家庭库", "ACCOUNT_CHANGED");
+    };
+    const verify = async () => check(await approvalFrame());
+    return {
+      verify,
+      async session(signal, timeoutMs) {
+        const session = await readNativeSession(timeoutMs, signal);
+        frame ??= session.frame;
+        check(session.frame);
+        if (session.accountSteamId !== owner)
+          throw actionError("Steam 客户端账号已切换，未读取家庭库", "ACCOUNT_CHANGED");
+        if (session.offline === true)
+          throw actionError("Steam 客户端处于离线模式，无法刷新家庭库", "STEAM_OFFLINE");
+        return session;
+      },
+      async request(method, input, signal, timeoutMs) {
+        const reply = await services.nativeFrameCommand("account-query", {
+          action: "family", steamId: owner, args: { method, input },
+        }, { signal, checkFrame: check, timeoutMs });
+        await verify();
+        signal.throwIfAborted();
+        if (Number.isInteger(reply?.steamResult))
+          throw Object.assign(actionError("Steam 家庭库请求失败（EResult " + reply.steamResult + "）", "FAMILY_SERVICE_FAILED"),
+            { steamResult: reply.steamResult });
+        if (typeof reply?.data !== "string") throw actionError("Steam 家庭库返回格式无效", "FAMILY_RESPONSE_INVALID");
+        return Uint8Array.from(atob(reply.data), char => char.charCodeAt(0));
+      },
+    };
+  }
 
   async function readChatSteamOwner(frame, epoch, signal, checkFrame) {
     const check = current => {
@@ -1912,8 +1963,8 @@
   /** 商店只读工具在 CEF 核对当前原生账号，审批后的读取沿用同一窗口与账号代次 */
   async function captureStoreClient(signal, previous) {
     const frame = await approvalFrame(), accounts = root.STBackgroundSteamAccount;
-    const snapshot = accounts.snapshot(), epoch = snapshot.accountEpoch;
-    if (previous && !sameApprovalFrame(previous.frame, frame)) throw approvalStale();
+    const snapshot = accounts.snapshot(), epoch = snapshot.accountEpoch, nativeEpoch = nativeAccountEpoch();
+    if (previous && (!sameApprovalFrame(previous.frame, frame) || previous.nativeEpoch !== nativeEpoch)) throw approvalStale();
     if (previous && previous.epoch !== epoch) {
       // 首次读取 B 的商店页会把此前记住的 A 更新为 B；此后每次切号都应使旧审批失效。
       if (previous.storeAligned !== false || epoch !== previous.epoch + 1 || !accounts.accountCurrent(snapshot, previous.owner))
@@ -1921,8 +1972,9 @@
     }
     if (!frame) return null;
     const owner = await readChatSteamOwner(frame, epoch, signal);
+    if (nativeEpoch !== nativeAccountEpoch()) throw approvalStale();
     if (previous && previous.owner !== owner) throw actionError("Steam 客户端账号已切换", "ACCOUNT_CHANGED");
-    return { frame, epoch, owner, storeAligned: accounts.accountCurrent(snapshot, owner) };
+    return { frame, epoch, nativeEpoch, owner, storeAligned: accounts.accountCurrent(snapshot, owner) };
   }
 
   async function bindChatSteamOwner(chat, signal) {
@@ -2767,7 +2819,7 @@
     const before = await store.get(jobId);
     if (!before || before.owner !== owner || before.definition !== model.VERSION) throw new Error("当前账号不能处理此任务或任务已失效");
     if (expectedStep !== null && before.step !== expectedStep) throw new Error("该消息对应的指令已处理");
-    const binding = await taskIdentity({ message: true });
+    const binding = await taskIdentity();
     if (binding.steamAccountId === null) throw Object.assign(new Error("暂时无法确认 Steam 账号"), { code: "ACCOUNT_UNCONFIRMED" });
     try { guardFrames(await guard(before, binding), before); }
     catch (error) {
@@ -2841,7 +2893,7 @@
       return value;
     }
     const accounts = root.STBackgroundSteamAccount;
-    binding ??= await accounts.identity();
+    binding ??= await accounts.identity({ host: true });
     signal?.throwIfAborted();
     requiredOwner(binding.steamAccountId);
     if (approvedOwner && binding.steamAccountId !== approvedOwner) throw approvalStale();
@@ -2891,7 +2943,7 @@
     const ensureAccount = () => {
       if (binding && !accounts.current(binding)) throw Object.assign(new Error("Steam 账号已切换，试运行已停止"), { code: "ACCOUNT_CHANGED" });
     };
-    const verifyAccount = async () => { if (binding) { await accounts.identity(); ensureAccount(); } };
+    const verifyAccount = async () => { if (binding) { await accounts.identity({ host: true }); ensureAccount(); } };
     const writes = previewHttpWrites(request.confirmNetwork === true, ensureAccount);
     const failure = error => previewError(error, error.nodeId || nodeId);
     const recordError = error => entries.push({ at: Date.now(), level: "error", ...failure(error) });
@@ -2946,7 +2998,7 @@
               } else {
                 flush();
                 if (previewSteamRead(node)) {
-                  const actual = await accounts.identity();
+                  const actual = await accounts.identity({ host: true });
                   binding ??= actual;
                   check(); ensureAccount();
                   value = await readPreviewSteam(node, state, binding, { signal });
@@ -3894,7 +3946,7 @@
               if (current.finalized || current.status !== "waiting-delay" || current.deadline > Date.now()) return null;
               current.status = "queued"; current.deadline = 0; return current;
             });
-          } else await decide(job.id, "timeout", await identity({ message: true }), job.step);
+          } else await decide(job.id, "timeout", await identity(), job.step);
         } catch (error) {
           const current = await store.get(job.id);
           if (current.status === job.status && current.step === job.step && !current.finalized)
@@ -3962,8 +4014,8 @@
         await changeNativeFrame(() => frame);
         accountBinding = null;
         // 未读预取可能早于原生握手。只在确实缺少连接时通知消息中心重新读取
-        if (messageAwaitingConnection) {
-          messageAwaitingConnection = false;
+        if (awaitingNativeConnection) {
+          awaitingNativeConnection = false;
           await root.STBackgroundSteamAccount.signalIdentityChange();
         }
         if (configured !== false) requestReconcile();
@@ -4142,7 +4194,7 @@
       const game = workflow.inputParameters ? (hasFilterAppId ? { appid: request.filterAppId } : null) : inputs.game;
       const ctx = fields.length && game?.appid ? await context(game.appid, fields) : { game: game || null, fields: {}, labels: {} };
       if (workflow.inputParameters && fields.length && !ctx.game && fields.every(field => ["logged_in", "has_family"].includes(field)))
-        Object.assign(ctx, await services.taskContext(fields));
+        Object.assign(ctx, await services.taskContext(fields, binding));
       if (!await model.matchAsync(trigger.conditions, ctx, regex)) return { matched: false };
       const job = await enqueue(trigger, { id: "manual:" + crypto.randomUUID(), type: "manual", at: Date.now() }, ctx, owner, bundle, { checkRevision: true, binding, inputs });
       return { matched: !!job, id: job?.id };
@@ -4222,11 +4274,15 @@
     initializeWorkflow();
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !Object.hasOwn(changes, root.STMessageCenter.IDENTITY_KEY)) return;
-      const binding = root.STBackgroundSteamAccount.snapshot();
+      const binding = root.STBackgroundSteamAccount.snapshot({ host: true });
       if (binding.steamAccountId === null) return;
       void startup.then(async configured => {
         if (configured === false) return;
         await acceptIdentity(binding);
+        if (scheduleAwaitingIdentity && binding.native && root.STBackgroundSteamAccount.current(binding)) {
+          scheduleAwaitingIdentity = false;
+          requestReconcile();
+        }
         await arm();
       }).catch(error =>
         log.error("automation-account-cleanup-failed", "账号变化后的自动化任务清理失败", { error }));
@@ -4281,10 +4337,18 @@
   }
   async function reconcileSchedules() {
     scheduleDeadline = null;
+    scheduleAwaitingIdentity = false;
     const bundle = await root.STSettings.storage.getWorkflow();
     if (!bundle.triggers.some(trigger => trigger.enabled && trigger.event.type === "schedule")) return 0;
     const binding = await taskIdentity();
     if (!root.STBackgroundSteamAccount.current(binding)) return 0;
+    // 冷启动先等既有 native-connected 事件再核对到期项，避免以旧账号领取今天的计划
+    if (binding.native && ["STEAM_CLIENT_REQUIRED", "STEAM_NATIVE_DISCONNECTED"].includes(binding.accountErrorCode)) return 0;
+    // 握手已完成但原生账号尚未就绪，保留到期项。下次身份确认沿用既有的账号变化信号
+    if (binding.native && ["STEAM_DATA_UNAVAILABLE", "STEAM_NATIVE_TIMEOUT"].includes(binding.accountErrorCode)) {
+      scheduleAwaitingIdentity = true;
+      return 0;
+    }
     const owner = await root.STAutomationSchedule.scheduleOwner(binding);
     if (owner === undefined) return 0;
     const plan = await root.STAutomationSchedule.prepare(bundle, binding, owner);
@@ -4301,7 +4365,7 @@
         scheduledAt: entry.scheduledAt, unconfirmed: binding.steamAccountId === null };
       let matched = false;
       try {
-        const taskContext = fields.length ? await services.taskContext(fields) : { fields: {}, labels: {} };
+        const taskContext = fields.length ? await services.taskContext(fields, binding) : { fields: {}, labels: {} };
         matched = await model.matchAsync(entry.trigger.conditions, taskContext, regex);
       }
       catch (error) {
@@ -4336,7 +4400,8 @@
     execute,
     checkReset,
     invalidateNativeFrame,
-    readNativeMessageSession,
+    readNativeSession,
+    nativeFamilyReader,
     runAccountChatTool,
     clientStoreReadKind,
     continueStoreRead,

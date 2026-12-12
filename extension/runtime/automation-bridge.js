@@ -155,12 +155,15 @@
       respond({ success: false, error: "原生请求标识重复" });
       return false;
     }
+    // 家庭库的每次请求已由后台按指令配置计时，桥接层不能提前截断较长的等待
+    const timeout = message.action === "account-query" && ["family", "runtime-environment"].includes(message.value?.action) &&
+      Number.isSafeInteger(message.timeoutMs) ? Math.max(90000, message.timeoutMs) : 90000;
     const timer = root.setTimeout(() => {
       const pending = requests.get(message.rid);
       if (!pending) return;
       finish(message.rid, pending, { success: false, code: "STEAM_NATIVE_TIMEOUT", error: "Steam 原生操作超时，结果未确认" });
       if (message.cancellable) post({ kind: "native-cancel", rid: message.rid });
-    }, 90000);
+    }, timeout);
     requests.set(message.rid, { respond, timer });
     post({ kind: "native-command", rid: message.rid, action: message.action, value: message.value, cancellable: message.cancellable === true });
     return true;
