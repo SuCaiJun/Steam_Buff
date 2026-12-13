@@ -1,0 +1,205 @@
+﻿============================================================
+                    Steam Buff 安装说明
+============================================================
+
+感谢使用 Steam Buff！
+
+Steam Buff 是一款开源的 Steam 客户端与网页增强扩展，
+支持 Windows、macOS、Linux、Chromebook、Steam Deck、
+Google Chrome 和 Microsoft Edge。
+
+官方网站
+https://www.sucaijun.com/25.html
+
+开源项目
+https://github.com/SuCaiJun/Steam_Buff
+
+
+一、安装至 Steam 客户端（手动安装）
+------------------------------------------------------------
+
+本压缩包内的 .crx 文件为 Steam Buff 扩展安装包。
+请先将压缩包解压到桌面或其他便于查找的位置，无需双击运行。
+
+以下操作以 Windows 版 Steam 客户端为例。
+
+1. 打开 Steam 客户端，进入「商店」页面。
+
+2. 按住键盘上的 Ctrl 键，使用鼠标左键点击任意游戏链接，
+   Steam 将打开一个独立的浏览器窗口。
+
+3. 在刚打开的 Steam 窗口地址栏中输入以下地址并按回车键。
+
+   chrome://extensions/
+
+4. 打开扩展管理页面右上角的「开发者模式」。
+
+5. 将解压后的 SteamBuff_<version>.crx 文件拖入扩展管理页面，
+   根据提示确认添加扩展程序。
+
+6. 找到 Steam Buff，确认扩展开关已开启。
+
+7. 完全退出 Steam 客户端，然后重新启动。
+
+8. 按照首次使用向导完成初始设置，即可开始使用。
+
+
+二、使用官方安装器（Windows x64）
+------------------------------------------------------------
+
+如果您不熟悉手动安装操作，可以使用 Steam Buff 官方安装器。
+
+安装器下载地址
+https://github.com/SuCaiJun/extension-installer/releases/latest
+
+1. 下载并运行 EXE 安装程序。
+
+2. 选择「Steam 客户端」，点击「下一步」。
+
+3. 退出正在运行的游戏，点击「开始安装」。
+
+4. 等待安装器完成扩展安装并重新启动 Steam。
+
+5. 在自动打开的扩展管理页面中，找到 Steam Buff，
+   手动开启扩展开关。
+
+6. 等待安装器确认扩展已启用，完成安装。
+
+安装器会联网获取扩展程序，无需手动选择本压缩包中的 CRX 文件。
+如需安装本压缩包对应的指定版本，请使用第一种安装方式。
+
+
+三、安装至 Google Chrome 或 Microsoft Edge
+------------------------------------------------------------
+
+Google Chrome 浏览器
+
+https://chromewebstore.google.com/detail/steam-buff/ekaicaobihplkkhhkcpommlnijmkinjm
+
+打开以上链接，点击「添加至 Chrome」，
+根据提示确认添加扩展程序。
+
+
+Microsoft Edge 浏览器
+
+https://microsoftedge.microsoft.com/addons/detail/pimeldjpjjcnbdkljfimlbandbahpgjn
+
+打开以上链接，点击「获取」，根据提示确认添加扩展。
+
+
+如果无法访问扩展商店，Windows x64 用户也可以使用官方安装器，
+选择「浏览器扩展」，按照安装向导完成操作。
+
+Steam 客户端与浏览器需要分别安装和启用。
+
+
+四、如何启用 Steam Buff
+------------------------------------------------------------
+
+如果已经安装 Steam Buff，但扩展处于停用状态，
+请按照以下方式重新启用。
+
+【Steam 客户端】
+
+1. 进入 Steam 商店页面。
+2. 按住 Ctrl 键，鼠标左键点击任意游戏链接。
+3. 在弹出窗口的地址栏中输入 chrome://extensions/ 并按回车键。
+4. 找到 Steam Buff，开启扩展开关。
+5. 重新启动 Steam 客户端。
+
+
+【Google Chrome】
+
+在浏览器地址栏中输入以下地址并按回车键。
+
+chrome://extensions/
+
+找到 Steam Buff，开启扩展开关。
+
+
+【Microsoft Edge】
+
+在浏览器地址栏中输入以下地址并按回车键。
+
+edge://extensions/
+
+找到 Steam Buff，开启扩展开关。
+如果弹出权限确认提示，请点击「打开扩展」。
+
+
+五、如何打开设置中心
+------------------------------------------------------------
+
+安装并启用扩展后，首次使用请按照引导完成初始设置。
+
+【Steam 客户端】
+
+点击客户端左上角的「Steam」菜单，
+选择「Steam Buff 设置中心」。
+
+【Google Chrome / Microsoft Edge】
+
+点击浏览器工具栏中的扩展程序图标，选择「Steam Buff」。
+
+您可以在设置中心管理各项功能、调整使用偏好、
+配置第三方服务以及备份和恢复数据。
+
+
+六、常见问题
+------------------------------------------------------------
+
+1. 双击 CRX 文件无法安装？
+
+   CRX 是扩展程序安装包。请按照第一部分的说明，
+   将文件拖入 Steam 客户端的扩展管理页面。
+
+
+2. 安装后 Steam 客户端没有变化？
+
+   请确认 Steam Buff 已启用，并完全退出 Steam 后重新启动。
+   仅关闭 Steam 主窗口可能仍会保留后台进程。
+
+
+3. 更新后扩展突然失效？
+
+   扩展更新涉及新增权限时，可能需要重新确认权限。
+   请进入扩展管理页面，检查并重新启用 Steam Buff。
+
+
+4. 浏览器已经安装，为什么 Steam 客户端无法使用？
+
+   Steam 客户端和浏览器使用各自的扩展管理环境，
+   请分别完成安装并确认启用状态。
+
+
+5. 安装器显示「已注册」，为什么仍然无法使用？
+
+   请启动或重新启动对应的浏览器，进入扩展管理页面，
+   确认 Steam Buff 已载入并启用。
+
+
+============================================================
+                        帮助与反馈
+============================================================
+
+官方网站
+https://www.sucaijun.com/25.html
+
+使用教程
+https://www.sucaijun.com/guide/steam-buff-guide
+
+版本下载
+https://github.com/SuCaiJun/Steam_Buff/releases
+
+问题反馈
+https://github.com/SuCaiJun/Steam_Buff/issues
+
+官方 QQ 交流群
+https://www.sucaijun.com/user/qqbot
+
+提交问题时，请提供扩展版本、操作系统、Steam 或浏览器
+版本、问题描述及相关截图，以便开发者排查。
+
+
+                         Steam Buff
+                     www.sucaijun.com

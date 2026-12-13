@@ -87,6 +87,15 @@ $buildRoot = Join-Path $OutputDirectory "build"
 $sourceRoot = Join-Path $buildRoot "extension"
 Copy-ExtensionTree $root $sourceRoot
 
+# 只替换构建副本中的版本号，CRX、源码包和发布包共用同一份说明
+$guidePath = Join-Path $sourceRoot "docs/安装说明.txt"
+Ensure-File $guidePath "安装说明"
+$guideText = Get-Content -LiteralPath $guidePath -Raw -Encoding utf8
+if ([string]::IsNullOrWhiteSpace($guideText)) {
+  throw "安装说明为空：$guidePath"
+}
+Set-Content -LiteralPath $guidePath -Value $guideText.Replace("<version>", $Version) -Encoding utf8BOM -NoNewline
+
 $sourceName = "SteamBuff_${Version}_SourceCode.zip"
 $releaseName = "SteamBuff_${Version}_Release.zip"
 $sourceZipPath = Join-Path $OutputDirectory $sourceName
@@ -117,7 +126,7 @@ if ($LASTEXITCODE -ne 0) {
 Ensure-File $packedCrxPath "打包后的 CRX"
 $releaseCrxPath = Join-Path $buildRoot "SteamBuff_${Version}.crx"
 Move-Item -LiteralPath $packedCrxPath -Destination $releaseCrxPath -Force
-Compress-Archive -LiteralPath $releaseCrxPath -DestinationPath $releaseZipPath -Force
+Compress-Archive -LiteralPath $releaseCrxPath, $guidePath -DestinationPath $releaseZipPath -Force
 
 Write-Output "已生成：$sourceZipPath"
 Write-Output "已生成：$releaseZipPath"
