@@ -66,10 +66,15 @@
     return { cache: old?.accountSteamId === owner ? normalizeCache(old) : null,
       refreshState: old?.accountSteamId === owner ? refreshState(data[LEGACY_STATE]) : { skippedAt: 0 } };
   }
-  function documentAccount(doc) {
+  /** 读取商店页面提供的用户配置。仅已有客户端身份时允许页面不提供配置节点 */
+  function documentUser(doc, optional = false) {
     const node = doc.getElementById("application_config");
+    if (!node && optional) return undefined;
     if (!node) throw new Error("Steam 页面配置节点缺失");
-    return accountId(json(node.getAttribute("data-userinfo")).steamid);
+    return json(node.getAttribute("data-userinfo"));
+  }
+  function documentAccount(doc) {
+    return accountId(documentUser(doc).steamid);
   }
   function json(value) {
     try { return JSON.parse(value); }
@@ -120,5 +125,5 @@
   /** 共享只读契约与解析；网络、凭据、写缓存只由后台服务持有，旧 v1 缓存仅在归属一致时迁读 */
   root.STFamilyLibrary = Object.freeze({ PREFIX, LEGACY_CACHE, LEGACY_STATE, INTERVALS, SETTINGS_KEYS, hasReleasedSchedule, releasedSettings, ROUTE: "FAMILY_LIBRARY", ALARM: "steam-buff-family-library",
     RETRY_DELAY, RETRY_LIMIT, accountId, settings, seconds, refreshState,
-    normalizeCache, record, documentAccount, session, userSession, build });
+    normalizeCache, record, documentUser, documentAccount, session, userSession, build });
 })(globalThis);

@@ -119,7 +119,25 @@
     manualRefreshes.set(expectedOwner, task);
     return task;
   }
+  /** 仅为客户端详情卡片核验宿主身份。变更信号只通知重新核验，不承载账号或授权 */
+  async function detailAccount(source) {
+    if (!source?.tab || source.tab.incognito || !root.STClientEnvironment.isSteamClientRuntime())
+      throw new Error("当前页面不能读取 Steam 客户端账号");
+    const accounts = root.STBackgroundSteamAccount;
+    const binding = await accounts.identity({ host: true });
+    if (!binding.native || !accounts.current(binding))
+      throw Object.assign(new Error("Steam 客户端账号已变化，请重新打开游戏详情页"), { code: "ACCOUNT_CHANGED" });
+    const identityKey = root.STMessageCenter.IDENTITY_KEY;
+    if (binding.steamAccountId !== null)
+      return { steamAccountId: model.accountId(binding.steamAccountId), identityKey };
+    // 原生桥在首次连接登记时发送已有身份信号，卡片不轮询
+    if (binding.accountErrorCode === "STEAM_CLIENT_REQUIRED")
+      return { steamAccountId: null, identityKey, awaitingConnection: true };
+    if (binding.accountErrorCode === "STEAM_LOGIN_REQUIRED") return { steamAccountId: null, identityKey };
+    throw Object.assign(new Error(binding.accountError || "无法确认 Steam 客户端账号"), { code: binding.accountErrorCode });
+  }
   async function execute(request, source) {
+    if (request.action === "detail-account") return detailAccount(source);
     const expectedOwner = model.accountId(request.expectedSteamAccountId);
     if (request.action === "refresh") return { cache: await manualRefresh(expectedOwner, source) };
     throw new TypeError("家庭库操作无效");

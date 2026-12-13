@@ -40,7 +40,7 @@
     lastRefreshAt: 0,
   };
   window.__stFamilyLibraryOwnedMarkerSession = session;
-  let refreshInFlight = null;
+  let detailBinding = null;
   let detailActive = false;
   let detailSeq = 0;
   let detailTask = null;
@@ -56,7 +56,7 @@
   const familySharingSupportState = window.__stFamilySharingSupportState || {};
   window.__stFamilySharingSupportState = familySharingSupportState;
   let detailAppId = "";
-  let familySharingResultListener = null;
+  let disposeSharingResult = null;
   let lastFamilySharingHideLogKey = "";
 
   function noTranslate(element) {
@@ -208,29 +208,33 @@
   }
 
   function removeFamilySharingResultListener() {
-    if (!familySharingResultListener) return;
-    window.removeEventListener(FAMILY_SHARING_RESULT_EVENT, familySharingResultListener);
-    familySharingResultListener = null;
+    disposeSharingResult?.();
+    disposeSharingResult = null;
   }
 
   function setupFamilySharingResultListener(appId) {
     detailAppId = String(appId || "");
-    if (familySharingResultListener) return;
-    familySharingResultListener = (event) => {
+    if (disposeSharingResult) return;
+    const listener = (event) => {
       const detail = event.detail || {};
       if (String(detail.status || "") !== "unsupported") return;
       const resultAppId = String(detail.appid || detail.appId || "");
       if (!detailActive || (resultAppId && resultAppId !== detailAppId)) return;
-      removeDetailForUnsupportedSharing(resultAppId || detailAppId, "sharing-result");
+      if (removeDetailForUnsupportedSharing(resultAppId || detailAppId, "sharing-result")) stopDetail();
     };
-    window.addEventListener(FAMILY_SHARING_RESULT_EVENT, familySharingResultListener);
-    window.STRuntime?.current?.()?.registerResource?.({
+    window.addEventListener(FAMILY_SHARING_RESULT_EVENT, listener);
+    const dispose = () => {
+      window.removeEventListener(FAMILY_SHARING_RESULT_EVENT, listener);
+      disposeSharingResult = null;
+    };
+    const resource = window.STRuntime?.current?.()?.registerResource?.({
       owner: OWNER,
       key: "family-sharing-result-listener",
       type: "listener",
       meta: { event: FAMILY_SHARING_RESULT_EVENT },
-      dispose: removeFamilySharingResultListener,
+      dispose,
     });
+    disposeSharingResult = resource ? () => resource.dispose() : dispose;
   }
 
   function cleanModules(appId) {
@@ -414,6 +418,7 @@
   }
 
   function renderCard(appId, cache) {
+    const binding = detailBinding;
     const { state, entry } = cardState(cache, appId);
     const defaultLabel = state === "empty"
       ? i18n("store.familyLibrary.scan", "扫描家庭库")
@@ -452,8 +457,10 @@
 
     container.append(title, content, actions);
     button.addEventListener("click", () => {
+      if (binding !== detailBinding || binding.refresh) return;
       refreshWithUi({
         appId,
+        binding,
         container,
         defaultLabel,
         hasPreviousData: !!cache,
@@ -462,7 +469,7 @@
         if (window.STClientEnvironment.isSteamClientPage()) void window.STFeedback.show(document.body, { title: i18n("store.familyLibrary.refreshFailureTitle", "家庭库刷新失败"), message: friendlyError(error) });
       });
     });
-    if (Date.now() - session.lastRefreshAt < 3000) {
+    if (session.lastRefreshOwner === binding.owner && Date.now() - session.lastRefreshAt < 3000) {
       setRefreshButton(button, "success", defaultLabel);
       setStatus(container, updatedAtText(cache) || i18n("store.familyLibrary.updated", "更新完成"));
     }
@@ -567,19 +574,26 @@
     }
   }
 
-  function refreshFamilyLibrary() {
-    if (refreshInFlight) return refreshInFlight;
-    const expectedSteamAccountId = window.STFamilyLibrary.documentAccount(document);
-    refreshInFlight = window.STMessageBus.send({ type: window.STFamilyLibrary.ROUTE, action: "refresh", expectedSteamAccountId }, { timeoutMs: 120000, logFailures: false }).then(response => {
+  // 卡片账号只作刷新前置条件，后台仍在发起操作的商店文档中核验实际会话
+  async function refreshFamilyLibrary(binding) {
+    api.familyLibraryCache.checkDetailPage(binding);
+    const expectedSteamAccountId = binding.owner;
+    binding.refresh = window.STMessageBus.send({ type: window.STFamilyLibrary.ROUTE, action: "refresh", expectedSteamAccountId }, { timeoutMs: 120000, logFailures: false });
+    try {
+      const response = await binding.refresh;
       if (!response?.success) {
         const error = new Error(response?.error || "家庭库刷新失败");
         error.code = response?.errorCode;
         error.name = response?.errorName || "Error";
         throw error;
       }
-      return response.value.cache;
-    }).finally(() => { refreshInFlight = null; });
-    return refreshInFlight;
+      const cache = window.STFamilyLibrary.normalizeCache(response.value.cache);
+      if (cache?.accountSteamId !== expectedSteamAccountId)
+        throw Object.assign(new Error("家庭库刷新结果与当前账号不一致"), { code: "ACCOUNT_CHANGED" });
+      return cache;
+    } finally {
+      binding.refresh = null;
+    }
   }
 
   async function showRefreshFailure(error, options) {
@@ -597,12 +611,14 @@
     const client = window.STClientEnvironment.isSteamClientPage();
     const wait = client ? { close() {} } : showBlockingWait();
     try {
-      const cache = await refreshFamilyLibrary();
-      session.lastRefreshAt = Date.now();
+      const cache = await refreshFamilyLibrary(options.binding);
       wait.close();
-      if (!detailActive || String(options.appId || "") !== detailAppId) {
+      if (!detailActive || options.binding !== detailBinding || String(options.appId || "") !== detailAppId) {
         return;
       }
+      api.familyLibraryCache.checkDetailPage(options.binding);
+      session.lastRefreshAt = Date.now();
+      session.lastRefreshOwner = options.binding.owner;
       if (detailActive && !removeDetailForUnsupportedSharing(options.appId, "refresh-success")) {
         mountCard(options.appId, cache);
       }
@@ -612,8 +628,13 @@
       );
     } catch (error) {
       wait.close();
-      if (!detailActive || String(options.appId || "") !== detailAppId) {
+      if (!detailActive || options.binding !== detailBinding || String(options.appId || "") !== detailAppId) {
         return;
+      }
+      if (error.code === "ACCOUNT_CHANGED" || (!client && error.code === "FAMILY_LOGIN_REQUIRED")) {
+        stopDetail();
+        if (!client) await showRefreshFailure(error, { hasPreviousData: false });
+        throw error;
       }
       setRefreshButton(button, "failed", options.defaultLabel || i18n("common.update", "更新"));
       if (button) button.title = friendlyError(error);
@@ -759,6 +780,7 @@
     if (!id || document.querySelector(".game_area_comingsoon")) return Promise.resolve();
     if (detailActive && detailAppId === String(id)) {
       if (detailTask) return detailTask;
+      if (detailBinding?.owner === null) return Promise.resolve();
       if (familySharingStatus(id) === "unsupported") return Promise.resolve();
       const current = Array.from(document.querySelectorAll('.' + MODULE_CLASS))
         .some(node => node.dataset.steamAppId === String(id) && api.dom.isUsableExistingModule(node));
@@ -766,7 +788,6 @@
     }
     if (familySharingStatus(id) === "unsupported") {
       detailActive = true;
-      watchCache();
       detailAppId = String(id);
       removeDetailForUnsupportedSharing(id, "pre-mount");
       return Promise.resolve();
@@ -782,36 +803,46 @@
     detailSeq = seq;
     detailActive = true;
     detailAppId = String(id);
-    watchCache();
-    setupFamilySharingResultListener(id);
-    ensureFeatureStyles("detail-style");
-    log?.info?.("family-library-feature-start", "家庭库检查功能启动", pageMeta({ appid: id, settingsKey: DETAIL_CARD_SETTING_ID }));
+    detailBinding = null;
     const placeholder = document.createElement("div");
-    placeholder.className = MODULE_CLASS + " st-store-notice";
-    placeholder.dataset.steamAppId = String(id);
-    const title = document.createElement("div");
-    title.className = "st-store-notice__title";
-    title.textContent = i18n("store.familyLibrary.title", "家庭库检查");
-    const body = document.createElement("div");
-    placeholder.append(title, body);
-    api.dom.detailLoading.show(body, "note");
-    if (!api.dom.insertModule(placeholder, MODULE_CLASS, false, true)) { api.dom.detailLoading.clear(placeholder); return; }
-    api.dom.detailLoading.activate(placeholder);
+    let keep = false;
     const valid = () => detailActive && detailAppId === String(id) && seq === detailSeq && placeholder.isConnected;
     try {
-      if (!await api.dom.loading.afterPaint(valid)) return;
+      const client = window.STClientEnvironment.isSteamClientPage();
+      const pageAccount = client ? null : api.familyLibraryCache.pageDetailAccount();
+      if (!client && !pageAccount) return false;
+      setupFamilySharingResultListener(id);
+      ensureFeatureStyles("detail-style");
+      log?.info?.("family-library-feature-start", "家庭库检查功能启动", pageMeta({ appid: id, settingsKey: DETAIL_CARD_SETTING_ID }));
+      placeholder.className = MODULE_CLASS + " st-store-notice";
+      placeholder.dataset.steamAppId = String(id);
+      const title = document.createElement("div");
+      title.className = "st-store-notice__title";
+      title.textContent = i18n("store.familyLibrary.title", "家庭库检查");
+      const body = document.createElement("div");
+      placeholder.append(title, body);
+      api.dom.detailLoading.show(body, "note");
+      if (!api.dom.insertModule(placeholder, MODULE_CLASS, false, true)) return false;
+      api.dom.detailLoading.activate(placeholder);
+      if (!await api.dom.loading.afterPaint(valid)) return false;
       const sharingStatus = await waitForFamilySharingResult(id);
-      if (!detailActive || detailAppId !== String(id) || seq !== detailSeq) return;
+      if (!valid()) return false;
       if (sharingStatus === "unsupported" || removeDetailForUnsupportedSharing(id, "pre-mount")) {
+        return false;
+      }
+      // 保留同一个启动任务，避免旧启动完成时把新账号的失败提示清掉。
+      let state = await readDetailState(pageAccount, valid);
+      if (state?.switched && valid()) state = await readDetailState(null, valid);
+      if (!valid() || !state) return false;
+      if (state.switched) throw accountChanged();
+      if (state.waiting) {
+        keep = true;
         return;
       }
-      const record = await api.familyLibraryCache.record();
-      const cache = record.unavailable ? null : record.cache;
-      if (!detailActive || detailAppId !== String(id) || seq !== detailSeq) return;
-      if (!valid()) return;
+      const { cache } = state;
       api.dom.detailLoading.clear(placeholder);
       placeholder.remove();
-      if (!mountCard(id, cache)) return;
+      if (!mountCard(id, cache)) return false;
       const entry = api.familyLibraryCache?.appEntry?.(cache, id);
       if (entry) {
         log?.info?.("family-library-cache-hit", "当前游戏命中家庭组游戏库缓存", pageMeta({
@@ -830,10 +861,55 @@
         appid: id,
         durationMs: Date.now() - startedAt,
       }));
+      keep = true;
     } finally {
       api.dom.detailLoading.clear(placeholder);
       placeholder.remove();
+      if (!keep && seq === detailSeq) stopDetail();
     }
+  }
+
+  function accountChanged() {
+    return Object.assign(new Error("Steam 客户端账号已变化，请重新打开游戏详情页"), { code: "ACCOUNT_CHANGED" });
+  }
+
+  /** 身份键由后台返回。查询期间只记变更键名，不解析其他存储内容。 */
+  async function readDetailState(binding, valid) {
+    detailBinding = binding || { pendingKeys: new Set() };
+    watchCache();
+    if (!binding) {
+      const { pendingKeys } = detailBinding;
+      const query = () => {
+        pendingKeys.clear();
+        return api.familyLibraryCache.nativeDetailAccount();
+      };
+      binding = await query();
+      if (!valid()) return null;
+      // 握手和首次登录确认各有自己的信号，前者结束等待，后者才复核账号。
+      if (binding.awaitingConnection && pendingKeys.has(binding.identityKey)) {
+        binding = await query();
+        if (!valid()) return null;
+      }
+      if (pendingKeys.has(binding.identityKey)) {
+        binding = await query();
+        if (!valid()) return null;
+        if (pendingKeys.has(binding.identityKey)) throw accountChanged();
+      }
+      detailBinding = binding;
+      if (binding.owner === null) return binding.awaitingConnection ? { waiting: true } : null;
+    }
+    if (!api.familyLibraryCache.checkDetailPage(binding, { passive: true })) return null;
+    binding.key = window.STFamilyLibrary.PREFIX + binding.owner;
+    // 切号或停用时立即释放旧读取的等待。同账号新变更优先于存储返回的旧快照。
+    const cancelled = new Promise(resolve => { binding.cancelRead = () => resolve(null); });
+    const snapshot = await Promise.race([api.familyLibraryCache.record(binding.owner), cancelled]);
+    binding.cancelRead = null;
+    if (!valid()) return null;
+    if (snapshot === null) return { switched: true };
+    if (!api.familyLibraryCache.checkDetailPage(binding, { passive: true })) return null;
+    const record = binding.change ? detailRecord(binding, binding.change) : snapshot;
+    binding.change = null;
+    return { cache: record.unavailable ? null : record.cache };
   }
 
   function startBadges(scope = "store") {
@@ -863,8 +939,55 @@
     return true;
   }
 
+  function detailRecord(binding, change) {
+    return window.STFamilyLibrary.record({ [binding.key]: change.newValue }, binding.owner);
+  }
+
+  // 只重启详情实例。注册器同步使旧任务失效，导航和设置停用仍能清理新卡片。
+  async function restartDetail() {
+    const ids = new Set([DETAIL_CARD_SETTING_ID]);
+    const [row] = await api.reg.refresh("family-account-change", { ids, restart: ids });
+    if (row.status === "failed") api.showLoadFailure({ message: row.id + " · " + row.error });
+  }
+
+  function onDetailChanged(changes, binding) {
+    if (binding.pendingKeys) {
+      for (const key of Object.keys(changes)) binding.pendingKeys.add(key);
+      return;
+    }
+    if (binding.identityKey && Object.hasOwn(changes, binding.identityKey)) {
+      if (binding.cancelRead) binding.cancelRead();
+      else void restartDetail().catch(reportFailure);
+      return;
+    }
+    if (!binding.key || !Object.hasOwn(changes, binding.key)) return;
+    const change = changes[binding.key];
+    if (binding.cancelRead) {
+      binding.change = change;
+      return;
+    }
+    try {
+      if (!api.familyLibraryCache.checkDetailPage(binding, { passive: true })) {
+        stopDetail();
+        return;
+      }
+      const record = detailRecord(binding, change);
+      mountCard(detailAppId, record.unavailable ? null : record.cache);
+    } catch (error) {
+      stopDetail();
+      reportFailure(error);
+    }
+  }
+
+  function reportFailure(error) {
+    log.error("family-detail-update-failed", "家庭库详情卡片更新失败", { error });
+    api.showLoadFailure(error);
+  }
+
   function onCacheChanged(changes, area) {
-    if (area !== "local" || (!detailActive && !activeBadgeScopes.size)) return;
+    if (area !== "local") return;
+    if (detailBinding) onDetailChanged(changes, detailBinding);
+    if (!activeBadgeScopes.size) return;
     try {
       const owner = window.STFamilyLibrary.documentAccount(document), key = window.STFamilyLibrary.PREFIX + owner;
       if (!Object.hasOwn(changes, key)) return;
@@ -872,7 +995,6 @@
       const cache = record?.unavailable ? null : window.STFamilyLibrary.normalizeCache(record?.cache);
       if (cache && cache.accountSteamId !== owner) throw new Error("家庭库缓存账号发生冲突");
       badgeCache = cache;
-      if (detailActive && detailAppId) mountCard(detailAppId, cache);
       const writes = [];
       for (const [node, token] of badgeTokens) {
         if (!token.valid()) { badgeTokens.delete(node); continue; }
@@ -896,6 +1018,8 @@
 
   function stopDetail() {
     detailActive = false;
+    detailBinding?.cancelRead?.();
+    detailBinding = null;
     detailSeq += 1;
     detailTask = null;
     detailAppId = "";
