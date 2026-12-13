@@ -1,220 +1,335 @@
 <h1 align="center">
-  <br/>
-  <a href="https://www.sucaijun.com/25.html" alt="logo" ><img src="https://raw.githubusercontent.com/sys1em/repo-assets/main/Steam_Buff/images/logo.png" width="150"/></a>
-  <br/>
+  <a href="https://www.sucaijun.com/25.html"><img src="https://raw.githubusercontent.com/sys1em/repo-assets/main/Steam_Buff/images/logo.png" width="112" alt="Steam Buff"></a><br>
   Steam Buff
-  <br/>
 </h1>
-<h4 align="center">A browser extension that enhances Steam Store pages, Community reviews and translation, and built-in Steam client pages.</h4>
+<p align="center"><strong>Steam enhancements for desktop and web</strong></p>
 
 <p align="center">
-  <a href="https://developer.chrome.google.cn/docs/extensions/develop/migrate/what-is-mv3"><img src="https://img.shields.io/badge/Manifest-V3-blue" alt="Manifest V3" target="_blank" /></a>
-  <a href="https://github.com/sys1em/Steam_Buff/releases"><img src="https://img.shields.io/github/manifest-json/v/sys1em/Steam_Buff?filename=manifest.json&label=version&color=success" alt="GitHub release" /></a>
-  <a href="https://www.gnu.org/licenses/gpl-3.0.html"><img src="https://shields.io/github/license/sys1em/Steam_Buff" alt="License: GPL v3" target="_blank" /></a>
-  <a href="https://app.codacy.com/gh/sys1em/Steam_Buff"><img src="https://app.codacy.com/project/badge/Grade/29248fc531f1421c874c1f881bc335be" target="_blank" /></a>
+  <a href="../manifest.json"><img src="https://img.shields.io/badge/Manifest-V3-blue" alt="Manifest V3"></a>
+  <a href="https://github.com/SuCaiJun/Steam_Buff/releases/latest"><img src="https://img.shields.io/github/v/release/SuCaiJun/Steam_Buff?label=release" alt="GitHub Release"></a>
+  <a href="https://github.com/SuCaiJun/Steam_Buff/releases"><img src="https://img.shields.io/github/downloads/SuCaiJun/Steam_Buff/total?label=extension%20downloads" alt="Downloads of all extension release assets"></a>
+  <a href="https://github.com/SuCaiJun/extension-installer/releases"><img src="https://img.shields.io/github/downloads/SuCaiJun/extension-installer/total?label=installer%20downloads" alt="Downloads of all installer release assets"></a>
+  <a href="https://github.com/SuCaiJun/Steam_Buff/stargazers"><img src="https://img.shields.io/github/stars/SuCaiJun/Steam_Buff?style=flat" alt="GitHub Stars"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="GPL-3.0-or-later"></a>
 </p>
-<div align="center">
-<a href="/README.md">简体中文</a> ｜
-<a href="/docs/README_zh-TW.md">繁體中文</a> ｜
-<a href="/docs/README_en.md">English</a>
-</div>
 
+<p align="center">
+  <a href="../README.md">简体中文</a> ·
+  <a href="README_zh-TW.md">繁體中文</a> ·
+  <a href="README_en.md">English</a>
+</p>
 
-This repository contains the extension-side source code. The project is still undergoing refactoring and feature migration, so some modules may continue to change.
+<p align="center">
+  <strong><a href="https://github.com/SuCaiJun/extension-installer/releases/latest">Official installer (Windows x64)</a></strong> ·
+  <a href="#installation">Install guide</a><br>
+  <a href="https://chromewebstore.google.com/detail/steam-buff/ekaicaobihplkkhhkcpommlnijmkinjm">Chrome</a> ·
+  <a href="https://microsoftedge.microsoft.com/addons/detail/pimeldjpjjcnbdkljfimlbandbahpgjn">Edge</a> ·
+  <a href="https://www.sucaijun.com/25.html">Website</a> ·
+  <a href="https://github.com/SuCaiJun/Steam_Buff/issues">Issues</a>
+</p>
 
-## Why Steam Buff?
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#ai-assistant">AI assistant</a> ·
+  <a href="#automated-workflows">Workflows</a> ·
+  <a href="#settings-center">Settings</a> ·
+  <a href="#privacy-and-security">Privacy</a>
+</p>
 
-Many Steam pages are designed around English titles. For Chinese-speaking players, common pain points include awkward search, hard-to-read discount history, an inflexible cart, uneven review quality, and limited control over library names and sorting in the Steam client.
+<a name="why-steam-buff"></a>
 
-Steam Buff fills these daily gaps:
+## Overview
 
-- Search games by Chinese names, pinyin, mnemonics, and custom aliases.
-- View price history, low-price reminders, and third-party price information on store detail pages and wishlists.
-- Select cart items, temporarily keep unpurchased items, and restore them on the checkout page.
-- Batch-manage DLC, including batch selection, cart additions, and free DLC claiming.
-- Filter reviews by keyword, regular expression, playtime, profile status, review count, and more.
-- Show custom names on Steam client library pages and support custom sort names.
-- Provide page translation, selected-text translation, and Steam news popup translation.
-- Automatically shut down the PC after Steam client downloads finish.
-- ...and more tools that improve everyday efficiency.
+Steam Buff is an open-source Manifest V3 extension for the Steam client on Windows, macOS, Linux, Chromebook, and Steam Deck. It also supports Google Chrome and Microsoft Edge.
 
-The current version no longer provides Steam Community inventory, market, or trade-offer runtime features. Related sections in old settings backups are ignored and do not load that code.
+| Module | Features |
+| --- | --- |
+| Steam Library | Custom game titles, collections, notes and achievement translations |
+| Steam Store | Search suggestions, game information, price history, price comparisons and purchase tools |
+| Steam Community | Review filters and translation |
+| Downloads | Bulk queue controls and shutdown after downloads finish |
+| AI assistant | Natural language queries, Steam data lookups and tool calls |
+| Automation | Workflow editing, event triggers, scheduled tasks and custom tools |
+| Data management | Cloud sync, WebDAV backup and restore |
 
-## Runtime Environment
-
-- Chrome / Edge or other Chromium-based browsers
-- Manifest V3
-- Steam Store pages: `store.steampowered.com`
-- Steam Community pages: `steamcommunity.com`
-- Built-in Steam client pages: `steamloopback.host`
-
-Some features depend on Steam page structures, the Steam Buff backend, third-party public APIs, or translation/AI services configured by the user. If the corresponding service is unavailable or Steam changes its page structure, related features may degrade.
+<p align="center">
+  <a href="https://steam-buff.sucaijun.com/wizard/v2/media/names-edit-poster.png"><img src="https://steam-buff.sucaijun.com/wizard/v2/media/names-edit-poster.png" width="57%" alt="Editing a game title, aliases and pinyin in the Steam Library"></a>
+  <a href="https://raw.githubusercontent.com/sys1em/repo-assets/main/Steam_Buff/images/readme/settings-en.png"><img src="https://raw.githubusercontent.com/sys1em/repo-assets/main/Steam_Buff/images/readme/settings-en.png" width="39%" alt="Library names and search options in the Settings Center"></a>
+</p>
 
 ## Installation
 
-Download Steam Buff from the [official website](https://www.sucaijun.com/25.html) and follow the installation instructions provided there.
+| Installation method | Platform or package | Download |
+| --- | --- | --- |
+| **Official Steam Buff installer** | Steam desktop, Chrome and Edge on Windows x64 | [EXE or ZIP](https://github.com/SuCaiJun/extension-installer/releases/latest) |
+| Chrome Web Store | Google Chrome | [Install from the store](https://chromewebstore.google.com/detail/steam-buff/ekaicaobihplkkhhkcpommlnijmkinjm) |
+| Edge Add-ons | Microsoft Edge | [Install from the store](https://microsoftedge.microsoft.com/addons/detail/pimeldjpjjcnbdkljfimlbandbahpgjn) |
+| Manual installation | The `*_Release.zip` archive contains a CRX. The source archive is for development. | [Extension releases](https://github.com/SuCaiJun/Steam_Buff/releases/latest) |
 
-## Directory Structure
+### Using the official installer
 
-```text
-extension/
-├── ai/                    # AI service configuration and cache
-├── _locales/              # Localized messages
-├── onboarding/            # First-run onboarding page and bridge
-├── extension/             # Extension core
-│   ├── background.js      # Service Worker
-│   ├── background-logger.js
-│   ├── background-update.js
-│   ├── content.js         # Lightweight content-script entry, bridge, and on-demand injection
-│   └── runtime/           # Content-script preload guards
-├── images/                # Icons and image assets
-├── settings/              # Settings center
-│   ├── catalog.js         # Feature catalog and entry configuration
-│   ├── menu/              # Settings menu and dependency relationships
-│   ├── pages/             # Account, About, and other pages
-│   ├── panels/            # Settings panels
-│   └── ui/                # Settings page components and styles
-├── shared/                # Shared modules
-│   ├── config.js          # Global configuration for domains, APIs, and more
-│   ├── runtime/           # Unified runtime kernel
-│   ├── styles/            # Shared themes and components
-│   └── utils/             # Utility functions
-├── steam/                 # Steam client enhancements
-│   ├── features/          # Client feature modules
-│   ├── runtime/           # Client context, styles, and registry
-│   ├── shared/            # Client shared constants
-│   └── main.js            # Client runtime entry
-├── store/                 # Steam Store enhancements
-│   ├── api/               # Steam API wrappers
-│   ├── features/          # Store feature modules
-│   ├── page/              # Page-context injection scripts
-│   ├── runtime/           # Store runtime, settings, and styles
-│   └── main.js            # Store page runtime entry
-├── translate/             # Translation module
-│   ├── boot.js            # Lightweight translation entry
-│   ├── runner.js          # Translation runtime
-│   └── vendor-wrapper.js  # Isolation layer for third-party translation libraries
-├── vendor/                # Third-party libraries bundled locally
-│   ├── SmallFork/         # Purchase history classifier
-│   ├── fflate/            # Compression and backup helper
-│   ├── pinyin-pro/        # Pinyin conversion
-│   ├── qrcode-generator/  # QR code generation
-│   ├── xnx3-translate/    # Translation library
-│   └── ...
-├── docs/                  # Localized project documentation
-└── manifest.json          # Extension manifest
-```
+The [official Steam Buff installer](https://github.com/SuCaiJun/extension-installer) installs, updates, or repairs the extension on Windows x64. It requires an internet connection and the Microsoft Edge WebView2 Runtime. For other installation options, visit the [Steam Buff website](https://www.sucaijun.com/25.html).
 
-### Design Principles
+1. Open the [latest release](https://github.com/SuCaiJun/extension-installer/releases/latest). Under **Assets**, download the file ending in `-windows-amd64.exe` or the matching ZIP.
+2. Extract the ZIP if needed and run the EXE. The wizard is in Simplified Chinese. Select Steam (`Steam 客户端`) or browser extensions (`浏览器扩展`), then click Next (`下一步`). Run the wizard separately for each option if you need both.
 
-1. **Modular features**: Each feature lives independently under the relevant runtime's `features/` directory for easier maintenance and extension.
-2. **Separated runtimes**: Store, client, and page tools remain independent, reducing cross-domain impact.
-3. **Centralized configuration**: API domains and third-party service settings are managed in `shared/config.js`.
+<details>
+<summary><strong>Steam desktop client</strong></summary>
 
-## Development Guide
+- **First installation.** Quit any running games before selecting Install (`开始安装`). The installer restarts Steam. Enable Steam Buff on the extensions page and wait for confirmation.
+- **Existing installation.** If the wizard displays `前往启用` or `确认启用状态`, use that option to enable the extension or verify its status without reinstalling it or restarting Steam.
+- **Updates and repairs.** Updating or repairing a registration requires a Steam restart. Quit running games first. If the operation fails and Steam stays closed, select `恢复启动 Steam` to reopen it.
 
-### Adding a New Feature
+</details>
 
-For example, to add a new feature to Store pages. Simple features are started by the Store aggregator; only features with an independent lifecycle need a runtime registry entry:
+<details>
+<summary><strong>Chrome and Edge</strong></summary>
 
-1. Create a feature directory under the corresponding runtime domain, such as `store/features/my-feature/`.
+1. Select Chrome, Edge, or both and click `安装所选`. Once the wizard reports registration (`已注册`), start or restart each selected browser.
+2. Enable **Steam Buff** at `chrome://extensions/` in Chrome or `edge://extensions/` in Edge. If Edge prompts you, confirm that you want to enable the extension.
+3. Return to the wizard and click `重新检查` to confirm the extension is enabled (`已启用`).
 
-2. Write the feature code and connect it to the setting gate in `store/features/features.js`:
+Registered (`已注册`) confirms that the installer has completed registration. The browser still needs to load the extension. If the status is `未载入`, check the extensions page in the browser and profile selected during installation.
 
-   ```javascript
-   (() => {
-     "use strict";
+</details>
 
-     const ID = "my-feature";
-     const log = window.STLoggerFactory.createLogger("store", ID);
+<details>
+<summary>Installer home screen with sample statuses</summary>
 
-     function startMyFeature() {
-       log.info("my-feature-start", "My feature has started", {});
-     }
+![Example installer showing the version and activation status in Steam, Chrome and Edge](https://raw.githubusercontent.com/sys1em/repo-assets/main/Steam_Buff/images/readme/installer-home.png)
 
-     // Call inside the existing init() in the same scope:
-     function init() {
-       if (on(ID)) startMyFeature();
-     }
-   })();
-   ```
+</details>
 
-3. Register the feature in `settings/catalog.js`:
+## Quick start
 
-   ```javascript
-   {
-     id: 'my-feature',
-     name: 'My New Feature',
-     category: 'store',
-     enabled: true
-   }
-   ```
+### Initial setup
 
-4. Add on-demand script paths to `extension/background.js` `STORE_FEATURE_CHUNKS`. For an independent lifecycle, declare `id`, `settingsKey`, `modes`, `pageScope`, `dependencies`, `cost`, and cleanup in `store/features/features.js` with `STStore.reg.add`.
+The setup wizard covers the following settings on first use.
 
-5. If you need to add on-demand scripts, update `manifest.json` `web_accessible_resources`, the background injection whitelist, and the corresponding contract tests. Do not put full feature modules directly into `content_scripts`.
+- Interface language
+- SuCaiJun account sign-in
+- Steam desktop client features
+- Library naming mode
+- Third-party price data
+- AI services
 
-6. Reload the extension and test it on real pages.
+Sign-in, price data and AI configuration are optional during setup. These options remain available in the Settings Center. Some desktop features require a Steam restart.
 
-### Adding a New API Wrapper
+### Opening the Settings Center
 
-If you need to call a new Steam API or third-party API:
+Select **Get started** at the end of setup to open the Settings Center.
 
-1. Add the host, origin, and public helper to `shared/config.js` to avoid hard-coding URLs in feature files.
+| Environment | Menu or toolbar |
+| --- | --- |
+| Steam desktop client | Steam menu → Steam Buff Settings Center |
+| Chrome or Edge | Browser toolbar → Steam Buff extension icon |
 
-2. Wrap the API call under the corresponding module's `api/` directory.
+Enter a keyword in **Search settings** and select a result to go directly to that setting.
 
-### Code Style
+## Features
 
-- Use ES6+ syntax, which is supported by the extension environment.
-- Use camelCase for function names, such as `getUserData()`.
-- Use uppercase snake case for constants, such as `MAX_RETRY_COUNT`.
-- Use `async/await` for asynchronous operations instead of callbacks.
+### Game search and custom names
+
+**Games → Custom names** covers library titles, store and community names, and search options. Store suggestions support Chinese titles, pinyin, initials and aliases. Store and community pages can display custom, community or AI-generated names.
+
+| Library naming mode | Free Edition | Donation Edition |
+| --- | --- | --- |
+| Display name | Uses the Steam custom sort name | Stores a separate display name and preserves the Steam sort name |
+| Storage | Steam Cloud | SuCaiJun Cloud |
+| Sync | Steam Cloud sync | SuCaiJun account sync |
+| Uses the Steam sort name field | Yes | No |
+| Account requirements | No SuCaiJun sign-in required | SuCaiJun account with the corresponding benefit |
+
+In the Free Edition, **Improve Steam Original Name Search** enables searches by original title. Access labels next to settings such as **Store Custom Game Name** and **Search Suggestions** indicate the required account benefits.
+
+### Game information and prices
+
+- **Game information** controls ratings, player counts, completion times and related links. It also includes collection labels and game notes.
+- **Prices and events** covers price history, third-party comparisons, wishlist price cards and upcoming sales. Price and discount date forecasts are estimates.
+- **My data → Price monitors** lists tracked items and their monitoring settings.
+
+IsThereAnyDeal (ITAD) data requires an API key under **Tools and services → Third-party services**.
+
+![Price history on a Steam store page, with discounts across regions](https://steam-buff.sucaijun.com/wizard/v2/media/price-history-thumb.png)
+
+### Purchases, reviews and downloads
+
+| Settings page | Function |
+| --- | --- |
+| Purchases and wallet → Pre-purchase checks | Check audio languages, family sharing eligibility and third-party requirements. |
+| Purchases and wallet → Games owned by family | Mark games owned by family members in the store, wishlist and cart. |
+| Purchases and wallet → Cart and DLC | Check out selected items, set aside and restore remaining items, add DLC in bulk and claim free DLC. |
+| Purchases and wallet → Wallet and spending | Specify a wallet top-up amount and review spending by category. |
+| Review filter | Filter reviews by keyword, regular expression, playtime, profile details or number of reviews. |
+| Downloads | Start, pause or remove downloads in bulk and configure automatic shutdown. |
+
+The switch under **Games → Downloads** controls whether the shutdown option appears in Steam. To schedule a shutdown, select **Shut down after downloads** on Steam’s Downloads page. A 60-second countdown begins when the local queue finishes. Shutdown can be cancelled during the countdown.
+
+### Translation and achievements
+
+**Tools and services → Translation** includes whole-page translation, selected text, Steam client news pop-ups and achievements. It also contains translation provider settings and AI prompts.
+
+The achievement editor supports manual translations and drafts from Microsoft Translator or AI. Compare the translations with the originals, then select **Save selected** to apply them.
+
+<details>
+<summary>Achievement translations in a sample game</summary>
+
+![Sample achievement editor with English originals and Chinese translations side by side](https://raw.githubusercontent.com/sys1em/repo-assets/main/Steam_Buff/images/readme/achievements.png)
+
+</details>
+
+<a name="ai-assistant"></a>
+
+## AI assistant · 蒸汽姬
+
+Steam Buff’s built-in AI assistant, 蒸汽姬, connects to a configured model provider. It accepts natural language requests to query Steam data, manage the library and run extension tools.
+
+### Capabilities
+
+- Search the Steam Store and retrieve game details, news, reviews and player counts
+- Query the library, family library, friends, profiles and badges
+- Manage game titles, collections and achievement translations
+- Check price history and discounts
+- Manage the wishlist, cart and extension settings
+- Run built-in and custom AI tools and use custom prompts
+
+### Configuration and permissions
+
+Under **Tools and services → AI services**, enter the service URL, model and API key. Test the connection and enable **AI module**. Desktop and web chat buttons can be enabled separately. The desktop button appears at the lower right of the Library home, collections, downloads and game details pages. The web button appears on Steam Store and Community pages.
+
+**Tools and services → Automation → AI Tools** lists available tools. Access depends on the environment, sign-in status and service configuration. When an action requires approval, the assistant displays its target, parameters and effects and waits for confirmation.
+
+<details>
+<summary>Example conversations</summary>
+
+| Function | Example request |
+| --- | --- |
+| Library search | List the games in my library with Portal in the title. |
+| Game information | Show the player count and latest update for Portal 2. |
+| Price comparison | Compare the current price of Portal 2 with its historical low. |
+| Collection management | Add Portal 2 to my Two-player co-op collection. |
+| Achievement translation | Translate this game’s achievements into Chinese. Skip entries that already have a translation. |
+
+**Store search and player count lookup (simulated data)**
+
+![The assistant shows the tools it used and a sample player count for Portal 2](https://raw.githubusercontent.com/sys1em/repo-assets/main/Steam_Buff/images/readme/ai-chat.png)
+
+</details>
+
+## Automated workflows
+
+Steam Buff includes a visual workflow editor with actions, conditions, loops, event triggers and schedules.
+
+**Tools and services → Automation** includes **Workflows**, **Prompts**, **AI Tools**, **Custom Library**, **Triggers** and **Site permissions**. **Run history** records task results and failure details.
+
+### Built-in tasks
+
+| Task | Trigger | Default state |
+| --- | --- | --- |
+| Process names when games are added | Game added to the library | Off |
+| Organize newly added games | Game added to the library | Off |
+| Translate achievements after installation | Installation complete | Off |
+| Maintain the family library daily | Daily at 09:00, local time | Off |
+
+Configure the required services and review the workflow parameters before enabling a task under **Triggers**. **Translate achievements after installation** runs the **Translate game achievements** workflow and requires an AI service.
+
+Before importing third-party workflows, review their data access, external requests and site permissions.
+
+<details>
+<summary>Workflow editor and built-in triggers</summary>
+
+![Workflow editor showing how to add games to collections](https://raw.githubusercontent.com/sys1em/repo-assets/main/Steam_Buff/images/readme/workflow-en.png)
+
+![Triggers page with all four built-in tasks turned off](https://raw.githubusercontent.com/sys1em/repo-assets/main/Steam_Buff/images/readme/triggers-en.png)
+
+</details>
+
+## Settings Center
+
+| Group | Pages |
+| --- | --- |
+| General | General, Account |
+| Games | Custom names, Game information, Prices and events, Purchases and wallet, Review filter, Downloads |
+| Tools and services | Translation, AI services, Automation, Third-party services |
+| My data | Cloud custom names, Achievement translations, AI chat history, Game notes, Price monitors |
+| Data and support | Sync and backup, About |
+
+Some settings apply automatically. When configuring service credentials, follow the on-screen prompts to test and save the connection.
+
+### Sync and backup
+
+**Data and support → Sync and backup** supports Steam Buff Cloud and self-hosted WebDAV servers. Options include downloading encrypted backups and restoring settings from a backup. For WebDAV, enter the HTTPS folder URL and credentials, then test and save the connection.
 
 ## Privacy and Security
 
-### Data Collection
+Steam Buff does not collect browsing history in the background, include advertising trackers or send your Steam password to project services. It stores preferences, sign-in tokens and account benefit status locally as needed.
 
-Steam Buff does not collect browsing history in the background and does not request or upload Steam account passwords. Account profiles, login tokens, membership state, and synced data are processed only when users sign in, open the account center, or explicitly enable the corresponding feature.
+| Feature | Data use and destination |
+| --- | --- |
+| Search, game information and prices | Enabled features request names, game details and prices from services such as Steam, Steam Buff, ITAD and SteamPY. |
+| Translation and AI chat | The selected translation provider receives the text to translate. The model provider may receive conversation context and tool results, including game or account data. |
+| Automation | Manually started workflows and enabled triggers can contact external sites according to their configuration and permissions. Scheduled tasks can run while the chat window is closed. |
+| Sign-in, sync and backup | SuCaiJun handles sign-in and verifies account benefits. Independent names sync to the linked account. Settings backups go to the selected cloud or WebDAV server. |
+| Update checks | Opening the Settings Center may trigger a request to the Steam Buff update service for version information and release notes. |
 
-### Data Usage
+Keep your API keys, credentials and backups private. Remove personal information, tokens and keys from issue reports and screenshots.
 
-Some features request external data while their page is active, when the settings center checks for updates, during account login, or after an explicit user action:
+## FAQ
 
-| Feature              | Data Request Target | Purpose                                      |
-| -------------------- | ------------------- | -------------------------------------------- |
-| Search enhancements  | Steam Buff backend  | Retrieve the Chinese game-name database      |
-| Price tools          | Steam API / SteamPY | Retrieve price history data                  |
-| Translation module   | Translation API     | Translate page content                       |
-| Library name sync    | Steam Buff backend  | Sync user custom names, if enabled by users  |
-| Account and membership | Steam Buff login service | Handle login tokens, account state, and optional membership status |
-| Third-party pricing  | ITAD / SteamPY      | Retrieve price or history data as configured |
-| AI translation       | User-configured AI service | Process text explicitly submitted for translation |
+**Do I need an account or an AI provider?**
 
-Request scope is controlled by page admission, feature settings, and user actions. Update checks may run after the settings center opens and use local caching. Login tokens, membership state, and user configuration are stored in extension storage as needed.
+Core features work without a SuCaiJun account or an AI provider. SuCaiJun cloud services and account benefits require sign-in. AI chat and workflows that call AI require a configured model provider.
 
-Steam Buff does not actively collect users' browsing history, does not include advertising trackers, and does not upload Steam account passwords to this project's services.
+**Why does the installer say “registered” when I can’t see the extension?**
+
+Start or restart the selected browser. Check that Steam Buff has loaded and is enabled in the correct profile, then select `重新检查` in the installer. For the first Steam installation, confirm activation on the client’s extensions page too.
+
+**Can I restore the old inventory, Market or trade offer features?**
+
+Those modules have been removed. Importing a settings backup from an older release skips their sections and does not load their code.
+
+## Development and contributions
+
+[Report an issue](https://github.com/SuCaiJun/Steam_Buff/issues) or open a pull request. Include the extension version, browser or Steam version, reproduction steps and expected result. For installer issues, use the [installer tracker](https://github.com/SuCaiJun/extension-installer/issues).
+
+<details>
+<summary>Load the extension locally and find the relevant source files</summary>
+
+1. Clone the [extension repository](https://github.com/SuCaiJun/Steam_Buff). Open the extensions page in Chrome or Edge, enable developer mode and load the unpacked folder containing [manifest.json](../manifest.json).
+2. Reload the extension and refresh the target page after each change. Test each affected environment separately, including the store, community and embedded Steam client pages.
+3. Describe how you verified the change. For UI changes, include screenshots with sensitive information removed.
+
+| Path | Purpose |
+| --- | --- |
+| [extension](../extension/) · [shared](../shared/) | Manifest V3 service worker, content scripts and shared services |
+| [store](../store/) · [community](../community/) · [help](../help/) · [steam](../steam/) | Steam store, community, support and desktop client pages |
+| [onboarding](../onboarding/) · [settings](../settings/) | First-run setup and Settings Center |
+| [ai](../ai/) · [translate](../translate/) · [presets/automation](../presets/automation/) · [permissions](../permissions/) | AI chat, translation, automation presets and permission pages |
+| [_locales](../_locales/) · [vendor](../vendor/) | Localized strings and third-party components |
+
+For new features, start with the [feature catalog](../settings/catalog.js) and [settings navigation](../settings/menu/navigation.js). For store features, also check the [feature registry](../store/features/features.js) and [background loading configuration](../extension/background.js).
+
+</details>
 
 ## Acknowledgements
 
-Steam Buff references or uses the following open-source projects:
+Steam Buff references or uses the following open-source projects.
 
-- [Augmented Steam](https://github.com/tfedor/AugmentedSteam) - A pioneering project for Steam enhancements
+- [Augmented Steam](https://github.com/IsThereAnyDeal/AugmentedSteam) - A pioneering project for Steam enhancements
 - [SteamDB Extension](https://github.com/SteamDatabase/BrowserExtension) - Steam database extension
 - [pinyin-pro](https://github.com/zh-lx/pinyin-pro) - Pinyin conversion library
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) - QR code generation library
 - [xnx3 translate.js](https://github.com/xnx3/translate) - Translation runtime
 - [fflate](https://github.com/101arrowz/fflate) - Compression and decompression library
 - [Steam History Classifier](https://keylol.com/t1035599-1-1) - Purchase history classifier script
+- [SubscriptionInfo](https://github.com/alike03/SubscriptionInfo) · [SheetJS CE](../vendor/sheetjs/LICENSE) · [markdown-it](../vendor/markdown-it/LICENSE) · [CodeMirror](../vendor/codemirror/LICENSES.txt) · [htmlparser2](../vendor/htmlparser2/LICENSE) · [Tabler Icons](https://github.com/tabler/tabler-icons)
 
-Earlier versions included community economy code from [Steam Economy Enhancer](https://github.com/Nuklon/Steam-Economy-Enhancer). That runtime has been removed and is not distributed or enabled in the current version; the source and license record is retained only for historical attribution.
+Earlier versions included community economy code from [Steam Economy Enhancer](https://github.com/Nuklon/Steam-Economy-Enhancer). That runtime has been removed and is not distributed or enabled in the current version. The source and license record is retained only for historical attribution.
 
-For detailed sources, licenses, and authorization records, see:
+Bundled licenses are in [vendor](../vendor/) and the [Tabler Icons license file](../images/tabler/LICENSE). Historical attribution records in `docs/third-party-licenses/` belong to the development workspace and are not part of the public extension repository.
 
-- Bundled components: `vendor/*/LICENSE`
-- Historical third-party attribution records: `docs/third-party-licenses/` in the main repository; the public source mirror does not include this historical record directory
-
-Special thanks to Steam Buff community players for contributing Chinese game-name data and usage feedback.
+Thank you to everyone who contributes code, maintains the Chinese game title database, reports issues or supports Steam Buff development.
 
 ## Disclaimer
 
@@ -226,10 +341,6 @@ Special thanks to Steam Buff community players for contributing Chinese game-nam
 
 ## License
 
-This project is released under the **GPL-3.0-or-later** license.
+This project is released under the [**GPL-3.0-or-later**](../LICENSE) license.
 
 This project includes or references implementations and resources from GPL-3.0-or-later projects such as Augmented Steam. The overall distribution follows the same GPL-3.0-or-later license requirements. Third-party components retain their original licenses. See the license files under `vendor/` for bundled local libraries.
-
-
-
-If Steam Buff helps you, a Star ⭐ would be appreciated!
