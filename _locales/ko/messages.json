@@ -60,16 +60,16 @@
     "message": "Microsoft 번역문을 목록 또는 임의 데이터 변수에 저장하세요"
   },
   "settings_account_benefits_title": {
-    "message": "후원 혜택"
+    "message": "계정 혜택"
   },
   "settings_account_benefits_intro": {
-    "message": "독립 이름과 게임 메모의 각 한도는 페이지 간에 공유되며, 상점 검색 추천에는 일일 한도가 적용됩니다."
+    "message": "포인트 교환, 콘텐츠 공유 또는 후원으로 더 많은 기능을 이용하세요."
   },
   "settings_account_benefits_donate": {
-    "message": "후원 안내"
+    "message": "후원하기"
   },
   "settings_account_benefits_disclaimer": {
-    "message": "이 표는 후원 혜택 안내입니다. 실제 이용 가능한 기능과 한도는 현재 계정에 적용된 내용을 따릅니다."
+    "message": "독립 이름과 게임 메모의 각 한도는 페이지 간에 공유되며, 상점 검색 추천에는 일일 한도가 적용됩니다. 실제 이용 가능한 기능과 한도는 현재 계정에 따라 달라집니다."
   },
   "settings_account_benefits_normal": {
     "message": "일반 사용자"
@@ -83,19 +83,168 @@
   "settings_account_benefits_freeAccount": {
     "message": "무료 계정"
   },
-  "settings_account_benefits_normalSummary": {
-    "message": "Steam 정렬 이름 사용 가능"
+  "settings_account_benefits_current": {
+    "message": "현재"
   },
-  "settings_account_benefits_supporterSummary": {
-    "message": "최대 $count$개 게임에 독립 이름 설정",
+  "settings_account_benefits_access": {
+    "message": "받는 방법"
+  },
+  "settings_account_benefits_ways": {
+    "message": "혜택 받는 방법 보기"
+  },
+  "settings_account_benefits_waysTitle": {
+    "message": "계정 혜택 받기"
+  },
+  "settings_account_benefits_basic": {
+    "message": "기본 기능 무료"
+  },
+  "settings_account_benefits_promotion": {
+    "message": "콘텐츠로 신청"
+  },
+  "settings_account_benefits_pointsTitle": {
+    "message": "포인트 교환 · 서포터"
+  },
+  "settings_account_benefits_pointsNote": {
+    "message": "회원 센터에서 필요한 포인트와 유효 기간 확인"
+  },
+  "settings_account_benefits_donateTitle": {
+    "message": "후원하기 · 스폰서"
+  },
+  "settings_account_benefits_donateNote": {
+    "message": "후원 페이지에서 후원 옵션과 혜택 확인"
+  },
+  "settings_account_benefits_creatorRoute": {
+    "message": "콘텐츠로 신청 · 크리에이터 프로그램"
+  },
+  "settings_account_benefits_creatorNote": {
+    "message": "직접 만든 동영상이나 이미지가 있는 글을 공개하고 이메일로 심사 신청"
+  },
+  "settings_account_benefits_creatorTitle": {
+    "message": "Steam Buff 크리에이터 프로그램"
+  },
+  "settings_account_benefits_workType": {
+    "message": "콘텐츠 유형"
+  },
+  "settings_account_benefits_video": {
+    "message": "동영상"
+  },
+  "settings_account_benefits_article": {
+    "message": "이미지 포함 게시글"
+  },
+  "settings_account_benefits_videoTab": {
+    "message": "동영상"
+  },
+  "settings_account_benefits_articleTab": {
+    "message": "이미지 포함 글"
+  },
+  "settings_account_benefits_videoLead": {
+    "message": "직접 제작한 동영상을 공개한 후 이메일로 보상을 신청하세요."
+  },
+  "settings_account_benefits_articleLead": {
+    "message": "직접 작성한 이미지 포함 글을 공개한 후 이메일로 보상을 신청하세요."
+  },
+  "settings_account_benefits_requirements": {
+    "message": "게시 요건"
+  },
+  "settings_account_benefits_videoPlatform": {
+    "message": "Bilibili, 더우인, 샤오홍슈 등에 직접 제작한 Steam Buff 동영상을 게시하세요."
+  },
+  "settings_account_benefits_videoContent": {
+    "message": "게임 이름 변경, 할인 추적, 찜 목록 관리 등의 실제 사용 과정과 결과를 보여 주세요."
+  },
+  "settings_account_benefits_articlePlatform": {
+    "message": "즈후, 샤오헤이허, 바이두 티에바, 개인 블로그 등에 직접 작성한 Steam Buff 글을 게시하세요."
+  },
+  "settings_account_benefits_articleContent": {
+    "message": "직접 찍은 스크린샷을 첨부하여 사용 방법, 전후 차이 또는 사용 후기를 소개하세요."
+  },
+  "settings_account_benefits_publicWork": {
+    "message": "본인 계정으로 올리고 공개 상태를 유지하세요. 플랫폼 규정에 따라 보상 관계를 밝히세요."
+  },
+  "settings_account_benefits_videoRewards": {
+    "message": "동영상 보상 안내"
+  },
+  "settings_account_benefits_articleRewards": {
+    "message": "게시글 보상 안내"
+  },
+  "settings_account_benefits_reviewNote": {
+    "message": "심사 결과에 따라 결정"
+  },
+  "settings_account_benefits_original": {
+    "message": "창작 콘텐츠"
+  },
+  "settings_account_benefits_quality": {
+    "message": "우수 작품"
+  },
+  "settings_account_benefits_exceptional": {
+    "message": "최우수 작품"
+  },
+  "settings_account_benefits_months": {
+    "message": "1~12개월"
+  },
+  "settings_account_benefits_yearPlus": {
+    "message": "1년~영구"
+  },
+  "settings_account_benefits_donorVip": {
+    "message": "후원 VIP"
+  },
+  "settings_account_benefits_permanent": {
+    "message": "영구"
+  },
+  "settings_account_benefits_videoBonus": {
+    "message": "콘텐츠의 품질을 우선으로 하며 조회 수와 게시한 플랫폼 수도 참고합니다."
+  },
+  "settings_account_benefits_articleBonus": {
+    "message": "콘텐츠의 품질을 우선으로 하며 글을 읽은 사람 수와 게시한 플랫폼 수도 참고합니다."
+  },
+  "settings_account_benefits_review": {
+    "message": "이메일 심사"
+  },
+  "settings_account_benefits_attachments": {
+    "message": "소재군 계정 ID, 작품 제목, 공개 링크를 포함하세요. 같은 작품은 여러 플랫폼 링크를 한 번에 보내 주세요."
+  },
+  "settings_account_benefits_copyAddress": {
+    "message": "이메일 주소 복사"
+  },
+  "settings_account_benefits_copyTemplate": {
+    "message": "양식 복사"
+  },
+  "settings_account_benefits_addressCopied": {
+    "message": "주소 복사 완료"
+  },
+  "settings_account_benefits_templateCopied": {
+    "message": "양식 복사 완료"
+  },
+  "settings_account_benefits_compose": {
+    "message": "신청 메일 작성"
+  },
+  "settings_account_benefits_composeHint": {
+    "message": "기본 메일 앱에서 초안을 엽니다. 확인 후 직접 보내세요."
+  },
+  "settings_account_benefits_videoSubject": {
+    "message": "[Steam Buff 크리에이터 프로그램] 동영상 심사 신청"
+  },
+  "settings_account_benefits_articleSubject": {
+    "message": "[Steam Buff 크리에이터 프로그램] 게시글 심사 신청"
+  },
+  "settings_account_benefits_mailHeader": {
+    "message": "받는 사람: $email$\n제목: $subject$",
     "placeholders": {
-      "count": {
+      "email": {
         "content": "$1"
+      },
+      "subject": {
+        "content": "$2"
       }
     }
   },
-  "settings_account_benefits_sponsorSummary": {
-    "message": "독립 이름 및 메모 무제한"
+  "settings_account_benefits_mailBody": {
+    "message": "Steam Buff 크리에이터 보상을 신청합니다.\n\n소재군 계정 ID: \n콘텐츠 유형: $kind$\n제목: \n게시 플랫폼: \n공개 링크: \n기타 링크(선택): \n추가 설명(선택): ",
+    "placeholders": {
+      "kind": {
+        "content": "$1"
+      }
+    }
   },
   "settings_account_benefits_total": {
     "message": "전체 $total$개",
@@ -120,7 +269,7 @@
     "message": "차이만 보기"
   },
   "settings_account_benefits_table": {
-    "message": "등급별 후원 혜택 비교"
+    "message": "등급별 계정 혜택 비교"
   },
   "settings_account_benefits_category": {
     "message": "분류"
@@ -6320,14 +6469,6 @@
   },
   "settings_account_usageTitle": {
     "message": "기능 사용량"
-  },
-  "settings_account_learnIdentity": {
-    "message": "$identity$ 알아보기",
-    "placeholders": {
-      "identity": {
-        "content": "$1"
-      }
-    }
   },
   "settings_account_itemUnit": {
     "message": "개"

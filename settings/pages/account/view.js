@@ -301,6 +301,8 @@
       `;
     }
 
+    // 账号资料返回前不标记身份，已失效的 VIP 不沿用原等级
+    const tier = data.sponsor.active ? data.sponsor.vipLevel : 0;
     return `
       <div class="logged-view">
         <div class="hero">
@@ -344,7 +346,7 @@
           </div>
         </div>
         ${usageCard(data, ctx)}
-        <div class="account-benefits-slot"></div>
+        <div class="account-benefits-slot" data-vip="${rt.center ? tier : ""}"></div>
       </div>
     `;
   }
@@ -455,7 +457,7 @@
 
   function usageInner(data, ctx) {
     const usage = data.usage;
-    const learnIdentity = ctx.esc(t("settings.account.learnIdentity", "了解$identity$", { identity: sponsorIdentity(data) }));
+    const ways = ctx.esc(t("settings.account.benefits.ways", "了解获取方式"));
     const customPercent = percent(usage.customNames.count, usage.customNames.quota);
     const notesPercent = percent(usage.gameNotes.used, usage.gameNotes.quota);
     const searchUsed = usage.searchSuggestions.dailyUsed;
@@ -467,9 +469,9 @@
     return `
       <div class="usage-header">
         <div class="usage-title">${t("settings.account.usageTitle", "功能用量")}</div>
-        <button class="source-tip key-link" type="button" data-center-action="donate" title="${learnIdentity}" aria-label="${learnIdentity}">
+        <button class="source-tip key-link" type="button" data-center-action="benefit-ways" aria-haspopup="dialog" title="${ways}" aria-label="${ways}">
           ${icon("key")}
-          <span class="source-tip-popover" role="tooltip">${learnIdentity}</span>
+          <span class="source-tip-popover" role="tooltip">${ways}</span>
         </button>
       </div>
       <div class="usage-grid">

@@ -60,16 +60,16 @@
     "message": "Save Microsoft translations to a list or any-data variable"
   },
   "settings_account_benefits_title": {
-    "message": "Donation benefits"
+    "message": "Account benefits"
   },
   "settings_account_benefits_intro": {
-    "message": "Names and notes each share a quota across pages. Store suggestions have a daily allowance."
+    "message": "Unlock more features with points, original content or a donation."
   },
   "settings_account_benefits_donate": {
-    "message": "About donations"
+    "message": "Donate"
   },
   "settings_account_benefits_disclaimer": {
-    "message": "This table describes donation benefits. Available features and limits depend on your account."
+    "message": "Names and notes each share a quota across pages. Store suggestions have a daily allowance. Your account determines which features and limits apply."
   },
   "settings_account_benefits_normal": {
     "message": "Standard user"
@@ -83,19 +83,168 @@
   "settings_account_benefits_freeAccount": {
     "message": "Free account"
   },
-  "settings_account_benefits_normalSummary": {
-    "message": "Steam sort names"
+  "settings_account_benefits_current": {
+    "message": "Current"
   },
-  "settings_account_benefits_supporterSummary": {
-    "message": "Independent names for up to $count$ games",
+  "settings_account_benefits_access": {
+    "message": "How to get it"
+  },
+  "settings_account_benefits_ways": {
+    "message": "See how to get benefits"
+  },
+  "settings_account_benefits_waysTitle": {
+    "message": "Get account benefits"
+  },
+  "settings_account_benefits_basic": {
+    "message": "Basic features are free"
+  },
+  "settings_account_benefits_promotion": {
+    "message": "Share your work"
+  },
+  "settings_account_benefits_pointsTitle": {
+    "message": "Use points · Supporter"
+  },
+  "settings_account_benefits_pointsNote": {
+    "message": "Check points and duration in the membership center"
+  },
+  "settings_account_benefits_donateTitle": {
+    "message": "Donate · Sponsor"
+  },
+  "settings_account_benefits_donateNote": {
+    "message": "See donation options and benefits"
+  },
+  "settings_account_benefits_creatorRoute": {
+    "message": "Share your work · Creator program"
+  },
+  "settings_account_benefits_creatorNote": {
+    "message": "Publish an original video or illustrated post and apply by email"
+  },
+  "settings_account_benefits_creatorTitle": {
+    "message": "Steam Buff creator program"
+  },
+  "settings_account_benefits_workType": {
+    "message": "Content type"
+  },
+  "settings_account_benefits_video": {
+    "message": "video"
+  },
+  "settings_account_benefits_article": {
+    "message": "illustrated post"
+  },
+  "settings_account_benefits_videoTab": {
+    "message": "Video"
+  },
+  "settings_account_benefits_articleTab": {
+    "message": "Illustrated post"
+  },
+  "settings_account_benefits_videoLead": {
+    "message": "Publish your original video, then apply for a reward by email."
+  },
+  "settings_account_benefits_articleLead": {
+    "message": "Publish your original illustrated post, then apply for a reward by email."
+  },
+  "settings_account_benefits_requirements": {
+    "message": "Publishing requirements"
+  },
+  "settings_account_benefits_videoPlatform": {
+    "message": "Publish an original Steam Buff video on a platform such as Bilibili, Douyin or Xiaohongshu."
+  },
+  "settings_account_benefits_videoContent": {
+    "message": "Show how a feature works, such as renaming games, tracking discounts or managing a wishlist."
+  },
+  "settings_account_benefits_articlePlatform": {
+    "message": "Publish an original Steam Buff post on Zhihu, Xiaoheihe, Tieba, a personal blog or a similar platform."
+  },
+  "settings_account_benefits_articleContent": {
+    "message": "Use screenshots to explain the steps, show before and after results or share your experience."
+  },
+  "settings_account_benefits_publicWork": {
+    "message": "Use your own account, keep the work public and disclose incentives as required by the platform."
+  },
+  "settings_account_benefits_videoRewards": {
+    "message": "Video rewards"
+  },
+  "settings_account_benefits_articleRewards": {
+    "message": "Post rewards"
+  },
+  "settings_account_benefits_reviewNote": {
+    "message": "Subject to review"
+  },
+  "settings_account_benefits_original": {
+    "message": "Original work"
+  },
+  "settings_account_benefits_quality": {
+    "message": "High-quality work"
+  },
+  "settings_account_benefits_exceptional": {
+    "message": "Exceptional work"
+  },
+  "settings_account_benefits_months": {
+    "message": "1–12 months"
+  },
+  "settings_account_benefits_yearPlus": {
+    "message": "1 year to lifetime"
+  },
+  "settings_account_benefits_donorVip": {
+    "message": "Donor VIP"
+  },
+  "settings_account_benefits_permanent": {
+    "message": "Lifetime"
+  },
+  "settings_account_benefits_videoBonus": {
+    "message": "Quality matters most. We also consider views and the number of platforms you posted on."
+  },
+  "settings_account_benefits_articleBonus": {
+    "message": "Quality matters most. We also consider readership and the number of platforms you posted on."
+  },
+  "settings_account_benefits_review": {
+    "message": "Apply by email"
+  },
+  "settings_account_benefits_attachments": {
+    "message": "Include your Sucaijun account ID, title and public link. Send all links for the same work in one email."
+  },
+  "settings_account_benefits_copyAddress": {
+    "message": "Copy email address"
+  },
+  "settings_account_benefits_copyTemplate": {
+    "message": "Copy template"
+  },
+  "settings_account_benefits_addressCopied": {
+    "message": "Address copied"
+  },
+  "settings_account_benefits_templateCopied": {
+    "message": "Template copied"
+  },
+  "settings_account_benefits_compose": {
+    "message": "Compose email"
+  },
+  "settings_account_benefits_composeHint": {
+    "message": "Open a draft in your email app. You decide when to send it."
+  },
+  "settings_account_benefits_videoSubject": {
+    "message": "Steam Buff creator program – Video review request"
+  },
+  "settings_account_benefits_articleSubject": {
+    "message": "Steam Buff creator program – Post review request"
+  },
+  "settings_account_benefits_mailHeader": {
+    "message": "To: $email$\nSubject: $subject$",
     "placeholders": {
-      "count": {
+      "email": {
         "content": "$1"
+      },
+      "subject": {
+        "content": "$2"
       }
     }
   },
-  "settings_account_benefits_sponsorSummary": {
-    "message": "Unlimited independent names and notes"
+  "settings_account_benefits_mailBody": {
+    "message": "Hello, I would like to apply for a Steam Buff creator reward.\n\nSucaijun account ID: \nContent type: $kind$\nTitle: \nPlatform: \nPublic link: \nOther links (optional): \nNotes (optional): ",
+    "placeholders": {
+      "kind": {
+        "content": "$1"
+      }
+    }
   },
   "settings_account_benefits_total": {
     "message": "All $total$ features",
@@ -120,7 +269,7 @@
     "message": "Differences only"
   },
   "settings_account_benefits_table": {
-    "message": "Donation benefits by tier"
+    "message": "Account benefits by tier"
   },
   "settings_account_benefits_category": {
     "message": "Category"
@@ -6320,14 +6469,6 @@
   },
   "settings_account_usageTitle": {
     "message": "Feature usage"
-  },
-  "settings_account_learnIdentity": {
-    "message": "Learn about $identity$",
-    "placeholders": {
-      "identity": {
-        "content": "$1"
-      }
-    }
   },
   "settings_account_itemUnit": {
     "message": "items"

@@ -60,16 +60,16 @@
     "message": "請將 Microsoft 譯文儲存至清單或任意資料變數"
   },
   "settings_account_benefits_title": {
-    "message": "捐贈權益"
+    "message": "帳號權益"
   },
   "settings_account_benefits_intro": {
-    "message": "獨立名稱和遊戲備註各自跨頁面共用額度，商店搜尋建議按日計次。"
+    "message": "透過點數兌換、分享推廣或捐贈支持，解鎖更多功能。"
   },
   "settings_account_benefits_donate": {
-    "message": "瞭解捐贈"
+    "message": "捐贈支持"
   },
   "settings_account_benefits_disclaimer": {
-    "message": "本表為捐贈權益說明，實際可用功能及額度以目前帳號為準。"
+    "message": "獨立名稱和遊戲備註各自跨頁面共用額度，商店搜尋建議按日計次。實際可用功能及額度以目前帳號為準。"
   },
   "settings_account_benefits_normal": {
     "message": "一般使用者"
@@ -83,19 +83,168 @@
   "settings_account_benefits_freeAccount": {
     "message": "免費帳號"
   },
-  "settings_account_benefits_normalSummary": {
-    "message": "可使用 Steam 排序名稱"
+  "settings_account_benefits_current": {
+    "message": "目前身分"
   },
-  "settings_account_benefits_supporterSummary": {
-    "message": "最多可為 $count$ 款遊戲設定獨立名稱",
+  "settings_account_benefits_access": {
+    "message": "取得方式"
+  },
+  "settings_account_benefits_ways": {
+    "message": "瞭解取得方式"
+  },
+  "settings_account_benefits_waysTitle": {
+    "message": "取得帳號權益"
+  },
+  "settings_account_benefits_basic": {
+    "message": "基礎功能免費使用"
+  },
+  "settings_account_benefits_promotion": {
+    "message": "推廣取得"
+  },
+  "settings_account_benefits_pointsTitle": {
+    "message": "點數兌換 · 支持者"
+  },
+  "settings_account_benefits_pointsNote": {
+    "message": "前往會員中心查看點數要求與有效期限"
+  },
+  "settings_account_benefits_donateTitle": {
+    "message": "捐贈支持 · 贊助者"
+  },
+  "settings_account_benefits_donateNote": {
+    "message": "前往捐贈頁面查看方案與贈送權益"
+  },
+  "settings_account_benefits_creatorRoute": {
+    "message": "推廣取得 · 創作者計畫"
+  },
+  "settings_account_benefits_creatorNote": {
+    "message": "發表原創影片或圖文，透過電子郵件申請審核"
+  },
+  "settings_account_benefits_creatorTitle": {
+    "message": "Steam Buff 創作者計畫"
+  },
+  "settings_account_benefits_workType": {
+    "message": "作品類型"
+  },
+  "settings_account_benefits_video": {
+    "message": "影片"
+  },
+  "settings_account_benefits_article": {
+    "message": "圖文"
+  },
+  "settings_account_benefits_videoTab": {
+    "message": "影片創作"
+  },
+  "settings_account_benefits_articleTab": {
+    "message": "圖文創作"
+  },
+  "settings_account_benefits_videoLead": {
+    "message": "發表原創影片後，寄信申請推廣獎勵。"
+  },
+  "settings_account_benefits_articleLead": {
+    "message": "發表原創圖文後，寄信申請推廣獎勵。"
+  },
+  "settings_account_benefits_requirements": {
+    "message": "發表要求"
+  },
+  "settings_account_benefits_videoPlatform": {
+    "message": "在嗶哩嗶哩、抖音、小紅書等平台發表 Steam Buff 原創影片。"
+  },
+  "settings_account_benefits_videoContent": {
+    "message": "展示實際操作與效果，例如遊戲庫改名、折扣監控或願望清單管理。"
+  },
+  "settings_account_benefits_articlePlatform": {
+    "message": "在知乎、小黑盒、貼吧或個人部落格等平台發表 Steam Buff 原創圖文。"
+  },
+  "settings_account_benefits_articleContent": {
+    "message": "搭配實際截圖，說明使用步驟、前後效果或自己的體驗。"
+  },
+  "settings_account_benefits_publicWork": {
+    "message": "使用本人帳號發表並保持作品公開，依平台要求揭露獎勵關係。"
+  },
+  "settings_account_benefits_videoRewards": {
+    "message": "影片獎勵參考"
+  },
+  "settings_account_benefits_articleRewards": {
+    "message": "圖文獎勵參考"
+  },
+  "settings_account_benefits_reviewNote": {
+    "message": "以審核結果為準"
+  },
+  "settings_account_benefits_original": {
+    "message": "原創分享"
+  },
+  "settings_account_benefits_quality": {
+    "message": "優質作品"
+  },
+  "settings_account_benefits_exceptional": {
+    "message": "特別優秀"
+  },
+  "settings_account_benefits_months": {
+    "message": "1–12 個月"
+  },
+  "settings_account_benefits_yearPlus": {
+    "message": "1 年至永久"
+  },
+  "settings_account_benefits_donorVip": {
+    "message": "捐贈 VIP"
+  },
+  "settings_account_benefits_permanent": {
+    "message": "永久"
+  },
+  "settings_account_benefits_videoBonus": {
+    "message": "獎勵以內容品質為主，另參考觀看次數和發布平台數量。"
+  },
+  "settings_account_benefits_articleBonus": {
+    "message": "獎勵以內容品質為主，另參考閱讀量和發布平台數量。"
+  },
+  "settings_account_benefits_review": {
+    "message": "郵件審核"
+  },
+  "settings_account_benefits_attachments": {
+    "message": "請附素材君帳號 ID、作品標題與公開連結。同一作品的跨平台連結請一併提交。"
+  },
+  "settings_account_benefits_copyAddress": {
+    "message": "複製審核信箱"
+  },
+  "settings_account_benefits_copyTemplate": {
+    "message": "複製範本"
+  },
+  "settings_account_benefits_addressCopied": {
+    "message": "信箱已複製"
+  },
+  "settings_account_benefits_templateCopied": {
+    "message": "申請範本已複製"
+  },
+  "settings_account_benefits_compose": {
+    "message": "撰寫申請郵件"
+  },
+  "settings_account_benefits_composeHint": {
+    "message": "使用預設郵件程式開啟草稿，請自行確認寄出"
+  },
+  "settings_account_benefits_videoSubject": {
+    "message": "【Steam Buff 創作者計畫】影片推廣審核申請"
+  },
+  "settings_account_benefits_articleSubject": {
+    "message": "【Steam Buff 創作者計畫】圖文推廣審核申請"
+  },
+  "settings_account_benefits_mailHeader": {
+    "message": "收件者：$email$\n主旨：$subject$",
     "placeholders": {
-      "count": {
+      "email": {
         "content": "$1"
+      },
+      "subject": {
+        "content": "$2"
       }
     }
   },
-  "settings_account_benefits_sponsorSummary": {
-    "message": "獨立名稱與備註無上限"
+  "settings_account_benefits_mailBody": {
+    "message": "您好，我想申請 Steam Buff $kind$推廣獎勵。\n\n素材君帳號 ID：\n作品類型：$kind$\n作品標題：\n發表平台：\n作品公開連結：\n其他平台連結（選填）：\n補充說明（選填）：",
+    "placeholders": {
+      "kind": {
+        "content": "$1"
+      }
+    }
   },
   "settings_account_benefits_total": {
     "message": "共 $total$ 項",
@@ -120,7 +269,7 @@
     "message": "只看差異"
   },
   "settings_account_benefits_table": {
-    "message": "各等級捐贈權益對照"
+    "message": "各等級帳號權益對照"
   },
   "settings_account_benefits_category": {
     "message": "類別"
@@ -6320,14 +6469,6 @@
   },
   "settings_account_usageTitle": {
     "message": "功能用量"
-  },
-  "settings_account_learnIdentity": {
-    "message": "瞭解$identity$",
-    "placeholders": {
-      "identity": {
-        "content": "$1"
-      }
-    }
   },
   "settings_account_itemUnit": {
     "message": "筆"

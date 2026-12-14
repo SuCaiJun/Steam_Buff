@@ -37,6 +37,17 @@
       }
     }
 
+    async function openBenefits(action, shadow, ctx) {
+      const benefits = root.STSettingsAccountBenefits;
+      const show = action === "creator" ? benefits.showCreator : benefits.showWays;
+      const { center: profile, centerBusy } = rt;
+      const locale = root.STI18n.locale();
+      await show(shadow, ctx);
+      // 设置中心会跳过弹窗期间的页面重绘，最外层关闭后只补绘有变化的账号页
+      if (profile === rt.center && centerBusy === rt.centerBusy && locale === root.STI18n.locale()) return;
+      if (!shadow.querySelector(".settings-dialog-layer")) refresh(ctx);
+    }
+
     function handleCenter(action, target, shadow, ctx) {
       if (action === "open-cat") {
         openCat(target);
@@ -52,6 +63,13 @@
             source: action,
             error,
           });
+          void root.STSettingsDialogs.notice(shadow, { message: error.message });
+        });
+        return true;
+      }
+      if (action === "benefit-ways" || action === "creator") {
+        openBenefits(action, shadow, ctx).catch(error => {
+          log.warn("account-benefits-dialog-failed", "账号权益弹窗操作失败", { action, error });
           void root.STSettingsDialogs.notice(shadow, { message: error.message });
         });
         return true;

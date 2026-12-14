@@ -60,16 +60,16 @@
     "message": "Microsoft の訳文はリスト型または任意型の変数に保存してください"
   },
   "settings_account_benefits_title": {
-    "message": "寄付特典"
+    "message": "アカウント特典"
   },
   "settings_account_benefits_intro": {
-    "message": "独立した名前とゲームメモの上限は、それぞれ各ページで共通です。ストアの検索候補には1日ごとの上限があります。"
+    "message": "ポイント交換、作品の投稿、寄付で機能を追加できます。"
   },
   "settings_account_benefits_donate": {
-    "message": "寄付について"
+    "message": "寄付する"
   },
   "settings_account_benefits_disclaimer": {
-    "message": "この表は寄付特典の目安です。実際に利用できる機能と上限は、現在のアカウントに適用される内容に従います。"
+    "message": "独立した名前とゲームメモの上限は、それぞれ各ページで共通です。ストアの検索候補には1日ごとの上限があります。利用できる機能と上限は現在のアカウントによって異なります。"
   },
   "settings_account_benefits_normal": {
     "message": "一般ユーザー"
@@ -83,19 +83,168 @@
   "settings_account_benefits_freeAccount": {
     "message": "無料アカウント"
   },
-  "settings_account_benefits_normalSummary": {
-    "message": "Steam の並べ替え用の名前を使用可能"
+  "settings_account_benefits_current": {
+    "message": "現在"
   },
-  "settings_account_benefits_supporterSummary": {
-    "message": "最大 $count$ 本のゲームに独立した名前を設定",
+  "settings_account_benefits_access": {
+    "message": "取得方法"
+  },
+  "settings_account_benefits_ways": {
+    "message": "特典の取得方法を見る"
+  },
+  "settings_account_benefits_waysTitle": {
+    "message": "アカウント特典の取得"
+  },
+  "settings_account_benefits_basic": {
+    "message": "基本機能は無料"
+  },
+  "settings_account_benefits_promotion": {
+    "message": "作品で申請"
+  },
+  "settings_account_benefits_pointsTitle": {
+    "message": "ポイント交換 · サポーター"
+  },
+  "settings_account_benefits_pointsNote": {
+    "message": "会員ページで必要なポイントと有効期間を確認"
+  },
+  "settings_account_benefits_donateTitle": {
+    "message": "寄付 · スポンサー"
+  },
+  "settings_account_benefits_donateNote": {
+    "message": "寄付ページでプランと特典を確認"
+  },
+  "settings_account_benefits_creatorRoute": {
+    "message": "作品で申請 · クリエイタープログラム"
+  },
+  "settings_account_benefits_creatorNote": {
+    "message": "オリジナル動画や画像付き記事を公開し、メールで審査を申請"
+  },
+  "settings_account_benefits_creatorTitle": {
+    "message": "Steam Buff クリエイタープログラム"
+  },
+  "settings_account_benefits_workType": {
+    "message": "作品の種類"
+  },
+  "settings_account_benefits_video": {
+    "message": "動画"
+  },
+  "settings_account_benefits_article": {
+    "message": "画像付き記事"
+  },
+  "settings_account_benefits_videoTab": {
+    "message": "動画"
+  },
+  "settings_account_benefits_articleTab": {
+    "message": "画像付き記事"
+  },
+  "settings_account_benefits_videoLead": {
+    "message": "オリジナル動画の公開後、メールで特典を申請してください。"
+  },
+  "settings_account_benefits_articleLead": {
+    "message": "オリジナルの画像付き記事を公開したら、メールで特典を申請してください。"
+  },
+  "settings_account_benefits_requirements": {
+    "message": "投稿の要件"
+  },
+  "settings_account_benefits_videoPlatform": {
+    "message": "Bilibili、抖音、小紅書などに Steam Buff のオリジナル動画を投稿します。"
+  },
+  "settings_account_benefits_videoContent": {
+    "message": "ライブラリのゲーム名変更、セール通知、ウィッシュリスト管理などの操作と結果を紹介します。"
+  },
+  "settings_account_benefits_articlePlatform": {
+    "message": "知乎、小黑盒、百度貼吧、個人ブログなどに Steam Buff のオリジナル記事を投稿します。"
+  },
+  "settings_account_benefits_articleContent": {
+    "message": "実際のスクリーンショットを使い、手順や使用前後の違い、感想を紹介します。"
+  },
+  "settings_account_benefits_publicWork": {
+    "message": "本人のアカウントで公開を継続し、各サービスの規定に従って報酬の有無を明示してください。"
+  },
+  "settings_account_benefits_videoRewards": {
+    "message": "動画の特典の目安"
+  },
+  "settings_account_benefits_articleRewards": {
+    "message": "記事の特典の目安"
+  },
+  "settings_account_benefits_reviewNote": {
+    "message": "審査結果により決定"
+  },
+  "settings_account_benefits_original": {
+    "message": "オリジナル作品"
+  },
+  "settings_account_benefits_quality": {
+    "message": "優秀作品"
+  },
+  "settings_account_benefits_exceptional": {
+    "message": "最優秀作品"
+  },
+  "settings_account_benefits_months": {
+    "message": "1～12か月"
+  },
+  "settings_account_benefits_yearPlus": {
+    "message": "1年～永久"
+  },
+  "settings_account_benefits_donorVip": {
+    "message": "寄付 VIP"
+  },
+  "settings_account_benefits_permanent": {
+    "message": "永久"
+  },
+  "settings_account_benefits_videoBonus": {
+    "message": "内容の質を重視し、再生回数や掲載先の数も参考にします。"
+  },
+  "settings_account_benefits_articleBonus": {
+    "message": "内容の質を重視し、閲覧数や掲載先の数も参考にします。"
+  },
+  "settings_account_benefits_review": {
+    "message": "メールで審査を申請"
+  },
+  "settings_account_benefits_attachments": {
+    "message": "素材君のアカウント ID、作品名、公開 URL を記載してください。同じ作品のリンクは1通にまとめてください。"
+  },
+  "settings_account_benefits_copyAddress": {
+    "message": "メールアドレスをコピー"
+  },
+  "settings_account_benefits_copyTemplate": {
+    "message": "テンプレートをコピー"
+  },
+  "settings_account_benefits_addressCopied": {
+    "message": "アドレスをコピーしました"
+  },
+  "settings_account_benefits_templateCopied": {
+    "message": "テンプレートをコピーしました"
+  },
+  "settings_account_benefits_compose": {
+    "message": "申請メールを作成"
+  },
+  "settings_account_benefits_composeHint": {
+    "message": "メールアプリで下書きを開きます。内容を確認して送信してください。"
+  },
+  "settings_account_benefits_videoSubject": {
+    "message": "【Steam Buff クリエイタープログラム】動画の審査申請"
+  },
+  "settings_account_benefits_articleSubject": {
+    "message": "【Steam Buff クリエイタープログラム】記事の審査申請"
+  },
+  "settings_account_benefits_mailHeader": {
+    "message": "宛先：$email$\n件名：$subject$",
     "placeholders": {
-      "count": {
+      "email": {
         "content": "$1"
+      },
+      "subject": {
+        "content": "$2"
       }
     }
   },
-  "settings_account_benefits_sponsorSummary": {
-    "message": "独立した名前とメモは無制限"
+  "settings_account_benefits_mailBody": {
+    "message": "Steam Buff のクリエイター特典を申請します。\n\n素材君アカウント ID：\n作品の種類：$kind$\n作品名：\n掲載先：\n公開 URL：\nその他のリンク（任意）：\n補足（任意）：",
+    "placeholders": {
+      "kind": {
+        "content": "$1"
+      }
+    }
   },
   "settings_account_benefits_total": {
     "message": "全 $total$ 項目",
@@ -120,7 +269,7 @@
     "message": "違いのみ表示"
   },
   "settings_account_benefits_table": {
-    "message": "寄付区分別の特典比較"
+    "message": "アカウント別の特典比較"
   },
   "settings_account_benefits_category": {
     "message": "カテゴリ"
@@ -6320,14 +6469,6 @@
   },
   "settings_account_usageTitle": {
     "message": "機能の利用状況"
-  },
-  "settings_account_learnIdentity": {
-    "message": "$identity$について詳しく見る",
-    "placeholders": {
-      "identity": {
-        "content": "$1"
-      }
-    }
   },
   "settings_account_itemUnit": {
     "message": "件"

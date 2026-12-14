@@ -60,16 +60,16 @@
     "message": "微软译文需要保存到列表或任意数据变量"
   },
   "settings_account_benefits_title": {
-    "message": "捐赠权益"
+    "message": "账号权益"
   },
   "settings_account_benefits_intro": {
-    "message": "独立名称和游戏备注各自跨页面共用额度，商店搜索联想按日计次。"
+    "message": "通过积分兑换、分享推广或捐赠支持，解锁更多功能。"
   },
   "settings_account_benefits_donate": {
-    "message": "了解捐赠"
+    "message": "捐赠支持"
   },
   "settings_account_benefits_disclaimer": {
-    "message": "本表为捐赠权益说明，实际可用功能及额度以当前账号为准。"
+    "message": "独立名称和游戏备注各自跨页面共用额度，商店搜索联想按日计次。实际可用功能及额度以当前账号为准。"
   },
   "settings_account_benefits_normal": {
     "message": "普通用户"
@@ -83,19 +83,168 @@
   "settings_account_benefits_freeAccount": {
     "message": "免费账号"
   },
-  "settings_account_benefits_normalSummary": {
-    "message": "可用 Steam 排序名称"
+  "settings_account_benefits_current": {
+    "message": "当前身份"
   },
-  "settings_account_benefits_supporterSummary": {
-    "message": "独立名称最多 $count$ 款",
+  "settings_account_benefits_access": {
+    "message": "获取方式"
+  },
+  "settings_account_benefits_ways": {
+    "message": "了解获取方式"
+  },
+  "settings_account_benefits_waysTitle": {
+    "message": "获取账号权益"
+  },
+  "settings_account_benefits_basic": {
+    "message": "基础功能免费使用"
+  },
+  "settings_account_benefits_promotion": {
+    "message": "推广获取"
+  },
+  "settings_account_benefits_pointsTitle": {
+    "message": "积分兑换 · 支持者"
+  },
+  "settings_account_benefits_pointsNote": {
+    "message": "前往会员中心查看积分要求和有效期"
+  },
+  "settings_account_benefits_donateTitle": {
+    "message": "捐赠支持 · 赞助者"
+  },
+  "settings_account_benefits_donateNote": {
+    "message": "前往捐赠页查看对应方案与赠送权益"
+  },
+  "settings_account_benefits_creatorRoute": {
+    "message": "推广获取 · 创作者计划"
+  },
+  "settings_account_benefits_creatorNote": {
+    "message": "发布原创视频或图文，通过邮件申请审核"
+  },
+  "settings_account_benefits_creatorTitle": {
+    "message": "Steam Buff 创作者计划"
+  },
+  "settings_account_benefits_workType": {
+    "message": "作品类型"
+  },
+  "settings_account_benefits_video": {
+    "message": "视频"
+  },
+  "settings_account_benefits_article": {
+    "message": "图文"
+  },
+  "settings_account_benefits_videoTab": {
+    "message": "视频创作"
+  },
+  "settings_account_benefits_articleTab": {
+    "message": "图文创作"
+  },
+  "settings_account_benefits_videoLead": {
+    "message": "发布原创视频后，发邮件申请推广奖励。"
+  },
+  "settings_account_benefits_articleLead": {
+    "message": "发布原创图文后，发邮件申请推广奖励。"
+  },
+  "settings_account_benefits_requirements": {
+    "message": "发布要求"
+  },
+  "settings_account_benefits_videoPlatform": {
+    "message": "在哔哩哔哩、抖音、小红书等平台发布 Steam Buff 原创视频。"
+  },
+  "settings_account_benefits_videoContent": {
+    "message": "展示实际操作和效果，例如游戏库改名、折扣监控或愿望单管理。"
+  },
+  "settings_account_benefits_articlePlatform": {
+    "message": "在知乎、小黑盒、贴吧或个人博客等平台发布 Steam Buff 原创图文。"
+  },
+  "settings_account_benefits_articleContent": {
+    "message": "搭配实际截图，讲清使用步骤、前后效果或自己的体验。"
+  },
+  "settings_account_benefits_publicWork": {
+    "message": "使用本人账号发布并保持作品公开，按平台要求披露奖励关系。"
+  },
+  "settings_account_benefits_videoRewards": {
+    "message": "视频奖励参考"
+  },
+  "settings_account_benefits_articleRewards": {
+    "message": "图文奖励参考"
+  },
+  "settings_account_benefits_reviewNote": {
+    "message": "以审核结果为准"
+  },
+  "settings_account_benefits_original": {
+    "message": "原创分享"
+  },
+  "settings_account_benefits_quality": {
+    "message": "优质作品"
+  },
+  "settings_account_benefits_exceptional": {
+    "message": "特别优秀"
+  },
+  "settings_account_benefits_months": {
+    "message": "1–12 个月"
+  },
+  "settings_account_benefits_yearPlus": {
+    "message": "1 年至永久"
+  },
+  "settings_account_benefits_donorVip": {
+    "message": "捐赠 VIP"
+  },
+  "settings_account_benefits_permanent": {
+    "message": "永久"
+  },
+  "settings_account_benefits_videoBonus": {
+    "message": "奖励以内容质量为主，另参考播放量和发布平台数量。"
+  },
+  "settings_account_benefits_articleBonus": {
+    "message": "奖励以内容质量为主，另参考阅读量和发布平台数量。"
+  },
+  "settings_account_benefits_review": {
+    "message": "邮件审核"
+  },
+  "settings_account_benefits_attachments": {
+    "message": "请附素材君账号 ID、作品标题和公开链接。同一作品的多平台链接请合并提交。"
+  },
+  "settings_account_benefits_copyAddress": {
+    "message": "复制审核邮箱"
+  },
+  "settings_account_benefits_copyTemplate": {
+    "message": "复制模板"
+  },
+  "settings_account_benefits_addressCopied": {
+    "message": "邮箱已复制"
+  },
+  "settings_account_benefits_templateCopied": {
+    "message": "申请模板已复制"
+  },
+  "settings_account_benefits_compose": {
+    "message": "撰写申请邮件"
+  },
+  "settings_account_benefits_composeHint": {
+    "message": "使用默认邮箱打开草稿，需自行确认发送"
+  },
+  "settings_account_benefits_videoSubject": {
+    "message": "【Steam Buff 创作者计划】视频推广审核申请"
+  },
+  "settings_account_benefits_articleSubject": {
+    "message": "【Steam Buff 创作者计划】图文推广审核申请"
+  },
+  "settings_account_benefits_mailHeader": {
+    "message": "收件人：$email$\n主题：$subject$",
     "placeholders": {
-      "count": {
+      "email": {
         "content": "$1"
+      },
+      "subject": {
+        "content": "$2"
       }
     }
   },
-  "settings_account_benefits_sponsorSummary": {
-    "message": "独立名称和备注不限量"
+  "settings_account_benefits_mailBody": {
+    "message": "你好，我想申请 Steam Buff $kind$推广奖励。\n\n素材君账号 ID：\n作品类型：$kind$\n作品标题：\n发布平台：\n作品公开链接：\n其他平台链接（选填）：\n补充说明（选填）：",
+    "placeholders": {
+      "kind": {
+        "content": "$1"
+      }
+    }
   },
   "settings_account_benefits_total": {
     "message": "全部 $total$ 项",
@@ -120,7 +269,7 @@
     "message": "只看差异"
   },
   "settings_account_benefits_table": {
-    "message": "各等级捐赠权益对照"
+    "message": "各等级账号权益对照"
   },
   "settings_account_benefits_category": {
     "message": "类别"
@@ -6320,14 +6469,6 @@
   },
   "settings_account_usageTitle": {
     "message": "功能用量"
-  },
-  "settings_account_learnIdentity": {
-    "message": "了解$identity$",
-    "placeholders": {
-      "identity": {
-        "content": "$1"
-      }
-    }
   },
   "settings_account_itemUnit": {
     "message": "条"
