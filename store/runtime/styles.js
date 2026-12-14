@@ -168,15 +168,13 @@
       .st_subscription_pos {
         position: relative !important;
       }
-      .st_store_cart_badge_target,
-      .st_store_image_badge_target {
-        position: relative !important;
-      }
       .st_subscription_badges {
         position: absolute;
         left: var(--st-spacing-sm);
         z-index: var(--st-z-index-dropdown);
         display: flex;
+        flex-wrap: wrap;
+        max-width: var(--st-badge-cover-width, 100%);
         gap: var(--st-spacing-xs);
         pointer-events: none;
       }
@@ -200,22 +198,12 @@
         bottom: var(--st-image-badge-bottom, auto);
       }
       .st_subscription_badge_slot {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--st-spacing-xs);
-        min-height: 18px;
-      }
-      .st_subscription_badge_slot.is-loading {
-        min-width: 32px;
+        display: contents;
       }
       .st_subscription_badge {
+        order: inherit;
+        white-space: nowrap;
         --st-store-badge-bg: var(--st-color-success);
-      }
-      .st_subscription_loading {
-        min-width: 22px;
-        text-align: center;
-        --st-store-badge-bg: var(--st-color-surface-subtle);
-        color: var(--st-color-text-muted);
       }
       .st-store-skeleton {
         position: relative;
@@ -246,8 +234,6 @@
       .st-store-skeleton[data-paused="1"]::after {
         animation-play-state: paused;
       }
-      .st-store-skeleton--badge { width: 28px; height: 14px; }
-      .st-store-skeleton--badge .st-store-skeleton__piece { height: 14px; }
       .st-store-skeleton--line { width: 144px; }
       .st-store-skeleton--note,
       .st-store-skeleton--card,

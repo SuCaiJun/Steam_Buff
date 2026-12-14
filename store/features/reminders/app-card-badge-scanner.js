@@ -41,30 +41,50 @@
     "stFgScope",
     "stFgDone",
   ]);
-  const ROW_CLASSES = Object.freeze([
-    "tab_item",
-    "search_result_row",
-    "salepreviewwidgets_StoreSaleItemReview",
-    "salepreviewwidgets_SaleItemBrowserRow",
-  ]);
   const VALID_SCOPES = Object.freeze(new Set(["store", "wishlist", "cart"]));
-
+  const MENU = ".XLbP8xOkCYw-.Panel";
+  const PACKAGE_ROW = ".bundle_package_item .tab_item, .package_landing_page_item_list .tab_item";
+  const DEMO = "#tab_trendingfree_content a.tab_row_item, .morelikethis_block #demogames3 a.similar_grid_capsule";
+  const STORE_CARD = [
+    "[data-ds-appid]:not(.gutter_item)",
+    "#search_resultsRows a.search_result_row[href*='/app/']",
+    "#StoreTemplate .Panel .Panel a[href*='/app/']",
+    ".SaleSectionContainer a[href*='/app/']",
+    ".SaleSectionCarousel a[href*='/app/']",
+    ".SaleSectionCtn .VideoRow a[href*='/app/']",
+    ".LibraryAssetExpandedDisplay a[href*='/app/']",
+    "#module_discounts_and_events a[href*='/app/']",
+    ".personal_calendar_ctn a[href*='/app/']",
+    ".similar_grid_ctn a.similar_grid_capsule",
+    ".creator_grid_ctn a.store_capsule",
+    MENU + " .WHV9yn7TELM- a.QHiQcR8jG10-[href*='/app/']",
+    ".tab_item",
+  ].join(",");
+  const OLD_WISHLIST = "#wishlist_ctn a[href*='/app/'], #wishlist_list a[href*='/app/']";
+  const STORE_REGIONS = [
+    ".PU7fdVEQB8s-.Panel", "#search_resultsRows", "#search_result_container", ".tab_content_ctn",
+    ".SaleOuterContainer", ".SaleSectionContainer", ".related_items_ctn", ".morelikethis_block",
+    ".page_header_ctn.more_like", ".creator_grid_ctn", ".bundle_package_item", ".package_landing_page_item_list",
+    MENU,
+  ].join(",");
   const entries = new Map();
+  const cards = new Map();
   const roots = new Set();
-  const changedCards = new Set();
-  const CART_SELECTOR = ".st_cart_select_row[data-st-cart-select-ready], [data-st-cart-line-id]";
+  const menuRoots = new Set();
   const OBSERVER_OPTIONS = Object.freeze({
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["data-ds-appid", "href", "src", "data-st-cart-line-id", "data-st-cart-select-ready"],
+    attributeFilter: ["data-ds-appid", "data-ds-itemkey", "href", "src", "data-delayed-image",
+      "data-st-cart-line-id", "data-st-cart-select-ready"],
   });
   const disposers = new Set();
   const log = window.STLoggerFactory?.createLogger?.("store", "app-card-badge-scanner");
   let scanTimer = null;
   let cancelScanTimer = null;
   let observer = null;
-  let observerTarget = null;
+  let regions = [];
+  let menuFrame = 0;
   let bootstrapRetryCount = 0;
   let missingTargetLogAt = 0;
   let missingTargetLogKey = "";
@@ -95,33 +115,6 @@
     };
   }
 
-  function appIdFromUrl(url) {
-    const match = String(url || "").match(/\/app\/(\d+)/);
-    return match ? match[1] : "";
-  }
-
-  function appIdForNode(node) {
-    if (!node || node.nodeType !== Node.ELEMENT_NODE) return "";
-    if (node.dataset?.dsAppid) return node.dataset.dsAppid.split(",")[0];
-    if (node.matches?.("a[href*='/app/']")) return appIdFromUrl(node.href);
-    const link = node.querySelector?.("a[href*='/app/']");
-    return link ? appIdFromUrl(link.href) : "";
-  }
-
-  function listType(node) {
-    const cls = String(node?.className || "");
-    const isRow = ROW_CLASSES.some((name) => cls.includes(name));
-    if (isRow || location.pathname.startsWith("/wishlist")) {
-      return "row";
-    }
-    return "tile";
-  }
-
-  function isCardLikeTarget(node) {
-    const cls = String(node?.className || "");
-    return ROW_CLASSES.some((name) => cls.includes(name)) || cls.includes("salepreviewwidgets_");
-  }
-
   function isExcludedTarget(node) {
     if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
     return node.matches?.(EXCLUDED_TARGET_SELECTOR)
@@ -150,13 +143,6 @@
     nodes.forEach(cleanupExcludedTarget);
   }
 
-  function isImageTarget(node) {
-    if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
-    if (node.dataset?.dsAppid) return true;
-    if (isCardLikeTarget(node)) return true;
-    return !!node.querySelector?.("img, picture");
-  }
-
   function activeScopes() {
     const scopes = new Set();
     for (const entry of entries.values()) {
@@ -165,124 +151,116 @@
     return scopes;
   }
 
-  function selectorsFor(scopes) {
-    const selectors = [];
-    if (scopes.has("store")) {
-      selectors.push(
-        "#search_resultsRows a[data-ds-appid]",
-        "#search_resultsRows a.search_result_row[href*='/app/']",
-        "#StoreTemplate .Panel .Panel a[href*='/app/']",
-        "[data-ds-appid]:not(.gutter_item)",
-        "[class*='salepreviewwidgets_']",
-        ".SaleSectionContainer .Panel",
-        ".SaleSectionContainer a[href*='/app/']",
-        "a.tab_item[href*='/app/']",
-        ".tab_item",
-      );
+  function coverAppId(image) {
+    const src = image.getAttribute("src") || "";
+    const path = /(?:^|\/)trans\.gif(?:[?#]|$)/.test(src) ? image.dataset.delayedImage : src;
+    return path?.match(/(?:^|\/)apps\/(\d+)\//)?.[1] || "";
+  }
+
+  // Demo 链接会跳转到本体。只有已核实的两个 Demo 区、商品键和封面同时指向同一试玩版才例外。
+  function demoImage(node, id) {
+    if (!node.matches(DEMO) || node.dataset.dsItemkey !== "App_" + id) return null;
+    const image = node.querySelector("img");
+    return image && coverAppId(image) === id ? image : null;
+  }
+
+  // 一张封面只归一个商品所有。父级 Panel、组合包和普通文字链接不能代领子卡片。
+  function storeCard(base) {
+    const dataId = base.getAttribute("data-ds-appid");
+    const linkedId = api.dom.appIdFromSteamUrl(base.href);
+    const id = dataId ?? linkedId;
+    if (!/^[1-9]\d*$/.test(id)) return null;
+    if (base.matches(PACKAGE_ROW)) {
+      const link = base.querySelector("a.tab_item_overlay[href*='/app/']");
+      const image = base.querySelector("img.tab_item_cap_img");
+      return image && api.dom.appIdFromSteamUrl(link?.href) === id ? { appId: id, image, link } : null;
     }
-    if (scopes.has("wishlist")) {
-      selectors.push(
-        "#wishlist_ctn a[href*='/app/']",
-        "#wishlist_list a[href*='/app/']",
-      );
-    }
-    return selectors.join(",");
+    if (base.matches("a") && !linkedId) return null;
+    const demo = !!linkedId && id !== linkedId;
+    const image = demo ? demoImage(base, id) : api.dom.imageBadgeForNode(base, id);
+    if (!image) return null;
+    const link = image.closest("a");
+    if (base.closest(MENU) && !image.matches(".WHV9yn7TELM- a.QHiQcR8jG10- > .Jhq3hD97Ms8- > img")) return null;
+    return { appId: id, image, link };
+  }
+
+  function candidates(root, selector) {
+    const nodes = Array.from(root.querySelectorAll(selector));
+    if (root.nodeType === Node.ELEMENT_NODE && root.matches(selector)) nodes.unshift(root);
+    return nodes;
   }
 
   function regularTargets(scopes, root) {
-    const selector = selectorsFor(scopes);
-    if (!selector || !root) return [];
     const nodes = [];
-    const candidates = new Set(root.querySelectorAll(selector));
-    if (root.nodeType === Node.ELEMENT_NODE && root.matches(selector)) candidates.add(root);
-    candidates.forEach((node) => {
-      const base = node.closest("[data-ds-appid]") || node;
+    const seen = new Set();
+    function add(base, scope) {
+      if (seen.has(base)) return;
+      seen.add(base);
       if (isExcludedTarget(base)) {
         cleanupExcludedTarget(base);
         return;
       }
-      const id = appIdForNode(base);
-      if (!id || !isImageTarget(base)) return;
-      const scope = scopes.has("wishlist") && base.closest("#wishlist_ctn, #wishlist_list") ? "wishlist" : "store";
-      const image = api.dom.imageBadgeForNode(base, id);
-      if (!image && !isCardLikeTarget(base)) return;
-      nodes.push({
-        node: base,
-        appId: id,
-        image,
-        type: image ? "image" : listType(base),
-        scope,
-        badgePlacement: scope === "wishlist" ? "top-left" : "bottom-left",
-      });
-    });
+      const item = storeCard(base);
+      if (item) nodes.push({ ...item, node: base, type: "image", scope,
+        badgePlacement: scope === "wishlist" ? "top-left" : "bottom-left" });
+    }
+    if (scopes.has("store")) {
+      for (const node of candidates(root, STORE_CARD)) {
+        add(node.closest("[data-ds-appid]") || node, "store");
+      }
+    }
+    if (scopes.has("wishlist")) {
+      for (const link of candidates(root, OLD_WISHLIST)) add(link.closest("[data-ds-appid]") || link, "wishlist");
+      const wishlist = api.wishlistDom;
+      for (const row of wishlist.rows(root)) {
+        const node = wishlist.card(row);
+        const appId = String(wishlist.rowAppid(row));
+        const image = node && api.dom.imageBadgeForNode(node, appId);
+        const identity = wishlist.titleNode(row);
+        if (!image || api.dom.appIdFromSteamUrl(identity?.href) !== appId) continue;
+        nodes.push({ node, image, appId, identity, link: image.closest("a"), type: "image",
+          scope: "wishlist", badgePlacement: "top-left" });
+      }
+    }
     return nodes;
   }
 
-  function cartTargets(scopes, root = document) {
+  function cartTargets(scopes, root) {
     if (!scopes.has("cart")) return [];
     return api.dom.cartBadgeTargets(root).map(item => ({
-      node: item.node,
-      appId: item.appId,
-      image: item.image,
-      type: "cart",
-      scope: "cart",
-      badgePlacement: "top-left",
+      ...item, link: item.image.closest("a"), type: "cart", scope: "cart", badgePlacement: "top-left",
     }));
   }
 
-  function findCartObserverTarget() {
-    const direct = document.querySelector("[data-st-cart-line-id]")?.parentElement
-      || document.querySelector(".st_cart_select_row")?.parentElement;
-    return direct || null;
-  }
-
-  function storeHomeObserverTarget() {
-    const ctx = window.STPageContext?.snapshot?.() || {};
-    if ((ctx.pageType || "") !== "other" || location.pathname !== "/") {
-      return null;
-    }
-    const candidate = document.querySelector(
-      ".main_content_ctn [data-ds-appid], " +
-      ".main_content_ctn a[href*='/app/'], " +
-      ".main_content_ctn [class*='salepreviewwidgets_'], " +
-      ".main_content_ctn .tab_item"
-    );
-    if (!candidate) {
-      return null;
-    }
-    // 注: Store 首页推荐流没有搜索页那类固定列表 id，用主页内容容器承载多个轮播区的低频变更。
-    return candidate.closest(".main_content_ctn");
-  }
-
-  function dedupeTargets(items) {
-    const seen = new Set();
-    return items.filter((item) => {
-      if (!item?.node || seen.has(item.node)) return false;
-      seen.add(item.node);
+  // 保留最外层的已验证业务区，避免多层轮播和搜索父子容器重复监听、重复解析。
+  function disjoint(nodes) {
+    return Array.from(nodes).filter(node => {
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        if (nodes.has(parent)) return false;
+      }
       return true;
     });
   }
 
-  // 收敛到具体列表容器；找不到精准目标时返回 null，不退回整页容器。
-  function findObserverTarget(scopes) {
-    if (scopes.has("cart")) {
-      return findCartObserverTarget();
+  function regionsFor(scopes) {
+    const result = new Set();
+    function add(node) {
+      if (node && node !== document.body && node !== document.documentElement
+          && node.id !== "StoreTemplate" && node.id !== "responsive_page_template_content") result.add(node);
+    }
+    if (scopes.has("store")) {
+      document.querySelectorAll(STORE_REGIONS).forEach(add);
+      if (location.pathname === "/") {
+        document.querySelectorAll(".main_content_ctn, .home_ctn #content_more, #module_discounts_and_events, .personal_calendar_ctn").forEach(add);
+      }
     }
     if (scopes.has("wishlist")) {
-      return document.querySelector("#wishlist_ctn")
-        || document.querySelector("#wishlist_list")
-        || null;
+      document.querySelectorAll("#wishlist_ctn, #wishlist_list").forEach(add);
+      add(api.wishlistDom.listObserverTarget());
     }
-    if (!scopes.has("store")) return null;
-    return document.querySelector(".PU7fdVEQB8s-.Panel")
-      || document.querySelector("#search_resultsRows")
-      || document.querySelector("#search_result_container")
-      || document.querySelector(".SaleSectionContainer")
-      || document.querySelector(".tab_content_ctn")
-      || storeHomeObserverTarget()
-      || null;
+    if (scopes.has("cart")) add(api.dom.cartBadgeObserverTarget());
+    return disjoint(result);
   }
-
   function shouldLogMissingTarget(scopes, candidateCount) {
     const at = Date.now();
     const key = `${location.pathname}:${Array.from(scopes).join(",")}:${candidateCount > 0 ? "has-candidates" : "empty"}`;
@@ -296,40 +274,40 @@
 
   function targetsFor(scopes = activeScopes(), root = document) {
     if (!root) return [];
-    if (scopes.has("store")) {
-      cleanupExcludedTargets(root);
-    }
-    return dedupeTargets([...regularTargets(scopes, root), ...cartTargets(scopes, root)]).map(target => ({
-      ...target,
-      route: location.href,
-      imageSrc: target.image?.getAttribute("src") || "",
+    if (scopes.has("store")) cleanupExcludedTargets(root);
+    const targets = [...regularTargets(scopes, root), ...cartTargets(scopes, root)];
+    const route = location.pathname;
+    return targets.map(item => ({
+      ...item, route,
+      dataId: item.node.getAttribute("data-ds-appid"),
+      itemKey: item.node.getAttribute("data-ds-itemkey"),
+      linkedId: api.dom.appIdFromSteamUrl(item.link.href),
+      imageSrc: item.image.getAttribute("src"),
+      delayed: item.image.getAttribute("data-delayed-image"),
     }));
   }
 
+  // 套餐透明点击层与封面是兄弟节点，愿望单还需同时验证标题，不能只凭图片的最近祖先。
   function isCurrent(target) {
-    const { node, image } = target;
-    if (!node.isConnected || target.route !== location.href || isExcludedTarget(node)) return false;
-    const id = target.scope === "cart"
-      ? appIdFromUrl(node.querySelector("a[href*='/app/']")?.href)
-      : appIdForNode(node);
-    if (id !== target.appId) return false;
-    return !image || (node.contains(image) && image.getAttribute("src") === target.imageSrc
-      && appIdFromUrl(image.closest("a[href*='/app/']")?.href) === target.appId);
+    const { node, image, link, identity } = target;
+    // 页面和商品链接上的追踪参数不会改变商品，试玩版的链接身份单独与原本体比较。
+    if (!node.isConnected || target.route !== location.pathname || isExcludedTarget(node)) return false;
+    if (!node.contains(image) || !node.contains(link) || api.dom.appIdFromSteamUrl(link.href) !== target.linkedId
+        || node.getAttribute("data-ds-appid") !== target.dataId || node.getAttribute("data-ds-itemkey") !== target.itemKey) return false;
+    // Steam 用真实封面替换 trans.gif 时仍是同一游戏。保留命中结果，避免防抖期间短暂消失。
+    if ((image.getAttribute("src") !== target.imageSrc || image.getAttribute("data-delayed-image") !== target.delayed)
+        && coverAppId(image) !== target.appId) return false;
+    if (identity && (!node.contains(identity) || api.dom.appIdFromSteamUrl(identity.href) !== target.appId)) return false;
+    return target.scope !== "cart" || (node.matches(api.dom.cartBadgeSelector) && (node.dataset.stCartLineId || "") === target.lineId);
   }
 
-  // 每个功能独立认领商品快照；停止/重启范围、换页或节点复用都会使旧 token 失效
-  // fresh=false 表示已经处理同一快照（包括空结果），不重新请求或绘制内容
+  // 每个功能独立认领同一快照，停用范围、换页、换图或复用节点会使旧任务立即失效。
   function claim(featureId, target) {
     const entry = entries.get(featureId);
     if (!entry || !entry.scopes.has(target.scope) || !isCurrent(target)) return null;
     const version = entry.versions.get(target.scope);
     const old = entry.records.get(target.node);
-    if (old && old.version === version && old.target.appId === target.appId
-        && old.target.image === target.image && old.target.imageSrc === target.imageSrc
-        && old.target.route === target.route && old.target.type === target.type
-        && old.target.scope === target.scope && old.target.badgePlacement === target.badgePlacement) {
-      return { token: old, fresh: false };
-    }
+    if (old && old.version === version && old.target === target) return { token: old, fresh: false };
     const token = { target, version };
     token.valid = () => entries.get(featureId) === entry && entry.scopes.has(target.scope)
       && entry.versions.get(target.scope) === version && entry.records.get(target.node) === token && isCurrent(target);
@@ -342,107 +320,155 @@
     return !!element?.closest(".st_subscription_badges");
   }
 
-  function closestCard(node, scopes) {
-    if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
-    const selector = [selectorsFor(scopes), scopes.has("cart") ? CART_SELECTOR : ""].filter(Boolean).join(",");
-    return selector ? node.closest(selector) : null;
-  }
-
   function forgetCard(node) {
-    entries.forEach(entry => entry.records.delete(node));
+    if (!cards.delete(node)) return;
+    entries.forEach(entry => {
+      entry.records.delete(node);
+      entry.handler.release?.(node);
+    });
     api.dom.releaseBadgeTarget(node);
+    cleanupExcludedTarget(node);
   }
 
-  // 删除子树只释放其中真实商品；替换图片时也立刻撤销所属商品的旧 token
-  function forgetRemoved(node, parent, scopes) {
-    if (node.nodeType !== Node.ELEMENT_NODE || ownNode(node)) return;
-    const selector = [selectorsFor(scopes), scopes.has("cart") ? CART_SELECTOR : ""].filter(Boolean).join(",");
-    if (!selector) return;
-    if (node.matches(selector)) forgetCard(node.closest("[data-ds-appid]") || node);
-    node.querySelectorAll(selector).forEach(card => forgetCard(card.closest("[data-ds-appid]") || card));
-    const card = closestCard(parent, scopes);
-    if (!card) return;
-    for (const entry of entries.values()) {
-      const image = entry.records.get(card)?.target.image;
-      if (image && (node === image || node.contains(image))) { forgetCard(card); break; }
+  function changedRoot(node, scopes) {
+    if (scopes.has("wishlist")) {
+      const row = node.closest(api.wishlistDom.ROW_SEL);
+      if (row) return row;
+      return node.closest(OLD_WISHLIST);
     }
+    if (scopes.has("cart")) return node.closest(api.dom.cartBadgeSelector);
+    const base = node.closest(STORE_CARD);
+    return base?.closest("[data-ds-appid]") || base;
+  }
+
+  // 删除后的节点已失去祖先选择器上下文，只检查可能持有快照的节点，不枚举整页。
+  function forgetRemoved(node) {
+    forgetCard(node);
+    if (!node.childElementCount) return;
+    node.querySelectorAll("a, [data-ds-appid], .tab_item, .st_subscription_target, .st_family_library_badge_target, "
+      + ".st_cart_select_row, [data-st-cart-line-id], .i-xXuvHLioU-, [role='button']").forEach(forgetCard);
+  }
+
+  function previousCard(node) {
+    for (let parent = node; parent; parent = parent.parentElement) {
+      const target = cards.get(parent);
+      if (target) return target;
+    }
+    return null;
   }
 
   function onMutation(records) {
     const scopes = activeScopes();
-    let relevant = false;
     for (const record of records) {
       if (ownNode(record.target)) continue;
-      if (record.type === "attributes") {
-        const card = closestCard(record.target, scopes);
-        if (card) { changedCards.add(card); relevant = true; }
-        continue;
+      const node = record.target;
+      if (record.attributeName === "src" && node.tagName !== "IMG") continue;
+      const pending = node.closest(MENU) ? menuRoots : roots;
+      if (record.type === "childList") {
+        let changed = false;
+        for (const removed of record.removedNodes) {
+          if (removed.nodeType !== Node.ELEMENT_NODE) continue;
+          if (ownNode(removed)) {
+            // React 有时仅替换链接内的子节点。自行撤销槽位时，绘制器已清除定位标记。
+            if (removed.classList.contains("st_subscription_badges") && !node.contains(removed)
+                && node.matches(".st_store_image_badge_target, .st_store_cart_badge_target") && cards.has(node)) {
+              forgetCard(node);
+              changed = true;
+            }
+            continue;
+          }
+          forgetRemoved(removed);
+          changed = true;
+        }
+        for (const added of record.addedNodes) {
+          if (added.nodeType !== Node.ELEMENT_NODE || ownNode(added)) continue;
+          pending.add(added);
+          changed = true;
+        }
+        if (!changed) continue;
       }
-      const added = Array.from(record.addedNodes).filter(node => node.nodeType === Node.ELEMENT_NODE && !ownNode(node));
-      const removed = Array.from(record.removedNodes).filter(node => !ownNode(node));
-      if (!added.length && !removed.length) continue;
-      added.forEach(node => roots.add(node));
-      removed.forEach(node => forgetRemoved(node, record.target, scopes));
-      const card = closestCard(record.target, scopes);
-      if (card) changedCards.add(card);
-      if (added.length || card) relevant = true;
+      // 属性被删时原选择器可能已经失效，先按旧快照撤销，再认领变化后的商品。
+      const old = previousCard(node);
+      if (old && !isCurrent(old)) forgetCard(old.node);
+      else if (old && record.type === "attributes" && (node === old.image || node === old.link || node === old.identity)) continue;
+      const card = changedRoot(node, scopes);
+      if (card) pending.add(card);
     }
-    if (relevant) queueScan(OBSERVER_DEBOUNCE_MS);
+    if (roots.size) queueScan(OBSERVER_DEBOUNCE_MS);
+    // 顶部菜单在关闭时会被卸载，单独合并到下一帧，避免等列表防抖后已经消失。
+    if (menuRoots.size && !menuFrame && !document.hidden) {
+      menuFrame = requestAnimationFrame(() => {
+        menuFrame = 0;
+        scan(menuRoots);
+      });
+    }
+  }
+
+  function clearPending() {
+    cancelScanTimer?.();
+    if (menuFrame) cancelAnimationFrame(menuFrame);
+    menuFrame = 0;
+    roots.clear();
+    menuRoots.clear();
   }
 
   function stopRuntime() {
-    cancelScanTimer?.();
-    observer?.disconnect?.();
+    clearPending();
+    observer?.disconnect();
     observer = null;
-    observerTarget = null;
-    roots.clear();
-    changedCards.clear();
+    regions = [];
+    cards.forEach((_target, node) => forgetCard(node));
     window.STRuntime?.current?.()?.disposeOwner?.(OWNER);
     Array.from(disposers).forEach(dispose => dispose());
     disposers.clear();
   }
 
-  function scan() {
+  function scan(pending = roots) {
     const scopes = activeScopes();
-    if (scopes.size === 0 || document.hidden || !observerTarget) return 0;
-    const full = needsFullScan;
-    needsFullScan = false;
-    const sourceSet = new Set(full ? [observerTarget] : [...roots, ...changedCards]);
-    const sources = Array.from(sourceSet).filter(root => {
-      for (let parent = root.parentElement; parent && observerTarget.contains(parent); parent = parent.parentElement) {
-        if (sourceSet.has(parent)) return false;
+    if (!scopes.size || document.hidden) return;
+    const full = pending === roots && needsFullScan;
+    if (full) {
+      needsFullScan = false;
+      setupObserver();
+      cards.forEach((target, node) => {
+        if (!scopes.has(target.scope) || !isCurrent(target) || !regions.some(region => region.contains(node))) forgetCard(node);
+      });
+    }
+    const sources = full ? regions : disjoint(pending).filter(node => node.isConnected && regions.some(region => region.contains(node)));
+    pending.clear();
+    const selected = new Map();
+    for (const source of sources) {
+      for (const target of targetsFor(scopes, source)) {
+        const { node } = target;
+        const old = cards.get(node);
+        if (old && (old.image !== target.image || old.link !== target.link || old.identity !== target.identity
+            || old.appId !== target.appId || !isCurrent(old))) forgetCard(node);
+        if (!cards.has(node)) cards.set(node, target);
+        else if (!full) api.dom.repositionBadge(target);
+        selected.set(node, cards.get(node));
       }
-      return true;
-    });
-    roots.clear();
-    changedCards.clear();
-    const targets = dedupeTargets(sources.filter(root => root.isConnected && observerTarget.contains(root))
-      .flatMap(root => targetsFor(scopes, root))).map(target => ({ ...target, changed: !full }));
-    for (const [featureId, entry] of entries.entries()) {
+    }
+    if (!selected.size) return;
+    const targets = Array.from(selected.values());
+    for (const [featureId, entry] of entries) {
       const featureTargets = targets.filter(target => entry.scopes.has(target.scope));
-      try {
-        Promise.resolve(entry.handler.scan(featureTargets, {
-          featureId,
-          scopes: Array.from(entry.scopes).join(","),
-          targetCount: featureTargets.length,
-        })).catch((error) => {
-          entry.handler.onError?.(error);
-        });
-      } catch (error) {
-        entry.handler.onError?.(error);
-      }
+      if (!featureTargets.length) continue;
+      void dispatch(entry, featureId, featureTargets).catch(entry.handler.onError);
     }
-    if (targets.length > 0) {
-      bootstrapRetryCount = 0;
-    }
-    return targets.length;
   }
 
-  function maybeRetryBootstrap(targetCount) {
-    if (entries.size === 0 || bootstrapRetryCount >= BOOTSTRAP_RETRY_MAX) return;
-    if (observer || targetCount > 0) return;
+  async function dispatch(entry, featureId, targets) {
+    await entry.handler.scan(targets, {
+      featureId,
+      scopes: Array.from(entry.scopes).join(","),
+      targetCount: targets.length,
+    });
+  }
+  function maybeRetryBootstrap() {
+    if (!entries.size || bootstrapRetryCount >= BOOTSTRAP_RETRY_MAX) return;
+    if (regions.some(node => node.isConnected && !node.matches(MENU))) return;
     bootstrapRetryCount += 1;
-    setupObserver();
+    needsFullScan = true;
     queueScan(SCAN_DELAY_MS);
   }
 
@@ -457,7 +483,8 @@
       } else {
         disposeTimer?.();
       }
-      maybeRetryBootstrap(scan());
+      scan();
+      maybeRetryBootstrap();
     }, waitMs);
     const timerId = scanTimer;
     disposeTimer = track(() => {
@@ -476,56 +503,57 @@
     });
   }
 
+  // 同一个可见性门控的 Observer 可监听多个互不嵌套的业务区。恢复时还原所有目标。
   function setupObserver() {
     const scopes = activeScopes();
-    if (scopes.size === 0) return false;
-    const target = findObserverTarget(scopes);
-    if (!target) {
-      if (shouldLogMissingTarget(scopes, 0)) {
-        log?.debug?.("app-card-badge-target-missing", "商店 app 卡片角标监听目标缺失", pageMeta({
-          scopes: Array.from(scopes).join(","),
-        }));
-      }
-      return false;
-    }
-    if (observer && observerTarget === target) return true;
-
-    stopRuntime();
-    observerTarget = target;
+    const next = regionsFor(scopes);
+    if (observer && next.length === regions.length && next.every((node, index) => regions[index] === node)) return true;
+    observer?.disconnect();
+    observer = null;
+    regions = next;
+    if (!regions.length) return false;
     observer = new MutationObserver(onMutation);
-    // 商品、链接和图片嵌套在列表后代中；过滤自有角标后只处理变化子树，不重扫整页
-    observerUtils.createVisibilityGatedObserver(observer, target, OBSERVER_OPTIONS);
-    const disposeObserver = track(() => observer?.disconnect?.());
+    const observeOthers = () => {
+      for (let index = 1; index < regions.length; index++) observer.observe(regions[index], OBSERVER_OPTIONS);
+    };
+    observerUtils.createVisibilityGatedObserver(observer, regions[0], OBSERVER_OPTIONS, { onResume: observeOthers });
+    if (!document.hidden) observeOthers();
+    return true;
+  }
+
+  function bindRuntime() {
+    const disposeObserver = track(() => observer?.disconnect());
     window.STRuntime?.current?.()?.registerResource?.({
       owner: OWNER,
       key: "list-observer",
       type: "observer",
       dispose: disposeObserver,
     });
-
-    const scheduleScan = () => { needsFullScan = true; queueScan(SCAN_DELAY_MS); };
+    const scheduleScan = () => {
+      bootstrapRetryCount = 0;
+      needsFullScan = true;
+      queueScan(SCAN_DELAY_MS);
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        clearPending();
+        entries.forEach(entry => entry.handler.pause?.());
+      } else scheduleScan();
+    };
     window.addEventListener("pageshow", scheduleScan);
-    const disposePageShow = track(() => window.removeEventListener("pageshow", scheduleScan));
+    document.addEventListener("visibilitychange", onVisibility);
+    const dispose = track(() => {
+      window.removeEventListener("pageshow", scheduleScan);
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearPending();
+    });
     window.STRuntime?.current?.()?.registerResource?.({
       owner: OWNER,
       key: "pageshow",
       type: "listener",
       meta: { event: "pageshow" },
-      dispose: disposePageShow,
+      dispose,
     });
-    const onVisibility = () => {
-      if (document.hidden) {
-        cancelScanTimer?.();
-        roots.clear();
-        changedCards.clear();
-        needsFullScan = true;
-      } else {
-        scheduleScan();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    track(() => document.removeEventListener("visibilitychange", onVisibility));
-    return true;
   }
 
   // 注册角标处理器并启动共享扫描资源。
@@ -533,6 +561,7 @@
     if (!featureId || typeof handler?.scan !== "function") return { started: false, observerReady: false };
     const wasIdle = entries.size === 0;
     const normalized = normalizeScope(scope);
+    const shared = activeScopes().has(normalized);
     const entry = entries.get(featureId) || { scopes: new Set(), versions: new Map(), records: new WeakMap(), handler };
     entry.handler = handler;
     if (!entry.scopes.has(normalized)) entry.versions.set(normalized, ++scopeVersion);
@@ -540,11 +569,13 @@
     entries.set(featureId, entry);
     if (wasIdle) {
       bootstrapRetryCount = 0;
+      bindRuntime();
+      if (normalized === "store") cleanupExcludedTargets();
     }
-    if (normalized === "store") {
-      cleanupExcludedTargets();
+    const observerReady = shared ? !!observer : setupObserver();
+    if (!observerReady && shouldLogMissingTarget(activeScopes(), 0)) {
+      log?.debug?.("app-card-badge-target-missing", "商店 app 卡片角标监听目标缺失", pageMeta({ scope: normalized }));
     }
-    const observerReady = setupObserver();
     needsFullScan = true;
     queueScan(SCAN_DELAY_MS);
     return { started: true, observerReady };
@@ -568,6 +599,8 @@
       bootstrapRetryCount = 0;
       return true;
     }
+    const remaining = activeScopes();
+    if (normalized && remaining.has(normalized)) return true;
     setupObserver();
     needsFullScan = true;
     queueScan(SCAN_DELAY_MS);
@@ -586,6 +619,7 @@
         activeFeatureCount: entries.size,
         scopes: Array.from(activeScopes()),
         observerReady: !!observer,
+        regionCount: regions.length,
         timerActive: !!scanTimer,
       };
     },

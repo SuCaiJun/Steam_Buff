@@ -471,7 +471,7 @@ function showError(container, loadingContainer, errorText = '加载失败') {
 }
 
 function appIdFromSteamUrl(url) {
-    const match = String(url || "").match(/\/app\/(\d+)/);
+    const match = String(url || "").match(/^(?:https:\/\/store\.steampowered\.com)?\/app\/([1-9]\d*)(?=[/?#]|$)/i);
     return match ? match[1] : "";
 }
 
@@ -480,53 +480,47 @@ function isCartPage() {
 }
 
 const BADGE_EDGE_OFFSET_PX = 4;
+const SSR_CART = "#StoreTemplate section.jGMVnjZbmZM-";
+const cartBadgeSelector = ".st_cart_select_row[data-st-cart-select-ready], [data-st-cart-line-id], "
+    + SSR_CART + " .I3wNTGX8W84- .i-xXuvHLioU-";
 
+// 只接受属于指定游戏的封面。分类页右侧的预告片和截图不是独立商品。
 function imageBadgeForNode(node, appId) {
     if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
-    const appIdText = String(appId || "");
-    const links = [];
-    if (node.matches?.("a[href*='/app/']")) {
-        links.push(node);
+    const id = String(appId);
+    const links = node.matches("a") ? [node] : node.querySelectorAll("a[href*='/app/']");
+    for (const link of links) {
+        if (appIdFromSteamUrl(link.href) !== id) continue;
+        // 新版轮播的愿望单状态图标可能排在真实封面之前。容器存在时只等其内部封面。
+        const expanded = link.closest(".LibraryAssetExpandedDisplay");
+        const cover = link.querySelector(expanded ? ".HeroCapsuleImageContainer" : ".CapsuleImageCtn");
+        const image = cover ? cover.querySelector("img") : expanded ? null : link.querySelector("img:not(.ppO76q5Y-Zg-)");
+        if (image) return image;
     }
-    links.push(...Array.from(node.querySelectorAll?.("a[href*='/app/']") || []));
-    const exact = links.find(link => (
-        (!appIdText || appIdFromSteamUrl(link.href) === appIdText)
-        && link.querySelector("img")
-    ));
-    return exact?.querySelector("img") || null;
-}
-
-function cartImageForRow(row, appId) {
-    const links = Array.from(row?.querySelectorAll?.("a[href*='/app/']") || []);
-    const exact = links.find(link => appIdFromSteamUrl(link.href) === String(appId) && link.querySelector("img"));
-    return exact?.querySelector("img") || null;
+    return null;
 }
 
 function cartBadgeObserverTarget() {
     if (!isCartPage()) return null;
-    return document.querySelector("[data-st-cart-line-id]")?.parentElement
+    return document.querySelector(SSR_CART)
+        || document.querySelector("[data-st-cart-line-id]")?.parentElement
         || document.querySelector(".st_cart_select_row")?.parentElement
         || null;
 }
 
 function cartBadgeTargets(root = document) {
     if (!isCartPage()) return [];
-    const rows = new Set();
-    const selector = ".st_cart_select_row[data-st-cart-select-ready], [data-st-cart-line-id]";
-    if (root.nodeType === Node.ELEMENT_NODE && root.matches(selector)) rows.add(root);
-    root.querySelectorAll(selector).forEach(row => {
-        rows.add(row);
-    });
-
-    return Array.from(rows).map((row) => {
-        const lineId = String(row.dataset?.stCartLineId || "");
-        const directLink = row.querySelector("a[href*='/app/']");
-        const appId = appIdFromSteamUrl(directLink?.href);
-        const image = appId ? cartImageForRow(row, appId) : null;
-        return appId && image ? { row, node: row, image, appId, lineId } : null;
+    const rows = [];
+    if (root.nodeType === Node.ELEMENT_NODE && root.matches(cartBadgeSelector)) rows.push(root);
+    rows.push(...root.querySelectorAll(cartBadgeSelector));
+    return rows.map(row => {
+        const lineId = String(row.dataset.stCartLineId || "");
+        const identity = row.querySelector("a[href*='/app/']");
+        const appId = appIdFromSteamUrl(identity?.href);
+        const image = appId ? imageBadgeForNode(row, appId) : null;
+        return image ? { row, node: row, identity, image, appId, lineId } : null;
     }).filter(Boolean);
 }
-
 // 测量阶段只读取几何；写入阶段复用同一结果，避免每个角标交替触发样式和布局
 function measureBadgePosition(target, host, image, type, placement = "top-left") {
     if (!target || !host) return null;
@@ -539,6 +533,8 @@ function measureBadgePosition(target, host, image, type, placement = "top-left")
     if (imageRect.width <= 0 || imageRect.height <= 0) return null;
     return {
         type,
+        relative: !target.classList.contains("st_subscription_pos") && getComputedStyle(target).position === "static",
+        width: Math.max(0, Math.floor(imageRect.width - 2 * BADGE_EDGE_OFFSET_PX)),
         left: Math.max(0, Math.round(imageRect.left - targetRect.left + BADGE_EDGE_OFFSET_PX)),
         top: Math.max(0, Math.round(imageRect.top - targetRect.top + BADGE_EDGE_OFFSET_PX)),
         bottom: Math.max(0, Math.round(targetRect.bottom - imageRect.bottom + BADGE_EDGE_OFFSET_PX)),
@@ -556,6 +552,8 @@ function applyBadgePosition(target, host, value) {
         if (value.relative) target.classList.add("st_subscription_pos");
         return true;
     }
+    if (value.relative) target.classList.add("st_subscription_pos");
+    setBadgeProperty(host, "--st-badge-cover-width", value.width + "px");
     const cart = value.type === "cart";
     const prefix = cart ? "--st-cart-badge" : "--st-image-badge";
     target.classList.add(cart ? "st_store_cart_badge_target" : "st_store_image_badge_target");
@@ -602,6 +600,7 @@ function reportFailure(error, phase) {
         domain: "store", feature: "app-card-badge-scanner", event: "badge-render-failed",
         message: "商品角标绘制失败", level: "error", phase,
     });
+    api.showLoadFailure(error);
 }
 
 function watchBadgeElement(element, state) {
@@ -630,15 +629,14 @@ function releaseBadgeTarget(node) {
     jobs?.forEach(job => finishBadgeJob(job, false));
     badgeJobs.delete(node);
     const state = badgeStates.get(node);
-    if (!state) return;
-    releaseBadgeState(state);
+    if (state) releaseBadgeState(state);
+    idleBadgeRenderer();
 }
 
 function releaseBadgeState(state) {
     const node = state.target.node;
     state.disposed = true;
     state.services.forEach(({ job }) => finishBadgeJob(job, false));
-    clearLoading(state.host);
     state.host.remove();
     node.classList.remove("st_subscription_pos", "st_store_cart_badge_target", "st_store_image_badge_target");
     unwatchBadgeElement(node, state);
@@ -650,7 +648,6 @@ function releaseBadgeState(state) {
 function pruneBadgeState(state) {
     for (const [owner, record] of state.services) {
         if (record.job.valid()) continue;
-        clearLoading(record.slot);
         record.slot.remove();
         finishBadgeJob(record.job, false);
         state.services.delete(owner);
@@ -712,7 +709,8 @@ function mountBadgeJobs(node, jobs) {
     });
     if (!valid.length) return null;
     let state = badgeStates.get(node);
-    if (!state && valid.every(job => !job.content.length)) {
+    // 另一服务已有真实角标时，首次空结果只记录状态，不重复测量整张卡片。
+    if (valid.every(job => !job.content.length && !state?.services.has(job.owner))) {
         valid.forEach(job => { job.commit?.(); finishBadgeJob(job, true); });
         return null;
     }
@@ -734,7 +732,6 @@ function mountBadgeJobs(node, jobs) {
         }
         state.target = job.target;
         const old = state.services.get(job.owner);
-        if (old) clearLoading(old.slot);
         old?.slot.remove();
         if (old) finishBadgeJob(old.job, false);
         state.services.delete(job.owner);
@@ -742,11 +739,9 @@ function mountBadgeJobs(node, jobs) {
             const slot = document.createElement("span");
             slot.className = "st_subscription_badge_slot";
             slot.dataset.stBadgeService = job.owner;
-            slot.classList.toggle("is-loading", job.loading === true);
             slot.style.order = String(job.order);
             slot.append(...job.content);
             state.host.appendChild(slot);
-            activateLoading(slot);
             state.services.set(job.owner, { slot, job });
         } else {
             finishBadgeJob(job, true);
@@ -865,7 +860,6 @@ function cancelBadgeWrites(owner, scope = "") {
     for (const state of badgeStates.values()) {
         const record = state.services.get(owner);
         if (!record || (scope && record.job.target.scope !== scope)) continue;
-        clearLoading(record.slot);
         record.slot.remove();
         finishBadgeJob(record.job, false);
         state.services.delete(owner);
@@ -1073,6 +1067,7 @@ function afterLoadingPaint(valid = () => true) {
     showError,
     appIdFromSteamUrl,
     imageBadgeForNode,
+    cartBadgeSelector,
     cartBadgeObserverTarget,
     cartBadgeTargets,
     positionCartBadgeHost,

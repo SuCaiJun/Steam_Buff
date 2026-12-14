@@ -60,16 +60,12 @@
     apiCache.set(key(id), value, null, TTL);
   }
 
+  // 只有有效数组中未返回的游戏才写入负缓存，解析失败交由调用功能报告。
   function parseResponse(value) {
-    if (typeof value !== "string") return value;
-    try {
-      return JSON.parse(value);
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "store", feature: "api-subscription-info", event: "parse-response-failed", message: "解析接口回复失败", level: "warn", phase: "parseResponse" });
-      return [];
-    }
+    const result = typeof value === "string" ? JSON.parse(value) : value;
+    if (!Array.isArray(result)) throw new TypeError("会员游戏列表返回格式无效");
+    return result;
   }
-
   async function fetchMissing(missing) {
     const out = new Map();
     const data = { ids: missing, v: VERSION };
@@ -88,17 +84,14 @@
     }));
 
     const found = new Set();
-    if (Array.isArray(response)) {
-      response.forEach((item) => {
-        const id = parseInt(item?.sid, 10);
-        if (!Number.isFinite(id) || id <= 0) return;
-        found.add(id);
-        const game = normalizeGame(id, item);
-        save(game);
-        out.set(id, game);
-      });
-    }
-
+    response.forEach((item) => {
+      const id = parseInt(item?.sid, 10);
+      if (!Number.isFinite(id) || id <= 0) return;
+      found.add(id);
+      const game = normalizeGame(id, item);
+      save(game);
+      out.set(id, game);
+    });
     missing.forEach((id) => {
       if (found.has(id)) return;
       const game = { sid: id, status: "missing" };

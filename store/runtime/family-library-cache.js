@@ -42,9 +42,21 @@
     if (typeof identityKey !== "string" || !identityKey) throw new TypeError("家庭库账号变更信号无效");
     return { owner: steamAccountId === null ? null : model.accountId(steamAccountId), identityKey, awaitingConnection };
   }
+  /** 已有配置按原契约校验。只有已确认缺少配置节点的两种 SSR 页面读取对应文档的 UserConfig。 */
+  async function badgePageAccount(client) {
+    if (root.document.getElementById("application_config") || !/^\/(?:wishlist(?:\/|$)|cart\/?$)/.test(root.location.pathname))
+      return client ? null : pageDetailAccount();
+    const response = await root.STMessageBus.send({ type: model.ROUTE, action: "badge-page-account" }, { logFailures: false });
+    if (response?.success !== true)
+      throw Object.assign(new Error(response?.error || "无法核对商店角标账号"), { code: response?.errorCode });
+    const { steamAccountId, signalKey } = response.value;
+    if (typeof signalKey !== "string" || !signalKey) throw new TypeError("商店账号变更信号无效");
+    return { owner: steamAccountId === null ? null : model.accountId(steamAccountId), ssr: true, signalKey };
+  }
+
   // 页面只读当前账号缓存；网络刷新与写入统一由后台负责，保留旧页面使用的缓存读取契约
   api.familyLibraryCache = Object.freeze({ STORAGE_KEY: model.LEGACY_CACHE, REFRESH_STATE_KEY: model.LEGACY_STATE,
-    record, pageDetailAccount, nativeDetailAccount, checkDetailPage,
+    record, pageDetailAccount, nativeDetailAccount, checkDetailPage, badgePageAccount,
     SCHEMA_VERSION: 1, TTL_SECONDS: 86400, nowSeconds: () => Math.floor(Date.now() / 1000), normalizeCache: model.normalizeCache,
     async read() { const value = await record(); return value.unavailable ? null : value.cache; },
     appEntry(cache, id) { return cache?.appsById?.[String(Number(id))] || null; },

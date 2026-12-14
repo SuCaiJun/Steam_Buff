@@ -50,7 +50,6 @@
   const familySharingWaitDisposers = new Set();
   const dialogDisposers = new Set();
   const blockingWaitClosers = new Set();
-  let badgeCache;
   let badgeCacheLoad = null;
 
   const familySharingSupportState = window.__stFamilySharingSupportState || {};
@@ -686,27 +685,22 @@
     });
   }
 
-  function familyBadgeJob(token, cache, loading = false, failed = false) {
+  function familyBadgeJob(token, load) {
+    const { cache, failed } = load;
     const target = token.target;
     const content = [];
     const entry = cache ? api.familyLibraryCache.appEntry(cache, target.appId) : null;
     const count = ownerItems(cache, entry).length;
-    if (loading || count) {
+    if (count) {
       const badge = document.createElement("span");
       badge.className = "st_subscription_badge st_family_library_badge";
-      if (loading) {
-        badge.classList.add("st_subscription_loading");
-        badge.appendChild(api.dom.loading.create("badge"));
-        badge.title = i18n("common.loading", "正在加载");
-      } else {
-        badge.textContent = `FG ${count}`;
-        badge.title = i18n("store.familyLibrary.badgeTitle", "Steam 家庭中有 $count$ 位成员拥有此游戏", { count });
-      }
+      badge.textContent = `FG ${count}`;
+      badge.title = i18n("store.familyLibrary.badgeTitle", "Steam 家庭中有 $count$ 位成员拥有此游戏", { count });
       noTranslate(badge);
       content.push(badge);
     }
     return {
-      target, content, loading, order: 0, valid: token.valid,
+      target, content, order: 0, valid: () => badgeCacheLoad === load && token.valid(),
       commit(host) {
         const node = target.node;
         if (host && content.length) host.classList.add("st_family_library_badge_host");
@@ -714,61 +708,87 @@
         node.dataset.stFgId = String(target.appId);
         node.dataset.stFgType = target.type;
         node.dataset.stFgScope = target.scope;
-        node.dataset.stFgDone = loading ? "0" : failed ? "error" : "1";
+        node.dataset.stFgDone = failed ? "error" : "1";
       },
     };
   }
 
-  function loadBadgeCache() {
-    if (badgeCache !== undefined) return Promise.resolve(badgeCache);
-    if (badgeCacheLoad) return badgeCacheLoad.promise;
-    const load = {};
-    badgeCacheLoad = load;
-    load.promise = api.familyLibraryCache.read().then(cache => {
-      if (badgeCacheLoad === load && activeBadgeScopes.size) badgeCache = cache;
-      return cache;
-    }).finally(() => {
-      if (badgeCacheLoad === load) badgeCacheLoad = null;
-    });
-    return load.promise;
+  function renderBadges(load, tokens = Array.from(badgeTokens.values())) {
+    const items = tokens.filter(token => token.valid()).map(token => familyBadgeJob(token, load));
+    return api.dom.writeBadgeBatch(FEATURE_ID, items);
   }
 
-  // 家庭角标只复用本地缓存读取；冷状态先绘制骨架，不触发 Steam 家庭网络刷新
+  function reportBadgeFailure(error) {
+    log.error("family-library-badge-scan-failed", "家庭库商店角标扫描失败", pageMeta({
+      reason: String(error.code || error.name || "scan-failed"), error,
+    }));
+    api.showLoadFailure(error);
+  }
+
+  function resetBadgeCache() {
+    badgeCacheLoad?.binding?.cancelRead?.();
+    badgeCacheLoad = null;
+  }
+
+  function invalidateBadgeAccount() {
+    resetBadgeCache();
+    api.dom.cancelBadgeWrites(FEATURE_ID);
+    for (const node of badgeTokens.keys()) clearFamilyTarget(node);
+  }
+
+  // 同一个列表共用身份和本地快照。浏览器 SSR 页面缺少配置节点，异步读后再核验一次所属文档。
+  async function loadBadgeCache() {
+    const load = { binding: null, cache: null, ready: false, failed: false };
+    badgeCacheLoad = load;
+    const valid = () => badgeCacheLoad === load && activeBadgeScopes.size > 0;
+    try {
+      const client = window.STClientEnvironment.isSteamClientPage();
+      const page = await api.familyLibraryCache.badgePageAccount(client);
+      if (!valid()) return;
+      if (client || page?.owner) {
+        const state = await readBoundState(client ? null : page, valid, binding => { load.binding = binding; }, page);
+        if (!valid()) return;
+        if (state?.switched) throw accountChanged();
+        if (state?.waiting) return;
+        load.cache = state?.cache ?? null;
+        if (load.binding.ssr) {
+          const latest = await api.familyLibraryCache.badgePageAccount(false);
+          if (!valid()) return;
+          if (latest?.owner !== load.binding.owner)
+            throw Object.assign(new Error("Steam 商店账号已变化，请刷新页面后重试"), { code: "ACCOUNT_CHANGED" });
+          if (load.binding.change) {
+            const record = detailRecord(load.binding, load.binding.change);
+            load.binding.change = null;
+            load.cache = record.unavailable ? null : record.cache;
+          }
+        }
+      } else {
+        load.binding = page;
+      }
+      load.ready = true;
+      await renderBadges(load);
+    } catch (error) {
+      if (!valid()) return;
+      load.cache = null;
+      load.failed = load.ready = true;
+      await renderBadges(load);
+      throw error;
+    }
+  }
   async function scanBadges(targets = []) {
     if (!activeBadgeScopes.size || document.hidden) return;
     const fresh = [];
     for (const target of targets) {
       if (!activeBadgeScopes.has(target.scope)) continue;
       const claim = api.appCardBadgeScanner.claim(FEATURE_ID, target);
-      if (!claim) continue;
-      if (!claim.fresh) {
-        if (target.changed) api.dom.repositionBadge(target);
-      } else {
+      if (claim?.fresh) {
         badgeTokens.set(target.node, claim.token);
         fresh.push(claim.token);
       }
     }
-    if (!fresh.length) return;
-    const loading = badgeCache === undefined;
-    const writes = [api.dom.writeBadgeBatch(FEATURE_ID, fresh.map(token => familyBadgeJob(token, badgeCache, loading)))];
-    await writes[0];
-    if (loading) {
-      try {
-        if (!await api.dom.loading.afterPaint(() => fresh.some(token => token.valid()))) return;
-        const cache = await loadBadgeCache();
-        writes.push(api.dom.writeBadgeBatch(FEATURE_ID, fresh.filter(token => token.valid())
-          .map(token => familyBadgeJob(token, cache))));
-      } catch (error) {
-        const current = fresh.filter(token => token.valid());
-        writes.push(api.dom.writeBadgeBatch(FEATURE_ID, current.map(token => familyBadgeJob(token, null, false, true))));
-        await Promise.all(writes);
-        if (current.length) throw error;
-        return;
-      }
-    }
-    await Promise.all(writes);
+    if (!badgeCacheLoad && badgeTokens.size) return loadBadgeCache();
+    if (badgeCacheLoad?.ready && fresh.length) await renderBadges(badgeCacheLoad, fresh);
   }
-
   function ensureFeatureStyles(key) {
     api.styles?.ensureFeatureStyle?.("store-common-feature", { owner: OWNER, key: "common-style" });
     api.styles?.ensureFeatureStyle?.("family-library-owned-marker", { owner: OWNER, key });
@@ -831,8 +851,9 @@
         return false;
       }
       // 保留同一个启动任务，避免旧启动完成时把新账号的失败提示清掉。
-      let state = await readDetailState(pageAccount, valid);
-      if (state?.switched && valid()) state = await readDetailState(null, valid);
+      const bind = binding => { detailBinding = binding; };
+      let state = await readBoundState(pageAccount, valid, bind);
+      if (state?.switched && valid()) state = await readBoundState(null, valid, bind);
       if (!valid() || !state) return false;
       if (state.switched) throw accountChanged();
       if (state.waiting) {
@@ -873,12 +894,18 @@
     return Object.assign(new Error("Steam 客户端账号已变化，请重新打开游戏详情页"), { code: "ACCOUNT_CHANGED" });
   }
 
-  /** 身份键由后台返回。查询期间只记变更键名，不解析其他存储内容。 */
-  async function readDetailState(binding, valid) {
-    detailBinding = binding || { pendingKeys: new Set() };
+  function checkBoundPage(binding) {
+    if (binding.ssr && !document.getElementById("application_config")) return true;
+    return api.familyLibraryCache.checkDetailPage(binding, { passive: true });
+  }
+
+  /** 详情和角标各自持有生命周期，共用身份信号、登录校验和缓存读取。握手期间只记变更键名。 */
+  async function readBoundState(binding, valid, bind, page = null) {
+    const initial = binding || { pendingKeys: new Set() };
+    bind(initial);
     watchCache();
     if (!binding) {
-      const { pendingKeys } = detailBinding;
+      const { pendingKeys } = initial;
       const query = () => {
         pendingKeys.clear();
         return api.familyLibraryCache.nativeDetailAccount();
@@ -895,10 +922,12 @@
         if (!valid()) return null;
         if (pendingKeys.has(binding.identityKey)) throw accountChanged();
       }
-      detailBinding = binding;
+      bind(binding);
       if (binding.owner === null) return binding.awaitingConnection ? { waiting: true } : null;
+      if (page?.owner && binding.owner !== page.owner)
+        throw Object.assign(new Error("Steam 商店账号与家庭库账号不一致，请确认登录后刷新页面"), { code: "ACCOUNT_CHANGED" });
     }
-    if (!api.familyLibraryCache.checkDetailPage(binding, { passive: true })) return null;
+    if (!checkBoundPage(binding)) return null;
     binding.key = window.STFamilyLibrary.PREFIX + binding.owner;
     // 切号或停用时立即释放旧读取的等待。同账号新变更优先于存储返回的旧快照。
     const cancelled = new Promise(resolve => { binding.cancelRead = () => resolve(null); });
@@ -906,7 +935,7 @@
     binding.cancelRead = null;
     if (!valid()) return null;
     if (snapshot === null) return { switched: true };
-    if (!api.familyLibraryCache.checkDetailPage(binding, { passive: true })) return null;
+    if (!checkBoundPage(binding)) return null;
     const record = binding.change ? detailRecord(binding, binding.change) : snapshot;
     binding.change = null;
     return { cache: record.unavailable ? null : record.cache };
@@ -919,12 +948,11 @@
     ensureFeatureStyles("badge-style");
     const result = api.appCardBadgeScanner?.start?.(FEATURE_ID, normalized, {
       scan: scanBadges,
-      onError(error) {
-        log?.error?.("family-library-badge-scan-failed", "家庭库商店角标扫描失败", pageMeta({
-          reason: String(error?.code || error?.name || "scan-failed"),
-          error,
-        }));
+      release: node => badgeTokens.delete(node),
+      pause() {
+        if (badgeCacheLoad?.binding?.ssr) invalidateBadgeAccount();
       },
+      onError: reportBadgeFailure,
     });
     if (result?.started !== true) {
       log?.warn?.("family-library-badge-scanner-missing", "家庭库商店角标共享扫描器不可用", pageMeta({
@@ -984,24 +1012,41 @@
     api.showLoadFailure(error);
   }
 
+  async function onBadgesChanged(changes, load) {
+    const { binding } = load;
+    if (!binding) return;
+    if (binding.pendingKeys) {
+      for (const key of Object.keys(changes)) binding.pendingKeys.add(key);
+      return;
+    }
+    const signal = binding.identityKey || binding.signalKey;
+    if ((signal && Object.hasOwn(changes, signal)) || (binding.ssr && load.ready && binding.key && Object.hasOwn(changes, binding.key))) {
+      invalidateBadgeAccount();
+      if (badgeTokens.size && !document.hidden) await loadBadgeCache();
+      return;
+    }
+    if (!binding.key || !Object.hasOwn(changes, binding.key)) return;
+    if (!load.ready) {
+      binding.change = changes[binding.key];
+      return;
+    }
+    try {
+      const record = detailRecord(binding, changes[binding.key]);
+      load.cache = checkBoundPage(binding) && !record.unavailable ? record.cache : null;
+      load.failed = false;
+      await renderBadges(load);
+    } catch (error) {
+      load.cache = null;
+      load.failed = true;
+      await renderBadges(load);
+      throw error;
+    }
+  }
+
   function onCacheChanged(changes, area) {
     if (area !== "local") return;
     if (detailBinding) onDetailChanged(changes, detailBinding);
-    if (!activeBadgeScopes.size) return;
-    try {
-      const owner = window.STFamilyLibrary.documentAccount(document), key = window.STFamilyLibrary.PREFIX + owner;
-      if (!Object.hasOwn(changes, key)) return;
-      const record = changes[key].newValue;
-      const cache = record?.unavailable ? null : window.STFamilyLibrary.normalizeCache(record?.cache);
-      if (cache && cache.accountSteamId !== owner) throw new Error("家庭库缓存账号发生冲突");
-      badgeCache = cache;
-      const writes = [];
-      for (const [node, token] of badgeTokens) {
-        if (!token.valid()) { badgeTokens.delete(node); continue; }
-        writes.push(familyBadgeJob(token, cache));
-      }
-      if (writes.length) void api.dom.writeBadgeBatch(FEATURE_ID, writes).catch(error => log.error("family-cache-render-failed", "家庭库角标更新失败", { error }));
-    } catch (error) { log.error("family-cache-change-failed", "家庭库更新结果展示失败", { error }); }
+    if (badgeCacheLoad) void onBadgesChanged(changes, badgeCacheLoad).catch(reportBadgeFailure);
   }
   function watchCache() {
     if (cacheWatching) return;
@@ -1044,10 +1089,10 @@
     api.dom.cancelBadgeWrites(FEATURE_ID, cleanupScope);
     clearFamilyBadges(document, cleanupScope);
     api.appCardBadgeScanner?.stop?.(FEATURE_ID, cleanupScope);
-    if (activeBadgeScopes.size === 0) {
-      badgeCache = undefined;
-      badgeCacheLoad = null;
+    for (const [node, token] of badgeTokens) {
+      if (!cleanupScope || token.target.scope === cleanupScope) badgeTokens.delete(node);
     }
+    if (activeBadgeScopes.size === 0) resetBadgeCache();
     removeFeatureStyleIfIdle();
     return true;
   }

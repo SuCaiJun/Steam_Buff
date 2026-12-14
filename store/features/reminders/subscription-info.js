@@ -298,17 +298,9 @@
     return true;
   }
 
-  function badgeJob(token, game, loading = false, failed = false) {
+  function badgeJob(token, game, failed = false) {
     const target = token.target;
     const content = [];
-    if (loading) {
-      const badge = document.createElement("span");
-      badge.className = "st_subscription_badge st_subscription_service_badge st_subscription_loading";
-      badge.appendChild(api.dom.loading.create("badge"));
-      badge.title = i18n("common.loading", "正在加载");
-      noTranslate(badge);
-      content.push(badge);
-    }
     activeSubs(game).forEach((item) => {
       const badge = document.createElement("span");
       badge.className = `st_subscription_badge st_subscription_service_badge st_subscription_${item.platform}`;
@@ -318,19 +310,19 @@
       content.push(badge);
     });
     return {
-      target, content, loading, order: 1, valid: token.valid,
+      target, content, order: 1, valid: token.valid,
       commit() {
         const node = target.node;
         node.classList.add("st_subscription_target");
         node.dataset.stSubId = String(target.appId);
         node.dataset.stSubType = target.type;
         node.dataset.stSubScope = target.scope;
-        node.dataset.stSubDone = loading ? "0" : failed ? "error" : "1";
+        node.dataset.stSubDone = failed ? "error" : "1";
       },
     };
   }
 
-  // 缓存命中直接准备结果；未命中先绘制骨架，再沿用批量 API
+  // 命中直接入队，未命中并行查询。封面只展示真实结果，不为等待中的商品创建节点。
   // token 绑定原商品快照，返回后不再从节点的可变 dataset 重新认领游戏
   async function scanLists(nodes = []) {
     if (!activeBadgeScopes.size || document.hidden) return;
@@ -339,35 +331,29 @@
     for (const target of nodes) {
       if (!activeBadgeScopes.has(target.scope)) continue;
       const claim = api.appCardBadgeScanner.claim(FEATURE_ID, target);
-      if (!claim) continue;
-      if (!claim.fresh) {
-        if (target.changed) api.dom.repositionBadge(target);
-        continue;
-      }
+      if (!claim?.fresh) continue;
       const game = api.subs.getCachedGame(target.appId);
-      jobs.push(badgeJob(claim.token, game, !game));
-      if (!game) missing.push(claim.token);
+      if (game) jobs.push(badgeJob(claim.token, game));
+      else missing.push(claim.token);
     }
-    const writes = [api.dom.writeBadgeBatch(FEATURE_ID, jobs)];
-    await writes[0];
-    if (missing.length) {
-      try {
-        if (!await api.dom.loading.afterPaint(() => missing.some(token => token.valid()))) return;
-        const games = await fetchGames(Array.from(new Set(missing.map(token => token.target.appId))));
-        const map = new Map(games.map(game => [String(game.sid), game]));
-        writes.push(api.dom.writeBadgeBatch(FEATURE_ID, missing.filter(token => token.valid())
-          .map(token => badgeJob(token, map.get(String(token.target.appId))))));
-      } catch (error) {
-        const current = missing.filter(token => token.valid());
-        writes.push(api.dom.writeBadgeBatch(FEATURE_ID, current.map(token => badgeJob(token, null, false, true))));
-        await Promise.all(writes);
-        if (current.length) throw error;
-        return;
-      }
-    }
-    await Promise.all(writes);
+    await Promise.all([api.dom.writeBadgeBatch(FEATURE_ID, jobs), loadMissingBadges(missing)]);
   }
 
+  async function loadMissingBadges(missing) {
+    if (!missing.length) return;
+    let games;
+    try {
+      games = await fetchGames(Array.from(new Set(missing.map(token => token.target.appId))));
+    } catch (error) {
+      const current = missing.filter(token => token.valid());
+      if (!current.length) return;
+      await api.dom.writeBadgeBatch(FEATURE_ID, current.map(token => badgeJob(token, null, true)));
+      throw error;
+    }
+    const map = new Map(games.map(game => [String(game.sid), game]));
+    await api.dom.writeBadgeBatch(FEATURE_ID, missing.filter(token => token.valid())
+      .map(token => badgeJob(token, map.get(token.target.appId))));
+  }
   function addStyles() {
     if (stylesReady) return;
     stylesReady = true;
@@ -383,9 +369,8 @@
     const result = api.appCardBadgeScanner?.start?.(FEATURE_ID, normalized, {
       scan: scanLists,
       onError(error) {
-        log?.error?.("subscription-badge-scan-failed", "第三方会员角标扫描失败", pageMeta({
-          error,
-        }));
+        log?.error?.("subscription-badge-scan-failed", "第三方会员角标扫描失败", pageMeta({ error }));
+        api.showLoadFailure(error);
       },
     });
     if (result?.started !== true) {

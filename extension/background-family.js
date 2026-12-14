@@ -119,7 +119,7 @@
     manualRefreshes.set(expectedOwner, task);
     return task;
   }
-  /** 仅为客户端详情卡片核验宿主身份。变更信号只通知重新核验，不承载账号或授权 */
+  /** 为客户端家庭库卡片和角标核验宿主身份。变更信号只通知重新核验，不承载账号或授权 */
   async function detailAccount(source) {
     if (!source?.tab || source.tab.incognito || !root.STClientEnvironment.isSteamClientRuntime())
       throw new Error("当前页面不能读取 Steam 客户端账号");
@@ -136,7 +136,39 @@
     if (binding.accountErrorCode === "STEAM_LOGIN_REQUIRED") return { steamAccountId: null, identityKey };
     throw Object.assign(new Error(binding.accountError || "无法确认 Steam 客户端账号"), { code: binding.accountErrorCode });
   }
+  /** 新版愿望单和购物车没有配置节点。仅在发起请求的顶层文档读取公开登录状态和账号。 */
+  async function badgePageAccount(source) {
+    const url = new URL(source.url);
+    const origin = new URL(familyManagement()).origin;
+    if (url.origin !== origin || !/^\/(?:wishlist(?:\/|$)|cart\/?$)/.test(url.pathname)
+        || !source.documentId || source.frameId !== 0 || !Number.isInteger(source.tab?.id) || source.tab.incognito)
+      throw new Error("无法确认家庭库角标所在的商店页面");
+    const [reply] = await chrome.scripting.executeScript({
+      target: { tabId: source.tab.id, documentIds: [source.documentId] },
+      world: "MAIN",
+      args: [url.origin, url.pathname],
+      func: (host, path) => {
+        if (location.origin !== host || location.pathname !== path) return null;
+        const user = window.UserConfig;
+        return { logged_in: user?.logged_in, steamid: user?.steamid };
+      },
+    });
+    if (reply?.documentId !== source.documentId || !reply.result)
+      throw Object.assign(new Error("商店页面已变化，请刷新后重试"), { code: "ACCOUNT_CHANGED" });
+    const user = reply.result;
+    const signalKey = root.STMessageCenter.IDENTITY_KEY;
+    if (user.logged_in === false) return { steamAccountId: null, signalKey };
+    if (user.logged_in !== true) throw new TypeError("Steam 商店登录状态无效");
+    const steamAccountId = model.userSession(user).accountSteamId;
+    // 浏览器后台若已确认其他账号，旧标签的 UserConfig 不能覆盖这一事实。这里不主动请求登录会话。
+    const accounts = root.STBackgroundSteamAccount;
+    if (!root.STClientEnvironment.isSteamClientRuntime() && !accounts.accountCurrent(accounts.snapshot(), steamAccountId))
+      throw Object.assign(new Error("商店账号已变化，请刷新页面后重试"), { code: "ACCOUNT_CHANGED" });
+    return { steamAccountId, signalKey };
+  }
+
   async function execute(request, source) {
+    if (request.action === "badge-page-account") return badgePageAccount(source);
     if (request.action === "detail-account") return detailAccount(source);
     const expectedOwner = model.accountId(request.expectedSteamAccountId);
     if (request.action === "refresh") return { cache: await manualRefresh(expectedOwner, source) };
