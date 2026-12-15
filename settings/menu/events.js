@@ -30,6 +30,7 @@
           const states = getStates() || {};
           states[id] = value;
         };
+    // 保存和确认期间保留最近的已保存值，外部同步只更新回滚依据，不覆盖本地预览
     const pendingSwitches = new Map();
     const disposers = [];
     let dragOrderId = "";
@@ -135,9 +136,11 @@
       }
     }
 
-    function rollbackModeState(id, previous, dependents) {
+    function rollbackModeState(id, dependents) {
+      if (!pendingSwitches.has(id)) return;
+      const saved = pendingSwitches.get(id);
       pendingSwitches.delete(id);
-      applyModeState(id, previous);
+      applyModeState(id, saved);
       syncDependents(dependents, true);
     }
 
@@ -167,14 +170,10 @@
       void root.STSettingsDialogs.notice(shadow, { title: tr("common.saveFailed", "保存失败"), message });
     }
 
-    function notifyOrderSaveFailed() {
-      const dialog = root.STSettingsDialogs?.dialog;
-      if (typeof dialog !== "function") {
-        return;
-      }
-      dialog(shadow, {
+    function notifyOrderSaveFailed(reason) {
+      root.STSettingsDialogs.dialog(shadow, {
         title: tr("common.saveFailed", "保存失败"),
-        message: tr("settings.order.saveFailed", "来源顺序保存失败，已恢复原来的顺序。"),
+        message: tr("settings.order.saveFailed", "来源顺序保存失败，已恢复原来的顺序。") + "\n" + reason,
         actions: [{ id: "ok", label: tr("common.confirm", "确定"), primary: true }],
       }).catch((error) => {
         log.warn("setting-order-save-notice-failed", "来源顺序保存失败提示未能显示", { error });
@@ -187,30 +186,21 @@
       }
       const operationId = root.STLoggerFactory?.createOperationId?.() || "";
       const dependents = deps.dependentIds(id).map(depId => [depId, deps.depAvailable(depId)]);
-      pendingSwitches.set(id, values);
+      pendingSwitches.set(id, previous);
       applyOrderState(id, values);
-      persistOrderState(id, values, previous, dependents, operationId);
+      persistOrderState(id, values, dependents, operationId);
     }
 
-    async function persistSwitchState(id, enabled, previous, dependents, operationId) {
+    // 只有明确成功才保留预览值，写入失败由对应控件恢复快照并展示原因
+    async function saveFeature(id, value, operationId) {
+      if (typeof api.storage?.set !== "function") throw new Error("设置存储未初始化");
+      const ok = await api.storage.set(id, value, { operationId, strict: true });
+      if (ok !== true) throw new Error("设置存储未返回成功结果");
+    }
+
+    async function persistSwitchState(id, enabled, dependents, operationId) {
       try {
-        if (typeof api.storage?.set !== "function") {
-          throw new Error("设置开关存储未初始化");
-        }
-        const ok = await Promise.resolve(api.storage.set(id, enabled, { operationId }));
-        if (ok !== true) {
-          if (ok !== false) {
-            log.error("setting-save-failed", "设置开关保存结果未确认", {
-              operationId,
-              featureId: id,
-              enabled,
-              error: new Error("设置存储未返回成功结果"),
-            });
-          }
-          applySwitchState(id, previous);
-          syncDependents(dependents, true);
-          notifySaveFailed();
-        }
+        await saveFeature(id, enabled, operationId);
       } catch (error) {
         log.error("setting-save-failed", "设置开关保存异常", {
           operationId,
@@ -218,40 +208,22 @@
           enabled,
           error,
         });
-        applySwitchState(id, previous);
+        if (!pendingSwitches.has(id)) return;
+        applySwitchState(id, pendingSwitches.get(id));
         syncDependents(dependents, true);
         notifySaveFailed(error.message);
       } finally {
-        const sw = switchById(id);
-        if (pendingSwitches.get(id) === enabled) {
-          pendingSwitches.delete(id);
-          if (sw) {
-            sw.disabled = !deps.depAvailable(id);
-          }
+        if (pendingSwitches.delete(id)) {
+          const sw = switchById(id);
+          if (sw) sw.disabled = !deps.depAvailable(id);
         }
       }
     }
 
-    async function persistModeState(id, value, previous, dependents, operationId) {
+    async function persistModeState(id, value, dependents, operationId) {
       const meta = typeof value === "boolean" ? { enabled: value } : { value };
       try {
-        if (typeof api.storage?.set !== "function") {
-          throw new Error("设置模式存储未初始化");
-        }
-        const ok = await Promise.resolve(api.storage.set(id, value, { operationId }));
-        if (ok !== true) {
-          if (ok !== false) {
-            log.error("setting-save-failed", "设置模式保存结果未确认", {
-              operationId,
-              featureId: id,
-              ...meta,
-              error: new Error("设置存储未返回成功结果"),
-            });
-          }
-          applyModeState(id, previous);
-          syncDependents(dependents, true);
-          notifySaveFailed();
-        }
+        await saveFeature(id, value, operationId);
       } catch (error) {
         log.error("setting-save-failed", "设置模式保存异常", {
           operationId,
@@ -259,14 +231,12 @@
           ...meta,
           error,
         });
-        applyModeState(id, previous);
+        if (!pendingSwitches.has(id)) return;
+        applyModeState(id, pendingSwitches.get(id));
         syncDependents(dependents, true);
         notifySaveFailed(error.message);
       } finally {
-        if (pendingSwitches.get(id) === value) {
-          pendingSwitches.delete(id);
-          deps.updateFeature(shadow, id);
-        }
+        if (pendingSwitches.delete(id)) deps.updateFeature(shadow, id);
       }
     }
 
@@ -276,7 +246,7 @@
           operationId,
           featureId: id,
         });
-        rollbackModeState(id, previous, dependents);
+        rollbackModeState(id, dependents);
         return;
       }
 
@@ -300,10 +270,11 @@
           featureId: id,
           error,
         });
-        rollbackModeState(id, previous, dependents);
+        rollbackModeState(id, dependents);
         return;
       }
 
+      if (!pendingSwitches.has(id)) return;
       if (action !== "continue") {
         log.info("library-name-mode-restart-cancelled", "库名称方案切换已取消", {
           operationId,
@@ -312,7 +283,7 @@
           value,
           action: String(action || ""),
         });
-        rollbackModeState(id, previous, dependents);
+        rollbackModeState(id, dependents);
         return;
       }
 
@@ -323,39 +294,24 @@
         value,
       });
       syncDependents(dependents);
-      await persistModeState(id, value, previous, dependents, operationId);
+      await persistModeState(id, value, dependents, operationId);
     }
 
-    async function persistOrderState(id, values, previous, dependents, operationId) {
+    async function persistOrderState(id, values, dependents, operationId) {
       try {
-        if (typeof api.storage?.set !== "function") {
-          throw new Error("设置顺序存储未初始化");
-        }
-        const ok = await Promise.resolve(api.storage.set(id, values, { operationId }));
-        if (ok !== true) {
-          if (ok !== false) {
-            log.error("setting-save-failed", "设置顺序保存结果未确认", {
-              operationId,
-              featureId: id,
-              error: new Error("设置存储未返回成功结果"),
-            });
-          }
-          applyOrderState(id, previous);
-          syncDependents(dependents, true);
-          notifyOrderSaveFailed();
-        }
+        await saveFeature(id, values, operationId);
       } catch (error) {
         log.error("setting-save-failed", "设置顺序保存异常", {
           operationId,
           featureId: id,
           error,
         });
-        applyOrderState(id, previous);
+        if (!pendingSwitches.has(id)) return;
+        applyOrderState(id, pendingSwitches.get(id));
         syncDependents(dependents, true);
-        notifyOrderSaveFailed();
+        notifyOrderSaveFailed(error.message);
       } finally {
-        pendingSwitches.delete(id);
-        deps.updateFeature(shadow, id);
+        if (pendingSwitches.delete(id)) deps.updateFeature(shadow, id);
       }
     }
 
@@ -431,10 +387,10 @@
         const enabled = !previous;
         const operationId = root.STLoggerFactory?.createOperationId?.() || "";
         const dependents = deps.dependentIds(id).map(depId => [depId, deps.depAvailable(depId)]);
-        pendingSwitches.set(id, enabled);
+        pendingSwitches.set(id, previous);
         applySwitchState(id, enabled);
         syncDependents(dependents);
-        persistSwitchState(id, enabled, previous, dependents, operationId);
+        persistSwitchState(id, enabled, dependents, operationId);
         return;
       }
 
@@ -539,7 +495,7 @@
         if (stringMode && (!value || value === previous)) return;
         const operationId = root.STLoggerFactory?.createOperationId?.() || "";
         const dependents = deps.dependentIds(id).map(depId => [depId, deps.depAvailable(depId)]);
-        pendingSwitches.set(id, value);
+        pendingSwitches.set(id, previous);
         applyModeState(id, value);
         disableModeInputs(id);
         if (id === NAME_MODE_ID) {
@@ -547,7 +503,7 @@
           return;
         }
         syncDependents(dependents);
-        persistModeState(id, value, previous, dependents, operationId);
+        persistModeState(id, value, dependents, operationId);
         return;
       }
 
@@ -711,10 +667,13 @@
     });
 
     function syncSavedFeatures(next) {
-      const changes = Object.entries(next).filter(([id, value]) =>
-        !pendingSwitches.has(id) && JSON.stringify(getStates()[id]) !== JSON.stringify(value));
       const update = new Set();
-      for (const [id, value] of changes) {
+      for (const [id, value] of Object.entries(next)) {
+        if (pendingSwitches.has(id)) {
+          pendingSwitches.set(id, value);
+          continue;
+        }
+        if (JSON.stringify(getStates()[id]) === JSON.stringify(value)) continue;
         if (api.catalog.valueControl(id) === "order") applyOrderState(id, value);
         else setState(id, value);
         update.add(id);

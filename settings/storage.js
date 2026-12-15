@@ -504,6 +504,7 @@
     return ok;
   }
 
+  /** 功能设置写入成功返回 true，strict 将原始失败交给界面回滚和提示，普通调用保留布尔回执 */
   async function set(id, enabled, diagnostics = {}) {
     const control = api.catalog?.valueControl?.(id);
     const defs = defaults();
@@ -521,6 +522,7 @@
       });
       return ok;
     } catch (error) {
+      if (diagnostics.strict) throw error;
       log.error("setting-save-failed", "设置开关保存异常", {
         operationId,
         featureId: id,
