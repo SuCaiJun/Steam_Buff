@@ -17309,6 +17309,12 @@
   "ai_systemTool_paused": {
     "message": "일시 중지됨"
   },
+  "ai_systemTool_davSyncChange": {
+    "message": "WebDAV로 전환하거나 연결 정보를 변경하면 이 기기의 클라우드 동기화가 꺼집니다."
+  },
+  "ai_systemTool_chatInput": {
+    "message": "이번 메시지에서 가져옴"
+  },
   "ai_systemTool_localInput": {
     "message": "첨부한 로컬 설정에서 가져옴"
   },

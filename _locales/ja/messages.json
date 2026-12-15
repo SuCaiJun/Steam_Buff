@@ -17309,6 +17309,12 @@
   "ai_systemTool_paused": {
     "message": "一時停止中"
   },
+  "ai_systemTool_davSyncChange": {
+    "message": "WebDAV に切り替えるか接続情報を変更すると、このデバイスのクラウド同期がオフになります。"
+  },
+  "ai_systemTool_chatInput": {
+    "message": "今回のメッセージから取得"
+  },
   "ai_systemTool_localInput": {
     "message": "添付したローカル設定から取得"
   },

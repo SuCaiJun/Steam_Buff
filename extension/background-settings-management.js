@@ -213,13 +213,21 @@
       if (webdav && (!username || typeof username !== "string")) throw invalid("请填写 WebDAV 用户名");
       const replace = webdav && (credential === "replace" || directory !== before.current?.dav?.directory
         || username !== before.current?.dav?.username);
-      const files = replace ? [values.credentialFile(change, "password", { directory, username }, "password",
+      const inputs = replace ? [values.credentialInput(change, "password", { directory, username }, "password",
         tr("settings.cloud.webdavPassword", "密码或应用密码"))] : actionsWithFiles[action];
-      const after = !configure ? action : { ...fields, ...(webdav && { directory, username }),
-        ...(replace && { password: tr("ai_systemTool_localInput", "来自本机配置附件") }) };
+      const provider = fields.provider ?? (webdav ? "webdav" : undefined);
+      const switchProvider = action === "update" && provider && provider !== before.current?.provider;
+      // 切换通道会先关闭同步，当前 WebDAV 的密码变更也会使已启用的同步关闭
+      const changesSync = action === "update" && replace && (switchProvider || before.current?.enabled);
+      const after = !configure ? action : { ...fields, ...(webdav && { provider, directory, username }),
+        ...(replace && { password: values.credentialSource(change) }) };
       const approvalAction = fields.enabled === true ? "enable"
         : ["reset", "restore-remote", "restore-archive"].includes(action) ? action : null;
-      const note = approvalAction && cloud().approvalText(approvalAction, fields.provider ?? (webdav ? "webdav" : before.current?.provider));
+      let note = approvalAction && cloud().approvalText(approvalAction, provider ?? before.current?.provider);
+      if (changesSync) {
+        const impact = tr("ai_systemTool_davSyncChange", "切换到 WebDAV 或更改连接信息会关闭本机云同步。");
+        note = note ? impact + "\n" + note : impact;
+      }
       return plan(change, publicCloud(before), after, async (local, diagnostics) => {
         let state = await cloudState();
         recheck([before.session, before.current], [state.session, state.current]);
@@ -229,11 +237,10 @@
             ...(!replace && { useSavedPassword: true }) } : null;
           if (action === "test-webdav") return { status: "completed",
             value: await cloudAction("test-webdav", state, { dav }, context, diagnostics) };
-          const provider = fields.provider ?? (webdav ? "webdav" : undefined);
           let saved = false;
           let activation;
           try {
-            if (provider && provider !== state.current?.provider) {
+            if (switchProvider) {
               await cloudAction("select-provider", state, { provider }, context, diagnostics);
               saved = true;
               state = await cloudState();
@@ -270,7 +277,8 @@
             throw error;
           return { status: "partial", code: error.code, reason: error.message, ...(error.cloudCleared && { value: { remoteDeleted: true } }) };
         }
-      }, { confirm: true, files, note, permission: directory ? root.STAI.hostPermissionPattern(directory) : null });
+      }, { confirm: change.secret === undefined || Object.keys(fields).length > 0 || changesSync, inputs, note,
+        permission: directory ? root.STAI.hostPermissionPattern(directory) : null });
     },
   };
 
@@ -300,7 +308,7 @@
           if (!error.savedSections?.length) throw error;
           return { status: "partial", value: { savedSections: error.savedSections, failedSections: error.failedSections }, reason: error.message };
         }
-      }, { confirm: true, files: action === "import" ? [localFile(change, "backup", tr("about.card.backup.title", "设置备份"))] : [] });
+      }, { confirm: true, inputs: action === "import" ? [localFile(change, "backup", tr("about.card.backup.title", "设置备份"))] : [] });
     },
   };
 

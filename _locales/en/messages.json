@@ -17309,6 +17309,12 @@
   "ai_systemTool_paused": {
     "message": "Paused"
   },
+  "ai_systemTool_davSyncChange": {
+    "message": "Switching to WebDAV or changing its connection settings turns off cloud sync on this device."
+  },
+  "ai_systemTool_chatInput": {
+    "message": "From this message"
+  },
   "ai_systemTool_localInput": {
     "message": "From the attached local settings"
   },

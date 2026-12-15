@@ -17309,6 +17309,12 @@
   "ai_systemTool_paused": {
     "message": "已暫停"
   },
+  "ai_systemTool_davSyncChange": {
+    "message": "切換至 WebDAV 或變更連線資訊會關閉此裝置的雲端同步。"
+  },
+  "ai_systemTool_chatInput": {
+    "message": "來自本輪聊天"
+  },
   "ai_systemTool_localInput": {
     "message": "來自本機設定附件"
   },

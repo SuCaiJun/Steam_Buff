@@ -19,12 +19,12 @@
   const tr = (...args) => root.STI18n.text(...args);
   const log = root.STLoggerFactory.createLogger("background", "settings-tool");
   const definition = root.STSystemTools.find(id);
-  const itemFields = ["id", "action", "target", "owner", "valueJson", "credential", "cursor", "attachment", "recoveryAttachment"];
+  const itemFields = ["id", "action", "target", "owner", "valueJson", "credential", "secret", "headers", "cursor", "attachment", "recoveryAttachment"];
   const operations = ["search", "get", "apply"];
 
   function schema() {
     return { type: "function", function: { name: id,
-      description: `${root.STSystemTools.name(definition)}。用 search 查询当前设置中心目录和操作，get 读取真实值或目标对象，apply 提交具体设置变更。查询参数和值类型后按字段 ID 和对象 ID 提交，保留 false、0 和空字符串。缺少业务参数时在原对话询问。优先复用已保存的凭据，禁止索要或传入密钥、密码、请求头或附件正文。`,
+      description: `${root.STSystemTools.name(definition)}。用 search 查询当前设置中心目录和操作，get 读取真实值或目标对象，apply 提交具体设置变更。查询参数和值类型后按字段 ID 和对象 ID 提交，保留 false、0 和空字符串。缺少业务参数时在原对话询问。优先复用已保存的凭据。需要新密钥或密码时使用本轮用户消息中的原文，不要让用户另填表单。不要在回复、搜索词或普通设置值中复述凭据。`,
       parameters: { type: "object", additionalProperties: false, required: ["operation"], properties: {
         operation: { type: "string", enum: operations },
         query: { type: "string", description: "按当前设置名称、分类或 ID 查找。可省略以查看全部分类。" },
@@ -38,8 +38,13 @@
             cursor: { type: "array", items: { anyOf: [{ type: "integer" }, { type: "string" }] },
               description: "查询自动化运行记录下一页时，原样传入上一页返回的 next 游标。" },
             valueJson: { type: "string", description: "实际新值的 JSON 文本，普通选项传 JSON 字符串，布尔值传 true/false。不要在此填写密钥。" },
-            credential: { type: "string", enum: ["replace", "clear"], description: "替换须同时提供本机配置附件编号，清除时确认。" },
-            attachment: { type: "integer", minimum: 1, description: "本轮 JSON 附件编号，从 1 开始。导入、配对、恢复或替换凭据时使用。缺少配置时请用户在设置中心保存或附上对应本机配置。" },
+            credential: { type: "string", enum: ["replace", "clear"], description: "替换使用 replace，与 secret 或 attachment 一起提供。清除使用 clear。" },
+            secret: { type: "string", description: "本轮用户直接发来的新密钥或密码。密码设置 set、工具密钥 update 直接传入，其他操作还需 credential=replace。与附件二选一。" },
+            headers: { type: "array", description: "本轮用户提供的 AI 连接自定义请求头，整组替换。与附件或 valueJson.headers 二选一。",
+              items: { type: "object", additionalProperties: false, required: ["name", "value"], properties: {
+                name: { type: "string" }, value: { type: "string" },
+              } } },
+            attachment: { type: "integer", minimum: 1, description: "可选的本轮 JSON 附件编号，从 1 开始。用于导入、配对、恢复或引用本机凭据，勿索要附件正文。" },
             recoveryAttachment: { type: "integer", minimum: 1, description: "仅 restore-archive 可额外引用本轮的恢复文件编号。" },
           } } },
       } },
@@ -68,13 +73,18 @@
     const seen = new Set();
     const items = input.items.map(item => {
       if (!object(item) || typeof item.id !== "string" || !item.id || Object.entries(item).some(
-        ([key, value]) => !itemFields.includes(key) || key !== "cursor" && (key === "attachment" || key === "recoveryAttachment"
+        ([key, value]) => !itemFields.includes(key) || key !== "cursor" && key !== "headers" && (key === "attachment" || key === "recoveryAttachment"
             ? !Number.isSafeInteger(value) || value < 1 : typeof value !== "string"))) throw invalid("设置项参数格式无效");
+      if (item.headers !== undefined && (!Array.isArray(item.headers) || !item.headers.length || item.headers.some(header =>
+        !object(header) || Object.keys(header).length !== 2 || typeof header.name !== "string" || typeof header.value !== "string")))
+        throw invalid("自定义请求头须包含名称和值");
+      if ((item.secret !== undefined || item.headers) && item.attachment !== undefined)
+        throw invalid("同一项凭据请只使用本轮消息或附件中的一种");
       if (item.cursor !== undefined && (!Array.isArray(item.cursor) || item.cursor.length !== 2 ||
         !Number.isSafeInteger(item.cursor[0]) || item.cursor[0] < 0 || typeof item.cursor[1] !== "string" || !item.cursor[1]))
         throw invalid("运行记录分页游标无效");
       if (input.operation === "apply" && !item.action || input.operation === "get" &&
-        (["action", "valueJson", "credential", "attachment", "recoveryAttachment"].some(key => Object.hasOwn(item, key))))
+        (["action", "valueJson", "credential", "secret", "headers", "attachment", "recoveryAttachment"].some(key => Object.hasOwn(item, key))))
         throw invalid("请填写操作及所需目标值");
       if (item.credential !== undefined && !["replace", "clear"].includes(item.credential)) throw invalid("凭据操作无效");
       const fingerprint = JSON.stringify([item.id, item.target, item.owner, item.cursor]);
@@ -92,7 +102,8 @@
   function info(entry) {
     const { id, name, category, categoryName, section, type, options, min, max, step, credential, showWhen, feature } = entry;
     const deps = feature ? root.STSettings.catalog.dependency(root.STSettings.catalog.featureById(feature)) : null;
-    const parameters = type === "password" ? { set: ["attachment"], clear: [], ...(entry.credentialTest && { test: ["credential", "attachment"] }) }
+    const parameters = type === "password" ? { set: ["secret", "attachment"], clear: [],
+      ...(entry.credentialTest && { test: ["credential", "secret", "attachment"] }) }
       : entry.parameters && { ...entry.parameters };
     const readParameters = parameters?.get;
     if (parameters) delete parameters.get;
@@ -112,9 +123,10 @@
     signal.throwIfAborted();
   }
 
-  // 确认卡只传回已授权的本轮附件，解析错误不能把配置片段带到模型或日志
-  function localValues(files, contents) {
-    return Object.fromEntries(files.map(({ ref, id, scope, field }) => {
+  // 整批解析成功后再写入。对话直传的值不经过审批消息，只有附件需要从发起窗口读取
+  function localValues(inputs, contents) {
+    return Object.fromEntries(inputs.map(({ ref, id, scope, field, value: direct }) => {
+      if (direct !== undefined) return [id, direct];
       const source = contents?.[ref];
       if (typeof source !== "string" || !source) throw invalid("未收到已授权的本机配置附件");
       if (!scope) return [id, source];
@@ -147,17 +159,25 @@
         throw invalid(label(entry) + "不支持该操作");
       if (entry.type === "resource") {
         const action = input.operation === "get" ? "get" : change.action;
-        if (!Object.hasOwn(entry.parameters, action) || ["target", "owner", "value", "credential", "cursor", "attachment", "recoveryAttachment"].some(
+        if (!Object.hasOwn(entry.parameters, action) || ["target", "owner", "value", "credential", "secret", "headers", "cursor", "attachment", "recoveryAttachment"].some(
           field => Object.hasOwn(change, field) && !entry.parameters[action].includes(field)))
           throw invalid(label(entry) + "的参数与当前操作不匹配");
       }
       const credentialTest = entry.type === "password" && change.action === "test";
-      if (entry.type !== "resource" && (["target", "owner", "cursor", "recoveryAttachment"].some(field => Object.hasOwn(change, field)) ||
-          change.attachment !== undefined && !(entry.type === "password" && change.action === "set" || credentialTest && change.credential === "replace") ||
+      if (change.secret !== undefined) {
+        if (!change.secret.trim() || !context.userText.includes(change.secret))
+          throw invalid("请使用用户在本轮聊天中提供的密钥或密码原文，缺少时直接在聊天中询问");
+        if ((credentialTest || entry.parameters?.[change.action]?.includes("credential")) && change.credential !== "replace")
+          throw invalid("使用新凭据时请指定 credential=replace");
+      }
+      if (change.headers?.some(({ name, value }) => !context.userText.includes(name) || !context.userText.includes(value)))
+        throw invalid("请按用户在本轮聊天中提供的请求头名称和值原样填写");
+      if (entry.type !== "resource" && (["target", "owner", "cursor", "headers", "recoveryAttachment"].some(field => Object.hasOwn(change, field)) ||
+          (change.secret !== undefined || change.attachment !== undefined) && !(entry.type === "password" && change.action === "set" || credentialTest && change.credential === "replace") ||
           change.credential !== undefined && !(credentialTest && change.credential === "replace")))
         throw invalid(label(entry) + "只接受设置值");
       if (entry.type === "password" && change.value !== undefined)
-        throw invalid("请使用设置中心的已保存凭据或本机配置附件，禁止把凭据写入对话");
+        throw invalid("请用 secret 传入本轮聊天中的凭据原文，或引用本轮配置附件");
       return { ...change, entry };
     });
     if (input.operation === "get") {
@@ -191,18 +211,21 @@
     const origins = [];
     for (const pattern of permissionOrigins)
       if (!await root.chrome.permissions.contains({ origins: [pattern] })) origins.push(pattern);
-    const files = groups.flatMap(group => group.files ?? []);
+    const files = groups.flatMap(group => group.inputs ?? []).filter(input => input.value === undefined);
+    if (files.some(({ scope, ref }) => scope && ref === undefined))
+      throw invalid("请在原聊天中询问所需凭据，再用 secret 或 headers 传入，也可以引用本轮配置附件");
     if (files.some(({ ref }) => !ref || !context.fileCount || ref > context.fileCount))
-      throw invalid("请在原聊天中确认本轮的 JSON 附件编号，密钥请保留在设置中心或本机配置");
-    let local;
+      throw invalid("请在原聊天中确认本轮的 JSON 附件编号");
+    let contents;
     if (mode !== "full" || groups.some(group => group.confirm) || files.length || origins.length) {
       const decision = await requestApproval({ operations: [], parameters: {}, items: [],
         settings: groups.flatMap(group => group.rows), settingFiles: files.map(({ label, ref }) => ({ label, ref })), settingOrigins: origins });
       if (!decision?.approved) return { status: "skipped", declined: true, code: "CHAT_TOOL_DECLINED" };
-      if (files.length) local = groups.map(group => localValues(group.files ?? [], decision.files));
+      contents = decision.files;
       for (const pattern of origins)
         if (!await root.chrome.permissions.contains({ origins: [pattern] })) throw values.locked("浏览器未授予所需站点权限");
     }
+    const local = groups.map(group => localValues(group.inputs ?? [], contents));
     const reports = [], operationId = root.STLoggerFactory.createOperationId();
     const beforeCloudWrite = () => enabled(signal);
     await beforeCloudWrite();
@@ -212,10 +235,10 @@
       let result;
       try {
         await beforeCloudWrite();
-        result = await group.execute(local?.[index] ?? {}, { operationId, beforeCloudWrite });
+        result = await group.execute(local[index], { operationId, beforeCloudWrite });
       } catch (error) {
         // 工作流文件在与现有配置合并写入时还会校验引用，异常可能包含附件中的名称或指令
-        if (group.files?.length && error.code === "WORKFLOW_CONFIG_INVALID") root.STLoggerSchema.markJsonError(error);
+        if (group.inputs?.length && error.code === "WORKFLOW_CONFIG_INVALID") root.STLoggerSchema.markJsonError(error);
         const reason = root.STLoggerSchema.redactErrorMessage(error);
         const code = error.code ?? "SYSTEM_SETTING_SAVE_FAILED";
         log.error("system-setting-save-failed", "修改设置失败", { operationId, error, count: rows.length });

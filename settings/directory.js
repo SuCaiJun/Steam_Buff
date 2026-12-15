@@ -136,12 +136,13 @@
       const concurrency = catalog.aiFields().find(field => field.key === "aiConcurrency");
       if (concurrency) add("ai-services", "ai-flags", concurrency);
       command("ai-services", "ai", "connections", "settings_ai_services_section", "AI 服务列表",
-        { ...editable, create: ["value", "credential", "attachment"], update: ["target", "value", "credential", "attachment"], order: withValue, test: withTarget },
+        { ...editable, create: ["value", "credential", "secret", "headers", "attachment"],
+          update: ["target", "value", "credential", "secret", "headers", "attachment"], order: withValue, test: withTarget },
         { credential: true });
       command("ai-services", "ai", "models", "settings_ai_modelList", "模型列表",
         { ...editable, create: ["owner", "value"], order: ["owner", "value"], default: withTarget, discover: ["owner"] });
       command("ai-services", "ai-search", "provider", "settings_ai_search_section", "搜索服务",
-        { get: [], update: ["value", "credential", "attachment"], clear: [], test: ["value", "credential", "attachment"] },
+        { get: [], update: ["value", "credential", "secret", "attachment"], clear: [], test: ["value", "credential", "secret", "attachment"] },
         { credential: true });
     }
     for (const [key, labelKey, label, actions] of automation) command("automation", "automation", key,
@@ -149,14 +150,14 @@
     command("automation", "automation", "site-permissions", "workflow_site_permissions", "域名授权",
       { get: [], grant: withTarget, revoke: withTarget });
     command("automation", "automation", "tool-key", "workflow_tool_credentials", "工具本机密钥",
-      { get: ["target", "owner"], update: ["target", "owner", "attachment"], clear: ["target", "owner"] },
+      { get: ["target", "owner"], update: ["target", "owner", "secret", "attachment"], clear: ["target", "owner"] },
       { credential: true });
     command("automation", "automation", "management", "settings_page_automation_name", "自动化管理",
       { get: ["target", "cursor"], reset: [], stop: withTarget });
     command("account", "account", "session", "settings.nav.page.account", "账号", { get: [], login: [], logout: [], profile: [] });
     command("sync-backup", "cloud", "sync", "settings.cloud.title", "设置云同步",
-      { get: withTarget, update: ["value", "credential", "attachment"], sync: [], "use-cloud": [], "use-local": [], reset: [],
-        "restore-remote": ["attachment"], "restore-archive": ["attachment", "recoveryAttachment"], "test-webdav": ["value", "credential", "attachment"],
+      { get: withTarget, update: ["value", "credential", "secret", "attachment"], sync: [], "use-cloud": [], "use-local": [], reset: [],
+        "restore-remote": ["attachment"], "restore-archive": ["attachment", "recoveryAttachment"], "test-webdav": ["value", "credential", "secret", "attachment"],
         "pair-request": [], "approve-device": ["attachment"], "recover-device": ["attachment"], "new-recovery": withTarget,
         "recovery-saved": withTarget, "export-archive": [] },
       { credential: true });

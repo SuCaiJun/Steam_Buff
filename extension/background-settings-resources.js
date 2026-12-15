@@ -13,7 +13,7 @@
   "use strict";
 
   const values = root.STBackgroundSettingsValues;
-  const { object, same, changed, invalid, label, credentialFile } = values;
+  const { object, same, changed, invalid, label, credentialInput } = values;
   const storage = () => root.STSettings.storage;
   const strict = { strict: true };
   const t = (...args) => root.STI18n.text(...args);
@@ -59,7 +59,7 @@
 
   function plan(change, before, after, execute, extra = {}) {
     const { note, ...options } = extra;
-    if (change.attachment !== undefined && !options.files?.length) throw invalid("该操作不需要配置附件");
+    if (change.attachment !== undefined && !options.inputs?.length) throw invalid("该操作不需要配置附件");
     return { rows: [approvalRow(change, before, after, note)], execute, ...options };
   }
 
@@ -258,10 +258,13 @@
       if (!connection && ["create", "order", "discover"].includes(action) && !prior) throw invalid("请指定所属 AI 连接");
       if (credentialEdit && !connection) throw invalid("请选择模型所属的 AI 连接配置密钥");
       const before = identity ? publicAi(previous).connections.find(item => item.id === identity) : undefined;
-      const edit = value === undefined && credentialEdit ? {} : snapshot(value);
-      const headerEdit = edit?.headers;
+      const direct = change.secret !== undefined || change.headers !== undefined;
+      if ((credentialEdit || change.headers) && value !== undefined && !object(value)) throw invalid("AI 连接设置须为对象");
+      const edit = value === undefined && (credentialEdit || change.headers) ? {} : snapshot(value);
+      if (change.headers && edit?.headers !== undefined) throw invalid("请只指定一种请求头修改方式");
+      const headerEdit = change.headers ? "replace" : edit?.headers;
       if (headerEdit !== undefined) {
-        if (!connection || !["replace", "clear"].includes(headerEdit)) throw invalid("自定义请求头仅支持引用本机配置替换或清除");
+        if (!connection || !["replace", "clear"].includes(headerEdit)) throw invalid("自定义请求头仅支持替换或清除");
         delete edit.headers;
       }
       if (action === "create" || action === "update" && (!credentialEdit && !headerEdit || Object.keys(edit ?? {}).length))
@@ -285,23 +288,25 @@
       if (host && connection && own(edit ?? {}, "host")) ai.endpoint({ host });
       const provider = edit?.provider ?? prior?.provider;
       const scope = { host, ...(provider && { provider }) };
-      const files = [];
-      if (credential === "replace") files.push(credentialFile(change, "secret", scope, "key", t("settings_ai_apiKey", "API 密钥")));
-      if (headerEdit === "replace") files.push(credentialFile(change, "headers", scope, "headers", t("settings_ai_customHeaders", "自定义请求头 JSON")));
+      const inputs = [];
+      if (credential === "replace") inputs.push(credentialInput(change, "secret", scope, "key", t("settings_ai_apiKey", "API 密钥")));
+      if (headerEdit === "replace") inputs.push(credentialInput(change, "headers", scope, "headers", t("settings_ai_customHeaders", "自定义请求头 JSON")));
       const credentialsChanged = connection && action === "update" &&
         ((own(edit, "provider") && prior.provider !== edit.provider) || ai.connectionOrigin(prior.host) !== ai.connectionOrigin(host));
       if (credential === "replace" && (edit?.keyMode ?? prior?.keyMode) === "none")
         throw invalid("当前密钥方式为不传递，请选择传递方式后再配置密钥");
-      const protectedFields = action === "delete" || credentialEdit || credentialsChanged ||
+      // 完全访问下只有单独更新当前连接的凭据可免额外确认，原有网关权限和连接测试仍然执行
+      const directUpdate = direct && action === "update" && credential !== "clear" && headerEdit !== "clear" && !Object.keys(edit).length;
+      const protectedFields = action === "delete" || credentialEdit || Boolean(headerEdit) || credentialsChanged ||
         ["host", "keyMode", "keyName", "protocol", "provider", "customReasoning"].some(key => own(value || {}, key));
       const permission = host && (protectedFields || action === "test" || action === "discover" || action === "create" ||
         connection && edit?.enabled === true) ? ai.hostPermissionPattern(host) : null;
       const requiresTest = connection && (action === "create" || action === "update" && ai.requiresConnectionTest(prior));
       const after = connection && (action === "update" || action === "create") ? {
         ...edit, ...((credentialEdit || credentialsChanged) && { key: credential === "replace"
-          ? t("ai_systemTool_localInput", "来自本机配置附件") : t("common_clear", "清除") }),
+          ? values.credentialSource(change) : t("common_clear", "清除") }),
         ...((headerEdit || credentialsChanged) && { headers: headerEdit === "replace"
-          ? t("ai_systemTool_localInput", "来自本机配置附件") : t("common_clear", "清除") }),
+          ? values.credentialSource(change) : t("common_clear", "清除") }),
       } : value;
       const note = requiresTest ? t("common_testConnection", "测试连接") : undefined;
       return plan(change, before, after, async (local, diagnostics) => {
@@ -360,7 +365,8 @@
         }
         const normalized = ai.serviceSettings(ai.normalizeDefaultModelId(draft));
         return publishResult(publicAi(verifySaved(await storage().setAi(normalized, { ...diagnostics, registryOnly: true }))));
-      }, { files, permission, note, confirm: protectedFields || Boolean(headerEdit) || requiresTest || ["default", "test", "discover"].includes(action) });
+      }, { inputs, permission, note, confirm: !directUpdate &&
+        (protectedFields || requiresTest || ["default", "test", "discover"].includes(action)) });
     },
   };
 
@@ -375,14 +381,16 @@
       const provider = configuration && root.STAI.searchProvider(configuration.provider);
       if (configuration && !provider) throw invalid("搜索服务提供商无效");
       const replacement = credential === "replace" || configuration && configuration.provider !== previous?.provider;
-      return plan(change, await aiSearch.get(), configuration, async (local, diagnostics) => {
+      const after = replacement ? { ...configuration, apiKey: values.credentialSource(change) } : configuration;
+      return plan(change, await aiSearch.get(), after, async (local, diagnostics) => {
         recheck(previous, await storage().getAiSearch());
         const next = configuration ? { provider: configuration.provider, apiKey: replacement ? local.secret : previous?.apiKey } : null;
         root.STAI.normalizeSearchSettings(next);
         if (action === "test") return { status: "completed", value: await dependencies.testSearch(next) };
         await storage().setAiSearch(next, diagnostics);
         return publishResult(await aiSearch.get());
-      }, { confirm: true, files: replacement ? [credentialFile(change, "secret", configuration, "apiKey")] : [],
+      }, { confirm: change.secret === undefined || configuration.provider !== previous?.provider,
+        inputs: replacement ? [credentialInput(change, "secret", configuration, "apiKey")] : [],
         permission: action === "test" ? root.STAI.hostPermissionPattern(provider.endpoint) : null });
     },
   };
@@ -439,12 +447,14 @@
       if (section === "tool-key") {
         const tool = record(previous.tools, owner), node = [...root.STWorkflow.walk(tool.steps)].find(item => item.id === target);
         if (!node?.keyHeader) throw invalid("请选择已声明本机密钥的工具指令");
-        return plan(change, undefined, node.keyHeader, async (local, diagnostics) => {
+        const after = { tool: tool.name, origin: node.origin, header: node.keyHeader,
+          key: action === "clear" ? t("common_clear", "清除") : values.credentialSource(change) };
+        return plan(change, undefined, after, async (local, diagnostics) => {
           await diagnostics.beforeCloudWrite();
           const request = credentialRequest(previous, tool, node, "tool-credential");
           await runAutomation({ ...request, value: action === "clear" ? "" : local.secret });
           return publishResult({ configured: action !== "clear" });
-        }, { confirm: true, files: action === "update" ? [credentialFile(change, "secret", { owner, target })] : [] });
+        }, { confirm: action === "clear", inputs: action === "update" ? [credentialInput(change, "secret", { owner, target })] : [] });
       }
       if (action === "import") return prepareImport(change, dependencies, previous);
       const old = action === "create" ? null : record(previous[section], target);
@@ -590,7 +600,7 @@
       const creation = !updating && { section, id: definition.id, retainId: section !== "workflows" && change.target !== "copy" && !factory };
       const saved = verifySaved(await storage().setWorkflow(next, { ...diagnostics, ...(creation && { creation }) }));
       return publishResult({ section, revision: saved.revision });
-    }, { confirm: true, files: [localFile(change, "file", label(change.entry))] });
+    }, { confirm: true, inputs: [localFile(change, "file", label(change.entry))] });
   }
 
   function credentialRequest(bundle, tool, node, action) {

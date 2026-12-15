@@ -25,9 +25,15 @@
   const names = (...path) => path.join(" → ");
   const label = entry => names(entry.categoryName, ...(entry.section ? [entry.section] : []), entry.name);
 
-  // 凭据只能从用户选定的本机配置解析，作用域随目标确定，禁止把密钥转给另一个服务或工具
-  function credentialFile(change, id, scope, field = "key", title = label(change.entry)) {
-    return { id, ref: change.attachment, label: title, scope, field };
+  /** 当前消息的凭据直接交给保存入口，附件仍需先核对目标作用域。审批行只显示来源 */
+  function credentialInput(change, id, scope, field = "key", title = label(change.entry)) {
+    const value = field === "headers" ? change.headers : change.secret;
+    return value === undefined ? { id, ref: change.attachment, label: title, scope, field } : { id, value };
+  }
+
+  function credentialSource(change) {
+    return change.attachment === undefined ? tr("ai_systemTool_chatInput", "来自本轮聊天")
+      : tr("ai_systemTool_localInput", "来自本机配置附件");
   }
 
   function readPath(source, path) {
@@ -200,8 +206,8 @@
       return { status: "completed" };
     };
     return { rows: [{ id: entry.id, label: label(entry), action: "test", before: publicValue(entry, stored),
-      after: replace ? tr("ai_systemTool_localInput", "来自本机配置附件") : undefined }],
-      files: replace ? [credentialFile(change, "secret", { id: entry.id })] : [], confirm: true, execute };
+      after: replace ? credentialSource(change) : undefined }],
+      inputs: replace ? [credentialInput(change, "secret", { id: entry.id })] : [], confirm: change.secret === undefined, execute };
   }
 
   async function describe(entry, cache) {
@@ -253,14 +259,14 @@
         rows: [...rows.map(change => ({
           id: change.entry.id, label: label(change.entry), before: publicValue(change.entry, readPath(previous, change.entry.key)),
           after: change.entry.type === "password" ? change.action === "clear"
-            ? tr("common_clear", "清除") : tr("ai_systemTool_localInput", "来自本机配置附件") : change.value,
+            ? tr("common_clear", "清除") : credentialSource(change) : change.value,
           ...(change.entry.restart && { note: tr("settings.libraryNameMode.restartConfirmEmphasis", "需要手动重启 Steam") }),
           ...(change.entry.group === "ai-flags" && change.entry.key === "enabled" && change.value === false
             && { note: tr("ai_systemTool_disableAiImpact", "依赖 AI 服务的活动自动化任务会过期") }),
         })), ...extra],
-        files: rows.filter(item => item.entry.type === "password" && item.action === "set")
-          .map(item => credentialFile(item, item.entry.id, { id: item.entry.id })),
-        confirm: rows.some(item => item.entry.type === "password" || item.entry.restart || item.entry.group === "diagnostics"
+        inputs: rows.filter(item => item.entry.type === "password" && item.action === "set")
+          .map(item => credentialInput(item, item.entry.id, { id: item.entry.id })),
+        confirm: rows.some(item => item.action === "clear" || item.entry.restart || item.entry.group === "diagnostics"
           || item.entry.id === "ai" && item.value === false || item.entry.id === "cart-remove-all-confirm" && item.value === false),
         async execute(locals, diagnostics) {
           const current = await load(entry);
@@ -302,6 +308,6 @@
   }
 
   root.STBackgroundSettingsValues = Object.freeze({
-    same, invalid, changed, locked, object, label, describe, prepare, prepareCredentialTest, credentialFile,
+    same, invalid, changed, locked, object, label, describe, prepare, prepareCredentialTest, credentialInput, credentialSource,
   });
 })(globalThis);
