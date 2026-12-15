@@ -38,7 +38,7 @@
   const externalNavigation = globalThis.STConfig.externalNavigation;
   let seq = 0;
   let monitorModalState = null;
-  const monitorCache = new Map();
+  let monitorSubscription = null;
   const monitorHosts = new Map();
   const monitorItemNameCache = new Map();
   const monitorItemNamePending = new Map();
@@ -170,28 +170,43 @@
     }
   }
 
-  async function monitorPost(url, body, operationId = "") {
+  // 监控只保留在本次购买卡片上，登录、退出、换号后不能复用旧记录
+  async function monitorIdentity() {
+    const { auth, userId, priceMonitor } = await window.STSettings.storage.getAuthIdentity({ withPriceMonitor: true });
+    const sessionKey = window.STAuthSession.authKey(auth);
+    if (!sessionKey) return null;
+    if (!userId) throw new Error(t("store_priceHistory_monitorLoginExpired", "登录已过期，请重新登录"));
+    return { ownerId: userId, sessionKey, priceMonitor };
+  }
+
+  function sameMonitorIdentity(left, right) {
+    return left === right || !!left && !!right &&
+      left.ownerId === right.ownerId && left.sessionKey === right.sessionKey && left.priceMonitor === right.priceMonitor;
+  }
+
+  function invalidMonitorResponse() {
+    return new TypeError(t("store_priceHistory_monitorInvalidResponse", "打折监控响应格式错误"));
+  }
+
+  async function monitorPost(identity, url, body, operationId = "") {
     const authClient = getMonitorAuthClient();
     if (!authClient) throw new Error(t("store_priceHistory_monitorAuthUnavailable", "打折监控鉴权服务未加载"));
-    const response = await authClient.authedPost(url, body, {
+    const { response, body: data } = await authClient.authedPost(url, body, {
+      ownerId: identity.ownerId,
+      sessionKey: identity.sessionKey,
       throwOnMissingAuth: true,
       operationId,
     });
-    const data = response?.body || {};
-    const code = Number(response?.code) || 0;
-    if (code < 200 || code >= 300) {
+    if (!sameMonitorIdentity(identity, await monitorIdentity()))
+      throw Object.assign(new Error(t("store_priceHistory_monitorLoginExpired", "登录已过期，请重新登录")), { code: "owner-changed" });
+    const code = response.status === 200 && response.ok ? data?.code : response.status;
+    if (!Number.isInteger(code)) throw invalidMonitorResponse();
+    if (code !== 200 || !response.ok) {
       const error = new Error(data?.message || t("store_priceHistory_monitorRequestFailed", "请求失败：$code$", { code }));
       error.status = code;
       throw error;
     }
     return data;
-  }
-
-  async function hasMonitorAuth() {
-    const authClient = getMonitorAuthClient();
-    if (!authClient) return false;
-    const auth = await authClient.readyAuth();
-    return !!auth?.access_token;
   }
 
   function monitorTimezone() {
@@ -280,24 +295,38 @@
     return context;
   }
 
+  function monitorKey(item) {
+    if (!["app", "sub"].includes(item?.item_type) || !Number.isSafeInteger(item.item_id) || item.item_id <= 0)
+      throw invalidMonitorResponse();
+    return `${item.item_type}:${item.item_id}`;
+  }
+
   function normalizeMonitor(value) {
-    if (!value || typeof value !== "object") return null;
+    if (!Number.isFinite(value.regular_amount) || typeof value.currency !== "string" ||
+        typeof value.notify_qq !== "boolean" || typeof value.notify_email !== "boolean" ||
+        typeof value.notify_time !== "string" || !parseMonitorTime(value.notify_time) ||
+        !(value.target_mode === "amount" && Number.isFinite(value.target_amount) ||
+          value.target_mode === "discount" && Number.isInteger(value.target_discount))) throw invalidMonitorResponse();
     return {
-      itemType: String(value.item_type || ""),
-      itemId: Number(value.item_id) || 0,
-      appid: Number(value.appid) || 0,
-      itemName: String(value.item_name || ""),
-      currency: String(value.currency || ""),
-      regularAmount: Number(value.regular_amount),
-      targetMode: String(value.target_mode || ""),
-      targetAmount: value.target_amount === null ? null : Number(value.target_amount),
-      targetDiscount: value.target_discount === null ? null : Number(value.target_discount),
-      notifyQq: value.notify_qq === true,
-      notifyEmail: value.notify_email === true,
-      notifyTime: String(value.notify_time || ""),
-      timezone: String(value.timezone || ""),
-      updatedAt: String(value.updated_at || ""),
+      currency: value.currency, targetMode: value.target_mode,
+      targetAmount: value.target_amount, targetDiscount: value.target_discount,
+      notifyQq: value.notify_qq, notifyEmail: value.notify_email, notifyTime: value.notify_time,
     };
+  }
+
+  // 接口以 data 和 missing_items 分别确认已配置和未配置。每件商品必须恰好出现一次
+  function monitorResults(body, entries) {
+    if (!Array.isArray(body.data) || !Array.isArray(body.missing_items)) throw invalidMonitorResponse();
+    const remaining = new Set(entries.map(context => context.key)), found = new Map();
+    for (const item of body.data) {
+      const key = monitorKey(item);
+      if (!remaining.delete(key)) throw invalidMonitorResponse();
+      found.set(key, normalizeMonitor(item));
+    }
+    for (const item of body.missing_items)
+      if (!remaining.delete(monitorKey(item))) throw invalidMonitorResponse();
+    if (remaining.size) throw invalidMonitorResponse();
+    return found;
   }
 
   function monitorChannels(monitor) {
@@ -360,11 +389,18 @@
     if (!host?.isConnected) return;
     clearNode(host);
     appendSpan(host, t("store_priceHistory_monitorLabel", "打折监控："), "st-price-monitor-label");
-    const monitor = monitorCache.get(context.key);
+    const monitor = context.monitor;
 
     if (state === "loading") {
       host.appendChild(api.dom.loading.create("line"));
       api.dom.loading.activate(host);
+      return;
+    }
+    if (state === "denied" || state === "login") {
+      const message = state === "denied"
+        ? t("store_priceHistory_monitorSponsorOnly", "该功能仅限赞助者使用。")
+        : t("store_priceHistory_monitorLoginRequired", "请先在设置中登录");
+      host.appendChild(monitorTrigger(message, message, () => openMonitorModal(context)));
       return;
     }
     if (state === "error") {
@@ -397,83 +433,93 @@
     host.className = "st-price-monitor-row";
     host.dataset.stPriceMonitorTarget = context.key;
     context.host = host;
-    monitorHosts.set(context.key, host);
+    monitorHosts.set(context.key, context);
+    const storage = window.STSettings.storage;
+    monitorSubscription ??= window.STSettingsBus.subscribe(monitorIdentityChanged, {
+      owner: "store:price-history", key: "monitor-session", keys: [storage.AUTH_KEY, storage.MEMBERSHIP_KEY],
+    });
     node.appendChild(host);
-    renderMonitorHost(host, context, monitorCache.has(context.key) ? "ready" : "loading");
     return context;
   }
 
   function isCurrentMonitorContext(context) {
-    return context?.host?.isConnected && monitorHosts.get(context.key) === context.host;
+    return context?.host?.isConnected && monitorHosts.get(context.key) === context;
   }
 
   function refreshMonitorHost(context, state = "ready") {
     if (isCurrentMonitorContext(context)) renderMonitorHost(context.host, context, state);
   }
 
-  async function hydrateMonitors(contexts) {
-    const entries = (contexts || []).filter(isCurrentMonitorContext);
+  async function monitorIdentityChanged() {
+    const entries = [...monitorHosts.values()].filter(isCurrentMonitorContext);
     if (!entries.length) return;
+    // 令牌续期和使用时间更新会写入同一存储键，只在会话或权益变化时重新查询
+    const before = entries.map(context => context.request);
+    const current = (context, index) => context.request === before[index] && isCurrentMonitorContext(context);
+    let identity;
     try {
-      if (!await hasMonitorAuth()) {
-        entries.forEach(context => refreshMonitorHost(context));
-        return;
-      }
+      identity = await monitorIdentity();
     } catch (error) {
-      entries.forEach(context => refreshMonitorHost(context, "error"));
-      log.warn("price-monitor-auth-failed", "打折监控鉴权检查失败", {
-        count: entries.length,
-        error,
-      });
+      entries.filter(current).forEach(context => invalidateMonitor(context, "error"));
+      log.warn("price-monitor-auth-failed", "打折监控鉴权检查失败", { error });
       return;
     }
+    const changed = entries.filter(current).filter(context => !sameMonitorIdentity(identity, context.identity));
+    if (changed.length) await hydrateMonitors(changed);
+  }
 
-    const current = entries.filter(isCurrentMonitorContext);
-    if (!current.length) return;
-    current.forEach(context => {
-      if (!monitorCache.has(context.key) && !context.host.querySelector(".st-store-skeleton")) {
-        refreshMonitorHost(context, "loading");
-      }
-    });
-    // 查询前给监控行一次绘制机会，旧购买卡片的结果不能写入替换后的行
-    if (!await api.dom.loading.afterPaint(() => current.some(isCurrentMonitorContext))) return;
+  function invalidateMonitor(context, state) {
+    if (monitorModalState?.context === context) closeMonitorModal();
+    context.request = null;
+    context.identity = undefined;
+    context.monitor = null;
+    context.monitorDenied = false;
+    context.monitorLoginRequired = false;
+    refreshMonitorHost(context, state);
+  }
+
+  async function hydrateMonitors(contexts) {
+    const entries = contexts.filter(isCurrentMonitorContext);
+    if (!entries.length) return;
+    const request = {};
+    for (const context of entries) {
+      invalidateMonitor(context, "loading");
+      context.request = request;
+    }
+    const current = context => context.request === request && isCurrentMonitorContext(context);
     const startedAt = Date.now();
     try {
-      const body = await monitorPost(MONITOR_QUERY_URL, {
-        items: current.filter(isCurrentMonitorContext).map(context => ({
-          item_type: context.target.type,
-          item_id: context.target.id,
-        })),
-      });
-      if (!Array.isArray(body.data)) throw new Error(t("store_priceHistory_monitorInvalidResponse", "打折监控响应格式错误"));
-      const found = new Map();
-      body.data.forEach((item) => {
-        const monitor = normalizeMonitor(item);
-        if (monitor?.itemType && monitor.itemId > 0) {
-          found.set(`${monitor.itemType}:${monitor.itemId}`, monitor);
+      const identity = await monitorIdentity();
+      for (const context of entries.filter(current)) {
+        context.identity = identity;
+        if (!identity) {
+          context.monitorLoginRequired = true;
+          refreshMonitorHost(context, "login");
         }
+      }
+      if (!identity || !await api.dom.loading.afterPaint(() => entries.some(current))) return;
+      const requested = entries.filter(current);
+      if (!requested.length) return;
+      const body = await monitorPost(identity, MONITOR_QUERY_URL, {
+        items: requested.map(context => ({ item_type: context.target.type, item_id: context.target.id })),
       });
-      current.filter(isCurrentMonitorContext).forEach((context) => {
-        context.monitorDenied = false;
-        monitorCache.set(context.key, found.get(context.key) || null);
+      const found = monitorResults(body, requested);
+      for (const context of requested.filter(current)) {
+        context.monitor = found.get(context.key) ?? null;
         refreshMonitorHost(context);
-      });
+      }
       log.info("price-monitor-query-success", "打折监控读取完成", {
-        count: current.length,
-        configuredCount: found.size,
-        durationMs: Date.now() - startedAt,
+        count: requested.length, configuredCount: found.size, durationMs: Date.now() - startedAt,
       });
     } catch (error) {
-      current.filter(isCurrentMonitorContext).forEach((context) => {
+      const active = entries.filter(current);
+      if (!active.length) return;
+      for (const context of active) {
         context.monitorDenied = error?.status === 403;
-        if (context.monitorDenied) monitorCache.set(context.key, null);
         refreshMonitorHost(context, error?.status === 403 ? "denied" : "error");
-      });
+      }
       log.warn("price-monitor-query-failed", "打折监控读取失败", {
-        count: current.length,
-        durationMs: Date.now() - startedAt,
-        status: error?.status || 0,
-        error,
+        count: active.length, durationMs: Date.now() - startedAt, status: error?.status, error,
       });
     }
   }
@@ -722,6 +768,7 @@
     const close = modalElement("button", "st-price-monitor-close", "×");
     close.type = "button";
     close.title = t("store_priceHistory_close", "关闭");
+    close.setAttribute("aria-label", close.title);
     close.dataset.monitorAction = "close";
     close.addEventListener("click", closeMonitorModal);
     header.append(heading, close);
@@ -807,17 +854,6 @@
     modal.addEventListener("click", (event) => {
       if (!event.target?.closest?.(".st-price-monitor-time-wrap")) closeMonitorTimePanel(modal);
       if (event.target === modal && modal.dataset.busy !== "true") closeMonitorModal();
-    });
-    modal.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      const timePanel = modal.querySelector("[data-monitor-time-panel]");
-      if (timePanel && !timePanel.hidden) {
-        event.preventDefault();
-        event.stopPropagation();
-        closeMonitorTimePanel(modal);
-        return;
-      }
-      closeMonitorModal();
     });
     document.documentElement.appendChild(modal);
     return modal;
@@ -923,7 +959,7 @@
     const explanation = modal.querySelector("[data-monitor-explanation]");
     const paragraph = explanation?.querySelector("p");
     if (!explanation || !paragraph) return;
-    const context = monitorModalState;
+    const { context } = monitorModalState;
     if (context.monitorDenied) {
       clearNode(paragraph);
       explanation.classList.add("st-price-monitor-explanation--warning");
@@ -1006,6 +1042,8 @@
 
   function setMonitorModalBusy(modal, busy) {
     modal.dataset.busy = busy ? "true" : "false";
+    modal.setAttribute("aria-busy", String(busy));
+    if (busy) modal.querySelector("[data-monitor-action='dashboard']").focus({ preventScroll: true });
     modal.querySelectorAll("button, input").forEach((control) => {
       if (control.dataset.monitorAction === "dashboard") return;
       control.disabled = !!busy;
@@ -1022,14 +1060,16 @@
   }
 
   async function openMonitorModal(context) {
-    await context.itemNameTask;
+    if (!isCurrentMonitorContext(context)) return;
+    if (monitorModalState) closeMonitorModal();
     const modal = ensureMonitorModal();
-    const monitor = monitorCache.get(context.key) || null;
-    monitorModalState = context;
+    const { monitor, identity } = context;
+    const session = { modal, context, identity };
+    monitorModalState = session;
     modal.dataset.monitorKey = context.key;
     modal.hidden = false;
     setMonitorModalBusy(modal, false);
-    setMonitorModalDenied(modal, !!context.monitorDenied);
+    setMonitorModalDenied(modal, context.monitorDenied || context.monitorLoginRequired);
     modal._stMonitorStatusMessage = "";
 
     const itemName = modal.querySelector(".st-price-monitor-item-name");
@@ -1069,38 +1109,61 @@
     deleteButton.hidden = !monitor || !!context.monitorDenied;
     deleteButton.dataset.confirm = "";
     deleteButton.textContent = t("store_priceHistory_monitorDelete", "删除监控");
-    context.monitorLoginRequired = false;
     setMonitorMode(modal, monitor?.targetMode || "amount");
     updateMonitorExplanation(modal);
 
-    if (!context.monitorDenied) {
-      try {
-        if (!await hasMonitorAuth()) {
-          context.monitorLoginRequired = true;
-          updateMonitorExplanation(modal);
+    session.dialog = window.STDialogLifecycle.open({
+      root: modal,
+      restore: context.host.querySelector(".st-price-monitor-trigger"),
+      initial: () => modal.dataset.denied === "true" ? modal.querySelector(".st-price-monitor-close")
+        : modal.querySelector(`[data-monitor-field='${modal.dataset.monitorMode}'] .st-price-monitor-number-input`),
+      onEscape() {
+        if (modal.dataset.busy === "true") return;
+        const timePanel = modal.querySelector("[data-monitor-time-panel]");
+        if (timePanel && !timePanel.hidden) {
+          closeMonitorTimePanel(modal);
+          modal.querySelector("[data-monitor-time-trigger]").focus();
+          return;
         }
-      } catch (error) {
-        globalThis.STLoggerFactory.reportError(error, { domain: "store", feature: "price", event: "open-monitor-modal-failed", message: "商店功能处理失败", level: "error", phase: "openMonitorModal" });
-        showMonitorErrorDialog(
-          modal,
-          t("store_priceHistory_monitorAuthErrorTitle", "鉴权检查失败"),
-          error?.message || t("store_priceHistory_monitorAuthFailed", "鉴权检查失败。")
-        );
-      }
+        closeMonitorModal();
+      },
+    });
+    session.dialog.focusInitial();
+    try {
+      const current = await monitorIdentity();
+      if (monitorModalState !== session) return;
+      if (!sameMonitorIdentity(identity, current)) return hydrateMonitors([context]);
+      const name = await context.itemNameTask;
+      if (monitorModalState === session) itemName.textContent = name;
+    } catch (error) {
+      if (monitorModalState !== session) return;
+      setMonitorModalDenied(modal, true);
+      log.warn("price-monitor-auth-failed", "打折监控鉴权检查失败", { error });
+      showMonitorErrorDialog(modal, t("store_priceHistory_monitorAuthErrorTitle", "鉴权检查失败"), error.message);
     }
-    const activeInput = modal.querySelector(`[data-monitor-field='${modal.dataset.monitorMode}'] .st-price-monitor-number-input`);
-    if (!context.monitorDenied) activeInput?.focus?.();
   }
 
   function closeMonitorModal() {
-    const modal = document.getElementById?.(MONITOR_MODAL_ID);
-    if (!modal) return;
+    if (!monitorModalState) return;
+    const { modal, dialog } = monitorModalState;
+    monitorModalState = null;
+    clearTimeout(modal.querySelector("[data-monitor-action='delete']")._stConfirmTimer);
     window.STFeedback.dismiss(modal);
     closeMonitorTimePanel(modal);
     modal.hidden = true;
-    modal.dataset.busy = "false";
-    modal._stMonitorStatusMessage = "";
-    monitorModalState = null;
+    dialog.close();
+  }
+
+  function isCurrentMonitorOperation(session) {
+    return monitorModalState === session && session.modal.isConnected && isCurrentMonitorContext(session.context);
+  }
+
+  function commitMonitor(session, monitor) {
+    const { context } = session;
+    context.monitor = monitor;
+    refreshMonitorHost(context);
+    closeMonitorModal();
+    context.host.querySelector(".st-price-monitor-trigger").focus({ preventScroll: true });
   }
 
   function monitorPayload(modal, context) {
@@ -1144,8 +1207,9 @@
   }
 
   async function saveMonitorFromModal(modal) {
-    const context = monitorModalState;
-    if (!context || modal.dataset.busy === "true") return;
+    const session = monitorModalState;
+    if (session?.modal !== modal || modal.dataset.busy === "true" || modal.dataset.denied === "true") return;
+    const { context, identity } = session;
     let payload;
     try {
       payload = monitorPayload(modal, context);
@@ -1158,23 +1222,20 @@
       return;
     }
 
-    const hadFocus = modal.contains(modal.ownerDocument.activeElement);
     setMonitorModalBusy(modal, true);
     setMonitorExplanationStatus(modal, t("store_priceHistory_monitorSaving", "正在保存..."));
     const startedAt = Date.now();
     const operationId = window.STLoggerFactory?.createRequestId?.() || "";
     try {
-      const body = await monitorPost(MONITOR_SAVE_URL, payload, operationId);
-      const monitor = normalizeMonitor(body.data);
-      if (!monitor || `${monitor.itemType}:${monitor.itemId}` !== context.key) {
+      await context.itemNameTask;
+      if (!isCurrentMonitorOperation(session)) return;
+      payload.item_name = context.itemName;
+      const body = await monitorPost(identity, MONITOR_SAVE_URL, payload, operationId);
+      if (!isCurrentMonitorOperation(session)) return;
+      if (monitorKey(body.data) !== context.key)
         throw new Error(t("store_priceHistory_monitorSaveResponseInvalid", "打折监控保存响应不完整"));
-      }
-      monitorCache.set(context.key, monitor);
-      refreshMonitorHost(context);
-      if (monitorModalState === context) {
-        closeMonitorModal();
-        if (hadFocus && isCurrentMonitorContext(context)) context.host.querySelector(".st-price-monitor-trigger")?.focus({ preventScroll: true });
-      }
+      const monitor = normalizeMonitor(body.data);
+      commitMonitor(session, monitor);
       log.info("price-monitor-save-success", "打折监控保存完成", {
         operationId,
         itemType: context.target.type,
@@ -1185,6 +1246,8 @@
         durationMs: Date.now() - startedAt,
       });
     } catch (error) {
+      if (!isCurrentMonitorOperation(session)) return;
+      if (error.code === "owner-changed") return hydrateMonitors([context]);
       setMonitorModalBusy(modal, false);
       setMonitorExplanationStatus(modal, "");
       showMonitorErrorDialog(
@@ -1204,8 +1267,9 @@
   }
 
   async function deleteMonitorFromModal(modal, button) {
-    const context = monitorModalState;
-    if (!context || modal.dataset.busy === "true") return;
+    const session = monitorModalState;
+    if (session?.modal !== modal || modal.dataset.busy === "true" || modal.dataset.denied === "true") return;
+    const { context, identity } = session;
     if (button.dataset.confirm !== "true") {
       button.dataset.confirm = "true";
       button.textContent = t("store_priceHistory_monitorConfirmDelete", "确认删除");
@@ -1223,14 +1287,17 @@
     const startedAt = Date.now();
     const operationId = window.STLoggerFactory?.createRequestId?.() || "";
     try {
-      await monitorPost(MONITOR_DELETE_URL, {
+      const receipt = await monitorPost(identity, MONITOR_DELETE_URL, {
         item_type: context.target.type,
         item_id: context.target.id,
       }, operationId);
-      monitorCache.set(context.key, null);
-      refreshMonitorHost(context);
-      closeMonitorModal();
-      void window.STFeedback.show(document.body, { title: t("common.success", "操作成功"), message: t("store_priceHistory_monitorDeleted", "打折监控已删除。") });
+      if (!isCurrentMonitorOperation(session)) return;
+      if (monitorKey(receipt) !== context.key) throw invalidMonitorResponse();
+      commitMonitor(session, null);
+      void window.STFeedback.show(context.host.parentElement, {
+        title: t("common.success", "操作成功"), message: t("store_priceHistory_monitorDeleted", "打折监控已删除。"),
+        focus: context.host.querySelector(".st-price-monitor-trigger"),
+      });
       log.info("price-monitor-delete-success", "打折监控删除完成", {
         operationId,
         itemType: context.target.type,
@@ -1238,6 +1305,8 @@
         durationMs: Date.now() - startedAt,
       });
     } catch (error) {
+      if (!isCurrentMonitorOperation(session)) return;
+      if (error.code === "owner-changed") return hydrateMonitors([context]);
       setMonitorModalBusy(modal, false);
       setMonitorExplanationStatus(modal, "");
       showMonitorErrorDialog(
@@ -1384,6 +1453,8 @@
 
   function clearExistingPriceNodes() {
     document.querySelectorAll("#game_area_purchase .game_lowest_price, .game_lowest_price").forEach(node => { api.dom.loading.clear(node); node.remove(); });
+    monitorSubscription?.dispose();
+    monitorSubscription = null;
     monitorHosts.clear();
     closeMonitorModal();
   }
