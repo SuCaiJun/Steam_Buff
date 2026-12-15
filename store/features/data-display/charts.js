@@ -308,15 +308,7 @@
     return box;
   }
 
-  function calendarMonthsAgo(months, stamp = Date.now()) {
-    const current = new Date(stamp);
-    const day = current.getDate();
-    current.setDate(1);
-    current.setMonth(current.getMonth() - months);
-    const lastDay = new Date(current.getFullYear(), current.getMonth() + 1, 0).getDate();
-    current.setDate(Math.min(day, lastDay));
-    return current.getTime();
-  }
+  const { calendarMonthsAgo } = api.thirdPartyData;
 
   function sameMoney(left, right) {
     return !!left

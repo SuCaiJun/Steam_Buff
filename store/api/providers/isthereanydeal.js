@@ -92,9 +92,7 @@
     return includeSteam ? [SHOP_STEAM, ...shops.filter(item => item !== SHOP_STEAM)] : shops;
   }
 
-  function vendor() {
-    return globalThis.STConfig?.vendors?.isthereanydeal || {};
-  }
+  const itad = globalThis.STConfig.vendors.isthereanydeal;
 
   function providerConfig(config = {}) {
     return config?.isthereanydeal && typeof config.isthereanydeal === "object"
@@ -127,34 +125,10 @@
     return "";
   }
 
-  function endpointUrl(endpointKey, options = {}) {
-    const itad = vendor();
-    if (endpointKey === "lookup") {
-      return itad.lookupSteam?.(options.shopId || SHOP_STEAM) || `https://api.isthereanydeal.com/lookup/id/shop/${options.shopId || SHOP_STEAM}/v1`;
-    }
-    if (endpointKey === "prices") {
-      return itad.prices?.() || "https://api.isthereanydeal.com/games/prices/v3";
-    }
-    if (endpointKey === "historyLow") {
-      return itad.historyLow?.() || "https://api.isthereanydeal.com/games/historylow/v1";
-    }
-    if (endpointKey === "history") {
-      return itad.history?.() || "https://api.isthereanydeal.com/games/history/v2";
-    }
-    if (endpointKey === "info") {
-      return itad.info?.() || "https://api.isthereanydeal.com/games/info/v2";
-    }
-    if (endpointKey === "overview") {
-      return itad.overview?.() || "https://api.isthereanydeal.com/games/overview/v2";
-    }
-    if (endpointKey === "storeLow") {
-      return itad.storeLow?.() || "https://api.isthereanydeal.com/games/storelow/v2";
-    }
-    return itad.statsMostPopular?.(1, 0) || "https://api.isthereanydeal.com/stats/most-popular/v1?limit=1&offset=0";
-  }
-
-  function endpointWithQuery(endpointKey, options = {}) {
-    const url = new URL(endpointUrl(endpointKey, options));
+  function endpointWithQuery(endpointKey, options) {
+    if (!["prices", "historyLow", "history", "info", "overview", "storeLow"].includes(endpointKey))
+      throw new TypeError("未知 ITAD 数据接口 " + endpointKey);
+    const url = new URL(itad[endpointKey]());
     if (options.country) {
       url.searchParams.set("country", cleanCountry(options.country));
     }
@@ -184,11 +158,7 @@
   }
 
   function logEvent(level, event, message, meta) {
-    try {
-      const fn = log?.[level] || log?.network || log?.info;
-      fn?.(event, message, meta);
-    } catch {
-    }
+    log?.[level](event, message, meta);
   }
 
   function safeMeta(input) {
@@ -201,7 +171,7 @@
   }
 
   function providerError(code, message, options = {}) {
-    const error = new Error(message);
+    const error = new Error(message, options);
     error.name = "ProviderError";
     error.code = code;
     error.status = number(options.status, 0);
@@ -257,8 +227,10 @@
   function parseJson(value, endpointKey, response, id) {
     try {
       return value ? JSON.parse(String(value)) : null;
-    } catch {
+    } catch (cause) {
+      if (!(cause instanceof SyntaxError)) throw cause;
       throw providerError("RESPONSE_PARSE_FAILED", globalThis.STI18n.text("itad.parse", "ITAD 响应解析失败。"), {
+        cause: globalThis.STLoggerSchema.markJsonError(cause),
         status: response?.status,
         retryable: false,
         endpointKey,
@@ -352,6 +324,7 @@
         errorCode: code,
       }));
       throw providerError(code, code === "PROVIDER_TIMEOUT" ? globalThis.STI18n.text("itad.timeout", "ITAD 请求超时，请稍后重试。") : globalThis.STI18n.text("itad.network", "ITAD 网络请求失败，请稍后重试。"), {
+        cause: error,
         status: error?.status || 0,
         retryable: true,
         endpointKey,
@@ -823,7 +796,7 @@
     const requestData = { shopId, body };
     return withCache("lookup", requestData, TTL.lookup, async () => {
       const res = await requestJson("lookup", {
-        url: endpointUrl("lookup", { shopId }),
+        url: itad.lookupSteam(shopId),
         method: "POST",
         body,
         requestId: options.requestId,
@@ -1000,12 +973,13 @@
     const requestData = { probe: "stats-most-popular" };
     return withCache("test", requestData, TTL.test, async () => {
       const res = await requestJson("test", {
-        url: vendor().statsMostPopular?.(1, 0) || "https://api.isthereanydeal.com/stats/most-popular/v1?limit=1&offset=0",
+        url: itad.statsMostPopular(1, 0),
         method: "GET",
         requestId: options.requestId,
       }, config);
+      if (!res.data || typeof res.data !== "object") throw invalidShape("test", res.status, res.requestId);
       return {
-        data: { ok: Array.isArray(res.data) || !!res.data },
+        data: { ok: true },
         status: res.status,
         requestId: res.requestId,
         updatedAt: now(),

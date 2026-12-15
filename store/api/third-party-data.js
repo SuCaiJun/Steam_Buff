@@ -295,15 +295,12 @@
   }
 
   function logConfigMissing(providerId, capability, code) {
-    try {
-      log?.warn?.("provider-config-missing", "第三方数据服务配置不可用", {
-        provider: providerId,
-        capability,
-        pageType: pageType(),
-        errorCode: code,
-      });
-    } catch {
-    }
+    log?.warn?.("provider-config-missing", "第三方数据服务配置不可用", {
+      provider: providerId,
+      capability,
+      pageType: pageType(),
+      errorCode: code,
+    });
   }
 
   async function loadConfig(options = {}) {
@@ -758,6 +755,7 @@
       : globalThis.STSettings?.catalog?.storePriceChartDefaults?.() || {};
   }
 
+  /** 按本地日历回退月份，目标月份缺少同一日期时取当月最后一天，保留时分秒 */
   function calendarMonthsAgo(months, stamp = now()) {
     const current = new Date(stamp);
     const day = current.getDate();
@@ -1174,6 +1172,7 @@
   }
 
   api.thirdPartyData = Object.freeze({
+    calendarMonthsAgo,
     getProviderStatus,
     testProvider,
     getPricePack,
