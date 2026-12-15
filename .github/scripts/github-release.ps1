@@ -23,6 +23,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. "$PSScriptRoot/release-assets.ps1"
 
 $token = ([string]$env:GITHUB_TOKEN).Trim()
 if (-not $token) {
@@ -44,7 +45,7 @@ $headers = @{
   "User-Agent" = "Steam-Buff-Release-Automation"
 }
 
-function Invoke-GitHub($method, $path, $body = $null, $inFile = "", $contentType = "application/json") {
+function Invoke-GitHub($method, $path, $body = $null, $inFile = "", $contentType = "application/json", [switch]$AllowMissing) {
   $params = @{
     Method = $method
     Uri = if ($path -match '^https?://') { $path } else { "$apiRoot/$path" }
@@ -58,38 +59,7 @@ function Invoke-GitHub($method, $path, $body = $null, $inFile = "", $contentType
     $params.InFile = $inFile
     $params.ContentType = $contentType
   }
-  try {
-    return Invoke-RestMethod @params
-  } catch {
-    $status = 0
-    $responseBody = [string]$_.ErrorDetails.Message
-    if ($_.Exception.Response) {
-      $status = [int]$_.Exception.Response.StatusCode
-      if (-not $responseBody) {
-        $stream = $_.Exception.Response.GetResponseStream()
-        if ($stream) {
-          try {
-            $reader = [System.IO.StreamReader]::new($stream)
-            $responseBody = $reader.ReadToEnd()
-          } finally {
-            if ($reader) {
-              $reader.Dispose()
-            }
-            $stream.Dispose()
-          }
-        }
-      }
-    }
-    if ($status -eq 404) {
-      return $null
-    }
-    $detail = if ($responseBody) { "；响应：$responseBody" } else { "" }
-    throw "GitHub API $method $path 失败（HTTP $status）：$($_.Exception.Message)$detail"
-  }
-}
-
-function Get-ReleaseAssets($releaseId) {
-  return @(Invoke-GitHub "GET" "releases/$releaseId/assets?per_page=100")
+  return Invoke-ReleaseApi $params -AllowMissing:$AllowMissing
 }
 
 function Wait-ReleaseAssetsAbsent($releaseId, $assetNames, $maxAttempts = 10, $delaySeconds = 1) {
@@ -98,7 +68,7 @@ function Wait-ReleaseAssetsAbsent($releaseId, $assetNames, $maxAttempts = 10, $d
     return
   }
   for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-    $remaining = @(Get-ReleaseAssets $releaseId | Where-Object { $names -contains [string]$_.name })
+    $remaining = @(Get-ReleaseAssets "$apiRoot/releases/$releaseId/assets" $headers | Where-Object { $names -ccontains $_.name })
     if ($remaining.Count -eq 0) {
       return
     }
@@ -112,7 +82,7 @@ function Wait-ReleaseAssetsAbsent($releaseId, $assetNames, $maxAttempts = 10, $d
 
 function Wait-ReleaseAssetDeleted($assetId, $assetName, $maxAttempts = 10, $delaySeconds = 1) {
   for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-    $existing = Invoke-GitHub "GET" "releases/assets/$assetId"
+    $existing = Invoke-GitHub "GET" "releases/assets/$assetId" -AllowMissing
     if (-not $existing) {
       return
     }
@@ -135,30 +105,17 @@ function Remove-ReleaseAssets($releaseId, $releaseAssets) {
   Wait-ReleaseAssetsAbsent $releaseId @($items | ForEach-Object { [string]$_.name })
 }
 
-function Publish-ReleaseAsset($releaseId, $asset, $maxAttempts = 5) {
-  $uploadPath = "https://uploads.github.com/repos/$repository/releases/$releaseId/assets?name=$([uri]::EscapeDataString($asset.Name))"
-  for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-    try {
-      Invoke-GitHub "POST" $uploadPath $null $asset.FullName "application/zip" | Out-Null
-      return
-    } catch {
-      $message = [string]$_.Exception.Message
-      $isAlreadyExists = $message -match '(?i)HTTP\s+422' -and $message -match '(?i)already_exists|already exists'
-      if (-not $isAlreadyExists -or $attempt -eq $maxAttempts) {
-        throw
-      }
-
-      Write-Warning "GitHub Release 资产 $($asset.Name) 已存在，正在清理并重试（第 $attempt/$maxAttempts 次）。"
-      $conflictingAssets = @(Get-ReleaseAssets $releaseId | Where-Object { [string]$_.name -eq [string]$asset.Name })
-      Remove-ReleaseAssets $releaseId $conflictingAssets
-      $retryDelaySeconds = [Math]::Min(10, [Math]::Pow(2, $attempt))
-      Start-Sleep -Seconds $retryDelaySeconds
-    }
-  }
+function Publish-ReleaseAsset($releaseId, $asset, $name) {
+  $uploadPath = "https://uploads.github.com/repos/$repository/releases/$releaseId/assets?name=$([uri]::EscapeDataString($name))"
+  $receipt = Invoke-GitHub "POST" $uploadPath $null $asset.FullName "application/zip"
+  Assert-ReleaseAsset $receipt $asset $name -GitHub
+  return $receipt
 }
 
 function Get-Release($tag) {
-  return Invoke-GitHub "GET" "releases/tags/$([uri]::EscapeDataString($tag))"
+  $release = Invoke-GitHub "GET" "releases/tags/$([uri]::EscapeDataString($tag))" -AllowMissing
+  if ($null -ne $release) { Assert-ReleaseIdentity $release $tag }
+  return $release
 }
 
 function Wait-ReleaseAbsent($tag, $maxAttempts = 10, $delaySeconds = 1) {
@@ -175,7 +132,7 @@ function Wait-ReleaseAbsent($tag, $maxAttempts = 10, $delaySeconds = 1) {
 
 function Wait-TagAbsent($tag, $maxAttempts = 10, $delaySeconds = 1) {
   for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-    $ref = Invoke-GitHub "GET" "git/ref/tags/$([uri]::EscapeDataString($tag))"
+    $ref = Invoke-GitHub "GET" "git/ref/tags/$([uri]::EscapeDataString($tag))" -AllowMissing
     if (-not $ref) {
       return
     }
@@ -195,7 +152,7 @@ function Remove-BetaReleaseAndTag($tag) {
     Invoke-GitHub "DELETE" "releases/$($release.id)" | Out-Null
     Wait-ReleaseAbsent $tag
   }
-  $ref = Invoke-GitHub "GET" "git/ref/tags/$([uri]::EscapeDataString($tag))"
+  $ref = Invoke-GitHub "GET" "git/ref/tags/$([uri]::EscapeDataString($tag))" -AllowMissing
   if ($ref) {
     Invoke-GitHub "DELETE" "git/refs/tags/$([uri]::EscapeDataString($tag))" | Out-Null
     Wait-TagAbsent $tag
@@ -206,7 +163,7 @@ function Ensure-Tag($tag, $target, $allowMove) {
   if (-not $target) {
     throw "发布 $tag 缺少目标提交。"
   }
-  $ref = Invoke-GitHub "GET" "git/ref/tags/$([uri]::EscapeDataString($tag))"
+  $ref = Invoke-GitHub "GET" "git/ref/tags/$([uri]::EscapeDataString($tag))" -AllowMissing
   if (-not $ref) {
     Invoke-GitHub "POST" "git/refs" @{ ref = "refs/tags/$tag"; sha = $target } | Out-Null
     return
@@ -232,21 +189,7 @@ function Publish-Release {
   if (-not (Test-Path -LiteralPath $BodyPath -PathType Leaf)) {
     throw "Release 正文不存在：$BodyPath"
   }
-  if (-not (Test-Path -LiteralPath $AssetDirectory -PathType Container)) {
-    throw "Release 资产目录不存在：$AssetDirectory"
-  }
-  $assets = @(Get-ChildItem -LiteralPath $AssetDirectory -File -Filter "*.zip" | Sort-Object Name)
-  $expectedAssetNames = @(
-    "SteamBuff_${releaseVersion}_Release.zip",
-    "SteamBuff_${releaseVersion}_SourceCode.zip"
-  ) | Sort-Object
-  $actualAssetNames = @($assets | ForEach-Object { [string]$_.Name } | Sort-Object)
-  if ($assets.Count -ne 2) {
-    throw "Release 资产必须恰好包含两个 zip 文件，当前为 $($assets.Count) 个。"
-  }
-  if ((Compare-Object -ReferenceObject $expectedAssetNames -DifferenceObject $actualAssetNames).Count -ne 0) {
-    throw "Release 资产名称不符合版本契约，必须为：$($expectedAssetNames -join '、')。"
-  }
+  $assets = @(Get-ReleasePackages $AssetDirectory $releaseVersion)
 
   $isBeta = $Tag -eq "beta-release"
   $body = Get-Content -LiteralPath $BodyPath -Raw
@@ -258,6 +201,7 @@ function Publish-Release {
     draft = $false
     prerelease = [bool]$Prerelease
   }
+  $existingId = $null
   if ($isBeta) {
     Remove-BetaReleaseAndTag $Tag
     Ensure-Tag $Tag $TargetCommit $true
@@ -266,21 +210,41 @@ function Publish-Release {
     Ensure-Tag $Tag $TargetCommit $false
     $release = Get-Release $Tag
     if ($release) {
-      $release = Invoke-GitHub "PATCH" "releases/$($release.id)" $payload
+      $existingId = $release.id
+      $release = Invoke-GitHub "PATCH" "releases/$existingId" $payload
     } else {
       $release = Invoke-GitHub "POST" "releases" $payload
     }
   }
-  if (-not $release.id) {
-    throw "GitHub Release 创建或更新后没有返回 Release ID。"
-  }
+  Assert-ReleaseIdentity $release $Tag $existingId
 
-  $existingAssets = @(Get-ReleaseAssets $release.id)
-  $assetsToRemove = @($existingAssets | Where-Object { $assets.Name -contains [string]$_.name })
-  Remove-ReleaseAssets $release.id $assetsToRemove
+  $url = "$apiRoot/releases/$($release.id)/assets"
+  $existing = @(Get-ReleaseAssets $url $headers | Where-Object { $assets.Name -ccontains $_.name })
+  $receipts = @{}
+  # GitHub 不允许重名上传。先确认本次的两个附件，再逐个腾出正式名称并按新 ID 改名
   foreach ($asset in $assets) {
-    Publish-ReleaseAsset $release.id $asset
+    $uploadName = $asset.Name
+    if ($existing.name -ccontains $asset.Name) {
+      $uploadName = "$($asset.Name).$([guid]::NewGuid().ToString('N')).pending"
+      Write-Output "本次待替换附件：$uploadName"
+    }
+    $receipts[$asset.Name] = Publish-ReleaseAsset $release.id $asset $uploadName
   }
+  if ($existing.Count) {
+    $current = @(Get-ReleaseAssets $url $headers)
+    Assert-ReleaseAssets $current $assets $receipts -GitHub -BeforeReplace $existing
+  }
+  foreach ($asset in $assets) {
+    $receipt = $receipts[$asset.Name]
+    if ($receipt.name -ceq $asset.Name) { continue }
+    $old = @($existing | Where-Object { $_.name -ceq $asset.Name })
+    Remove-ReleaseAssets $release.id $old
+    $renamed = Invoke-GitHub "PATCH" "releases/assets/$($receipt.id)" @{ name = $asset.Name }
+    Assert-ReleaseAsset $renamed $asset $asset.Name -GitHub
+    if ($renamed.id -ne $receipt.id) { throw "GitHub 附件改名回执 ID 不一致：$($asset.Name)" }
+  }
+  $final = @(Get-ReleaseAssets $url $headers)
+  Assert-ReleaseAssets $final $assets $receipts -GitHub
   Write-Output "GitHub Release 已更新：$Tag"
 }
 
@@ -335,7 +299,7 @@ function Delete-Release {
   if ($release) {
     Invoke-GitHub "DELETE" "releases/$($release.id)" | Out-Null
   }
-  $ref = Invoke-GitHub "GET" "git/ref/tags/$([uri]::EscapeDataString($Tag))"
+  $ref = Invoke-GitHub "GET" "git/ref/tags/$([uri]::EscapeDataString($Tag))" -AllowMissing
   if ($ref) {
     Invoke-GitHub "DELETE" "git/refs/tags/$([uri]::EscapeDataString($Tag))" | Out-Null
   }

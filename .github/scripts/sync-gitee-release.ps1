@@ -17,61 +17,42 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Invoke-GiteeApi($method, $uri, $token, $body = $null) {
-  $params = @{
-    Method = $method
-    Uri = $uri
-  }
-  if ($body -eq $null) {
-    $separator = if ($uri.Contains("?")) { "&" } else { "?" }
-    $params.Uri = "$uri${separator}access_token=$([uri]::EscapeDataString($token))"
-    return Invoke-RestMethod @params
-  }
+. "$PSScriptRoot/release-assets.ps1"
 
-  $payload = @{}
-  foreach ($key in $body.Keys) {
-    $payload[$key] = $body[$key]
+function Invoke-GiteeApi($method, $uri, $body = $null, [switch]$AllowMissing) {
+  $params = @{ Method = $method; Uri = $uri; Headers = $headers }
+  if ($null -ne $body) {
+    $params.Body = $body
+    $params.ContentType = "application/x-www-form-urlencoded"
   }
-  $payload.access_token = $token
-  $params.Body = $payload
-  $params.ContentType = "application/x-www-form-urlencoded"
-  return Invoke-RestMethod @params
+  return Invoke-ReleaseApi $params -AllowMissing:$AllowMissing
 }
 
-function Find-GiteeRelease($api, $token, $tag) {
-  $releases = @(Invoke-GiteeApi "GET" "$api/releases" $token)
-  foreach ($release in $releases) {
-    if ([string]$release.tag_name -eq $tag) {
-      return $release
-    }
-  }
-  return $null
+function Find-GiteeRelease($tag) {
+  $release = Invoke-GiteeApi "GET" "$api/releases/tags/$([uri]::EscapeDataString($tag))" -AllowMissing
+  if ($null -ne $release) { Assert-ReleaseIdentity $release $tag }
+  return $release
 }
 
-function Upload-GiteeReleaseAsset($api, $token, $releaseId, $asset) {
-  $name = Split-Path $asset -Leaf
-  Write-Host "Uploading Gitee Release asset: $name"
-  $output = & curl -sS -X POST "$api/releases/$releaseId/attach_files" -F "access_token=$token" -F "file=@$asset" 2>&1
-  if ($LASTEXITCODE -ne 0) {
-    throw "Failed to upload Gitee Release asset: $name`n$output"
+function Upload-GiteeReleaseAsset($releaseId, $asset) {
+  $receipt = Invoke-ReleaseApi @{
+    Method = "POST"
+    Uri = "$api/releases/$releaseId/attach_files"
+    Headers = $headers
+    Form = @{ file = $asset }
   }
-  $output | ConvertFrom-Json | Out-Null
+  Assert-ReleaseAsset $receipt $asset $asset.Name
+  return $receipt
 }
 
-function Remove-GiteeReleaseAsset($api, $token, $releaseId, $asset) {
-  $name = [string]$asset.name
-  $assetId = [string]$asset.id
-  if (-not $assetId) {
-    throw "Gitee Release asset ID is missing: $name"
-  }
-  Invoke-GiteeApi "DELETE" "$api/releases/$releaseId/attach_files/$assetId" $token | Out-Null
-  Write-Host "Removed Gitee Release asset: $name"
+function Remove-GiteeReleaseAsset($releaseId, $assetId) {
+  Invoke-GiteeApi "DELETE" "$api/releases/$releaseId/attach_files/$assetId"
 }
 
-function Remove-GiteeRelease($api, $token, $release) {
+function Remove-GiteeRelease($release) {
   if ($release) {
-    Invoke-GiteeApi "DELETE" "$api/releases/$($release.id)" $token | Out-Null
-    Write-Host "Removed Gitee Release: $($release.tag_name)"
+    Invoke-GiteeApi "DELETE" "$api/releases/$($release.id)"
+    Write-Host "已清理 Gitee Release：$($release.tag_name)"
   }
 }
 
@@ -80,78 +61,52 @@ if (-not $token) {
   throw "GITEE_TOKEN is not configured."
 }
 
-try {
-  $event = Get-Content -LiteralPath $EventPath -Raw | ConvertFrom-Json
-  $githubRelease = $event.release
-  if (-not $githubRelease) {
-    throw "GitHub event does not contain release data."
-  }
+$headers = @{ Authorization = "Bearer $token" }
+$api = "https://gitee.com/api/v5/repos/sys1em/Steam_Buff"
+$event = Get-Content -LiteralPath $EventPath -Raw | ConvertFrom-Json
+$githubRelease = $event.release
+$tag = ([string]$githubRelease.tag_name).Trim()
+if (-not $tag) { throw "GitHub Release tag is empty." }
 
-  $owner = "sys1em"
-  $repo = "Steam_Buff"
-  $api = "https://gitee.com/api/v5/repos/$owner/$repo"
-  $tag = ([string]$githubRelease.tag_name).Trim()
-  if (-not $tag) {
-    throw "GitHub Release tag is empty."
-  }
-
-  $giteeRelease = Find-GiteeRelease $api $token $tag
-  $isBeta = $tag -eq "beta-release" -or [bool]$githubRelease.prerelease
-  if ($EventAction -eq "deleted" -or $isBeta) {
-    Remove-GiteeRelease $api $token $giteeRelease
-    Write-Host "Skipped Gitee Release for non-formal tag: $tag"
-    exit 0
-  }
-
-  $payload = @{
-    tag_name = $tag
-    target_commitish = ([string]$githubRelease.target_commitish).Trim()
-    name = [string]$githubRelease.name
-    body = [string]$githubRelease.body
-    prerelease = ([bool]$githubRelease.prerelease).ToString().ToLowerInvariant()
-  }
-
-  if ($giteeRelease) {
-    Write-Host "Updating Gitee Release: $tag"
-    $giteeRelease = Invoke-GiteeApi "PATCH" "$api/releases/$($giteeRelease.id)" $token $payload
-  } else {
-    Write-Host "Creating Gitee Release: $tag"
-    $giteeRelease = Invoke-GiteeApi "POST" "$api/releases" $token $payload
-  }
-
-  $existingAssetsResponse = Invoke-GiteeApi "GET" "$api/releases/$($giteeRelease.id)/attach_files" $token
-  $existingAssets = @()
-  foreach ($existingAsset in $existingAssetsResponse) {
-    $existingAssets += $existingAsset
-  }
-  if (-not (Test-Path -LiteralPath $AssetDirectory -PathType Container)) {
-    throw "正式 Release 附件目录不存在：$AssetDirectory"
-  }
-  $assets = @(Get-ChildItem -LiteralPath $AssetDirectory -File -Filter "*.zip" | Sort-Object Name)
-  $version = $tag -replace '^v', ''
-  $expectedAssetNames = @(
-    "SteamBuff_${version}_Release.zip",
-    "SteamBuff_${version}_SourceCode.zip"
-  ) | Sort-Object
-  $actualAssetNames = @($assets | ForEach-Object { [string]$_.Name } | Sort-Object)
-  if ($assets.Count -ne 2) {
-    throw "正式 Release 必须包含两个 zip 附件，当前为 $($assets.Count) 个。"
-  }
-  if ((Compare-Object -ReferenceObject $expectedAssetNames -DifferenceObject $actualAssetNames).Count -ne 0) {
-    throw "正式 Release 附件名称不符合版本契约，必须为：$($expectedAssetNames -join '、')。"
-  }
-  foreach ($asset in $assets) {
-    $matchingAssets = @($existingAssets | Where-Object { [string]$_.name -eq $asset.Name })
-    foreach ($matchingAsset in $matchingAssets) {
-      Remove-GiteeReleaseAsset $api $token $giteeRelease.id $matchingAsset
-    }
-    Upload-GiteeReleaseAsset $api $token $giteeRelease.id $asset.FullName
-  }
-} catch {
-  $message = [string]$_.Exception.Message
-  if ($token) {
-    $message = $message.Replace($token, "***")
-    $message = $message.Replace([uri]::EscapeDataString($token), "***")
-  }
-  throw $message
+$giteeRelease = Find-GiteeRelease $tag
+$isBeta = $tag -eq "beta-release" -or [bool]$githubRelease.prerelease
+if ($EventAction -eq "deleted" -or $isBeta) {
+  Remove-GiteeRelease $giteeRelease
+  return
 }
+
+$assets = @(Get-ReleasePackages $AssetDirectory ($tag -replace '^v', ''))
+$payload = @{
+  tag_name = $tag
+  name = [string]$githubRelease.name
+  body = [string]$githubRelease.body
+  prerelease = ([bool]$githubRelease.prerelease).ToString().ToLowerInvariant()
+}
+
+$existingId = $null
+if ($giteeRelease) {
+  $existingId = $giteeRelease.id
+  $giteeRelease = Invoke-GiteeApi "PATCH" "$api/releases/$existingId" $payload
+} else {
+  $payload.target_commitish = ([string]$githubRelease.target_commitish).Trim()
+  $giteeRelease = Invoke-GiteeApi "POST" "$api/releases" $payload
+}
+Assert-ReleaseIdentity $giteeRelease $tag $existingId
+
+$url = "$api/releases/$($giteeRelease.id)/attach_files"
+$existing = @(Get-ReleaseAssets $url $headers | Where-Object { $assets.Name -ccontains $_.name })
+$receipts = @{}
+# Gitee 同名附件可有多个，只清理本次上传前已经确认的 ID，上传未确认时不删除旧附件
+foreach ($asset in $assets) {
+  $receipts[$asset.Name] = Upload-GiteeReleaseAsset $giteeRelease.id $asset
+}
+if ($existing.Count) {
+  $current = @(Get-ReleaseAssets $url $headers)
+  Assert-ReleaseAssets $current $assets $receipts -BeforeReplace $existing
+  foreach ($old in $existing) {
+    Remove-GiteeReleaseAsset $giteeRelease.id $old.id
+  }
+}
+$final = @(Get-ReleaseAssets $url $headers)
+Assert-ReleaseAssets $final $assets $receipts
+Write-Output "Gitee Release 附件已核对：$tag"

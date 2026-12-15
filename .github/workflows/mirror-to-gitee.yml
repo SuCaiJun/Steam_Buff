@@ -64,15 +64,22 @@ jobs:
           gitee_refs="$RUNNER_TEMP/gitee.refs"
           push_specs="$RUNNER_TEMP/gitee.push-specs"
 
-          encoded_token="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["GITEE_TOKEN"], safe=""))')"
-          gitee_push_url="https://${GITEE_USER}:${encoded_token}@gitee.com/${GITEE_REPOSITORY}.git"
+          gitee_push_url="https://gitee.com/${GITEE_REPOSITORY}.git"
+          # Git 只在请求凭据时从当前运行环境读取令牌，不把令牌写入 URL、配置或命令行
+          export GIT_CONFIG_COUNT=2
+          export GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=''
+          export GIT_CONFIG_KEY_1=credential.https://gitee.com.helper
+          export GIT_CONFIG_VALUE_1='!f() { if test "$1" = get; then printf "username=%s\\npassword=%s\\n" "$GITEE_USER" "$GITEE_TOKEN"; fi; }; f'
           export GIT_TERMINAL_PROMPT=0
           export GIT_HTTP_LOW_SPEED_LIMIT=1
           export GIT_HTTP_LOW_SPEED_TIME=30
 
-          git update-ref -d refs/remotes/origin/HEAD || true
           : > "$push_specs"
           : > "$github_refs"
+
+          # 引用读取失败时必须在清理远端前终止，进程替换不会把退出码传给 while
+          git for-each-ref --format='%(objectname) %(refname)' refs/remotes/origin > "$RUNNER_TEMP/github.heads"
+          git for-each-ref --format='%(objectname) %(refname)' refs/tags > "$RUNNER_TEMP/github.tags"
 
           while read -r object ref; do
             branch="${ref#refs/remotes/origin/}"
@@ -81,7 +88,8 @@ jobs:
             fi
             printf '%s:%s\n' "$ref" "refs/heads/$branch" >> "$push_specs"
             printf '%s refs/heads/%s\n' "$object" "$branch" >> "$github_refs"
-          done < <(git for-each-ref --format='%(objectname) %(refname)' refs/remotes/origin)
+          done < "$RUNNER_TEMP/github.heads"
+          test -s "$github_refs"
 
           while read -r object ref; do
             tag="${ref#refs/tags/}"
@@ -90,7 +98,7 @@ jobs:
             fi
             printf '%s:%s\n' "$ref" "refs/tags/$tag" >> "$push_specs"
             printf '%s refs/tags/%s\n' "$object" "$tag" >> "$github_refs"
-          done < <(git for-each-ref --format='%(objectname) %(refname)' refs/tags)
+          done < "$RUNNER_TEMP/github.tags"
 
           sort -o "$github_refs" "$github_refs"
           mapfile -t push_refspecs < "$push_specs"
@@ -100,12 +108,14 @@ jobs:
           fi
           timeout 600s git push --force "$gitee_push_url" "${push_refspecs[@]}"
 
-          timeout 30s git ls-remote --heads --tags "$gitee_push_url" |
+          timeout 30s git ls-remote --refs --heads --tags "$gitee_push_url" |
             awk '{ print $1 " " $2 }' | sort > "$gitee_refs"
 
-          mapfile -t stale_refs < <(comm -23 \
-            <(awk '{ print $2 }' "$gitee_refs" | sort) \
-            <(awk '{ print $2 }' "$github_refs" | sort))
+          # 比对失败时不能把不完整的 GitHub 引用当成待删清单
+          awk '{ print $2 }' "$gitee_refs" | sort > "$RUNNER_TEMP/gitee.names"
+          awk '{ print $2 }' "$github_refs" | sort > "$RUNNER_TEMP/github.names"
+          comm -23 "$RUNNER_TEMP/gitee.names" "$RUNNER_TEMP/github.names" > "$RUNNER_TEMP/stale.refs"
+          mapfile -t stale_refs < "$RUNNER_TEMP/stale.refs"
           if [[ "${#stale_refs[@]}" -gt 0 ]]; then
             delete_refspecs=()
             for ref in "${stale_refs[@]}"; do
@@ -114,7 +124,7 @@ jobs:
             timeout 600s git push "$gitee_push_url" "${delete_refspecs[@]}"
           fi
 
-          timeout 30s git ls-remote --heads --tags "$gitee_push_url" |
+          timeout 30s git ls-remote --refs --heads --tags "$gitee_push_url" |
             awk '{ print $1 " " $2 }' | sort > "$gitee_refs"
           diff -u "$github_refs" "$gitee_refs"
 
@@ -187,5 +197,5 @@ jobs:
           $ErrorActionPreference = "Stop"
           .github/scripts/sync-gitee-release.ps1 `
             -EventPath $env:EVENT_PATH `
-            -AssetDirectory "$env:RUNNER_TEMP\release-assets" `
+            -AssetDirectory "$env:RUNNER_TEMP/release-assets" `
             -EventAction "published"
