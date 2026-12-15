@@ -94,7 +94,8 @@
         const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
         if (!response.ok || response.redirected) throw new Error('Steam 所有权核对失败，HTTP ' + response.status);
         const { rgOwnedPackages } = await response.json();
-        if (!Array.isArray(rgOwnedPackages) || !rgOwnedPackages.every(id => Number.isSafeInteger(id) && id > 0)) {
+        // Steam 的已拥有套餐列表含数字 0 占位，待领取的包 ID 仍须是正整数
+        if (!Array.isArray(rgOwnedPackages) || !rgOwnedPackages.every(id => Number.isSafeInteger(id) && id >= 0)) {
             throw new Error('Steam 未返回有效的已拥有包 ID 列表');
         }
         return new Set(rgOwnedPackages);

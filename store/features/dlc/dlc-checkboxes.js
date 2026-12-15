@@ -434,8 +434,8 @@ async function fetchSubidFromDLCPage({ url, appid }) {
     const sections = page.querySelectorAll('#game_area_purchase .game_area_purchase_game[aria-labelledby="game_area_purchase_section_free_' + appid + '"]');
     if (sections.length !== 1) return null;
 
-    // 只读该 DLC 购买区内按钮声明的原生动作，忽略下载链接、描述及其他商品的动作。
-    const buttons = sections[0].querySelectorAll('.game_purchase_action .btn_addtocart :is(a, button)');
+    // Steam 客户端将「添加到库」放在下载链接旁的 span 上，仍须唯一匹配当前 DLC 的领取动作
+    const buttons = sections[0].querySelectorAll('.game_purchase_action .btn_addtocart :is(a, button, span[onclick])');
     const matches = [];
     for (const button of buttons) {
         if (button.closest('.game_area_purchase_game') !== sections[0]) continue;
