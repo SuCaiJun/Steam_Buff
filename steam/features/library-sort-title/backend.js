@@ -26,6 +26,7 @@
   const ORIG = "__RickyStOriginalName";
   const ORIGS = "__RickyStOriginalNames";
   const PATCHES = "__RickyStPatchedMethods";
+  const UNRESTORED = "__RickyStUnrestoredDisplays";
   const CUSTOM_SORT_EVENTS = "__SteamBuffNativeCustomSortEvents";
   const CLOUD_SORT_NAMESPACE = 3;
   const S_FLAG = "__RickyStSetSortAsPatched";
@@ -91,6 +92,8 @@
 
   const { prototypeOwner, restorePatches, patchMethod } = window.SteamBuff.ctx;
   const records = window[PATCHES] ??= [];
+  // 功能重新启用会再次执行入口脚本。AppID 仅用来查找记录，接回前还要核对对象归属
+  const unrestored = window[UNRESTORED] ??= new Map();
 
   function names() {
     if (!window[ORIGS]) {
@@ -197,13 +200,22 @@
   }
 
   // 稳定模式完成首次同步后，名称变化只替换受影响的 AppOverview，不能因此重跑全库同步
-  function stableSyncMineIds(rt, ids) {
+  function stableSyncIds(rt, ids, restore = !rt.customSortEnabled) {
+    if (restore && !rt.stableDisplays.size && !unrestored.size) return 0;
     const apps = [];
     for (const id of ids) {
-      const app = stableReadOverview(rt, id, "mine-name-overview");
+      if (restore && !rt.stableDisplays.has(id) && !unrestored.has(id)) continue;
+      stableResumePending(rt, id);
+      let app = stableReadOverview(rt, id, restore ? "restore-overview" : "mine-name-overview", restore);
+      // 停止后不会再有定时器，只对首次未读到的还原目标补一次确认，不重放已提交的写入
+      if (restore && !rt.scheduled && !app && rt.stablePendingRestoreIds.has(id)) {
+        app = stableReadOverview(rt, id, "restore-overview", true);
+      }
       if (app) apps.push(app);
     }
-    if (apps.length) stableSyncApps(rt, apps);
+    const changed = stableSyncApps(rt, apps, { restore, current: !restore });
+    stableReportRecovery(rt, "current-app-overview");
+    return changed;
   }
 
   function displayBaseName(app, rt) {
@@ -256,6 +268,63 @@
     }
   }
 
+  // 停止结果会持有旧实例。只移交未确认的基线，不能通过 owner 或待确认副本强引用 Steam 对象
+  function retainDisplays(rt) {
+    for (const id of new Set([...rt.stableDisplays.keys(), ...rt.sortAsOriginals.keys()])) {
+      const display = rt.stableDisplays.get(id);
+      const sort = rt.sortAsOriginals.get(id);
+      const saved = { original: names().get(id), owners: new WeakMap() };
+      // 只改排序时没有原名标记。写回已确认而通知失败的对象仍能凭身份补发通知
+      if (display?.restored) saved.owners.set(display.restored, null);
+      let baseline;
+      if (sort) {
+        const { owner, pending, ...record } = sort;
+        baseline = record;
+        if (owner) saved.owners.set(owner, record);
+        if (pending) saved.owners.set(pending.app, pending.update.record);
+      }
+      // 云排序会丢弃非枚举原名标记，手动排序优先时也可能只覆盖显示名
+      if ((display?.cloudPending || sort?.cloudPending) && window.appStore) {
+        saved.cloud = {
+          store: new WeakSet([window.appStore]), name: display?.name,
+          pendingName: sort?.pending?.update.displayName, baseline,
+        };
+      }
+      unrestored.set(id, saved);
+    }
+    rt.sortAsOriginals.clear();
+    rt.stableDisplays.clear();
+  }
+
+  // 同窗口的原生对象、原名标记或同一云回调的副本才可以接回显示名。排序记录必须另外核对归属
+  function reclaimDisplay(rt, id, app, saved) {
+    const { owners, cloud, original } = saved;
+    const name = app.display_name;
+    if (owners.has(app)) {
+      const record = owners.get(app);
+      if (record) rt.sortAsOriginals.set(id, { ...record, owner: app });
+      rt.stableDisplays.set(id, record ? { name } : { name, restored: app });
+    } else if (cloud && cloud.store.has(window.appStore) && name && (cloud.name === name || cloud.pendingName === name)) {
+      saveOriginalName(app, original);
+      if (cloud.baseline) rt.sortAsOriginals.set(id, cloud.baseline);
+      rt.stableDisplays.set(id, { name, cloudPending: true });
+    } else if (original && original === app[ORIG]) {
+      rt.stableDisplays.set(id, { name });
+    }
+    unrestored.delete(id);
+  }
+
+  // 原生回调会原地改名，定向恢复会生成副本。两处都必须先排除同一 AppID 后来换入的新对象
+  function reconcileDisplay(app, rt) {
+    const id = Number(app.appid);
+    const saved = unrestored.get(id);
+    if (saved) reclaimDisplay(rt, id, app, saved);
+    const display = rt.stableDisplays.get(id);
+    if (!display || app[ORIG] || display.name === app.display_name) return;
+    const record = rt.sortAsOriginals.get(id);
+    if (record?.owner !== app && record?.pending?.update.displayName !== app.display_name) forgetDisplay(rt, id);
+  }
+
   // 读回异常后的副本仍可能已经生效，先确认它的记录再判断原生排序基线
   function sortAsRecord(app, rt) {
     const id = Number(app.appid) || 0;
@@ -282,7 +351,7 @@
     let customSortAsDisplay = app.custom_sort_as_display;
     let cloudManual;
     const independentSort = record?.source === "independent" || (independentActive(rt)
-      && (rt.mineNames.has(id) || rt.stableDisplayIds.has(id)));
+      && (rt.mineNames.has(id) || rt.stableDisplays.has(id)));
     if (independentSort && cloudInitialized === true) {
       const store = window.appStore;
       if (typeof store.GetCustomSortAs !== "function") throw new TypeError("Steam 手动排序读取入口不可用");
@@ -312,8 +381,11 @@
         : originalSearchSortAs(app, rt, customSortAsDisplay, originalSortAs);
     }
     const value = next || original;
+    // 即使手动排序优先而只替换显示名，原生初始化也会生成丢失原名标记的副本
+    const cloudPending = source === "independent" && cloudInitialized === false;
     return {
       before: app,
+      cloudPending,
       source,
       value,
       originalSortAs,
@@ -323,7 +395,7 @@
       // 首轮覆盖早于原生初始化时，订阅建立前的恢复也必须保留这个来源
       record: next && next !== original ? {
         original, composite: next, source, originalSortAs,
-        cloudPending: source === "independent" && cloudInitialized === false,
+        cloudPending,
       } : null,
     };
   }
@@ -336,15 +408,16 @@
 
   function stableSortUpdate(app, rt, restore = false) {
     try {
+      reconcileDisplay(app, rt);
+      const id = Number(app.appid);
+      if (restore && !rt.stableDisplays.has(id) && !rt.sortAsOriginals.has(id)) {
+        stableResolvePending(rt, id, true);
+        return null;
+      }
       return sortAsUpdate(app, rt, restore);
     } catch (error) {
       stableQueuePending(rt, app.appid, "native-sort-read", restore);
-      if (!rt.stableFailureKeys.has("native-sort-read")) {
-        rt.stableFailureKeys.add("native-sort-read");
-        log.error("library-sort-title-stable-failed", "读取 Steam 原生手动排序失败", {
-          phase: "native-sort-read", appid: Number(app.appid), error,
-        });
-      }
+      reportFailure(rt, "native-sort-read", "读取 Steam 原生名称或手动排序失败", error, { appid: Number(app.appid) });
       return null;
     }
   }
@@ -557,12 +630,13 @@
     }
   }
 
-  function appOverviewReady(app) {
+  function appOverviewReady(app, rt) {
     if (!app || typeof app !== "object") return false;
     try {
       return typeof app.BHasStoreTag !== "function"
         || typeof app.m_setStoreTags?.has === "function";
-    } catch {
+    } catch (error) {
+      reportFailure(rt, "app-overview-ready", "读取 Steam 游戏标签就绪状态失败", error, { appid: app.appid });
       return false;
     }
   }
@@ -581,17 +655,12 @@
           throw new TypeError("Steam AppOverview 映射查询入口不可用");
         }
         if (!store.m_mapApps.has(id)) {
-          stableResolvePending(rt, id);
+          forgetDisplay(rt, id);
           return null;
         }
       }
     } catch (error) {
-      if (!rt.stableFailureKeys.has("app-overview-read")) {
-        rt.stableFailureKeys.add("app-overview-read");
-        log.error("library-sort-title-stable-failed", "读取 Steam AppOverview 失败", {
-          phase: "app-overview-read", appid: id, error,
-        });
-      }
+      reportFailure(rt, "app-overview-read", "读取 Steam AppOverview 失败", error, { appid: id });
     }
     stableQueuePending(rt, id, reason, restore);
     return null;
@@ -612,8 +681,8 @@
 
   function stableApplyInPlace(app, rt, restore = false, sortUpdate = null) {
     const id = Number(app?.appid) || 0;
-    if (!id || !appOverviewReady(app)) return false;
-    if (restore && !rt.stableDisplayIds.has(id) && !rt.stablePendingRestoreIds.has(id)
+    if (!id) return false;
+    if (restore && !rt.stableDisplays.has(id) && !rt.stablePendingRestoreIds.has(id)
       && !rt.sortAsOriginals.has(id)) return false;
     const update = sortUpdate || stableSortUpdate(app, rt, restore);
     if (!update) return false;
@@ -624,97 +693,93 @@
     const next = stableTargetName(app, rt, restore);
     const displayChanged = !!next && app.display_name !== next;
     if (displayChanged) app.display_name = next;
-    if (restore) rt.stableDisplayIds.delete(id);
-    else if (displayChanged || sortChanged || (rt.customSortEnabled && hasCustomName(app, rt))) {
-      rt.stableDisplayIds.add(id);
+    if (sortUpdate) sortUpdate.displayName = app.display_name;
+    // 首次覆盖先登记还原目标。再次改名的副本要等读回后才能取代上次确认的显示值
+    if (!restore && (!sortUpdate || !rt.stableDisplays.has(id))
+      && (displayChanged || sortChanged || (rt.customSortEnabled && hasCustomName(app, rt)))) {
+      rt.stableDisplays.set(id, { name: app.display_name, cloudPending: update.cloudPending });
     }
     return displayChanged || sortChanged;
   }
 
   function stableClone(app) {
-    try {
-      const replacement = Object.create(Object.getPrototypeOf(app));
-      Object.defineProperties(replacement, Object.getOwnPropertyDescriptors(app));
-      const original = clean(app?.[ORIG]) || clean(names().get(Number(app?.appid) || 0));
-      if (original) saveOriginalName(replacement, original);
-      return replacement;
-    } catch {
-      return null;
-    }
+    const replacement = Object.create(Object.getPrototypeOf(app));
+    Object.defineProperties(replacement, Object.getOwnPropertyDescriptors(app));
+    const original = window.STSteamAppNames.cachedName(app);
+    if (original) saveOriginalName(replacement, original);
+    return replacement;
   }
 
-  function stableLogOnce(rt, key, level, event, message, details = {}) {
-    if (!rt?.stableFailureKeys || rt.stableFailureKeys.has(key)) {
-      return;
-    }
-    rt.stableFailureKeys.add(key);
-    log[level]?.(event, message, details);
+  function reportFailure(rt, phase, message, error, details) {
+    if (rt.stableFailureKeys.has(phase)) return;
+    rt.stableFailureKeys.add(phase);
+    log.error("library-sort-title-stable-failed", message, { phase, ...details, error });
   }
 
+  // 待办按 AppID 计次，新增游戏不会延长其他项目的重试
   function stableQueuePending(rt, appid, reason, restore = false) {
-    const id = Number(appid) || 0;
-    if (!rt?.stablePendingIds || id <= 0) {
-      return false;
+    const id = Number(appid);
+    if (restore) rt.stablePendingRestoreIds.add(id);
+    else rt.stablePendingRestoreIds.delete(id);
+    if (!rt.stablePendingIds.has(id)) {
+      rt.stablePendingIds.set(id, 0);
+      if (!rt.stableRetryStartedAt) rt.stableRetryStartedAt = Date.now();
+      const key = `pending:${reason}`;
+      if (!rt.stableFailureKeys.has(key)) {
+        rt.stableFailureKeys.add(key);
+        log.warn("library-sort-title-stable-pending", "稳定模式等待 AppOverview 状态恢复", {
+          phase: reason, pendingCount: rt.stablePendingIds.size,
+        });
+      }
     }
-    const wasPending = rt.stablePendingIds.has(id);
-    rt.stablePendingIds.add(id);
-    if (restore) {
-      rt.stablePendingRestoreIds.add(id);
-    } else {
-      rt.stablePendingRestoreIds.delete(id);
-    }
-    if (!wasPending) {
-      rt.stableRetryAttempt = 0;
-      rt.stableRetryStartedAt = Date.now();
-      rt.stableRetryExhausted = false;
-      stableLogOnce(rt, `pending:${reason}`, "warn", "library-sort-title-stable-pending", "稳定模式等待 AppOverview 状态恢复", {
-        phase: reason,
-        pendingCount: rt.stablePendingIds.size,
-      });
-    }
-    stableStartRetry(rt);
-    return true;
+    // 正在执行的重试由批次末尾统一决定是否续排，尤其不能在第十次回调里再排一次
+    if (rt.stablePendingIds.get(id) === 0) stableStartRetry(rt);
   }
 
-  function stableResolvePending(rt, appid) {
-    const id = Number(appid) || 0;
-    if (!id) return;
-    rt?.stablePendingIds?.delete(id);
-    rt?.stablePendingRestoreIds?.delete(id);
+  // 仅在名称、原生数据真实变化或显式恢复时唤醒对应的耗尽项
+  function stableResumePending(rt, id) {
+    if (rt.stablePendingIds.get(id) === STABLE_RETRY_MAX) rt.stablePendingIds.set(id, 0);
+  }
+
+  function forgetDisplay(rt, id) {
+    names().delete(id);
+    rt.sortAsOriginals.delete(id);
+    unrestored.delete(id);
+    stableResolvePending(rt, id, true);
+  }
+
+  function stableResolvePending(rt, id, restore = false) {
+    if (restore) rt.stableDisplays.delete(id);
+    rt.stablePendingRestoreIds.delete(id);
+    if (rt.stablePendingIds.delete(id) && !rt.stablePendingIds.size) stableCancelRetry(rt);
+  }
+
+  function stableCancelRetry(rt) {
+    if (!rt.stableRetryTimer) return;
+    disposeTimer(rt, rt.stableRetryTimer);
+    rt.stableRetryTimer = null;
   }
 
   function stableResetRetry(rt) {
-    if (!rt) return;
-    rt.stablePendingIds?.clear();
-    rt.stablePendingRestoreIds?.clear();
+    stableCancelRetry(rt);
+    rt.stablePendingIds.clear();
+    rt.stablePendingRestoreIds.clear();
     rt.stableRetryAttempt = 0;
     rt.stableRetryStartedAt = 0;
-    rt.stableRetryScheduled = false;
-    rt.stableRetryExhausted = false;
-    rt.stableRetryWarned = false;
-    rt.stableFailureKeys?.clear();
+    rt.stableFailureKeys.clear();
   }
 
-  function stableCommit(rt, replacements, notify = true, restore = false, sortUpdates) {
+  function stableCommit(rt, replacements, restore, sortUpdates) {
     if (!Array.isArray(replacements) || !replacements.length) return 0;
-    const store = window.appStore;
-    let map = null;
+    let map;
     try {
-      map = store?.m_mapApps;
-    } catch (error) {
-      stableLogOnce(rt, "map-read", "error", "library-sort-title-stable-failed", "稳定模式读取 AppOverview 映射失败", { error });
-    }
-    let mapWritable = false;
-    try {
-      mapWritable = typeof map?.merge === "function" && typeof map?.get === "function";
-      if (!mapWritable) throw new TypeError("Steam AppOverview 批量写回入口不可用");
-    } catch (error) {
-      stableLogOnce(rt, "map-write", "error", "library-sort-title-stable-failed", "稳定模式检查 AppOverview 写回接口失败", { error });
-    }
-    if (!map || !mapWritable) {
-      for (const replacement of replacements) {
-        stableQueuePending(rt, replacement?.appid, "app-overview-map-unavailable", restore);
+      map = window.appStore.m_mapApps;
+      if (typeof map?.merge !== "function" || typeof map.get !== "function") {
+        throw new TypeError("Steam AppOverview 批量写回入口不可用");
       }
+    } catch (error) {
+      for (const app of replacements) stableQueuePending(rt, app.appid, "app-overview-map-unavailable", restore);
+      reportFailure(rt, "map-write", "读取 Steam AppOverview 写回接口失败", error);
       return 0;
     }
     const applied = [];
@@ -734,12 +799,7 @@
           map.merge(batch);
         } catch (error) {
           writeError = error;
-          if (!rt.stableFailureKeys.has("app-overview-replace")) {
-            rt.stableFailureKeys.add("app-overview-replace");
-            log.error("library-sort-title-stable-failed", "稳定模式批量写回 AppOverview 失败", {
-              phase: "app-overview-replace", changed: batch.size, error,
-            });
-          }
+          reportFailure(rt, "app-overview-replace", "稳定模式批量写回 AppOverview 失败", error, { changed: batch.size });
         }
         for (const [id, app] of batch) {
           try {
@@ -752,17 +812,18 @@
               }
               throw writeError || new Error("Steam AppOverview 批量写回未生效");
             }
-            rememberSortAs(app, rt, sortUpdates.get(id));
+            const update = sortUpdates.get(id);
+            if (rt.stableDisplays.has(id)) {
+              rt.stableDisplays.set(id, restore
+                ? { name: update.displayName, restored: app }
+                : { name: update.displayName, cloudPending: update.cloudPending });
+            }
+            rememberSortAs(app, rt, update);
             applied.push(app);
           } catch (error) {
             stableQueuePending(rt, id, "app-overview-replace", restore);
             failed.set(id, app);
-            if (!rt.stableFailureKeys.has("app-overview-replace")) {
-              rt.stableFailureKeys.add("app-overview-replace");
-              log.error("library-sort-title-stable-failed", "确认 AppOverview 写回结果失败", {
-                phase: "app-overview-replace", appid: id, error,
-              });
-            }
+            reportFailure(rt, "app-overview-replace", "确认 AppOverview 写回结果失败", error, { appid: id });
           }
         }
         // 只拆分未确认项目，避免持续故障或静默拒绝让同一尾批反复遍历
@@ -779,91 +840,69 @@
     if (!applied.length) {
       return 0;
     }
-    if (!notify) {
-      for (const replacement of applied) stableResolvePending(rt, replacement.appid);
-      return applied.length;
-    }
+    const previous = rt.notifying;
     try {
-      if (notify && typeof window.collectionStore?.OnAppOverviewChange === "function") {
-        const notifier = window.collectionStore.OnAppOverviewChange;
-        const previous = rt.notifying === true;
-        try {
-          rt.notifying = true;
-          notifier.call(window.collectionStore, applied, []);
-          for (const replacement of applied) stableResolvePending(rt, replacement.appid);
-        } catch (error) {
-          for (const replacement of applied) stableQueuePending(rt, replacement.appid, "library-ui-notify", restore);
-          stableLogOnce(rt, "library-ui-notify", "error", "library-sort-title-stable-failed", "稳定模式通知 Steam 库列表刷新失败", {
-            phase: "library-ui-notify",
-            changed: applied.length,
-            error,
-          });
-        } finally {
-          rt.notifying = previous;
-        }
-      } else if (notify) {
-        for (const replacement of applied) stableQueuePending(rt, replacement.appid, "library-ui-notify-unavailable", restore);
-        stableLogOnce(rt, "library-ui-notify-unavailable", "warn", "library-sort-title-stable-pending", "稳定模式等待 Steam 库列表刷新接口就绪", {
-          phase: "library-ui-notify-unavailable",
-          changed: applied.length,
-        });
+      const store = window.collectionStore;
+      const notifier = store?.OnAppOverviewChange;
+      if (typeof notifier !== "function") {
+        for (const app of applied) stableQueuePending(rt, app.appid, "library-ui-notify-unavailable", restore);
+        return applied.length;
       }
+      rt.notifying = true;
+      notifier.call(store, applied, []);
+      for (const app of applied) stableResolvePending(rt, app.appid, restore);
     } catch (error) {
-      for (const replacement of applied) stableQueuePending(rt, replacement.appid, "library-ui-notify", restore);
-      stableLogOnce(rt, "library-ui-notify", "error", "library-sort-title-stable-failed", "稳定模式读取 Steam 库列表刷新接口失败", {
-        phase: "library-ui-notify",
-        changed: applied.length,
-        error,
-      });
+      for (const app of applied) stableQueuePending(rt, app.appid, "library-ui-notify", restore);
+      reportFailure(rt, "library-ui-notify", "通知 Steam 库列表刷新失败", error, { changed: applied.length });
+    } finally {
+      rt.notifying = previous;
     }
     return applied.length;
   }
 
-  function stableSyncApps(rt, apps, { restore = false, notify = true, plannedSortUpdates = null } = {}) {
+  function stableSyncApps(rt, apps, { restore = false, current = false } = {}) {
     const replacements = [];
     const sortUpdates = new Map();
     for (const app of Array.from(apps || [])) {
       const id = Number(app?.appid) || 0;
-      if (!id || (restore && !rt.stableDisplayIds.has(id) && !rt.stablePendingRestoreIds.has(id))) continue;
-      if (!appOverviewReady(app)) {
+      const resumed = unrestored.has(id);
+      if (!id || (restore && !rt.stableDisplays.has(id) && !resumed)) continue;
+      if (!appOverviewReady(app, rt)) {
         stableQueuePending(rt, id, "app-overview-not-ready", restore);
         continue;
       }
-      const wasPending = rt.stablePendingIds.has(id);
-      const replacement = stableClone(app);
-      if (!replacement) {
-        stableQueuePending(rt, id, "app-overview-clone", restore);
-        continue;
-      }
-      const update = plannedSortUpdates?.get(id) || stableSortUpdate(app, rt, restore);
-      if (!update) continue;
-      let changed = false;
       try {
-        changed = stableApplyInPlace(replacement, rt, restore, update);
+        const update = stableSortUpdate(app, rt, restore);
+        if (!update) continue;
+        // 上一实例可能已写回原名却未通知成功，只补发已核实归属的目标
+        const pending = rt.stablePendingIds.has(id) || (resumed && rt.stableDisplays.has(id));
+        if (current) {
+          // 原生通知后的映射可能已经满足要求，只接回非枚举原名，不重复写回和通知
+          const knownOriginal = names().get(id);
+          if (knownOriginal && !app[ORIG]) saveOriginalName(app, knownOriginal);
+          const expected = stableTargetName(app, rt);
+          if ((!expected || app.display_name === expected) && !update.changed && !pending) {
+            rememberSortAs(app, rt, update);
+            const display = rt.stableDisplays.get(id);
+            if (display) display.cloudPending = update.cloudPending;
+            continue;
+          }
+        }
+        const replacement = stableClone(app);
+        const changed = stableApplyInPlace(replacement, rt, restore, update);
+        if (changed || pending) {
+          replacements.push(replacement);
+          sortUpdates.set(id, update);
+        } else {
+          rememberSortAs(app, rt, update);
+          stableResolvePending(rt, id, restore);
+        }
       } catch (error) {
         stableQueuePending(rt, id, "app-overview-apply", restore);
-        if (!rt.stableFailureKeys.has("app-overview-apply")) {
-          rt.stableFailureKeys.add("app-overview-apply");
-          log.error("library-sort-title-stable-failed", "应用库名称或排序键失败", {
-            phase: "app-overview-apply", appid: id, error,
-          });
-        }
-        continue;
-      }
-      // 待通知对象即使显示值已相同，也必须重新提交一次，确保 Steam UI 收到刷新事件。
-      if (changed || wasPending) {
-        replacements.push(replacement);
-        sortUpdates.set(id, update);
-      } else if (!restore) {
-        rememberSortAs(app, rt, update);
-        stableResolvePending(rt, id);
+        reportFailure(rt, "app-overview-apply", "应用库名称或排序键失败", error, { appid: id });
       }
     }
-    const changed = stableCommit(rt, replacements, notify, restore, sortUpdates);
-    if (restore && rt.stablePendingRestoreIds.size === 0) {
-      rt.stableDisplayIds.clear();
-    }
-    return changed;
+    return stableCommit(rt, replacements, restore, sortUpdates);
   }
 
   function stableReportRecovery(rt, phase) {
@@ -871,104 +910,46 @@
     log.warn("library-sort-title-stable-recovered", "稳定模式待处理 AppOverview 数据已恢复", {
       phase, attempt: rt.stableRetryAttempt, durationMs: Date.now() - rt.stableRetryStartedAt,
     });
-    rt.stableRetryAttempt = 0;
-    rt.stableRetryStartedAt = 0;
-    rt.stableRetryExhausted = false;
-    rt.stableRetryWarned = false;
-    rt.stableFailureKeys.clear();
+    stableResetRetry(rt);
   }
 
   function stableRunRetry(rt) {
-    rt.stableRetryScheduled = false;
-    if (rt.scheduled !== true || rt.stablePendingIds.size === 0) return;
-    rt.stableRetryAttempt += 1;
+    rt.stableRetryTimer = null;
     const applyApps = [];
     const restoreApps = [];
-    const pendingIds = Array.from(rt.stablePendingIds);
-    for (const id of pendingIds) {
+    const pendingIds = [];
+    for (const [id, attempts] of rt.stablePendingIds) {
+      if (attempts >= STABLE_RETRY_MAX) continue;
+      rt.stablePendingIds.set(id, attempts + 1);
+      rt.stableRetryAttempt = Math.max(rt.stableRetryAttempt, attempts + 1);
+      pendingIds.push(id);
       const restore = rt.stablePendingRestoreIds.has(id);
-      const app = stableReadOverview(rt, id, restore ? "app-overview-not-ready" : "app-overview-read", restore);
+      const app = stableReadOverview(rt, id, restore ? "restore-overview" : "app-overview-read", restore);
       if (app) (restore ? restoreApps : applyApps).push(app);
     }
-    if (applyApps.length && rt.customSortEnabled) stableSyncApps(rt, applyApps, { notify: true });
-    if (restoreApps.length) stableSyncApps(rt, restoreApps, { restore: true, notify: true });
-    const resolvedIds = pendingIds.filter(id => !rt.stablePendingIds.has(id));
-    if (resolvedIds.length) invalidate(rt, resolvedIds, "stable-retry");
-    if (rt.stablePendingIds.size === 0) {
-      stableReportRecovery(rt, "stable-retry");
-      return;
+    if (applyApps.length && rt.customSortEnabled) stableSyncApps(rt, applyApps);
+    if (restoreApps.length) stableSyncApps(rt, restoreApps, { restore: true });
+    const resolved = [];
+    let exhausted = 0;
+    for (const id of pendingIds) {
+      const attempts = rt.stablePendingIds.get(id);
+      if (attempts === undefined) resolved.push(id);
+      else if (attempts === STABLE_RETRY_MAX) exhausted++;
     }
-    if (rt.stableRetryAttempt >= STABLE_RETRY_MAX) {
-      rt.stableRetryExhausted = true;
-      if (!rt.stableRetryWarned) {
-        rt.stableRetryWarned = true;
-        log.warn("library-sort-title-stable-failed", "稳定模式等待 AppOverview 恢复超时", {
-          phase: "stable-retry",
-          attempt: rt.stableRetryAttempt,
-          pendingCount: rt.stablePendingIds.size,
-          durationMs: Date.now() - rt.stableRetryStartedAt,
-        });
-      }
-      return;
+    if (resolved.length && rt.scheduled) invalidate(rt, resolved, "stable-retry");
+    if (exhausted) {
+      log.warn("library-sort-title-stable-failed", "稳定模式等待 AppOverview 恢复超时", {
+        phase: "stable-retry", attempt: STABLE_RETRY_MAX, pendingCount: exhausted,
+        durationMs: Date.now() - rt.stableRetryStartedAt,
+      });
     }
-    stableStartRetry(rt);
+    if (pendingIds.length > resolved.length + exhausted) stableStartRetry(rt);
+    stableReportRecovery(rt, "stable-retry");
   }
 
-  function stableStartRetry(rt, { restart = false } = {}) {
-    if (rt?.scheduled !== true || rt.stablePendingIds.size === 0 || rt.stableRetryScheduled) return false;
-    if (rt.stableRetryExhausted) {
-      if (!restart) return false;
-      rt.stableRetryAttempt = 0;
-      rt.stableRetryStartedAt = Date.now();
-      rt.stableRetryExhausted = false;
-      rt.stableRetryWarned = false;
-    }
-    rt.stableRetryScheduled = true;
-    scheduleTimeout(rt, "stable-retry", () => stableRunRetry(rt), STABLE_RETRY_MS);
-    return true;
-  }
-
-  function stableSyncAll(rt, restore = false) {
-    let values = [];
-    try {
-      const map = window.appStore?.m_mapApps;
-      if (map && typeof map.values === "function") {
-        values = Array.from(map.values()).filter(Boolean);
-      }
-    } catch (error) {
-      stableLogOnce(rt, "map-read", "error", "library-sort-title-stable-failed", "稳定模式读取 AppOverview 列表失败", { error });
-    }
-    const changed = stableSyncApps(rt, values, { restore, notify: true });
-    if (restore && rt.stablePendingRestoreIds.size === 0) rt.stableDisplayIds.clear();
-    return changed;
-  }
-
-  // 原生通知完成后读取当前映射；只补齐本次 AppID，不能把局部恢复升级为全库同步
-  function stableSyncCurrent(rt, ids) {
-    if (!rt.customSortEnabled) return 0;
-    const apps = [];
-    const sortUpdates = new Map();
-    for (const id of ids) {
-      const app = stableReadOverview(rt, id, "app-overview-not-ready");
-      if (!app) continue;
-      if (!appOverviewReady(app)) {
-        stableQueuePending(rt, id, "app-overview-not-ready");
-        continue;
-      }
-      // 原生云回调通过 Object.assign 替换对象，不会保留本实例的非枚举原名标记
-      const knownOriginal = names().get(id);
-      if (knownOriginal && !app[ORIG]) saveOriginalName(app, knownOriginal);
-      const expected = stableTargetName(app, rt);
-      const update = stableSortUpdate(app, rt);
-      if (!update) continue;
-      sortUpdates.set(id, update);
-      if ((expected && app.display_name !== expected) || update.changed
-        || rt.stablePendingIds.has(id)) apps.push(app);
-      else rememberSortAs(app, rt, update);
-    }
-    const changed = apps.length ? stableSyncApps(rt, apps, { plannedSortUpdates: sortUpdates }) : 0;
-    stableReportRecovery(rt, "current-app-overview");
-    return changed;
+  function stableStartRetry(rt) {
+    if (!rt.scheduled || rt.stableRetryTimer) return;
+    rt.stableRetryTimer = scheduleTimeout(rt, "stable-retry", () => stableRunRetry(rt), STABLE_RETRY_MS);
   }
 
   function modelEntry(rt, appid) {
@@ -1138,12 +1119,9 @@
     const displayChanged = rt.customSortEnabled !== customSortEnabled;
     if (rt.customSortEnabled && !customSortEnabled) {
       stableResetRetry(rt);
-      stableSyncAll(rt, true);
+      stableSyncIds(rt, rt.stableDisplays.keys(), true);
     }
-    if (!rt.customSortEnabled && customSortEnabled) {
-      stableResetRetry(rt);
-      rt.stableDisplayIds.clear();
-    }
+    if (!rt.customSortEnabled && customSortEnabled) stableResetRetry(rt);
     rt.customSortEnabled = customSortEnabled;
     if (displayChanged) rt.stableBootstrapped = false;
     rt.groupLabelsEnabled = groupLabelsEnabled;
@@ -1160,8 +1138,8 @@
     rt.mineSignature = mineSignature;
     const sourceChanged = wasIndependent !== independentActive(rt);
     if ((mineChanged || sourceChanged) && rt.customSortEnabled && rt.stableBootstrapped) {
-      stableSyncMineIds(rt, sourceChanged
-        ? stableSourceIds(previousMine, mineNames, rt.stableDisplayIds)
+      stableSyncIds(rt, sourceChanged
+        ? stableSourceIds(previousMine, mineNames, rt.stableDisplays.keys())
         : changedMineIds(previousMine, mineNames));
     }
     if (!groupLabelsEnabled) {
@@ -1182,7 +1160,8 @@
     if (!rt.scheduled || typeof callback !== "function") return 0;
     let handle = null;
     const timer = window.setTimeout(() => {
-      handle?.dispose?.();
+      if (handle) handle.dispose();
+      else rt.timers.delete(timer);
       if (rt.scheduled) callback();
     }, Math.max(0, Number(delay) || 0));
     handle = rt.scope?.resource?.({
@@ -1191,7 +1170,7 @@
       dispose() { window.clearTimeout(timer); rt.timers.delete(handle || timer); },
     }) || null;
     rt.timers.add(handle || timer);
-    return timer;
+    return handle || timer;
   }
 
   function syncSortAsAll(rt) {
@@ -1218,6 +1197,8 @@
       const currentRt = window[RT];
       if (currentRt?.scheduled !== true) return original.apply(this, args);
       try {
+        // 新对象可能先收到 SetSortAs，再收到就绪通知，写原名标记前先核对旧记录
+        reconcileDisplay(this, currentRt);
         const name = officialName(this, args[0]);
         if (name && !this[ORIG]) saveOriginalName(this, name);
       } catch (error) {
@@ -1291,7 +1272,7 @@
       for (const app of apps) {
         const id = Number(app?.appid) || 0;
         if (!id) continue;
-        if (appOverviewReady(app)) {
+        if (appOverviewReady(app, currentRt)) {
           stableApplyInPlace(app, currentRt);
         }
       }
@@ -1299,7 +1280,7 @@
     const result = next();
     if (currentRt.notifying) return result;
     const ids = apps.map((app) => Number(app?.appid) || 0).filter(Boolean);
-    stableSyncCurrent(currentRt, ids);
+    stableSyncIds(currentRt, ids);
     if (ids.length) invalidate(currentRt, ids, "overview-change");
     return result;
   }
@@ -1340,6 +1321,8 @@
       if (!rt.mineNames.has(id) && !record && !rt.stablePendingIds.has(id)) return;
       // 先记录来源，确保异步批次前停用或恢复时也不会误认规范化后的覆盖值
       if (record?.source === "independent") record.cloudPending = true;
+      const display = rt.stableDisplays.get(id);
+      if (display) display.cloudPending = true;
       subscription.pending.add(id);
     };
     const sync = async (initial, keys) => {
@@ -1348,8 +1331,8 @@
       try {
         if (initial) {
           // 原生初始化可能晚于首轮显示同步，只补本实例已覆盖或待处理的 AppID
-          for (const id of rt.stableDisplayIds) queue(id);
-          for (const id of rt.stablePendingIds) queue(id);
+          for (const id of rt.stableDisplays.keys()) queue(id);
+          for (const id of rt.stablePendingIds.keys()) queue(id);
         } else {
           if (!Array.isArray(keys) || keys.some(key => typeof key !== "string")) {
             throw new TypeError("Steam 云排序变化键列表无效");
@@ -1369,7 +1352,7 @@
         if (!current()) { subscription.pending.clear(); return; }
         const ids = Array.from(subscription.pending);
         subscription.pending.clear();
-        stableSyncCurrent(rt, ids);
+        stableSyncIds(rt, ids);
         invalidate(rt, ids, "cloud-sort-change");
         rt.stableFailureKeys.delete("cloud-sort-sync");
       } catch (error) {
@@ -1577,12 +1560,17 @@
     window.STScheduler?.reschedule?.(SCHEDULER_TASK, { intervalMs });
   }
 
-  function clearTimers(rt) {
-    for (const item of Array.from(rt.timers)) {
-      if (item?.dispose) item.dispose();
-      else window.clearTimeout(item);
+  function disposeTimer(rt, item) {
+    if (item.dispose) item.dispose();
+    else {
+      window.clearTimeout(item);
+      rt.timers.delete(item);
     }
-    rt.timers.clear();
+  }
+
+  function clearTimers(rt) {
+    for (const item of Array.from(rt.timers)) disposeTimer(rt, item);
+    rt.stableRetryTimer = null;
   }
 
   function start(api, _feature, _context, scope) {
@@ -1611,15 +1599,13 @@
       hideCollectionTags: settingsValue(api, HIDE_COLLECTION_TAGS_ID, true) !== false,
       originalNameSearch: settingsValue(api, ORIGINAL_NAME_SEARCH_ID, false) === true,
       sortAsOriginals: new Map(),
-      stableDisplayIds: new Set(),
+      stableDisplays: new Map(),
       stableBootstrapped: false,
-      stablePendingIds: new Set(),
+      stablePendingIds: new Map(),
       stablePendingRestoreIds: new Set(),
       stableRetryAttempt: 0,
       stableRetryStartedAt: 0,
-      stableRetryScheduled: false,
-      stableRetryExhausted: false,
-      stableRetryWarned: false,
+      stableRetryTimer: null,
       stableFailureKeys: new Set(),
       notifying: false,
       customEventsOff: null,
@@ -1662,12 +1648,9 @@
       }
       if (rt.customSortEnabled && !rt.stableBootstrapped
         && Number(window.appStore?.m_mapApps?.size || 0) > 0) {
-        stableSyncAll(rt, false);
+        stableSyncApps(rt, window.appStore.m_mapApps.values());
         // 首轮已把未就绪项目入队，后续只重试这些 AppID
         rt.stableBootstrapped = true;
-      }
-      if (rt.stablePendingIds.size && !rt.stableRetryScheduled) {
-        stableStartRetry(rt, { restart: rt.stableRetryExhausted });
       }
       announceBackendReady(rt);
       const groupIndexReady = !rt.groupLabelsEnabled || rt.groupIndexReady;
@@ -1689,9 +1672,12 @@
       if (!openChannel(rt)) throw new Error("库名称后台通道恢复失败");
       ensureNameHooks(rt);
       const ids = Array.from(new Set(appids.map(Number).filter(id => Number.isInteger(id) && id > 0))).slice(0, 200);
-      stableSyncCurrent(rt, ids);
+      stableSyncIds(rt, ids);
       announceBackendReady(rt);
-      return { ready: true, pendingCount: rt.stablePendingIds.size };
+      const pendingCount = unrestored.size
+        ? new Set([...rt.stablePendingIds.keys(), ...unrestored.keys()]).size
+        : rt.stablePendingIds.size;
+      return { ready: true, pendingCount };
     };
     rt.stop = () => {
       window.STScheduler?.unregister?.(SCHEDULER_TASK);
@@ -1702,10 +1688,11 @@
       releaseCloudSortSubscription(rt);
       clearTimers(rt);
       try {
-        if (rt.stableDisplayIds.size) {
+        if (rt.customSortEnabled && rt.stableDisplays.size) {
           stableResetRetry(rt);
-          stableSyncAll(rt, true);
+          stableSyncIds(rt, rt.stableDisplays.keys(), true);
         }
+        // 开关已关闭时只移交未还原记录，不能把剩余重试提前或再叠加停止补偿
         restoreAllOriginalSortAs(rt);
         if (rt.stablePendingRestoreIds.size) {
           log.warn("library-sort-title-stable-failed", "名称后台已停止，部分项目未能确认还原", {
@@ -1717,6 +1704,7 @@
           phase: "stop-restore", error,
         });
       } finally {
+        retainDisplays(rt);
         rt.customEventsOff?.();
         rt.customEventsOff = null;
         rt.settingsObserver?.disconnect?.();
@@ -1742,7 +1730,13 @@
     scope?.schedulerTask?.("backend-sync", SCHEDULER_TASK);
     for (const event of EVENTS) scope?.listener?.(`window-${event}`, window, event, schedule);
     scope?.listener?.("document-visibilitychange", document, "visibilitychange", schedule);
-    run();
+    // 首轮读取失败时注册表还没有接管 stop，先解除本实例已持有的资源
+    try {
+      run();
+    } catch (error) {
+      rt.stop();
+      throw error;
+    }
     return { started: true, stop: rt.stop };
   }
 
