@@ -10024,7 +10024,19 @@
     "message": "对话历史"
   },
   "setup_pending": {
-    "message": "请先完成首次设置"
+    "message": "欢迎使用 Steam Buff"
+  },
+  "setup_hint": {
+    "message": "完成首次设置后，即可进入设置中心。"
+  },
+  "setup_skipTutorial": {
+    "message": "跳过教程"
+  },
+  "setup_chooseLanguage": {
+    "message": "请选择显示语言"
+  },
+  "setup_languageFailed": {
+    "message": "无法保存语言，请重新选择。"
   },
   "setup_open": {
     "message": "打开安装引导"

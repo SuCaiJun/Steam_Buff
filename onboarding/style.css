@@ -74,6 +74,42 @@ button:focus-visible {
   background: var(--ob-bg);
 }
 
+.setup-language {
+  min-height: 100vh;
+  padding: var(--st-spacing-xl) var(--st-spacing-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--st-spacing-sm);
+}
+
+.setup-language h1 {
+  margin: var(--st-spacing-md) 0 0;
+  font-size: var(--st-font-size-page-title);
+}
+
+.setup-language p {
+  margin: 0;
+  color: var(--ob-text-soft);
+  font-size: var(--st-font-size-body);
+}
+
+.setup-language fieldset {
+  display: grid;
+  width: min(320px, 100%);
+  border: 0;
+  padding: 0;
+  margin: var(--st-spacing-lg) 0 0;
+  gap: var(--st-spacing-sm);
+}
+
+.setup-language [role="alert"] {
+  min-height: var(--st-spacing-xl);
+  color: var(--ob-danger);
+}
+
 .onboarding-shell {
   min-height: 100vh;
   display: grid;

@@ -37,6 +37,7 @@
     throw new Error("安装引导缺少配置依赖，请先加载 shared/config.js");
   }
   document.getElementById("itad-apps-link").href = globalThis.STConfig.vendors.isthereanydeal.apps;
+  const localOnly = new URLSearchParams(window.location.search).get("local") === "1";
   const LOCAL_STEPS = CONTRACT.localizedSteps(t);
   const NAME_MODE_STEP = LOCAL_STEPS.findIndex(step => step.id === "name-mode");
   const OPEN_SETTINGS_MESSAGE = CONTRACT.MESSAGES.openSettings;
@@ -528,6 +529,11 @@
 
   function firstLocalPage() {
     return state.cloudCount + 1;
+  }
+
+  // 本地入口的页码从 1 起算，在线入口按已验证的云端页数映射
+  function stepIndex(page) {
+    return localOnly ? page - 1 : CONTRACT.localIndexForPage(page, state.cloudCount);
   }
 
   function nameModePage() {
@@ -1698,12 +1704,11 @@
 
   function localUrl(page) {
     const url = new URL(window.location.href);
-    url.search = "";
-    url.searchParams.set("page", String(page));
+    url.search = localOnly ? window.STConfig.pages.onboarding.localQuery(page) : `?page=${page}`;
     return url;
   }
 
-  // state.page 始终是全局页码，state.step 只保存本地索引；跨到云端时替换当前历史项。
+  // state.page 对应当前入口的页码，state.step 只保存本地索引
   // 注: 不在单纯跳页时抬高 lastCommittedPage，只有「下一步」成功过闸/落盘后才提交边界
   function applyLocalPage(page, historyMode = "push") {
     if (state.phase !== "ready" || !Number.isSafeInteger(page) || page < 1 || page > state.total) {
@@ -1722,7 +1727,7 @@
       window.location.replace(window.STConfig.urls.onboardingPage(page));
       return;
     }
-    const index = CONTRACT.localIndexForPage(page, state.cloudCount);
+    const index = stepIndex(page);
     if (index < 0) {
       setInvalidPhase();
       render();
@@ -1852,7 +1857,7 @@
     button.dataset.progressSegment = "";
     button.dataset.action = "go-page";
     button.dataset.page = String(page);
-    const index = CONTRACT.localIndexForPage(page, state.cloudCount);
+    const index = stepIndex(page);
     const title = index >= 0 ? LOCAL_STEPS[index].title : t("onboarding_onlineGuide", "网页介绍");
     button.setAttribute("aria-label", t("onboarding_stepTitle", "第 $page$ 步：$title$", { page, title }));
     button.classList.toggle("is-complete", page <= state.page);
@@ -1898,7 +1903,7 @@
     setControlDisabled($("#onboarding-retry"), state.phase === "loading", state.phase === "loading");
     setControlDisabled($("#onboarding-home"), state.phase === "loading", state.phase === "loading");
     const note = $("#footer-note");
-    note.textContent = state.phase === "loading"
+    note.textContent = state.phase === "loading" && !localOnly
       ? t("onboarding_verifyingPages", "正在验证云端页面数量")
       : state.phase === "invalid"
         ? INVALID_NOTE
@@ -1906,7 +1911,42 @@
     note.classList.toggle("error", state.phase !== "loading");
   }
 
-  // 注: 本地页必须先验证 flow.json 才能判断全局页码，任何加载失败都不能回退到固定页数。
+  function showLanguageOptions() {
+    const choices = $("#setup-language-options");
+    for (const id of i18n.SUPPORTED) {
+      const option = el("button", "btn btn-secondary", i18n.languageName(id));
+      option.type = "button";
+      option.lang = i18n.intlLocale(id);
+      option.value = id;
+      option.dataset.action = "choose-language";
+      choices.append(option);
+    }
+    $(".onboarding-shell").hidden = true;
+    $(".setup-language").hidden = false;
+    choices.firstElementChild.focus({ preventScroll: true });
+  }
+
+  async function chooseLanguage(control) {
+    const choices = $("#setup-language-options");
+    const message = $("#setup-language-error");
+    choices.disabled = true;
+    message.textContent = "";
+    const operationId = createOperationId();
+    try {
+      const result = await i18n.setLocaleResult(control.value, { operationId, reason: "onboarding-language" });
+      if (result.persisted) {
+        // 步骤标题和表单在脚本初始化时绑定语言，确认写入后以同一本地地址重新加载
+        window.location.reload();
+        return;
+      }
+    } catch (error) {
+      log.error("onboarding-locale-failed", "本地引导语言保存失败", { operationId, error });
+    }
+    message.textContent = t("setup_languageFailed", "无法保存语言，请重新选择。");
+    choices.disabled = false;
+    control.focus();
+  }
+
   async function loadFlow() {
     state.initializing = true;
     state.initError = false;
@@ -1916,8 +1956,22 @@
       render();
       return;
     }
-    setPhase("loading", t("onboarding_loadingSetup", "正在加载引导配置"), t("onboarding_connectingToSetup", "正在连接 Steam Buff 官方引导服务。"));
     state.page = pageResult.page;
+    if (localOnly) {
+      setPhase("loading", t("onboarding_loadingSetup", "正在加载引导配置"), t("onboarding_readingYourSavedSettings", "正在读取已有设置…"));
+      render();
+      try {
+        await startSteps(0);
+      } catch (error) {
+        log.error("onboarding-local-load-failed", "本地安装引导加载失败", { error });
+        setPhase("error", t("onboarding_couldNotLoadSetup", "引导配置加载失败"), t("onboarding_hydrateFailed", "已有设置读取失败，请重试；本次尚未保存配置。"));
+        render();
+      }
+      return;
+    }
+
+    // 在线引导始终验证 flow.json，加载失败不能自动切换为本地引导
+    setPhase("loading", t("onboarding_loadingSetup", "正在加载引导配置"), t("onboarding_connectingToSetup", "正在连接 Steam Buff 官方引导服务。"));
     render();
 
     const abort = new AbortController();
@@ -1946,52 +2000,7 @@
       phase = "validate";
       const pageCount = CONTRACT.cloudPageCount(flow);
       if (!pageCount) throw new Error(t("onboarding_invalidFlow", "引导配置内容无效"));
-      state.cloudCount = pageCount;
-      state.total = CONTRACT.totalPageCount(pageCount);
-      if (state.page > state.total) {
-        setInvalidPhase();
-        render();
-        return;
-      }
-      if (state.page <= state.cloudCount) {
-        window.location.replace(cfg.urls.onboardingPage(state.page));
-        return;
-      }
-      const index = CONTRACT.localIndexForPage(state.page, state.cloudCount);
-      if (index < 0) throw new Error(t("onboarding_invalidLocalPage", "本地引导页码无效"));
-      if (window.location.protocol === "chrome-extension:" && await storageGet(i18n.STORAGE_KEY) == null) {
-        window.location.replace(cfg.urls.onboardingPage(1));
-        return;
-      }
-      const firstLocal = firstLocalPage();
-      let committed = readCommittedPage(state.cloudCount);
-      if (committed < firstLocal) committed = firstLocal;
-      if (committed > state.total) committed = state.total;
-      state.lastCommittedPage = committed;
-      writeCommittedPage(committed);
-      if (state.page > state.lastCommittedPage) {
-        state.page = state.lastCommittedPage;
-        window.history.replaceState(null, "", localUrl(state.page));
-      }
-      state.step = CONTRACT.localIndexForPage(state.page, state.cloudCount);
-      if (state.step < 0) throw new Error(t("onboarding_invalidLocalPage", "本地引导页码无效"));
-      setPhase("ready", "", "");
-      if (LOCAL_STEPS[state.step]?.id === "complete" && inSteamClient() && state.setupFinished) {
-        state.restartAcked = false;
-        state.restartModalOpen = true;
-      }
-      render();
-      const initialized = await Promise.allSettled([ensureClientDefault(), hydrateServiceSettings(), ensureLoginState()]);
-      const failed = initialized.find(result => result.status === "rejected");
-      state.initializing = false;
-      if (failed) {
-        state.initError = true;
-        state.note = t("onboarding_hydrateFailed", "已有设置读取失败，请重试；本次尚未保存配置。");
-        state.noteError = true;
-        log.error("onboarding-service-hydrate-failed", "安装引导设置读取失败，已阻止保存", { error: failed.reason });
-      }
-      if (!state.initError && state.step === NAME_MODE_STEP) applyLocalPage(state.page, "replace");
-      else render();
+      await startSteps(pageCount);
     } catch (error) {
       if (phase === "parse" && error?.name === "SyntaxError") globalThis.STLoggerSchema.markJsonError(error);
       log.error("onboarding-flow-load-failed", "安装引导配置加载失败", {
@@ -2003,6 +2012,62 @@
     } finally {
       window.clearTimeout(timeout);
     }
+  }
+
+  async function startSteps(cloudCount) {
+    state.cloudCount = cloudCount;
+    state.total = localOnly ? LOCAL_STEPS.length : CONTRACT.totalPageCount(cloudCount);
+    if (state.page > state.total) {
+      setInvalidPhase();
+      render();
+      return;
+    }
+    if (state.page <= state.cloudCount) {
+      window.location.replace(window.STConfig.urls.onboardingPage(state.page));
+      return;
+    }
+    if (window.location.protocol === "chrome-extension:") {
+      const saved = await storageGet(i18n.STORAGE_KEY);
+      if (localOnly && (typeof saved !== "string" || !i18n.normalizeLocale(saved, ""))) {
+        showLanguageOptions();
+        return;
+      }
+      if (!localOnly && saved == null) {
+        window.location.replace(window.STConfig.urls.onboardingPage(1));
+        return;
+      }
+    }
+    const firstLocal = firstLocalPage();
+    let committed = readCommittedPage(state.cloudCount);
+    if (committed < firstLocal) committed = firstLocal;
+    if (committed > state.total) committed = state.total;
+    state.lastCommittedPage = committed;
+    writeCommittedPage(committed);
+    if (state.page > state.lastCommittedPage) {
+      state.page = state.lastCommittedPage;
+      window.history.replaceState(null, "", localUrl(state.page));
+    }
+    state.step = stepIndex(state.page);
+    if (state.step < 0) throw new Error(t("onboarding_invalidLocalPage", "本地引导页码无效"));
+    setPhase("ready", "", "");
+    if (LOCAL_STEPS[state.step]?.id === "complete" && inSteamClient() && state.setupFinished) {
+      state.restartAcked = false;
+      state.restartModalOpen = true;
+    }
+    render();
+    const initialized = await Promise.allSettled([ensureClientDefault(), hydrateServiceSettings(), ensureLoginState()]);
+    const failed = initialized.find(result => result.status === "rejected");
+    state.initializing = false;
+    if (failed) {
+      // 本地入口在原页重试，读取失败时不展示尚未准备好的完成操作
+      if (localOnly) throw failed.reason;
+      state.initError = true;
+      state.note = t("onboarding_hydrateFailed", "已有设置读取失败，请重试；本次尚未保存配置。");
+      state.noteError = true;
+      log.error("onboarding-service-hydrate-failed", "安装引导设置读取失败，已阻止保存", { error: failed.reason });
+    }
+    if (!state.initError && state.step === NAME_MODE_STEP) applyLocalPage(state.page, "replace");
+    else render();
   }
 
   function renderStep() {
@@ -2528,7 +2593,7 @@
     const tutorial = $("#footer-tutorial");
     const finishButton = $("#footer-finish");
 
-    back.hidden = false;
+    back.hidden = localOnly && state.page === firstLocalPage();
     setControlDisabled(back, controlsBusy(), controlsBusy());
 
     const skip = $("#footer-skip");
@@ -2751,8 +2816,9 @@
     const control = event.target.closest("[data-action]");
     const action = control?.dataset?.action;
     if (!action || state.busy || control.disabled) return;
+    if (action === "choose-language") return chooseLanguage(control);
     if (action === "flow-retry") loadFlow();
-    if (action === "flow-home") window.location.replace(window.STConfig.urls.onboardingPage(1));
+    if (action === "flow-home") window.location.replace(localOnly ? localUrl(1) : window.STConfig.urls.onboardingPage(1));
     if (state.phase !== "ready" || state.initializing) return;
     if (state.serviceBusy && !["login-cancel", "open-step-tutorial", "open-tutorial"].includes(action)) return;
     if (state.loginBusy && action !== "login-cancel") return;

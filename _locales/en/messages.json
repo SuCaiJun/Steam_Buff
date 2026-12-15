@@ -10024,7 +10024,19 @@
     "message": "Conversation history"
   },
   "setup_pending": {
-    "message": "Complete first-time setup"
+    "message": "Welcome to Steam Buff"
+  },
+  "setup_hint": {
+    "message": "Finish setup to open the settings center."
+  },
+  "setup_skipTutorial": {
+    "message": "Skip tutorial"
+  },
+  "setup_chooseLanguage": {
+    "message": "Choose your language"
+  },
+  "setup_languageFailed": {
+    "message": "Couldn’t save your language. Please choose again."
   },
   "setup_open": {
     "message": "Open setup guide"

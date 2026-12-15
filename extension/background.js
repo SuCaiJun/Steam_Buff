@@ -478,7 +478,7 @@
   const PLAYER_STATS_FETCH = "PLAYER_STATS_FETCH";
   const ONBOARDING_OPEN_LOCAL_MESSAGE = ONBOARDING.MESSAGES.openLocalPage;
   const ONBOARDING_OPEN_SETTINGS_MESSAGE = ONBOARDING.MESSAGES.openSettings;
-  const ONBOARDING_PAGE = "onboarding/index.html";
+  const ONBOARDING_PAGE = CFG.pages.onboarding.path;
   const INJECT_DELAYS = Object.freeze([0, 1000, 3000]);
   const TAB_INJECT_DELAYS = Object.freeze([0, 1000]);
   const pendingTabInjects = new Map();

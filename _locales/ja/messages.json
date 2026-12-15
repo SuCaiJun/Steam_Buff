@@ -10024,7 +10024,19 @@
     "message": "会話履歴"
   },
   "setup_pending": {
-    "message": "初回設定を完了してください"
+    "message": "Steam Buff へようこそ"
+  },
+  "setup_hint": {
+    "message": "初期設定後に設定センターが開きます。"
+  },
+  "setup_skipTutorial": {
+    "message": "チュートリアルをスキップ"
+  },
+  "setup_chooseLanguage": {
+    "message": "表示言語を選択"
+  },
+  "setup_languageFailed": {
+    "message": "言語を保存できませんでした。もう一度選択してください。"
   },
   "setup_open": {
     "message": "セットアップガイドを開く"

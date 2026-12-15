@@ -363,14 +363,29 @@
         return;
       }
       if (status === "setup") {
-        title.textContent = tr("setup.pending", "请先完成首次设置");
+        const setup = document.createElement("section");
+        setup.className = "setup-pending";
+        const logo = document.createElement("img");
+        logo.src = root.STSettingsAssets.appIcon();
+        logo.alt = "";
+        title.textContent = tr("setup.pending", "欢迎使用 Steam Buff");
+        const hint = document.createElement("p");
+        hint.textContent = tr("setup.hint", "完成首次设置后，即可进入设置中心。");
         const link = document.createElement("a");
         link.href = root.STConfig.urls.onboardingPage(1);
         link.target = "_blank";
         link.rel = "noopener";
         link.className = "btn btn-blue";
         link.textContent = tr("setup.open", "打开安装引导");
-        body.replaceChildren(title, link);
+        const onboarding = root.STConfig.pages.onboarding;
+        const skip = document.createElement("a");
+        skip.href = chrome.runtime.getURL(onboarding.path + onboarding.localQuery(1));
+        skip.target = "_blank";
+        skip.rel = "noopener";
+        skip.className = "setup-skip";
+        skip.textContent = tr("setup.skipTutorial", "跳过教程");
+        setup.append(logo, title, hint, link, skip);
+        body.replaceChildren(setup);
         return;
       }
       title.setAttribute("role", "alert");

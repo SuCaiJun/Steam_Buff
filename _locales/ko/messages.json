@@ -10024,7 +10024,19 @@
     "message": "대화 기록"
   },
   "setup_pending": {
-    "message": "초기 설정을 완료하세요"
+    "message": "Steam Buff에 오신 것을 환영합니다"
+  },
+  "setup_hint": {
+    "message": "설정을 마치면 설정 센터가 열립니다."
+  },
+  "setup_skipTutorial": {
+    "message": "튜토리얼 건너뛰기"
+  },
+  "setup_chooseLanguage": {
+    "message": "표시 언어 선택"
+  },
+  "setup_languageFailed": {
+    "message": "언어를 저장하지 못했습니다. 다시 선택해 주세요."
   },
   "setup_open": {
     "message": "설정 가이드 열기"

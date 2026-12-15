@@ -663,6 +663,10 @@
       webProtocols: Object.freeze(["http:", "https:", "chrome-extension:"]),
       topFrameOnly: true,
     }),
+    onboarding: Object.freeze({
+      path: "onboarding/index.html",
+      localQuery: page => `?page=${page}&local=1`,
+    }),
   });
 
   // AI 服务表单使用的官方入口。有模型目录的预设单独声明其路径。
