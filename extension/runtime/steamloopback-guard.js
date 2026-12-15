@@ -119,16 +119,11 @@
       }, (response) => {
         const runtimeError = chrome.runtime?.lastError;
         rootMenuRequestPending = false;
-        if (!runtimeError && response?.success === true) {
-          try {
-            window.close();
-          } catch {
-            // Chromium 窗口已经创建，Root Menu 关闭失败不覆盖打开结果。
-          }
-        }
+        if (!runtimeError && response?.success === true) window.close();
       });
-    } catch {
+    } catch (error) {
       rootMenuRequestPending = false;
+      throw error;
     }
   }
 

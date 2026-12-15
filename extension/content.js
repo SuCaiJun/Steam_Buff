@@ -26,7 +26,7 @@
   const { cleanAuth } = authSession;
 
   const RUN_MARK = "steamBuffContentStarted";
-  const RUN_VERSION = "steam-buff-runtime-v86";
+  const RUN_VERSION = "steam-buff-runtime-v87";
   const RUN_PENDING = `${RUN_VERSION}:pending`;
   const EXCLUDED_STEAM_CLEANUP_SCRIPT = "steam/runtime/cleanup-stale.js";
   const SETTINGS_RAIL_LOAD_MARK = "__steamBuffSettingsRailChunk";
@@ -60,13 +60,18 @@
     return globalThis.STPageContext?.isSteamCleanupTarget?.() === true;
   }
 
-  function cleanupExcludedSteamRuntime() {
+  async function cleanupExcludedSteamRuntime() {
     if (!shouldCleanupExcludedSteamRuntime()) {
       return;
     }
     try {
-      globalThis.STInject?.inject?.([EXCLUDED_STEAM_CLEANUP_SCRIPT]).catch(() => {});
-    } catch {
+      await globalThis.STInject.inject([EXCLUDED_STEAM_CLEANUP_SCRIPT]);
+    } catch (error) {
+      // 排除页不能再注入界面，失败状态留给当前运行时诊断
+      return globalThis.STErrorBoundary.capture(error, {
+        domain: "extension", feature: "content", event: "excluded-steam-cleanup-failed",
+        phase: "cleanup", message: "已排除的 Steam 窗口未能清理旧运行时",
+      });
     }
   }
 
@@ -137,7 +142,6 @@
   const API_FREE_NAME_REFERENCE = `${CFG.steamBuff("/names/resolve")}?sources=community`;
   const AI_SERVICE = "steam-buff.ai";
   const NEWS_AI_MODE = "steam-news-popup";
-  const NEWS_TEXT_MAX = 20000;
   const NEWS_AI_CHUNK_CHARS = 1600;
   const NEWS_AI_HARD_CHUNK_CHARS = 1800;
   const NEWS_AI_TIMEOUT_MS = 120_000;
@@ -237,6 +241,7 @@
     hover: true,
   });
   let settingsCache = null;
+  let settingsRead = 0;
   let steamSettingsSnapshot = null;
   let watchSettings = false;
   let watchNames = false;
@@ -256,10 +261,7 @@
   let steamRuntimeLastInjectFailurePhase = "";
 
   function log(entry) {
-    try {
-      globalThis.STLogger?.append?.(entry);
-    } catch {
-    }
+    globalThis.STLogger?.append?.(entry);
   }
 
   function pageMeta(extra = {}) {
@@ -378,11 +380,8 @@
     if (ctx.domain === "steam") {
       return true;
     }
-    try {
-      if (MATCH?.isSteamLoopbackHost?.(location.hostname) === true) {
-        return true;
-      }
-    } catch {
+    if (MATCH?.isSteamLoopbackHost?.(location.hostname) === true) {
+      return true;
     }
     const currentTitle = String(document.title || "");
     return currentTitle === "Steam" ||
@@ -512,24 +511,19 @@
       });
   }
 
-  function activateLightRuntime(domain, meta = {}) {
-    try {
-      const actions = globalThis.STPageContext?.getUserActions?.() || [];
-      globalThis.STPageContext?.setUserActions?.([...actions, "settings-open"]);
-      const rt = globalThis.STRuntime?.get?.({ id: "steam-buff-page-runtime" });
-      rt?.registerAdapter?.({
-        id: domain,
-        domain,
-        publicApi: domain === "settings" ? "window.STSettings" : "window.STStore",
-        registry: "extension/content.js",
-        loadStrategy: "content-script-light-boot",
-        meta: {
-          entry: "extension/content.js",
-          ...meta,
-        },
-      });
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "activate-light-runtime-failed", message: "扩展后台或桥接处理失败", level: "warn", phase: "activateLightRuntime" });
+  function activateLightRuntime(domain, meta) {
+    const rt = globalThis.STRuntime.get({ id: "steam-buff-page-runtime" });
+    rt.registerAdapter({
+      id: domain,
+      domain,
+      publicApi: domain === "settings" ? "window.STSettings" : "window.STStore",
+      registry: "extension/content.js",
+      loadStrategy: meta.loadStrategy,
+      meta: { entry: "extension/content.js", ...meta },
+    });
+    if (domain === "settings") {
+      const page = globalThis.STPageContext;
+      page.setUserActions([...page.getUserActions(), "settings-open"]);
     }
   }
 
@@ -547,11 +541,11 @@
     try {
       await injectContentBundle(CONTENT_BUNDLES.settingsRail);
       globalThis.STAIChatLauncher.watchWeb(globalThis.STRuntime.get({ id: "steam-buff-page-runtime" }));
-      globalThis[SETTINGS_RAIL_LOAD_MARK] = "ready";
       activateLightRuntime("settings", {
         reason,
         loadStrategy: "content-script-floating-rail",
       });
+      globalThis[SETTINGS_RAIL_LOAD_MARK] = "ready";
       return true;
     } catch (error) {
       globalThis[SETTINGS_RAIL_LOAD_MARK] = "";
@@ -573,9 +567,8 @@
       return;
     }
     watchPageLog();
-    loadSettingsRail("light-boot").catch(() => {});
-    activateLightRuntime("settings", {
-      loadStrategy: "content-script-light-boot",
+    void loadSettingsRail("light-boot").catch(error => {
+      showLoadFailure(error, globalThis.STI18n.text("settings.center.openFailed", "无法打开设置中心。"), "SETTINGS_RAIL_LOAD_FAILED");
     });
     const domain = globalThis.STPageContext?.snapshot?.().domain;
     if (domain === "store") {
@@ -616,10 +609,14 @@
   }
 
   function showStoreLoadFailure(error) {
-    const code = error?.code || "STORE_RUNTIME_START_FAILED";
     const title = globalThis.STI18n.text("store.runtime.startFailed", "Steam Buff 商店功能加载失败");
-    if (!storeLoadState.notice) {
-      const notice = document.createElement("details");
+    storeLoadState.notice = showLoadFailure(error, title, "STORE_RUNTIME_START_FAILED", storeLoadState.notice);
+  }
+
+  function showLoadFailure(error, title, failureCode, notice) {
+    const code = error?.code || failureCode;
+    if (!notice) {
+      notice = document.createElement("details");
       const summary = document.createElement("summary");
       const message = document.createElement("p");
       summary.textContent = title;
@@ -628,14 +625,12 @@
       notice.open = true;
       notice.append(summary, message);
       document.body.prepend(notice);
-      storeLoadState.notice = notice;
     }
-    storeLoadState.notice.dataset.code = code;
+    notice.dataset.code = code;
     const detail = globalThis.STLoggerSchema.redactText(error?.message ?? error);
     const text = `${detail} (${code})`;
-    if (storeLoadState.notice.lastElementChild.textContent !== text) {
-      storeLoadState.notice.lastElementChild.textContent = text;
-    }
+    if (notice.lastElementChild.textContent !== text) notice.lastElementChild.textContent = text;
+    return notice;
   }
 
   function clearStoreLoadFailure(code) {
@@ -704,10 +699,8 @@
 
   function decodeSteamSetting(id, value) {
     const def = STEAM_SETTING_DEFAULTS[id];
-    if (typeof def === "string") {
-      return typeof value === "string" && value ? value : def;
-    }
-    return typeof value === "boolean" ? value : def;
+    if (id === NAME_MODE_ID) return CFG.libraryNameMode.read(value, def);
+    return CFG.settingSwitch(id, value, def);
   }
 
   function customNamesAllowedFrom(membership) {
@@ -728,21 +721,15 @@
       return globalThis.STSettingsBus.rawGet(keys, {
         owner: "extension:content",
         reason: "content-read",
+        strict: true,
       });
     }
-    return new Promise((resolve) => {
-      try {
-        chrome.storage.local.get(keys, (rt) => {
-          if (chrome.runtime.lastError) {
-            resolve({});
-            return;
-          }
-          resolve(rt || {});
-        });
-      } catch (error) {
-        globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "storage-get-failed", message: "扩展后台或桥接处理失败", level: "warn", phase: "storageGet" });
-        resolve({});
-      }
+    return new Promise((resolve, reject) => {
+      chrome.storage.local.get(keys, (rt) => {
+        if (chrome.runtime.lastError) reject(chrome.runtime.lastError);
+        else if (!rt || typeof rt !== "object" || Array.isArray(rt)) reject(new TypeError("本地设置读取结果无效"));
+        else resolve(rt);
+      });
     });
   }
 
@@ -791,9 +778,10 @@
       return settingsCache;
     }
 
-    const out = { ...STEAM_SETTING_DEFAULTS };
+    const read = ++settingsRead;
+    let out = { ...STEAM_SETTING_DEFAULTS };
     if (globalThis.STSettingsBus?.loadSettingsSnapshot) {
-      settingsCache = await globalThis.STSettingsBus.loadSettingsSnapshot({
+      out = await globalThis.STSettingsBus.loadSettingsSnapshot({
         owner: "extension:content",
         ids: STEAM_SETTING_IDS,
         defaults: out,
@@ -802,13 +790,13 @@
         ttlMs: 30_000,
         reason: "content-settings-load",
       });
-      return settingsCache;
+    } else {
+      const rt = await storageGet(STEAM_SETTING_IDS.map(settingKey));
+      for (const id of STEAM_SETTING_IDS) {
+        out[id] = decodeSteamSetting(id, rt[settingKey(id)]);
+      }
     }
-    const rt = await storageGet(STEAM_SETTING_IDS.map(settingKey));
-    for (const id of STEAM_SETTING_IDS) {
-      out[id] = decodeSteamSetting(id, rt[settingKey(id)]);
-    }
-    settingsCache = out;
+    if (read === settingsRead) settingsCache = out;
     return out;
   }
 
@@ -842,9 +830,9 @@
       settingKey("translate"), ...transIds.map(transKey), aiKey("enabled"), aiKey("aiConcurrency"), transKey("aiConcurrency"),
     ]);
     const out = {
-      enabled: rt[settingKey("translate")] === true,
+      enabled: CFG.settingSwitch("translate", rt[settingKey("translate")], false),
       ai: {
-        enabled: rt[aiKey("enabled")] === true,
+        enabled: CFG.settingSwitch(aiKey("enabled"), rt[aiKey("enabled")], false),
         aiConcurrency: aiConcurrency(rt[aiKey("aiConcurrency")] ?? rt[transKey("aiConcurrency")]),
       },
     };
@@ -853,7 +841,7 @@
       const def = TRANSLATE_DEFAULTS[id];
       const value = rt[transKey(id)];
       if (typeof def === "boolean") {
-        out[id] = typeof value === "boolean" ? value : def;
+        out[id] = CFG.settingSwitch(transKey(id), value, def);
       } else if (typeof def === "number") {
         const num = Number(value);
         out[id] = Number.isFinite(num) ? num : def;
@@ -1044,6 +1032,7 @@
       if (soft > 80) {
         cut = start + soft + 1;
       }
+      if (/[\uD800-\uDBFF]/.test(rest[cut - 1])) cut--;
       out.push(rest.slice(0, cut));
       rest = rest.slice(cut);
     }
@@ -1131,8 +1120,15 @@
     const resolved = globalThis.STTranslateText.serviceFor?.(globalThis.translate, rtConf, service) || service;
     const isAi = resolved === AI_SERVICE;
     if (Array.isArray(text)) {
-      if (isAi) {
+      if (isAi && text.every(item => item.length <= NEWS_AI_HARD_CHUNK_CHARS)) {
         return translateNewsAiTexts(rtConf, text, options);
+      }
+      if (!isAi && text.length > 1) {
+        const texts = await globalThis.STTranslateText.translateBatch(globalThis.translate, resolved, text, "auto", to);
+        return {
+          text: texts.join("\n"), texts,
+          meta: { service: resolved, textCount: texts.length, chunkCount: 1 },
+        };
       }
       const translatedItems = [];
       const metas = [];
@@ -1153,9 +1149,13 @@
         },
       };
     }
-    const chunks = isAi ? newsTextChunks(text) : [text];
+    const chunks = newsTextChunks(text);
     const translated = [];
     for (const chunk of chunks) {
+      if (!chunk.trim()) {
+        translated.push(chunk);
+        continue;
+      }
       const result = await globalThis.STTranslateText.translateText(globalThis.translate, rtConf, chunk, {
         from: "auto",
         to,
@@ -1163,7 +1163,8 @@
         ...(isAi ? { mode: NEWS_AI_MODE, meta: options.meta || {} } : {}),
         ...(isAi ? { timeoutMs: NEWS_AI_TIMEOUT_MS, displayLocale: options.meta?.displayLocale } : {}),
       });
-      translated.push(String(result || ""));
+      if (typeof result !== "string" || !result.trim()) throw new Error("新闻翻译分块结果为空");
+      translated.push(result);
     }
     return {
       text: translated.join(""),
@@ -1186,10 +1187,6 @@
     const text = texts.join("\n");
     if (!texts.length || !texts.some(Boolean)) {
       postNews(NEWS_TRANSLATE_TEXT_RES, { rid, ok: false, error: "没有可翻译内容" });
-      return;
-    }
-    if (text.length > NEWS_TEXT_MAX) {
-      postNews(NEWS_TRANSLATE_TEXT_RES, { rid, ok: false, error: "新闻文本过长，请缩短后重试" });
       return;
     }
 
@@ -1719,6 +1716,10 @@
       }, { timeoutMs: 7000, expectSuccess: true });
       postName({ type: "recover-backend-result", rid: data.rid, ok: true, data: result });
     } catch (error) {
+      globalThis.STLoggerFactory.reportError(error, {
+        domain: "extension", feature: NAME_ID, event: "name-backend-recovery-request-failed",
+        message: "名称后台恢复请求失败", requestId: safeRid(data.rid),
+      });
       postName({ type: "recover-backend-result", rid: data.rid, ok: false, error: error.message });
     }
   }
@@ -2180,8 +2181,9 @@
     };
   }
 
-  async function showSignedInNames() {
+  async function showSignedInNames(access) {
     const state = await readNameState();
+    if (root().getAttribute(USER_NAMES_ACCESS_ATTR) !== access) return null;
     writeUserNamesDataset(state.snapshot);
     writeUserNamesHold(state.snapshot);
     return state;
@@ -2233,8 +2235,7 @@
     throw error;
   }
 
-  async function stopForOwner(ownerId, diagnostics, reason) {
-    const state = await showSignedInNames();
+  function stopForOwner(ownerId, current, diagnostics, reason) {
     log({
       level: "warn",
       domain: "extension",
@@ -2245,7 +2246,7 @@
       requestId: diagnostics?.requestId || "",
       meta: {
         ownerId: String(ownerId || ""),
-        currentUserId: state.ownerId,
+        currentUserId: current.ownerId,
         reason: String(reason || ""),
       },
     });
@@ -2255,7 +2256,7 @@
   async function syncUserNamesSnapshot(options = {}) {
     const access = root().getAttribute(USER_NAMES_ACCESS_ATTR);
     if (userNamesSyncTask?.access === access) return userNamesSyncTask.promise;
-    const task = { access, promise: pullUserNamesSnapshot(options) };
+    const task = { access, promise: pullUserNamesSnapshot({ ...options, access }) };
     userNamesSyncTask = task;
     try { return await task.promise; }
     finally { if (userNamesSyncTask === task) userNamesSyncTask = null; }
@@ -2263,6 +2264,8 @@
 
   async function pullUserNamesSnapshot(options) {
     const settings = options.settings || steamSettingsFrom(await loadSettings(), await loadMembership());
+    const { access } = options;
+    if (root().getAttribute(USER_NAMES_ACCESS_ATTR) !== access) return { skipped: true, reason: "access-changed" };
     if (!independentModeOn(settings)) {
       writeUserNamesDataset({ items: {} });
       writeUserNamesHold(null);
@@ -2272,35 +2275,26 @@
       operationId: options.operationId || "",
       requestId: options.requestId || "",
     };
-    let ownerId = "";
+    const state = await showSignedInNames(access);
+    if (!state) return { skipped: true, reason: "access-changed" };
+    const { ownerId, snapshot: local } = state;
+    if (!ownerId) return { skipped: true, reason: "signed-out" };
+    if (local.syncHold) return local;
     try {
-      const state = await readNameState();
-      ownerId = state.ownerId;
-      if (!ownerId) {
-        writeUserNamesDataset({ items: {} });
-        writeUserNamesHold(null);
-        return { skipped: true, reason: "signed-out" };
-      }
-      const local = state.snapshot;
-      writeUserNamesDataset(local);
-      writeUserNamesHold(local);
-      if (local.syncHold) return local;
       const saved = await commitNameSnapshot(ownerId, { op: "pull" }, diagnostics, {
         boundAuth: state.auth,
+        accessRevision: access,
         timeoutMs: 50_000,
       });
-      if (!saved) {
-        return stopForOwner(ownerId, diagnostics, options.reason || "");
-      }
+      if (!saved) throw ownerChangedError();
       return saved;
     } catch (error) {
-      if (error?.code === "owner-changed") {
-        return stopForOwner(ownerId, diagnostics, options.reason || "");
-      }
-      // 失败时回读本地快照，保留已保存的名称及同步状态。
-      const current = await showSignedInNames();
-      if (!userNamesStore.sameUser(current.ownerId, ownerId)) {
-        return stopForOwner(ownerId, diagnostics, options.reason || "");
+      // 仅在原会话和名称模式仍有效时回读本地快照，保留已保存的名称及同步状态
+      if (root().getAttribute(USER_NAMES_ACCESS_ATTR) !== access) return { skipped: true, reason: "access-changed" };
+      const current = await showSignedInNames(access);
+      if (!current) return { skipped: true, reason: "access-changed" };
+      if (error?.code === "owner-changed" || !userNamesStore.sameUser(current.ownerId, ownerId)) {
+        return stopForOwner(ownerId, current, diagnostics, options.reason || "");
       }
       log({
         level: "warn",
@@ -2825,7 +2819,16 @@
     }
   }
 
+  let steamSettingsWrite;
   async function writeSteamSettings(options = {}) {
+    // 新读取接管未开始的名称同步。首次注入若被设置事件抢先，须等最新快照写完
+    const update = { syncNames: options.syncUserNames !== false || steamSettingsWrite?.syncNames === true };
+    steamSettingsWrite = update;
+    update.task = publishSteamSettings(update, options).finally(() => { update.syncNames = false; });
+    return update.task;
+  }
+
+  async function publishSteamSettings(update, options) {
     const el = root();
     if (!el) {
       return;
@@ -2835,19 +2838,24 @@
     const onPhase = typeof options.onPhase === "function" ? options.onPhase : () => {};
     const prev = readSteamSettingsSnapshot();
     onPhase("settings-load");
-    const [loaded, membership] = await Promise.all([
-      loadSettings(),
-      loadMembership(),
-    ]);
+    let loaded, membership;
+    try {
+      [loaded, membership] = await Promise.all([loadSettings(), loadMembership()]);
+    } catch (error) {
+      // 被替代的旧读取已经不再决定启动结果，沿用新任务的成功或失败回执
+      if (update !== steamSettingsWrite) return steamSettingsWrite.task;
+      throw error;
+    }
+    if (update !== steamSettingsWrite) return steamSettingsWrite.task;
     const settings = steamSettingsFrom(loaded, membership);
 
-    try {
-      el.dataset[SETTINGS_ATTR] = JSON.stringify(settings);
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "write-steam-settings-failed", message: "写入客户端设置失败", level: "error", phase: "writeSteamSettings" });
-      el.dataset[SETTINGS_ATTR] = "{}";
-    }
+    // 写入失败时由安装或设置订阅入口报告，保留客户端上一份已确认设置
+    el.dataset[SETTINGS_ATTR] = JSON.stringify(settings);
     steamSettingsSnapshot = settings;
+    // 切换名称模式后原同步与编辑窗口失去归属，迟到的本地或云端读取不能再把独立名称写回
+    if (prev && prev[NAME_MODE_ID] !== settings[NAME_MODE_ID]) {
+      el.setAttribute(USER_NAMES_ACCESS_ATTR, crypto.randomUUID());
+    }
     if (options.notifyDisabled !== false && prev) {
       const disabled = disabledSteamFeatureIds(prev, settings);
       const enabled = enabledSteamFeatureIds(prev, settings);
@@ -2858,7 +2866,9 @@
     }
     onPhase("locale-load");
     await writeUiLocale();
-    if (options.syncUserNames !== false) {
+    if (update !== steamSettingsWrite) return steamSettingsWrite.task;
+    if (update.syncNames) {
+      update.syncNames = false;
       onPhase("user-names-sync");
       await syncUserNamesSnapshot({
         settings,
@@ -2897,6 +2907,7 @@
           const membershipHit = keys.includes(MEMBERSHIP_KEY);
           const hit = STEAM_SETTING_IDS.some(id => keys.includes(settingKey(id)));
           if (hit || membershipHit) {
+            settingsRead += 1;
             settingsCache = null;
             if (globalThis.STPageContext?.snapshot?.().domain === "steam") {
               writeSteamSettings({ syncUserNames: steamSettingsNeedNameSync(keys) }).catch((error) => {
@@ -2929,6 +2940,7 @@
         const membershipHit = Object.hasOwn(changes || {}, MEMBERSHIP_KEY);
         const hit = STEAM_SETTING_IDS.some(id => Object.hasOwn(changes, settingKey(id)));
         if (hit || membershipHit) {
+          settingsRead += 1;
           settingsCache = null;
           if (globalThis.STPageContext?.snapshot?.().domain === "steam") {
             writeSteamSettings({ syncUserNames: steamSettingsNeedNameSync(Object.keys(changes)) }).catch((error) => {
@@ -3214,7 +3226,7 @@
       // 被排除页面也标记为已处理，避免后台补注入反复命中 Steam CEF 菜单页
       globalThis[RUN_MARK] = RUN_VERSION;
       runLightBoot();
-      cleanupExcludedSteamRuntime();
+      void cleanupExcludedSteamRuntime();
       return;
     }
 

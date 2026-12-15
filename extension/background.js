@@ -311,6 +311,7 @@
       "store/features/data-display/panel.js",
       "store/features/reminders/app-card-badge-scanner.js",
       "store/features/price/regional-price-popover.js",
+      "shared/dialog-lifecycle.js",
       "store/features/price/price-history.js",
       "store/features/price/steampy-deals.js",
       "store/features/reminders/audio-check.js",
@@ -425,6 +426,7 @@
     "settings/storage.js": ["settings/catalog.js", "settings/membership.js", "shared/auth-session.js", "shared/logger-factory.js", "shared/i18n.js", "shared/settings-bus.js"],
     "shared/ui/search-combo.js": ["shared/utils/html.js"],
     "store/api/request.js": ["store/runtime/cache.js", "shared/config.js", "shared/runtime/message-bus.js", "shared/logger-factory.js"],
+    "store/features/price/price-history.js": ["shared/dialog-lifecycle.js", "shared/auth-client.js", "settings/storage.js"],
     "store/features/player-stats/feature.js": ["shared/utils/player-stats.js", "shared/utils/player-stats-ui.js"],
     "store/features/game-links/feature.js": ["shared/game-links.js", "shared/utils/game-links-ui.js", "extension/runtime/qrcode.js", "store/runtime/styles.js"],
     "extension/runtime/qrcode.js": ["vendor/qrcode-generator/qrcode-generator.js"],
@@ -440,7 +442,7 @@
     "store/main.js": ["store/features/features.js"],
   });
   const CONTENT_MARK = "steamBuffContentStarted";
-  const CONTENT_MARK_VERSION = "steam-buff-runtime-v86";
+  const CONTENT_MARK_VERSION = "steam-buff-runtime-v87";
   const RUNTIME_READY_ATTR = "steamBuffRuntimeReady";
   const RUNTIME_READY_OPERATION_ATTR = "steamBuffRuntimeReadyOperationId";
   const STEAM_RUNTIME_READY_WAIT_MS = 6000;
@@ -527,6 +529,7 @@
   const AI_CACHE = "ai/cache.js";
   const TRANS_AI_PROMPTS = "translate/ai-prompts.js";
   const TRANS_AI = "translate/ai-adapter.js";
+  const TRANS_MICROSOFT = "translate/microsoft.js";
   const TRANS_RUNNER = "translate/runner.js";
   const TRANSLATE_AI_SERVICE = "steam-buff.ai";
   const TRANSLATE_MODES = Object.freeze({
@@ -1305,9 +1308,10 @@
         responseFacts.readDurationMs = Date.now() - readStartedAt;
         return { response, data };
       }, request.signal);
-      backgroundLogger("store-fetch").debug("proxy-response-details", "后台代理请求诊断正文", {
+      backgroundLogger("store-fetch").debug("proxy-response-details", "后台代理请求摘要", {
         operationId: request.operationId, requestId: request.requestId,
-        debugData: () => ({ request: { url: url.toString(), method, headers: init.headers, body }, response: { status: response.status, headers: cleanResponseHeaders(response.headers), body: data } }),
+        request: globalThis.STLoggerSchema.requestFacts({ method, url: url.toString(), body, endpointKey: request.endpointKey || "store-fetch" }),
+        response: responseFacts,
       });
       phase = "http";
       const diagnostics = globalThis.STLoggerSchema.normalizeResponse(responseFacts, { urlPolicy: CFG.diagnosticUrlPolicy(response.url) });
@@ -1540,8 +1544,9 @@
         }
         diagnostics.bodyLength = data.length;
         diagnostics.readDurationMs = Date.now() - readStartedAt;
-        backgroundLogger("api-request").debug("api-response-details", "API 请求诊断正文", {
-          debugData: () => ({ request: { url, method: init.method, headers: init.headers, body: init.body }, response: { status: response.status, body: data } }),
+        backgroundLogger("api-request").debug("api-response-details", "API 请求摘要", {
+          request: globalThis.STLoggerSchema.requestFacts({ url, method: init.method, body: init.body, timeoutMs, endpointKey: "api-request" }),
+          response: diagnostics,
         });
         check();
         return consume({ response, data, diagnostics }, check);
@@ -1675,14 +1680,14 @@
     }
   }
 
-  function parseJson(text) {
-    if (!text) {
-      return null;
-    }
-    try {
-      return JSON.parse(text);
-    } catch {
-      return null;
+  // 响应片段可能包含用户正文，业务层只带出接口提示，原始异常保留在本机调用链
+  function parseJson(text, message, code) {
+    try { return JSON.parse(text); }
+    catch (cause) {
+      if (cause.name !== "SyntaxError") throw cause;
+      const error = new TypeError(message, { cause: globalThis.STLoggerSchema.markJsonError(cause) });
+      if (code) error.code = code;
+      throw error;
     }
   }
 
@@ -2654,12 +2659,7 @@
           throw error;
         }
         phase = "parse";
-        let data;
-        try { data = parseJson(text); }
-        catch (error) {
-          if (error.name === "SyntaxError") error.code = "AI_RESPONSE_INVALID";
-          throw error;
-        }
+        const data = parseJson(text, "AI 响应格式异常", "AI_RESPONSE_INVALID");
         check();
         phase = "validate";
         const content = globalThis.STAI.chatText(data);
@@ -2821,7 +2821,7 @@
         if (!response.ok) {
           throw Object.assign(new Error(`HTTP ${response.status}`), { code: "AI_MODELS_HTTP_FAILED", status: response.status, phase: "http" });
         }
-        const data = parseJson(await response.text());
+        const data = parseJson(await response.text(), "模型列表响应格式异常");
         check();
         return data;
       };
@@ -2906,7 +2906,7 @@
           ...(url
             ? {
                 request: globalThis.STLoggerSchema.requestFacts({
-                  ...(listModels ? { accept: "application/json" } : next),
+                  ...(!listModels && { body: next.body }),
                   url: listModels ? url.origin : url.href,
                   method: listModels ? "GET" : "POST",
                   timeoutMs,
@@ -2947,12 +2947,7 @@
       .trim();
     if (!dataText) return { done: false, text: "" };
     if (dataText === "[DONE]") return { done: true, text: "" };
-    let data;
-    try { data = parseJson(dataText); }
-    catch (error) {
-      if (error.name === "SyntaxError") error.code = "AI_STREAM_EVENT_INVALID";
-      throw error;
-    }
+    const data = parseJson(dataText, "AI 流式响应格式异常", "AI_STREAM_EVENT_INVALID");
     if (!data) {
       const error = new Error("AI 流式响应格式异常");
       error.code = "AI_STREAM_EVENT_INVALID";
@@ -3673,8 +3668,8 @@
         target,
         world: "ISOLATED",
         files: state.lib === true
-          ? [TRANS_VENDOR_WRAPPER, SHARED_CONFIG, OBSERVER_UTILS, MESSAGE_BUS, AI_CONFIG, AI_CACHE, TRANS_AI_PROMPTS, TRANS_AI, TRANS_RUNNER]
-          : [SHARED_CONFIG, OBSERVER_UTILS, MESSAGE_BUS, AI_CONFIG, AI_CACHE, TRANS_AI_PROMPTS, TRANS_AI, TRANS_RUNNER],
+          ? [TRANS_VENDOR_WRAPPER, SHARED_CONFIG, OBSERVER_UTILS, MESSAGE_BUS, AI_CONFIG, AI_CACHE, TRANS_AI_PROMPTS, TRANS_AI, TRANS_MICROSOFT, TRANS_RUNNER]
+          : [SHARED_CONFIG, OBSERVER_UTILS, MESSAGE_BUS, AI_CONFIG, AI_CACHE, TRANS_AI_PROMPTS, TRANS_AI, TRANS_MICROSOFT, TRANS_RUNNER],
       });
       await execScript({
         target,
@@ -4006,7 +4001,7 @@
     }
     try {
       const storage = globalThis.STSettings.storage;
-      const [features, translate] = await Promise.all([storage.getAll(), storage.getTranslate()]);
+      const [features, translate] = await Promise.all([storage.getAll({ strict: true }), storage.getTranslate()]);
       if (translate.aiTarget === "display")
         translate.to = globalThis.STI18n.translationLanguage(await storage.getUiLocale({ strict: true }));
       const settings = { features, translate };
@@ -4447,15 +4442,7 @@
       : CFG.vendors.steamStore.appDetails(appId);
     const { response, data } = await fetchDiagnosticText(url, { credentials: "omit", redirect: "error" }, STORE_FETCH_TIMEOUT_MS, signal);
     if (!response.ok) throw Object.assign(new Error("Steam 游戏资料查询失败"), { status: response.status });
-    let game;
-    try { game = JSON.parse(data)?.[appId]; }
-    catch (error) {
-      if (error.name === "SyntaxError") {
-        globalThis.STLoggerSchema.markJsonError(error);
-        error.code = "AI_TOOL_RESPONSE_INVALID";
-      }
-      throw error;
-    }
+    const game = parseJson(data, "Steam 游戏资料响应异常", "AI_TOOL_RESPONSE_INVALID")?.[appId];
     if (game?.success === false) return { found: false };
     if (game?.success !== true || typeof game.data?.name !== "string")
       throw Object.assign(new TypeError("Steam 游戏资料响应异常"), { code: "AI_TOOL_RESPONSE_INVALID" });
@@ -4482,7 +4469,7 @@
       const url = CFG.vendors.steamStore.appDetailsForCountry(ids.join(","), country);
       const { response, data } = await fetchDiagnosticText(url, { credentials: "omit", redirect: "error" }, STORE_FETCH_TIMEOUT_MS, signal);
       if (!response.ok) return { status: "STEAM_HTTP_" + response.status, prices: {} };
-      const results = parseJson(data);
+      const results = parseJson(data, "Steam 愿望单价格响应异常", "AI_TOOL_RESPONSE_INVALID");
       if (!results || ids.some(id => typeof results[id]?.success !== "boolean"))
         throw Object.assign(new Error("Steam 愿望单价格响应异常"), { code: "AI_TOOL_RESPONSE_INVALID" });
       const prices = {};

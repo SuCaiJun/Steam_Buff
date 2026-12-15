@@ -88,15 +88,7 @@
     if (!raw) {
       return "";
     }
-    const tries = [raw];
-    try {
-      const decoded = decodeURIComponent(raw);
-      if (decoded && decoded !== raw) {
-        tries.push(decoded);
-      }
-    } catch {
-    }
-    for (const item of tries) {
+    function matchRoute(item) {
       const text = item.replace(/\\/g, "/");
       const appMatch = text.match(/\/library\/app\/(\d+)(?=$|[/?#&:,\s"'<>)])/i);
       if (appMatch) {
@@ -106,8 +98,11 @@
       if (match) {
         return `/library/${match[1].toLowerCase()}`;
       }
+      return "";
     }
-    return "";
+    const plain = matchRoute(raw);
+    if (plain || !raw.includes("%")) return plain;
+    return matchRoute(decodeURIComponent(raw));
   }
 
   function browserManager() {
@@ -174,6 +169,56 @@
   }
 
   // appStore 只在客户端主上下文存在，库排序和自定义名都依赖这里的 AppOverview 数据。
+  /** 查找 Steam 实例继承某方法的最近原型，宿主尚未提供时返回 null */
+  function prototypeOwner(obj, name) {
+    if (!obj) return null;
+    for (let current = Object.getPrototypeOf(obj); current; current = Object.getPrototypeOf(current)) {
+      if (Object.hasOwn(current, name)) return current;
+    }
+    return null;
+  }
+
+  /** 同一原生方法只挂接一次，方法未就绪返回 false，实际写入错误交给功能边界 */
+  function patchMethod(records, obj, name, flag, wrap) {
+    // 部分原生方法通过只读 getter 绑定到实例，不能覆盖该原型，搜索仍由真实筛选器的匹配方法处理
+    const descriptor = obj && Object.getOwnPropertyDescriptor(obj, name);
+    if (descriptor?.get && !descriptor.set) return false;
+    const original = obj?.[name];
+    if (typeof original !== "function") return false;
+    if (original[flag]) return true;
+    const wrapped = wrap(original);
+    Object.defineProperty(wrapped, flag, { value: true });
+    wrapped.toString = () => original.toString();
+    const inherited = !Object.hasOwn(obj, name);
+    obj[name] = wrapped;
+    records.push({ obj, name, fn: wrapped, orig: original, inherited });
+    if (obj[name] !== wrapped) throw new Error("Steam 方法挂接未生效 " + name);
+    return true;
+  }
+
+  /** 按挂接逆序释放，仅还原仍由本功能持有的原生属性。失败记录留在原数组，逐项处理完再上报 */
+  function restorePatches(records) {
+    const failures = [];
+    for (let i = records.length - 1; i >= 0; i--) {
+      const item = records[i];
+      try {
+        const { obj, name, fn } = item;
+        if (item.descriptor) {
+          if (Object.getOwnPropertyDescriptor(obj, name)?.get === fn)
+            Object.defineProperty(obj, name, item.descriptor);
+        } else if (obj[name] === fn) {
+          if (item.inherited) delete obj[name];
+          else obj[name] = item.orig;
+          if (obj[name] === fn) throw new Error("Steam 方法未恢复 " + name);
+        }
+        records.splice(i, 1);
+      } catch (error) {
+        failures.push(new Error("无法恢复 Steam 属性 " + item.name, { cause: error }));
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, "Steam 原生属性还原失败 " + failures.length);
+  }
+
   function apps() {
     const store = window.appStore;
     if (!store?.m_mapApps || typeof store.m_mapApps.values !== "function") {
@@ -184,15 +229,21 @@
 
   // 内容脚本把开关写到 dataset，主上下文脚本只能通过这个快照读取设置。
   function settings() {
-    const raw = document.documentElement?.dataset?.steamBuffSettings || "{}";
+    let next;
     try {
-      const next = JSON.parse(raw) || {};
-      window.STPageContext?.setSettingsSnapshot?.(next);
-      return next;
-    } catch {
-      window.STPageContext?.setSettingsSnapshot?.({});
-      return {};
+      next = JSON.parse(document.documentElement.dataset.steamBuffSettings);
+    } catch (error) {
+      throw window.STLoggerSchema.markJsonError(error);
     }
+    if (!next || typeof next !== "object" || Array.isArray(next)) throw new TypeError("Steam 设置快照无效");
+    // steamSettingsFrom 只传开关、布尔权益与库名称模式，校验通过后才能替换当前快照
+    const mode = window.STConfig.libraryNameMode;
+    for (const id of Object.keys(next)) {
+      if (id === mode.key) mode.read(next[id]);
+      else window.STConfig.settingSwitch(id, next[id]);
+    }
+    window.STPageContext?.setSettingsSnapshot?.(next);
+    return next;
   }
 
   function settingOn(id) {
@@ -453,6 +504,7 @@
     targets,
     contexts,
     apps,
+    prototypeOwner, patchMethod, restorePatches,
     libraryRow,
     libraryRowItem,
     achievementAppId,

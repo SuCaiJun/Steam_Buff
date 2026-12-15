@@ -51,7 +51,8 @@
         entries: {},
         loading: {},
         loaded: new Set(),
-        starting: new Set(),
+        starting: new Map(),
+        failed: new Map(),
         started: new Set(),
       };
     }
@@ -100,7 +101,7 @@
     }
 
     contextSnapshot() {
-      const settingsSnapshot = this.api.ctx?.settings?.() || {};
+      const settingsSnapshot = this.api.ctx.settings();
       const targets = this.api.ctx?.targets?.() || [];
       return {
         contexts: this.api.ctx?.contexts?.() || [],
@@ -254,7 +255,8 @@
           started += 1;
         }
       }
-      for (const key of Array.from(this.state.starting)) {
+      for (const key of this.state.failed.keys()) if (key.startsWith(prefix)) this.state.failed.delete(key);
+      for (const key of this.state.starting.keys()) {
         if (key.startsWith(prefix)) {
           this.state.starting.delete(key);
           starting += 1;
@@ -296,36 +298,30 @@
       if (this.state.starting.has(key)) {
         return { id: feature.id, context, entry, status: "waiting", reason: "already-starting", unchanged: true };
       }
-      const gate = this.canStart(feature, context, snapshot);
-      if (!gate.allowed) {
-        runtime?.markFeature?.({
-          domain: "steam",
-          id: feature.id,
-          mode: context,
-          entry,
-          status: "skipped",
-          reason: gate.reason || "context-mismatch",
-          meta: {
-            contexts: snapshot?.contexts || [],
-            targets: snapshot?.targets || [],
-            page: gate.page || "",
-            pageType: gate.pageType || "",
-          },
-        });
-        return { id: feature.id, context, entry, status: "skipped", reason: gate.reason || "context-mismatch" };
-      }
+      const previous = this.state.failed.get(key);
+      if (previous) return { ...previous, unchanged: true };
 
-      // starting/started 防止 5 秒巡检和路由变化重复启动同一个上下文入口。
-      this.state.starting.add(key);
-      runtime?.markFeature?.({
-        domain: "steam",
-        id: feature.id,
-        mode: context,
-        entry,
-        status: "loading",
-      });
+      // 禁用会撤销旧加载，迟到的脚本不能启动或清除新一轮入口
+      const attempt = {};
+      this.state.starting.set(key, attempt);
+      let scope;
+      let failureReason = "start-failed";
       try {
+        const gate = this.canStart(feature, context, snapshot);
+        if (!gate.allowed) {
+          runtime?.markFeature?.({
+            domain: "steam", id: feature.id, mode: context, entry,
+            status: "skipped", reason: gate.reason || "context-mismatch",
+            meta: {
+              contexts: snapshot?.contexts || [], targets: snapshot?.targets || [],
+              page: gate.page || "", pageType: gate.pageType || "",
+            },
+          });
+          return { id: feature.id, context, entry, status: "skipped", reason: gate.reason || "context-mismatch" };
+        }
+        runtime?.markFeature?.({ domain: "steam", id: feature.id, mode: context, entry, status: "loading" });
         await this.loadEntry(feature, entry);
+        if (this.state.starting.get(key) !== attempt) return null;
         const afterLoadGate = this.canStart(feature, context, this.contextSnapshot());
         if (!afterLoadGate.allowed) {
           runtime?.markFeature?.({
@@ -340,37 +336,11 @@
         }
         const start = this.state.entries[feature.id]?.[entry];
         if (typeof start !== "function") {
-          const captured = window.STErrorBoundary?.capture?.(new Error("Steam 客户端功能入口不可调用"), {
-            domain: "steam",
-            feature: feature.id,
-            phase: "feature-mount",
-            event: "feature-start-failed",
-            message: "Steam 客户端功能入口不可调用",
-            userMessage: window.STI18n.text(
-              "steam.runtime.featureUnavailable",
-              "Steam 客户端功能暂时不可用，其他功能已继续加载",
-            ),
-            meta: { context, entry },
-          });
-          if (!captured) {
-            log.error("feature-start-failed", "Steam 客户端功能入口不可调用", {
-              featureId: feature.id,
-              context,
-              entry,
-            });
-          }
-          runtime?.markFeature?.({
-            domain: "steam",
-            id: feature.id,
-            mode: context,
-            entry,
-            status: "failed",
-            reason: "entry-not-callable",
-          });
-          return { id: feature.id, context, entry, status: "failed", reason: "entry-not-callable" };
+          failureReason = "entry-not-callable";
+          throw new TypeError("Steam 客户端功能入口不可调用");
         }
 
-        const scope = this.createResourceScope(feature, context);
+        scope = this.createResourceScope(feature, context);
         const result = start(this.api, feature, context, scope);
         const started = !result || result.started !== false || result.reason === "already-started";
         const reason = started && result?.reason === "already-started" ? "" : (result?.reason || "");
@@ -405,6 +375,11 @@
           result,
         };
       } catch (error) {
+        if (this.state.starting.get(key) !== attempt) return null;
+        // 只停止本入口。显式关闭会清除此记录，巡检不重放已经失败的初始化
+        const failure = { id: feature.id, context, entry, status: "failed", reason: failureReason, error: String(error) };
+        this.state.failed.set(key, failure);
+        if (scope) runtime?.disposeOwner?.(scope.owner);
         const captured = window.STErrorBoundary?.capture?.(error, {
           domain: "steam",
           feature: feature.id,
@@ -431,12 +406,12 @@
           mode: context,
           entry,
           status: "failed",
-          reason: "start-failed",
+          reason: failureReason,
           error,
         });
-        return { id: feature.id, context, entry, status: "failed", reason: "start-failed", error: String(error) };
+        return failure;
       } finally {
-        this.state.starting.delete(key);
+        if (this.state.starting.get(key) === attempt) this.state.starting.delete(key);
       }
     }
 

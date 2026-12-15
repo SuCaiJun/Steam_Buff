@@ -29,11 +29,7 @@
 
 
   function log(level, event, message, meta = {}) {
-    try {
-      const fn = logger?.[level] || logger?.info;
-      fn?.(event, message, meta);
-    } catch {
-    }
+    logger?.[level](event, message, meta);
   }
 
   async function load() {
@@ -131,30 +127,35 @@
     return { load: shouldLoad, ids, restart };
   }
 
-  /** 保留 refresh 入口，具体生命周期只执行注册器中的唯一实现。 */
-  function refreshActiveFeatureSet(reason = "settings", change = {}) {
+  /** 保留每项挂载结果。单项失败由注册器记录，整次刷新异常由最终调用者处理 */
+  async function refreshActiveFeatureSet(reason = "settings", change = {}) {
     const startedAt = Date.now();
     const meta = { reason, path: location.pathname, pageType: globalThis.STPageContext.storePageType() };
     log("info", "settings-refresh-start", "商店页设置快照刷新开始", meta);
-    return api.reg.refresh(reason, change).then(refreshed => {
-      const allowed = api.settings.on("store-enhancements");
-      globalThis.STRuntime?.current?.()?.markFeature?.({
-        domain: "store", id: "store-enhancements",
-        status: allowed ? "started" : "disabled", meta,
+    const refreshed = await api.reg.refresh(reason, change);
+    const failed = refreshed.filter(row => row.status === "failed");
+    const allowed = api.settings.on("store-enhancements");
+    globalThis.STRuntime?.current?.()?.markFeature?.({
+      domain: "store", id: "store-enhancements",
+      status: failed.length ? "failed" : allowed ? "started" : "disabled", meta,
+    });
+    if (failed.length) {
+      api.showLoadFailure({
+        code: "STORE_SETTINGS_REFRESH_FAILED",
+        message: failed.map(row => `${row.id} · ${row.error}`).join("\n"),
       });
+    } else {
+      api.clearLoadFailure("STORE_SETTINGS_REFRESH_FAILED");
       log("info", "settings-refresh-success", "商店页设置快照刷新完成", {
         ...meta, active: allowed, refreshed, durationMs: Date.now() - startedAt,
       });
-      return refreshed;
-    }).catch(error => {
-      logger.error("settings-refresh-failed", "商店页设置快照刷新失败", { ...meta, error });
-      return [];
-    });
+    }
+    return refreshed;
   }
 
   /** 一次读取可能包含后续事件的设置；比较整份快照的实际变化，避免漏掉并发变更。 */
   function applySettingsChange(keys, reason) {
-    refreshQueue = refreshQueue.then(async () => {
+    const apply = async () => {
       if (keys.some(key => key.startsWith(SEARCH_SUGGESTION_PREFIX))) {
         await api.features.searchSuggestions?.refreshOptions();
         if (keys.every(key => key.startsWith(SEARCH_SUGGESTION_PREFIX))) return;
@@ -171,11 +172,13 @@
       for (const id of api.reg.state.dirty) {
         if (current.has(id)) plan.ids.add(id);
       }
-      if (plan.ids.size) await refreshActiveFeatureSet(reason, plan);
-    }).catch(error => {
-      log("error", "settings-refresh-failed", "商店页设置快照刷新失败", {
-        reason, path: location.pathname, error,
-      });
+      if (plan.ids.size) return refreshActiveFeatureSet(reason, plan);
+    };
+    // 后续独立事件仍可排队，本次失败保留在原任务中
+    refreshQueue = refreshQueue.then(apply, apply);
+    refreshQueue.catch(error => {
+      log("error", "settings-refresh-failed", "商店页设置快照刷新失败", { reason, path: location.pathname, error });
+      api.showLoadFailure({ code: "STORE_SETTINGS_REFRESH_FAILED", message: error.message });
     });
   }
 
@@ -214,10 +217,7 @@
       });
     } catch (error) {
       watchingSettings = false;
-      log("warn", "settings-watch-failed", "商店页设置变化监听启动失败", {
-        path: location.pathname,
-        error,
-      });
+      throw error;
     }
   }
 

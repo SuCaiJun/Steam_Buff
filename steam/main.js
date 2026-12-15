@@ -19,7 +19,7 @@
     operationId: runtimeCorrelation.steamBuffRuntimeOperationId || "",
   });
   const runtime = window.STRuntime?.get?.({ id: "steam-buff-page-runtime" });
-  const RUNTIME_VERSION = "steam-buff-runtime-v86";
+  const RUNTIME_VERSION = "steam-buff-runtime-v87";
   const RUNTIME_OPERATION_ATTR = "steamBuffRuntimeOperationId";
   const RUNTIME_READY_ATTR = "steamBuffRuntimeReady";
   const RUNTIME_READY_OPERATION_ATTR = "steamBuffRuntimeReadyOperationId";
@@ -221,7 +221,8 @@
     }
     try {
       api.runtime?.stopSettingsListener?.();
-    } catch {
+    } catch (error) {
+      log.warn("runtime-restart-cleanup-failed", "Steam 客户端设置监听释放失败", { phase: "settings-listener", error });
     }
     clearTimer(api.runtime?.timer, "runtime.timer");
     stopState("steam-achievement-translate");

@@ -53,6 +53,7 @@
   let observer = null;
   let scanPending = false;
   let optionsRead = 0;
+  let starting = null;
 
   /* 授权与接口请求 */
   function storage() {
@@ -82,8 +83,9 @@
 
   async function loadOptions() {
     const read = ++optionsRead;
-    const next = core.normalizeOptions(await storage()?.getSearchSuggestions?.());
-    if (!started || read !== optionsRead || (next.limit === options.limit && next.nativeMode === options.nativeMode)) return false;
+    const next = core.normalizeOptions(await storage().getSearchSuggestions({ strict: true }));
+    if (read !== optionsRead) return null;
+    if (next.limit === options.limit && next.nativeMode === options.nativeMode) return false;
     cache.clear();
     options = next;
     return true;
@@ -608,21 +610,9 @@
     return STEAM_STORE?.app?.(appid) || core.appUrl(appid, STEAM_STORE?.origin || "");
   }
 
-  function refresh() {
-    const ticket = generation;
-    loadOptions().then(() => {
-      if (!started || ticket !== generation) return;
-      scan();
-      for (const input of document.querySelectorAll(INPUT_SEL)) {
-        if (input instanceof HTMLInputElement) {
-          applyNativeResults(input);
-        }
-      }
-    }).catch((error) => {
-      globalThis.STLoggerFactory.reportError(error, { domain: "store", feature: "search", event: "refresh-failed", message: "刷新功能状态失败", level: "error", phase: "refresh" });});
-  }
-
   async function refreshOptions() {
+    // 设置订阅早于首次挂载，启动期间的变更须等首读完成后重新取值
+    if (starting && !await starting) return;
     const limit = options.limit;
     if (!started || !await loadOptions()) return;
     for (const input of document.querySelectorAll(INPUT_SEL)) {
@@ -638,23 +628,30 @@
     }
   }
 
-  function start() {
-    if (!api.settings?.on?.("search-suggestions")) {
-      return false;
-    }
-    if (started) {
-      refresh();
+  async function start() {
+    if (!api.settings.on("search-suggestions")) return false;
+    if (starting) return starting;
+    // 首次读取成功后才绑定输入。失败交给商店注册器，暂停时废弃在途结果
+    const task = loadOptions().then(changed => {
+      if (changed === null) return false;
+      if (!started) {
+        started = true;
+        generation += 1;
+        addStyle();
+        observe();
+      }
+      scan();
       return true;
-    }
-    started = true;
-    generation += 1;
-    addStyle();
-    refresh();
-    observe();
-    return true;
+    }).finally(() => {
+      if (starting === task) starting = null;
+    });
+    starting = task;
+    return task;
   }
 
   function stop() {
+    starting = null;
+    optionsRead += 1;
     if (!started) {
       return false;
     }

@@ -13,7 +13,7 @@
 
   const MIN_TICK_MS = 1000;
   const DEFAULT_TASK_MS = 10000;
-  const SCHEDULER_VERSION = "steam-buff-scheduler-v2";
+  const SCHEDULER_VERSION = "steam-buff-scheduler-v3";
 
   const existing = window.STScheduler;
   if (existing?.version === SCHEDULER_VERSION && typeof existing.register === 'function') {
@@ -25,11 +25,8 @@
 
   let schedulerLogger = null;
   function logScheduler(level, event, message, meta = {}) {
-    try {
-      schedulerLogger = schedulerLogger || window.STLoggerFactory?.createLogger?.("shared", "scheduler");
-      schedulerLogger?.[level]?.(event, message, meta);
-    } catch {
-    }
+    schedulerLogger = schedulerLogger || window.STLoggerFactory?.createLogger?.("shared", "scheduler");
+    schedulerLogger?.[level]?.(event, message, meta);
   }
 
   class Scheduler {
@@ -99,6 +96,8 @@
       const task = this.tasks.get(name);
       if (task) {
         task.status = 'active';
+        task.errorCount = 0;
+        delete task.failurePhase;
         logScheduler("info", "scheduler-task-resumed", "调度任务已恢复", {
           name,
         });
@@ -154,35 +153,24 @@
           continue;
         }
 
-        // 检查执行条件
-        if (task.condition) {
-          const monitor = window.STPerformanceMonitor;
-          const sample = monitor?.beginTask("schedulerCondition", name);
-          try {
-            let allowed;
+        // false 只表示宿主尚未就绪。条件或回调抛错时停止本任务，交给明确的恢复或重新注册
+        const monitor = window.STPerformanceMonitor;
+        let phase = "condition";
+        try {
+          if (task.condition) {
+            const sample = monitor?.beginTask("schedulerCondition", name);
             try {
-              allowed = task.condition();
+              if (!task.condition()) {
+                task.nextRunAt = now + task.intervalMs;
+                continue;
+              }
             } finally {
               monitor?.endTask(sample);
             }
-            if (!allowed) {
-              task.nextRunAt = now + task.intervalMs;
-              continue;
-            }
-          } catch (err) {
-            logScheduler("error", "scheduler-condition-failed", "调度任务条件检查失败", {
-              name,
-              error: err,
-            });
-            task.nextRunAt = now + task.intervalMs;
-            continue;
           }
-        }
 
-        // 执行任务
-        const monitor = window.STPerformanceMonitor;
-        const sample = monitor?.beginTask("schedulerCallback", name);
-        try {
+          phase = "callback";
+          const sample = monitor?.beginTask("schedulerCallback", name);
           try {
             task.callback();
           } finally {
@@ -190,24 +178,17 @@
           }
           task.lastRun = now;
           task.nextRunAt = now + task.intervalMs;
-          task.errorCount = 0;
-        } catch (err) {
+        } catch (error) {
           task.errorCount++;
-          task.nextRunAt = now + task.intervalMs;
-          logScheduler("error", "scheduler-task-failed", "调度任务执行失败", {
-            name,
-            errorCount: task.errorCount,
-            error: err,
+          task.status = 'paused';
+          task.failurePhase = phase;
+          const event = phase === "condition" ? "scheduler-condition-failed" : "scheduler-task-failed";
+          const message = phase === "condition" ? "调度条件检查失败，任务已暂停" : "调度执行失败，任务已暂停";
+          const meta = { name, errorCount: task.errorCount, reason: "scheduler-task-auto-paused" };
+          if (window.STErrorBoundary) window.STErrorBoundary.capture(error, {
+            domain: "shared", feature: "scheduler", event, phase, message, meta,
           });
-
-          // 连续失败 3 次，自动暂停
-          if (task.errorCount >= 3) {
-            task.status = 'paused';
-            logScheduler("warn", "scheduler-task-auto-paused", "调度任务连续失败后已暂停", {
-              name,
-              errorCount: task.errorCount,
-            });
-          }
+          else logScheduler("error", event, message, { ...meta, error });
         }
       }
     }
@@ -258,6 +239,7 @@
           nextRunAt: task.nextRunAt,
           intervalMs: task.intervalMs,
           errorCount: task.errorCount,
+          ...(task.failurePhase && { failurePhase: task.failurePhase }),
         };
       }
       return result;
