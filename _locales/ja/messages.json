@@ -1064,17 +1064,17 @@
   "ai_chat_approval_checkout_items": {
     "message": "カート内の商品を表示"
   },
-  "ai_chat_wallet_currency": {
-    "message": "ウォレットの通貨"
+  "ai_chat_wallet_nickname": {
+    "message": "ユーザーのニックネーム"
+  },
+  "ai_chat_wallet_current_balance": {
+    "message": "現在の残高"
   },
   "ai_chat_wallet_code": {
     "message": "Steam ウォレットコード"
   },
   "ai_chat_wallet_review": {
     "message": "引き換え内容を確認"
-  },
-  "ai_chat_wallet_code_ending": {
-    "message": "コードの末尾"
   },
   "ai_chat_wallet_amount_notice": {
     "message": "上記のアカウントにコードの金額が追加されます。追加額は Steam で確定します。"

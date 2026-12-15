@@ -1064,17 +1064,17 @@
   "ai_chat_approval_checkout_items": {
     "message": "장바구니 항목 보기"
   },
-  "ai_chat_wallet_currency": {
-    "message": "지갑 통화"
+  "ai_chat_wallet_nickname": {
+    "message": "사용자 닉네임"
+  },
+  "ai_chat_wallet_current_balance": {
+    "message": "현재 잔액"
   },
   "ai_chat_wallet_code": {
     "message": "Steam 지갑 코드"
   },
   "ai_chat_wallet_review": {
     "message": "사용 전 확인"
-  },
-  "ai_chat_wallet_code_ending": {
-    "message": "코드 끝자리"
   },
   "ai_chat_wallet_amount_notice": {
     "message": "위 계정의 지갑에 코드 금액이 추가됩니다. 충전 금액은 Steam에서 확인합니다."

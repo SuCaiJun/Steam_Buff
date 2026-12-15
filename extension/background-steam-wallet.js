@@ -10,13 +10,14 @@
   const store = root.STConfig.vendors.steamStore;
   const page = chrome.runtime.getURL("ai/wallet-redeem.html");
   const channel = "st-ai-wallet-redeem-v1";
+  const pageTimeoutMs = 12000;
   const pending = new Map();
   const activeAccounts = new Set();
   const log = () => root.STLoggerFactory.createLogger("background", "steam-wallet");
   const fault = (code, message, extra) => Object.assign(new Error(message), { code, aiToolFailure: true, ...extra });
   const changed = () => fault("STEAM_COMMERCE_CHANGED", "Steam 商店登录会话或地区已变化，请重新核对");
 
-  // 钱包请求和完整兑换码只进入扩展的 ISOLATED world。
+  // 在商店页，钱包请求和充值码只进入扩展的 ISOLATED world
   async function inStorePage({ origin, redeemPage, fundsPage, redeemSubmit, operation, binding, expected, proofId, code, storeRead }) {
     const path = location.pathname;
     const onWallet = /^\/account\/redeemwalletcode\/?$/.test(path);
@@ -213,7 +214,7 @@
       } else if (!options?.existingOnly || source.status !== "login_required") return resultFor(null, source);
     }
     try {
-      return await root.STBackgroundFamilyStore.withWalletPage(12000, signal, async ({ tabId }) => {
+      return await root.STBackgroundFamilyStore.withWalletPage(pageTimeoutMs, signal, async ({ tabId }) => {
         const bound = await call(execScript, { tabId }, { operation: "capture", expected }, signal);
         if (bound.changed) throw changed();
         const { binding, documentId, steamId, country } = bound;
@@ -342,6 +343,18 @@
         log().warn("wallet-window-notify-failed", "Steam 兑换界面连接中断", { error });
       }
     }
+    // 昵称只作辅助核对，读取失败不改变收款账号，也不阻塞确认和取消
+    async function showNickname() {
+      const { target, steamId } = entry.session;
+      try {
+        const name = await root.STBackgroundFamilyStore.playerName(target, steamId, pageTimeoutMs, signal);
+        if (!signal.aborted && !handled) post({ type: "nickname", name });
+      } catch (error) {
+        if (signal.aborted || handled) return;
+        log().warn("wallet-nickname-failed", "未能读取 Steam 收款账号昵称", { error });
+        post({ type: "nickname", name: null });
+      }
+    }
     port.onDisconnect.addListener(disconnect);
     port.onMessage.addListener(message => {
       void (async () => {
@@ -361,10 +374,9 @@
         }
         if (message?.type === "open" && !ready) {
           ready = true;
-          const characters = Array.from(entry.code);
           post({ type: "ready", steamId: entry.session.steamId, country: entry.session.country,
-            balance: entry.details.balance, currency: entry.details.currency,
-            codeEnding: characters.length > 4 ? characters.slice(-4).join("") : "" });
+            balance: entry.details.balance, currency: entry.details.currency, walletCode: entry.code });
+          await showNickname();
         } else if (message?.type === "cancel" && ready && !handled) {
           handled = true;
           entry.reject(fault("CHAT_TOOL_DECLINED", "已取消 Steam 充值码兑换"));
@@ -378,7 +390,7 @@
           post({ type: "result", result: result.result, balance: result.walletBalance });
         }
       })().catch(error => {
-        // 本地窗口只看到固定的状态码，聊天失败路径同样不携带用户输入。
+        // 失败通知只发送状态码，不回传充值码
         entry.reject(error);
         post({ type: "error", code: error.code || "STEAM_WALLET_READ_FAILED" });
       });
@@ -428,6 +440,8 @@
       entry.code = undefined;
       chrome.tabs.onRemoved.removeListener(onTabRemoved);
       entry.signal.removeEventListener("abort", abort);
+      // 兑换结束时窗口可能仍在展示回执，及时停止尚未返回的昵称请求
+      local.abort();
       pending.delete(id);
       activeAccounts.delete(session.steamId);
     }

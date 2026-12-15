@@ -1064,17 +1064,17 @@
   "ai_chat_approval_checkout_items": {
     "message": "查看購物車商品"
   },
-  "ai_chat_wallet_currency": {
-    "message": "錢包幣別"
+  "ai_chat_wallet_nickname": {
+    "message": "使用者暱稱"
+  },
+  "ai_chat_wallet_current_balance": {
+    "message": "目前餘額"
   },
   "ai_chat_wallet_code": {
     "message": "Steam 錢包儲值碼"
   },
   "ai_chat_wallet_review": {
     "message": "核對兌換"
-  },
-  "ai_chat_wallet_code_ending": {
-    "message": "儲值碼末幾碼"
   },
   "ai_chat_wallet_amount_notice": {
     "message": "此操作會將儲值碼充入上述帳號。實際入帳金額由 Steam 確認。"

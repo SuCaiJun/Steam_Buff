@@ -10,7 +10,7 @@
   const byId = id => document.getElementById(id);
   const review = byId("review-code");
   const status = byId("wallet-status"), confirm = byId("wallet-confirm");
-  const ending = byId("code-ending");
+  const voucher = byId("voucher-code"), nickname = byId("wallet-nickname");
   const { button, compose } = STComponents.css;
   STComponents.ensureStyle("steam-wallet-redeem-controls", compose(
     button(".actions > *", { variant: "secondary" }),
@@ -19,15 +19,22 @@
   const text = (key, fallback) => STI18n.text(key, fallback);
   let port, submitted = false, finished = false;
 
+  function showNickname(name) {
+    nickname.textContent = name ?? text("common_unavailable", "暂不可用");
+    nickname.removeAttribute("aria-busy");
+  }
+
   function finish(key, fallback, links, balance) {
     if (finished) return;
     finished = true;
+    if (nickname.hasAttribute("aria-busy")) showNickname(null);
     review.hidden = true;
-    ending.textContent = "";
+    voucher.textContent = "";
     status.textContent = text(key, fallback);
-    if (balance) {
+    // 未提交时保留原余额，兑换后无法确认新金额时明确显示不可用
+    if (balance !== undefined) {
       byId("wallet-before").hidden = false;
-      byId("wallet-balance").textContent = balance;
+      byId("wallet-balance").textContent = balance ?? text("common_unavailable", "暂不可用");
     }
     byId("wallet-external").hidden = !links;
     port?.disconnect();
@@ -44,7 +51,7 @@
       case "unavailable": finish("ai_chat_wallet_unavailable", "请在 Steam 官方兑换页核对当前钱包后继续", true); break;
       case "refused": finish("ai_chat_wallet_refused", "Steam 拒绝了这次兑换，请核对账号和充值码", true); break;
       case "rate_limited": finish("ai_chat_wallet_rate_limited", "Steam 限制了请求频率", true); break;
-      default: finish("ai_chat_wallet_uncertain", "兑换结果待核实，请查看 Steam 账户记录", true);
+      default: finish("ai_chat_wallet_uncertain", "兑换结果待核实，请查看 Steam 账户记录", true, null);
     }
   }
 
@@ -59,6 +66,7 @@
     submitted = true;
     confirm.disabled = true;
     review.hidden = true;
+    voucher.textContent = "";
     status.textContent = text("ai_chat_wallet_submitting", "Steam 正在处理兑换…");
     status.focus();
     try { port.postMessage({ type: "confirm" }); }
@@ -95,9 +103,11 @@
         }
         status.textContent = "";
         byId("wallet-account").hidden = false;
-        ending.textContent = "••••" + message.codeEnding;
+        voucher.textContent = message.walletCode;
         review.hidden = false;
         byId("review-title").focus();
+      } else if (message.type === "nickname" && !finished) {
+        showNickname(message.name);
       } else if (message.type === "cancelled") {
         finish("ai_chat_wallet_cancelled", "已取消兑换", false);
       } else if (message.type === "result") {

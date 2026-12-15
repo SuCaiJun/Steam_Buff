@@ -292,10 +292,20 @@
     }, timeoutMs, signal, consume, sessionTab);
   }
 
+  /** 在已绑定的商店文档中查询指定 SteamID64 的公开昵称，缺少匹配结果或请求失败时拒绝 */
+  async function playerName(target, steamId, timeoutMs, signal) {
+    const codec = root.STFamilyProtobuf, ids = [steamId];
+    const input = btoa(String.fromCharCode(...codec.namesRequest(ids)));
+    const bytes = await documentRequest(target)(familyBrowser.names, input, timeoutMs, signal);
+    const name = codec.namesResponse(bytes, ids)[steamId];
+    if (!name?.trim()) throw failure("FAMILY_RESPONSE_INVALID", "Steam 未返回该账号的昵称");
+    return name;
+  }
+
   async function readOpenSession(timeoutMs, signal) {
     const target = await findStore(null, signal);
     return target ? documentRequest(target)(familyManagement(), null, timeoutMs, signal) : null;
   }
 
-  root.STBackgroundFamilyStore = Object.freeze({ withPage, withAppPage, withCartPage, withWalletPage, readOpenSession, canReuseStoreTab });
+  root.STBackgroundFamilyStore = Object.freeze({ withPage, withAppPage, withCartPage, withWalletPage, playerName, readOpenSession, canReuseStoreTab });
 })(globalThis);

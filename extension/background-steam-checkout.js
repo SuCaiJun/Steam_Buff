@@ -130,7 +130,9 @@
       throw new TypeError("Steam 结账或钱包工具未登记");
     } catch (error) {
       signal.throwIfAborted();
-      if (error.code !== "CHAT_TOOL_DECLINED")
+      // 直接关闭兑换窗口时，窗口连接会在外层聊天任务之前取消
+      const walletClosed = tool.kind === "wallet_redeem" && error.name === "AbortError";
+      if (error.code !== "CHAT_TOOL_DECLINED" && !walletClosed)
         log().warn("checkout-tool-failed", "Steam 结账或钱包工具执行失败", { error, phase: tool.kind });
       throw error;
     }

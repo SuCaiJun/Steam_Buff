@@ -19,15 +19,21 @@
   <main aria-labelledby="title">
     <h1 id="title" data-text="ai_wallet_title">兑换 Steam 钱包充值码</h1>
     <dl id="wallet-account" hidden>
-      <div><dt data-text="ai_chat_approval_steam_account_id">当前 SteamID64</dt><dd id="steam-id"></dd></div>
-      <div><dt data-text="ai_chat_approval_store_region">商店地区</dt><dd id="wallet-country"></dd></div>
-      <div><dt data-text="ai_chat_wallet_currency">钱包币种</dt><dd id="wallet-currency"></dd></div>
-      <div id="wallet-before" hidden><dt data-text="ai_chat_wallet_balance">Steam 钱包余额</dt><dd id="wallet-balance"></dd></div>
+      <div><dt>SteamID64</dt><dd id="steam-id"></dd></div>
+      <div>
+        <dt data-text="ai_chat_wallet_nickname">用户昵称</dt>
+        <dd id="wallet-nickname" dir="auto" aria-live="polite" aria-busy="true" data-text="common_loading">正在加载</dd>
+      </div>
+      <div>
+        <dt data-text="ai_chat_approval_store_region">商店地区</dt>
+        <dd><span id="wallet-country"></span>(<span id="wallet-currency"></span>)</dd>
+      </div>
+      <div id="wallet-before" hidden><dt data-text="ai_chat_wallet_current_balance">当前余额</dt><dd id="wallet-balance"></dd></div>
     </dl>
     <section id="review-code" aria-labelledby="review-title" hidden>
       <h2 id="review-title" tabindex="-1" data-text="ai_chat_wallet_review">核对兑换</h2>
       <dl>
-        <div><dt data-text="ai_chat_wallet_code_ending">充值码尾号</dt><dd id="code-ending"></dd></div>
+        <div><dt data-text="ai_chat_wallet_code">Steam 钱包充值码</dt><dd id="voucher-code"></dd></div>
       </dl>
       <p data-text="ai_chat_wallet_amount_notice">此操作会把充值码充入上述账号。实际到账金额由 Steam 确认。</p>
       <div class="actions">
