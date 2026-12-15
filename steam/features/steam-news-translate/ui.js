@@ -29,7 +29,6 @@
   const CONFIG_RES = "STEAM_BUFF_NEWS_TRANSLATE_CONFIG_RESPONSE";
   const TEXT_REQ = "STEAM_BUFF_NEWS_TRANSLATE_TEXT_REQUEST";
   const TEXT_RES = "STEAM_BUFF_NEWS_TRANSLATE_TEXT_RESPONSE";
-  const MAX_TEXT = 20000;
   const CONFIG_REFRESH_MS = 15000;
   const REQUEST_TIMEOUT_MS = 120_000;
   const AI_SERVICE = "steam-buff.ai";
@@ -50,7 +49,6 @@
   const BUTTON_SWEEP_FRAME_MS = 32;
   const BUTTON_SWEEP_FROM = 160;
   const BUTTON_SWEEP_TO = -160;
-  const TITLE_MAX_TEXT = 220;
   const DEFAULT_CONTENT_TYPE = "新闻/社区公告或更新公告";
 
   function i18n(key, fallback, params) {
@@ -59,7 +57,6 @@
 
   const CONTROL_SELECTOR = [
     "button",
-    "a",
     "input",
     "select",
     "textarea",
@@ -294,17 +291,16 @@
   }
 
   function collectText(root) {
-    return textParts(root).map((part) => part.text).join("\n").slice(0, MAX_TEXT).trim();
+    return textParts(root).map((part) => part.text).join("\n").trim();
   }
 
   function textParts(root) {
     const parts = [];
-    let length = 0;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         const parent = node.parentElement;
         const text = clean(node.nodeValue);
-        if (!text || text.length < 2 || skipTextParent(parent)) {
+        if (!text || skipTextParent(parent)) {
           return NodeFilter.FILTER_REJECT;
         }
         return NodeFilter.FILTER_ACCEPT;
@@ -313,10 +309,6 @@
     while (walker.nextNode()) {
       const text = clean(walker.currentNode.nodeValue);
       parts.push({ node: walker.currentNode, text });
-      length += text.length + 1;
-      if (length > MAX_TEXT) {
-        break;
-      }
     }
     return parts;
   }
@@ -367,8 +359,9 @@
   }
 
   function unitSlots(parts) {
-    const sourceBreaks = parts.some((part) => sourceTextLines(part.text).length > 1);
-    if (!sourceBreaks) {
+    // 链接文字必须写回自己的节点，不能并入相邻段落后留下空链接
+    const separate = parts.some(part => part.node.parentElement?.closest("a") || sourceTextLines(part.text).length > 1);
+    if (!separate) {
       return [{
         text: parts.map((part) => part.text).join("\n").trim(),
         parts,
@@ -390,25 +383,6 @@
     const leading = original.match(/^\s*/)?.[0] || "";
     const trailing = original.match(/\s*$/)?.[0] || "";
     node.nodeValue = `${leading}${text}${trailing}`;
-  }
-
-  /* 正文原位翻译：只替换文本节点，保留 Steam 原文里的视频、图片、链接卡片和其它交互 DOM。 */
-  function replaceTextNodes(host, text) {
-    const parts = textParts(host).filter((part) => part.node?.isConnected);
-    const lines = translatedLines(text);
-    if (!parts.length || !lines.length) {
-      return false;
-    }
-    if (lines.length < parts.length) {
-      parts.forEach((part, index) => setTextNode(part.node, index === 0 ? lines.join("\n") : ""));
-      return true;
-    }
-    parts.forEach((part, index) => setTextNode(part.node, lines[index] || ""));
-    if (lines.length > parts.length) {
-      const last = parts[parts.length - 1];
-      setTextNode(last.node, `${last.node.nodeValue}\n${lines.slice(parts.length).join("\n")}`);
-    }
-    return true;
   }
 
   function aiServiceOn(rt) {
@@ -434,10 +408,10 @@
   }
 
   function bodyUnits(source) {
-    const host = source?.host || source;
+    const host = source.host;
     const units = [];
     let current = null;
-    for (const part of textParts(host).filter((item) => item.node?.isConnected)) {
+    for (const part of source.parts.filter(item => item.node.isConnected)) {
       const unitHost = bodyUnitHost(part, host);
       if (!current || current.host !== unitHost) {
         current = { host: unitHost, parts: [] };
@@ -532,24 +506,21 @@
     if (!value) {
       return 0;
     }
-    try {
-      const Segmenter = globalThis.Intl?.Segmenter;
-      if (typeof Segmenter === "function") {
-        let count = 0;
-        for (const item of new Segmenter(undefined, { granularity: "word" }).segment(value)) {
-          const segment = String(item?.segment || "").trim();
-          if (!segment || item?.isWordLike === false) {
-            continue;
-          }
-          if (item?.isWordLike === true || wordLike(segment)) {
-            count += 1;
-          }
+    const Segmenter = globalThis.Intl?.Segmenter;
+    if (typeof Segmenter === "function") {
+      let count = 0;
+      for (const item of new Segmenter(undefined, { granularity: "word" }).segment(value)) {
+        const segment = String(item?.segment || "").trim();
+        if (!segment || item?.isWordLike === false) {
+          continue;
         }
-        if (count > 0) {
-          return count;
+        if (item?.isWordLike === true || wordLike(segment)) {
+          count += 1;
         }
       }
-    } catch {
+      if (count > 0) {
+        return count;
+      }
     }
     return fallbackWordCount(value);
   }
@@ -583,7 +554,7 @@
     if (soft > 120) {
       return cutStart + soft + 1;
     }
-    return raw;
+    return /[\uD800-\uDBFF]/.test(value[raw - 1]) ? raw - 1 : raw;
   }
 
   function splitSoftText(text, limit) {
@@ -837,7 +808,7 @@
     const newsMeta = contract.valid ? newsEntryMeta(contract.link) : null;
     const steamTypeLabel = contract.valid ? nodeText(contract.typeHost) : "";
     return {
-      title: contract.valid ? nodeText(contract.link).slice(0, TITLE_MAX_TEXT) : "",
+      title: contract.valid ? nodeText(contract.link) : "",
       gameName: "",
       appid: newsMeta?.appid || "",
       gid: newsMeta?.gid || "",
@@ -854,8 +825,10 @@
     const titleHost = contract.valid ? contract.link : null;
     const meta = newsContentMeta(contract);
     const titleText = meta.title;
-    const text = host ? collectText(host) : "";
+    const parts = host ? textParts(host) : [];
+    const text = parts.map(part => part.text).join("\n");
     return {
+      parts,
       contractValid: contract.valid,
       contractReason: contract.reason,
       contract,
@@ -992,30 +965,19 @@
     return host;
   }
 
-  function renderBodyTranslation(card, data, text) {
+  // 正文原位翻译只替换文本节点，保留视频、图片、链接及交互
+  function renderBodyTranslation(data, texts) {
     const host = data.host;
-    if (!host?.isConnected) {
-      throw new Error(i18n("steam.newsTranslate.bodyTargetMissing", "未找到可替换的正文区域"));
+    if (!host?.isConnected || !textPartsCurrent(data.parts)) throw staleJobError();
+    if (texts.length !== data.parts.length) {
+      throw new Error(i18n("steam.newsTranslate.chunkCountMismatch", "分块翻译结果数量不一致"));
     }
-    if (!replaceTextNodes(host, text || i18n("steam.newsTranslate.emptyResult", "翻译结果为空"))) {
-      throw new Error(i18n("steam.newsTranslate.bodyTextMissing", "未找到可替换的正文文本"));
-    }
+    // 按采集时的节点顺序回填。译文中的换行不代表下一个节点，链接与媒体仍留在原位
+    data.parts.forEach((part, index) => setTextNode(part.node, texts[index]));
     host.classList.add(TRANSLATED_CLASS, TRANSLATED_BODY_CLASS, "notranslate");
     host.setAttribute("translate", "no");
     host.dataset.steamBuffNewsTranslateHash = data.hash;
     return host;
-  }
-
-  function normalizeTranslationResult(value) {
-    if (typeof value === "string") {
-      return { title: "", body: value, meta: {} };
-    }
-    const result = value && typeof value === "object" ? value : {};
-    return {
-      title: String(result.title || "").trim(),
-      body: String(result.body || "").trim(),
-      meta: result.meta || {},
-    };
   }
 
   function rememberTranslation(rt, card, data, titleHost, host) {
@@ -1029,14 +991,13 @@
     });
   }
 
-  function renderTranslation(rt, card, data, value, needs = { title: true, body: true }) {
+  function renderTranslation(rt, card, data, result, needs) {
     clearLegacyBoxes(card);
-    const result = normalizeTranslationResult(value);
     const titleHost = needs.title ? renderTitleTranslation(card, data, result.title) : data.titleHost;
-    const host = needs.body ? renderBodyTranslation(card, data, result.body) : data.host;
-    if (needs.title && !titleHost && !needs.body) {
+    if (needs.title && !titleHost) {
       throw new Error(i18n("steam.newsTranslate.titleTextMissing", "未找到可替换的标题文本"));
     }
+    const host = needs.body ? renderBodyTranslation(data, result.texts) : data.host;
     rememberTranslation(rt, card, data, titleHost, host);
   }
 
@@ -1186,9 +1147,8 @@
     return needs.title || needs.body;
   }
 
-  function cachedCoversNeeds(value, needs) {
-    const cached = normalizeTranslationResult(value);
-    return (!needs.title || !!cached.title) && (!needs.body || !!cached.body);
+  function cachedCoversNeeds(cached, needs, data) {
+    return (!needs.title || !!cached.title) && (!needs.body || cached.texts.length === data.parts.length);
   }
 
   function stillCurrent(data, needs) {
@@ -1210,10 +1170,10 @@
     if (!response.ok) {
       throw new Error(response.error || i18n("steam.newsTranslate.failed", "翻译失败"));
     }
-    return {
-      text: String(response.text || "").trim(),
-      meta: response.meta || {},
-    };
+    if (typeof response.text !== "string" || !response.text.trim()) {
+      throw new Error(i18n("steam.newsTranslate.emptyResult", "翻译结果为空"));
+    }
+    return { text: response.text.trim(), meta: response.meta };
   }
 
   function textRequestBatches(items) {
@@ -1245,12 +1205,13 @@
     if (!response.ok) {
       throw new Error(response.error || i18n("steam.newsTranslate.failed", "翻译失败"));
     }
-    const out = Array.isArray(response.texts)
-      ? response.texts.map((text) => String(text || "").trim())
-      : [];
-    if (out.length !== items.length) {
-      throw new Error(i18n("steam.newsTranslate.chunkCountMismatch", "AI 分块翻译结果数量不一致"));
+    if (!Array.isArray(response.texts) || response.texts.length !== items.length) {
+      throw new Error(i18n("steam.newsTranslate.chunkCountMismatch", "分块翻译结果数量不一致"));
     }
+    if (response.texts.some(text => typeof text !== "string" || !text.trim())) {
+      throw new Error(i18n("steam.newsTranslate.emptyResult", "翻译结果为空"));
+    }
+    const out = response.texts.map(text => text.trim());
     return {
       texts: out,
       text: out.join("\n"),
@@ -1258,15 +1219,12 @@
     };
   }
 
-  async function requestTranslationTexts(texts, meta = {}) {
-    const items = Array.isArray(texts) ? texts.map((text) => String(text || "")) : [];
+  async function requestTranslationTexts(items, meta, progress) {
     if (!items.length) {
       throw new Error(i18n("steam.newsTranslate.chunkEmpty", "AI 分块文本为空"));
     }
     const batches = textRequestBatches(items);
-    if (batches.length <= 1) {
-      return requestTranslationTextBatch(items, meta);
-    }
+    if (batches.length === 1) return requestTranslationTextBatch(items, meta);
     const out = [];
     const metas = [];
     // 优化: 新闻正文 slot 多时，大 JSON 数组容易被模型合并/漏项；小批串行请求保证返回数量稳定，避免系统性“部分内容翻译失败”。
@@ -1274,6 +1232,7 @@
       const result = await requestTranslationTextBatch(batch, meta);
       out.push(...result.texts);
       metas.push(result.meta);
+      progress?.(out.length, items.length);
     }
     return {
       texts: out,
@@ -1340,14 +1299,15 @@
     };
   }
 
-  async function translateNeededText(data, needs) {
+  async function translateNeededText(data, needs, progress) {
     const [title, body] = await Promise.all([
       needs.title ? requestTranslationText(data.titleText, data.meta) : Promise.resolve(null),
-      needs.body ? requestTranslationText(data.text, data.meta) : Promise.resolve(null),
+      needs.body ? requestTranslationTexts(data.parts.map(part => part.text), data.meta, progress) : Promise.resolve(null),
     ]);
     return {
       title: title?.text || "",
       body: body?.text || "",
+      texts: body?.texts || [],
       meta: {
         title: title?.meta || null,
         body: body?.meta || null,
@@ -1394,7 +1354,7 @@
         throw staleJobError();
       }
       titleHost = renderTitleTranslation(card, data, title.text);
-      if (!titleHost && !needs.body) {
+      if (!titleHost) {
         throw new Error(i18n("steam.newsTranslate.titleTextMissing", "未找到可替换的标题文本"));
       }
       titleText = title.text;
@@ -1553,7 +1513,7 @@
     // AI 适配器按完整服务、提示词修订和目标复用译文。
     const cachePageResult = rt.config.resolvedService !== "steam-buff.ai";
     const cached = cachePageResult && rt.cache.get(cacheKey);
-    if (cached && cachedCoversNeeds(cached, needs)) {
+    if (cached && cachedCoversNeeds(cached, needs, data)) {
       try {
         renderTranslation(rt, card, data, cached, needs);
         setButton(button, "done");
@@ -1580,7 +1540,10 @@
       const aiProgressive = aiServiceOn(rt);
       const result = aiProgressive
         ? await translateAiNeededText(rt, card, data, needs, record, jobId)
-        : await translateNeededText(data, needs);
+        : await translateNeededText(data, needs, (done, total) => {
+          if (!jobActive(card, record, jobId)) throw staleJobError();
+          setButton(button, "loading", `${i18n("steam.newsTranslate.translating", "正在翻译...")} ${done}/${total}`);
+        });
       if (!jobActive(card, record, jobId)) {
         return;
       }
@@ -1601,7 +1564,8 @@
       setButton(button, failedCount ? "error" : "done", failedCount
         ? i18n("steam.newsTranslate.partialFailed", "部分内容翻译失败")
         : "");
-      log.info("news-popup-translate-success", "新闻弹窗翻译完成", {
+      log[failedCount ? "warn" : "info"](failedCount ? "news-popup-translate-partial" : "news-popup-translate-success",
+        failedCount ? "新闻弹窗翻译部分失败" : "新闻弹窗翻译完成", {
         textLength: data.length,
         titleLength: data.titleText.length,
         bodyLength: data.text.length,

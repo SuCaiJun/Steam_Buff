@@ -42,15 +42,7 @@
           code: "MICROSOFT_TRANSLATION_HTTP", status: response.status,
         });
       }
-      const rows = await response.json();
-      if (!Array.isArray(rows) || rows.length !== texts.length) {
-        throw new TypeError("微软翻译返回的译文数量与原文不符");
-      }
-      return rows.map(row => {
-        const value = Array.isArray(row?.translations) ? row.translations[0]?.text : undefined;
-        if (typeof value !== "string" || !value.trim()) throw new TypeError("微软翻译返回了无效译文");
-        return value;
-      });
+      return response.json();
     }, signal);
   }
 
@@ -75,6 +67,57 @@
     yield { text: text.slice(start), size: length };
   }
 
+  function invalidResponse(message) {
+    return Object.assign(new TypeError(message), { code: "MICROSOFT_TRANSLATION_RESPONSE" });
+  }
+
+  /**
+   * 使用同一分批与回填规则调用 Edge。send 返回原始结果列表，逐批核实数量与内容
+   * 页面手动翻译沿用并发分片，后台指令在每次发送前复核任务状态并顺序发出
+   * 任一批出错拒绝整次调用，由持有 signal 的任务入口取消未完成的请求
+   */
+  async function translateBatches(texts, { send, signal, beforeBatch, parallel = false }) {
+    if (!Array.isArray(texts) || Array.from(texts).some(value => typeof value !== "string")) {
+      throw new TypeError("微软翻译的原文必须是文本或文本列表");
+    }
+    const result = [], pending = [];
+    let batch = [], chars = 2;
+    async function submit(parts) {
+      if (beforeBatch) await beforeBatch();
+      signal?.throwIfAborted();
+      const rows = await send(parts.map(part => part.text));
+      if (!Array.isArray(rows) || rows.length !== parts.length) {
+        throw invalidResponse("微软翻译返回的译文数量与原文不符");
+      }
+      for (const [index, row] of rows.entries()) {
+        const value = Array.isArray(row?.translations) ? row.translations[0]?.text : undefined;
+        if (typeof value !== "string" || !value.trim()) throw invalidResponse("微软翻译返回了无效译文");
+        const { output, position } = parts[index];
+        output[position] = value;
+      }
+    }
+    for (const value of texts) {
+      const output = [];
+      result.push(output);
+      for (const { text, size } of fragments(value)) {
+        const position = output.length;
+        output.push(text);
+        if (!text.trim()) continue;
+        if (batch.length && (batch.length >= batchItems || chars + size + 1 > batchChars)) {
+          if (parallel) pending.push(submit(batch));
+          else await submit(batch);
+          batch = []; chars = 2;
+        }
+        chars += size + (batch.length ? 1 : 0);
+        batch.push({ text, output, position });
+      }
+    }
+    if (batch.length) pending.push(submit(batch));
+    await Promise.all(pending);
+    signal?.throwIfAborted();
+    return result.map(parts => parts.join(""));
+  }
+
   /**
    * 向 translate.js 使用的 Edge 服务发送纯文本，返回与输入等长的译文列表
    * @param {string[]} texts 空白项保留原值，其余项按顺序分批
@@ -86,37 +129,8 @@
     url.searchParams.set("from", language(from, true));
     url.searchParams.set("to", language(to, false));
     url.searchParams.set("isEnterpriseClient", "false");
-    if (!Array.isArray(texts) || Array.from(texts).some(value => typeof value !== "string")) {
-      throw new TypeError("微软翻译的原文必须是文本或文本列表");
-    }
-    const result = [];
-    let batch = [], chars = 2;
-    async function flush() {
-      await beforeBatch?.();
-      signal?.throwIfAborted();
-      const translations = await request(url, batch.map(part => part.text), signal);
-      for (const [index, translation] of translations.entries()) {
-        const { output, position } = batch[index];
-        output[position] = translation;
-      }
-      batch = []; chars = 2;
-    }
-    for (const value of texts) {
-      const output = [];
-      result.push(output);
-      for (const { text, size } of fragments(value)) {
-        const position = output.length;
-        output.push(text);
-        if (!text.trim()) continue;
-        if (batch.length && (batch.length >= batchItems || chars + size + 1 > batchChars)) await flush();
-        chars += size + (batch.length ? 1 : 0);
-        batch.push({ text, output, position });
-      }
-    }
-    if (batch.length) await flush();
-    signal?.throwIfAborted();
-    return result.map(parts => parts.join(""));
+    return translateBatches(texts, { signal, beforeBatch, send: batch => request(url, batch, signal) });
   }
 
-  root.STMicrosoftTranslate = Object.freeze({ translate });
+  root.STMicrosoftTranslate = Object.freeze({ translate, translateBatches });
 })(globalThis);

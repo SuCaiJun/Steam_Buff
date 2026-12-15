@@ -203,7 +203,7 @@
   let tipWheelReady = false;
   let selTipWheelReady = false;
   let pinned = false;
-  let selSeq = 0;
+  let selController = null;
   let selCtx = null;
   let selUpTimer = 0;
   let hoverFrame = 0;
@@ -319,24 +319,16 @@
 
   function logRuntime(level, event, message, meta = {}) {
     const feature = meta.feature || "translate-runtime";
-    try {
-      if (level === "error") {
-        runtime()?.markError?.(event, meta.error || message, {
-          feature,
-          ...meta,
-        });
-      }
-    } catch {
+    if (level === "error") {
+      runtime()?.markError?.(event, meta.error || message, {
+        feature,
+        ...meta,
+      });
     }
     if (level === "info" && !topFrame()) {
       return;
     }
-    try {
-      const logger = loggerFor(feature);
-      const fn = logger?.[level] || logger?.error || logger?.warn || logger?.info;
-      fn?.(event, message, meta);
-    } catch {
-    }
+    loggerFor(feature)?.[level](event, message, meta);
   }
 
   function call(fn, event = "runner-call-failed") {
@@ -352,12 +344,7 @@
   }
 
   function logSel(level, event, message, meta = {}) {
-    try {
-      const logger = loggerFor("translate-selection");
-      const fn = logger?.[level] || logger?.info || logger?.warn || logger?.error;
-      fn?.(event, message, meta);
-    } catch {
-    }
+    loggerFor("translate-selection")?.[level](event, message, meta);
   }
 
   function ensureStyle(id, text) {
@@ -1297,6 +1284,11 @@
   }
 
   function hideSelTip() {
+    if (selController) {
+      window.removeEventListener("pagehide", hideSelTip);
+      selController.abort();
+      selController = null;
+    }
     selTipLabel = null;
     if (selTip) {
       closeOverlay(selTip);
@@ -2109,42 +2101,67 @@
     return String(data.text?.[0] || "");
   }
 
-  function nativeSel(trans, text, from, to) {
+  // 随包 translate.js 的公共服务 post 不返回句柄，实际 XHR 由 send 创建
+  // 仅在同步提交期间收集带原文标记的翻译请求，不接管共享节点测速与初始化
+  function trackVendorRequests(request, transports, start) {
+    const send = request.send;
+    request.send = function(url, data, input, ...args) {
+      const xhr = send.call(this, url, data, input, ...args);
+      if (typeof input?.text === "string") transports.push(xhr);
+      return xhr;
+    };
+    try {
+      return start();
+    } finally {
+      request.send = send;
+    }
+  }
+
+  function abortVendorRequests(transports) {
+    for (const xhr of transports) {
+      if (xhr.readyState === 4) continue;
+      xhr.onreadystatechange = null;
+      xhr.abort();
+    }
+  }
+
+  function nativeRequest(trans, texts, from, to, signal) {
+    const fn = trans.request?.translateText;
+    if (typeof fn !== "function") throw selectionError("vendorMissing", "translate.js 翻译接口未加载");
+    if (!trans.request.api?.translate) throw selectionError("serviceMissing", "翻译接口未配置");
+
+    let cancel;
     return new Promise((resolve, reject) => {
-      const fn = trans.request?.translateText;
-      if (typeof fn !== "function") {
-        reject(selectionError("vendorMissing", "translate.js 翻译接口未加载"));
-        return;
-      }
-      if (!trans.request?.api?.translate) {
-        reject(selectionError("serviceMissing", "翻译接口未配置"));
-        return;
-      }
-      // 非 AI 划词复用 translate.js 请求路由，但必须显式传入划词目标语言，避免未整页翻译时原样返回。
-      fn.call(trans.request, { from, to, texts: [text] }, (data) => {
-        try {
-          resolve(resultText(data));
-        } catch (error) {
-          reject(error);
-        }
-      }, (xhr) => {
-        reject(selectionError("requestFailed", "划词翻译请求失败", xhr?.status));
+      const start = () => fn.call(trans.request, { from, to, texts }, resolve, request => {
+        reject(selectionError("requestFailed", "划词翻译请求失败", request.status));
       });
+      if (!signal) return start();
+      signal.throwIfAborted();
+      const transports = [];
+      trackVendorRequests(trans.request, transports, start);
+      if (transports.length) {
+        cancel = () => {
+          abortVendorRequests(transports);
+          reject(signal.reason);
+        };
+        signal.addEventListener("abort", cancel, { once: true });
+      }
+    }).finally(() => {
+      if (cancel) signal.removeEventListener("abort", cancel);
     });
   }
 
-  function edgeRequest(trans, texts, from, to) {
+  function nativeSel(trans, text, from, to, signal) {
+    return nativeRequest(trans, [text], from, to, signal).then(resultText);
+  }
+
+  function edgeRequest(trans, texts, from, to, signal) {
     const startedAt = Date.now();
     const requestId = globalThis.STLoggerFactory?.createRequestId?.();
+    let cancel;
     return new Promise((resolve, reject) => {
-      let url = "";
-      try {
-        url = edgeUrl(trans, from, to);
-      } catch (error) {
-        reject(error);
-        return;
-      }
-
+      signal?.throwIfAborted();
+      const url = edgeUrl(trans, from, to);
       const xhr = new XMLHttpRequest();
       let settled = false;
       const fail = (error, phase) => {
@@ -2154,14 +2171,13 @@
           requestId, phase, durationMs: Date.now() - startedAt,
           request: { method: "POST", endpointKey: "translate-edge", url, hasBody: true, mediaType: "application/json", params: { inputCount: texts.length } },
           response: { status: xhr.status, mediaType: xhr.getResponseHeader("content-type"), bodyLength: xhr.responseText.length }, error,
-          debugData: () => ({ request: { url, method: "POST", data: texts }, response: { status: xhr.status, body: xhr.responseText } }),
         });
         reject(error);
       };
       xhr.open("POST", url, true);
       xhr.setRequestHeader("Content-Type", "application/json");
       xhr.onreadystatechange = () => {
-        if (xhr.readyState !== 4) {
+        if (settled || xhr.readyState !== 4) {
           return;
         }
         if (xhr.status !== 200) {
@@ -2169,10 +2185,11 @@
           return;
         }
         try {
-          const result = JSON.parse(xhr.responseText || "[]");
-          loggerFor("api-request")?.debug("translate-api-response-details", "翻译接口详细响应", {
+          const result = JSON.parse(xhr.responseText);
+          loggerFor("api-request")?.debug("translate-api-response-details", "翻译接口响应摘要", {
             requestId,
-            debugData: () => ({ request: { url, method: "POST", data: texts }, response: { status: xhr.status, body: xhr.responseText } }),
+            request: { method: "POST", endpointKey: "translate-edge", url, hasBody: true, params: { inputCount: texts.length } },
+            response: { status: xhr.status, bodyLength: xhr.responseText.length, ...globalThis.STLoggerSchema.resultFacts(result) },
           });
           resolve(result);
           settled = true;
@@ -2182,12 +2199,22 @@
         }
       };
       xhr.onerror = () => fail(selectionError("requestFailed", "划词翻译请求失败"), "network");
+      cancel = () => {
+        if (settled) return;
+        // abort 会同步触发 readyState 变化；先标记结束，避免把主动取消记录成网络错误
+        settled = true;
+        xhr.abort();
+        reject(signal.reason);
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
       xhr.send(JSON.stringify(texts));
+    }).finally(() => {
+      if (cancel) signal?.removeEventListener("abort", cancel);
     });
   }
 
-  function edgeSel(trans, text, from, to) {
-    return edgeRequest(trans, [text], from, to).then(edgeText);
+  function edgeSel(trans, text, from, to, signal) {
+    return edgeRequest(trans, [text], from, to, signal).then(edgeText);
   }
 
   function aiSel(text, from, to, conf, options = {}) {
@@ -2201,12 +2228,12 @@
   function reqText(trans, text, from, to, conf, service, options = {}) {
     // Edge 的自动识别协议不同，划词请求直连 JSON 端点以避免 from=auto 触发 400。
     if (service === EDGE_SERVICE) {
-      return edgeSel(trans, text, from, to);
+      return edgeSel(trans, text, from, to, options.signal);
     }
     if (service === AI_SERVICE) {
       return aiSel(text, from, to, conf, options);
     }
-    return nativeSel(trans, text, from, to);
+    return nativeSel(trans, text, from, to, options.signal);
   }
 
   function createTextTranslator(trans, conf) {
@@ -2238,21 +2265,23 @@
         options = { ...options, surface, binding };
       }
       const key = `${service}\n${from}\n${to}\n${selCacheContext(options)}\n${bindingKey}\n${text}`;
+      options.signal?.throwIfAborted();
       if (selCache.has(key)) {
         return Promise.resolve(selCache.get(key));
       }
-      if (selPending.has(key)) {
-        return selPending.get(key);
-      }
+      // 不同取消信号的消费者不能共享底层任务，否则旧窗口关闭会取消新任务
+      const pending = selPending.get(key);
+      if (pending && pending.signal === options.signal) return pending.task;
 
       const req = reqText(trans, text, from, to, conf, service, options);
       const task = req.then((value) => {
+        options.signal?.throwIfAborted();
         rememberSel(key, value);
         return value;
       }).finally(() => {
-        selPending.delete(key);
+        if (selPending.get(key)?.task === task) selPending.delete(key);
       });
-      selPending.set(key, task);
+      selPending.set(key, { task, signal: options.signal });
       return task;
     }
 
@@ -2271,13 +2300,35 @@
     serviceFor(trans, conf, preferred) {
       return createTextTranslator(trans, conf).serviceFor(preferred);
     },
+    /** 新闻的非 AI 文本批次。公共服务按文本哈希回填，需先合并重复项再按输入顺序展开 */
+    async translateBatch(trans, service, texts, from, to) {
+      const positions = new Map();
+      for (const text of texts) if (!positions.has(text)) positions.set(text, positions.size);
+      const unique = [...positions.keys()];
+      let values;
+      if (service === EDGE_SERVICE) {
+        const rows = await edgeRequest(trans, unique, from, to);
+        values = rows.map(item => edgeText([item]));
+      } else if (service === PUBLIC_SERVICE) {
+        const response = await nativeRequest(trans, unique, from, to);
+        if (response.result !== 1) throw new Error(response.info || uiText("network", "翻译服务请求失败，请检查网络或翻译服务设置"));
+        values = response.text;
+      } else {
+        throw selectionError("serviceMissing", "翻译接口未配置");
+      }
+      if (!Array.isArray(values) || values.length !== unique.length ||
+          values.some(value => typeof value !== "string" || !value.trim())) {
+        throw new Error(uiText("incomplete", "翻译服务返回了不完整的结果"));
+      }
+      return texts.map(text => values[positions.get(text)]);
+    },
     translateText(trans, conf, text, options = {}) {
       return createTextTranslator(trans, conf).translateText(text, options);
     },
   });
 
-  function transSel(trans, text, conf) {
-    return textTranslator(trans, conf).translateText(text);
+  function transSel(trans, text, conf, signal) {
+    return textTranslator(trans, conf).translateText(text, { signal });
   }
 
   function selTrigger(conf) {
@@ -2367,7 +2418,9 @@
     if (!ctx?.text) {
       return;
     }
-    const seq = ++selSeq;
+    selController?.abort();
+    const controller = new AbortController();
+    selController = controller;
     const from = "auto";
     const to = langTo(ctx.trans, ctx.conf);
     const service = effectiveSelService(ctx.trans, ctx.conf);
@@ -2386,9 +2439,10 @@
       selectedLength: ctx.selected?.length || 0,
       hasOriginal: !!ctx.original,
     });
-    transSel(ctx.trans, ctx.text, ctx.conf)
+    window.addEventListener("pagehide", hideSelTip);
+    transSel(ctx.trans, ctx.text, ctx.conf, controller.signal)
       .then((value) => {
-        if (seq === selSeq) {
+        if (!controller.signal.aborted) {
           showSelTip(value || (() => uiText("empty", "无翻译结果")), ctx.point, "", ctx.conf);
           logSel("info", "selection-request-success", "划词翻译完成", {
             operationId,
@@ -2401,7 +2455,7 @@
         }
       })
       .catch((error) => {
-        if (seq === selSeq) {
+        if (!controller.signal.aborted) {
           showSelTip(error?.localizedMessage || error?.message || (() => uiText("failed", "划词翻译失败")), ctx.point, "error", ctx.conf);
           logSel("error", "selection-request-failed", "划词翻译失败", {
             operationId,
@@ -2412,6 +2466,11 @@
             reason: errorText(error),
             error,
           });
+        }
+      }).finally(() => {
+        if (selController === controller) {
+          window.removeEventListener("pagehide", hideSelTip);
+          selController = null;
         }
       });
   }
@@ -2781,7 +2840,7 @@
           }
         }
         job.changed += changed;
-        if (failure) reject(failure);
+        if (job.failure || failure) reject(job.failure || failure);
         else resolve();
       };
       manualHook(hooks.trigger, (data) => {
@@ -2805,7 +2864,7 @@
     });
   }
 
-  // AI 分块共用手动任务信号；取消先中止网络，再完成 vendor 回调，迟到响应不再渲染
+  // AI 和 Edge 共用任务信号。公共服务通过 send 收集句柄，停止时在完成回调前中止请求
   function manualRequests(job) {
     const request = job.trans.request;
     const original = request.post;
@@ -2813,6 +2872,7 @@
       if (!job.executing || path !== request.api.translate) return original.call(this, path, data, callback, abnormal);
       let done = false;
       let timer;
+      const transports = [];
       const finish = (response, input, xhr) => {
         if (done) return;
         done = true;
@@ -2827,22 +2887,37 @@
         if (response.result !== 1 && job.conf.service === AI_SERVICE) cancelManual(job);
         callback(response, input || data, xhr);
       };
-      const cancel = () => finish(null, data);
+      const cancel = () => {
+        abortVendorRequests(transports);
+        finish(null, data);
+      };
       job.requests.add(cancel);
       timer = window.setTimeout(() => {
         const error = new Error(uiText("timeout", "手动翻译请求超时"));
         error.name = "TimeoutError";
+        job.failure = error;
         logRuntime("error", "manual-page-timeout", "手动翻译请求超时", { error, phase: "manualRequests" });
-        if (job.conf.service === AI_SERVICE) cancelManual(job, error);
-        else cancel();
+        cancelManual(job, error);
       }, MANUAL_BATCH_TIMEOUT_MS);
       try {
-        if (data.from === "auto" && job.conf.service === EDGE_SERVICE) {
-          // Edge 自动识别必须省略 from；复用划词入口的已确认 JSON 请求协议，不能发送 from=auto
-          return edgeRequest(job.trans, JSON.parse(decodeURIComponent(data.text)), data.from, data.to).then(
-            response => finish({ result: 1, from: data.from, to: data.to, text: response.map(item => edgeText([item])) }, data),
-            () => cancel(),
-          ).catch((error) => { globalThis.STLoggerFactory.reportError(error, { domain: "translate", feature: "runner", event: "manual-requests-failed", message: "翻译功能处理失败", level: "error", phase: "manualRequests" }); return cancel(); });
+        if (job.conf.service === EDGE_SERVICE) {
+          // vendor 对每个 Edge 分片单独回调并填充 null，不能以首个回调结算整批
+          const signal = job.controller.signal;
+          return globalThis.STMicrosoftTranslate.translateBatches(JSON.parse(decodeURIComponent(data.text)), {
+            signal, parallel: true, send: texts => edgeRequest(job.trans, texts, data.from, data.to, signal),
+          }).then(
+            text => finish({ result: 1, from: data.from, to: data.to, text }, data),
+            error => {
+              if (job.cancelled) return;
+              job.failure = error.code === "MICROSOFT_TRANSLATION_RESPONSE"
+                ? new Error(uiText("incomplete", "翻译服务返回了不完整的结果"), { cause: error }) : error;
+              cancelManual(job, job.failure);
+            },
+          ).catch(error => {
+            job.failure = error;
+            cancelManual(job, error);
+            globalThis.STLoggerFactory.reportError(error, { domain: "translate", feature: "runner", event: "manual-requests-failed", message: "翻译功能处理失败", level: "error", phase: "manualRequests" });
+          });
         }
         if (job.conf.service === AI_SERVICE) {
           return original.call(this, path, data, finish, () => cancel(), {
@@ -2851,7 +2926,8 @@
             checkActive: () => { if (!manualActive(job)) cancelManual(job); },
           });
         }
-        return original.call(this, path, data, finish, () => cancel());
+        return trackVendorRequests(request, transports, () =>
+          original.call(this, path, data, finish, () => finish(null, data)));
       }
       catch (error) { cancel(); throw error; }
     };
@@ -2990,6 +3066,7 @@
     if (modes.includes(MODE_SELECTION)) {
       call(() => installSelection(trans));
     }
+    if (!modes.includes(MODE_SELECTION)) hideSelTip();
     if (autoPageOn) {
       runAutoPage(trans, conf);
     }
@@ -3045,6 +3122,7 @@
         start(transConf, conf);
       },
       stop() {
+        hideSelTip();
         if (manualJob) {
           manualJob.resume = false;
           cancelManual(manualJob);
