@@ -930,6 +930,7 @@
           desc: "在下载管理页提供全部开始、全部暂停和全部移除操作",
           area: "steam",
           enabled: true,
+          deps: depAll(["download-manager-enhancement"]),
         },
         {
           id: "download-auto-shutdown",

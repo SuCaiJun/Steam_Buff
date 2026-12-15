@@ -19,11 +19,14 @@
   const log = window.STLoggerFactory.createLogger("steam", ID);
 
   function post(message) {
+    if (!state.channel) return;
     try {
-      state.channel?.postMessage({ script: ID, time: Date.now(), ...message });
-      return null;
+      state.channel.postMessage({ script: ID, time: Date.now(), ...message });
     } catch (error) {
-      return error;
+      // 发送失败不改变已完成的原生操作，前台可用原操作 ID 查询回执
+      log.error("download-batch-result-publish-failed", "Steam 下载批量操作消息发送失败", {
+        operationId: message.operationId, action: message.action, error,
+      });
     }
   }
 
@@ -71,6 +74,7 @@
       return {
         type: "backend-status",
         ready: capability.ready,
+        ...(!capability.ready && { error: "downloads-unavailable" }),
         busy: !!state.running,
         ...snapshot,
       };
@@ -84,10 +88,6 @@
     }
   }
 
-  async function invoke(call) {
-    await Promise.resolve(call());
-  }
-
   // 三个动作严格复用当前 Steam 下载页已验证的原生调用，不解析 DOM 或推断下载状态枚举。
   async function runAction(action, operationId) {
     const snapshot = storeSnapshot();
@@ -99,62 +99,42 @@
     const appids = action === "start-all"
       ? snapshot.transfers.filter((item) => item.completed === false).map((item) => item.appid)
       : snapshot.transfers.map((item) => item.appid);
-    const failures = [];
-    let successCount = 0;
-
-    if (action === "pause-all") {
-      try {
-        await invoke(() => capability.downloads.EnableAllDownloads(false, snapshot.clientId));
-        successCount = 1;
-      } catch (error) {
-        failures.push(error);
-      }
-    } else {
+    const failedAppIds = [], failures = [];
+    // 全局开关不属于任何单项，不能把一次失败计入多个游戏或凭空多算一项
+    const requestedCount = action === "pause-all" ? 0 : appids.length;
+    if (action !== "pause-all") {
       const method = action === "start-all" ? "ResumeAppUpdate" : "RemoveFromDownloadList";
       for (const appid of appids) {
         try {
-          await invoke(() => capability.downloads[method](appid, snapshot.clientId));
-          successCount += 1;
+          await capability.downloads[method](appid, snapshot.clientId);
         } catch (error) {
           failures.push(error);
-        }
-      }
-      if (action === "start-all") {
-        try {
-          await invoke(() => capability.downloads.EnableAllDownloads(true, snapshot.clientId));
-        } catch (error) {
-          failures.push(error);
+          failedAppIds.push(appid);
         }
       }
     }
+    if (action !== "remove-all") {
+      try {
+        await capability.downloads.EnableAllDownloads(action === "start-all", snapshot.clientId);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
 
-    const requestedCount = action === "pause-all" ? 1 : appids.length;
+    const failedCount = failedAppIds.length, successCount = requestedCount - failedCount;
     const result = {
-      type: "action-result",
-      action,
-      operationId,
+      type: "action-result", action, operationId,
       status: failures.length ? (successCount ? "partial" : "failed") : "success",
-      requestedCount,
-      successCount,
-      failedCount: failures.length,
+      requestedCount, successCount, failedCount, failedAppIds,
+      ...(action !== "remove-all" && { globalStatus: failures.length > failedCount ? "failed" : "success" }),
     };
-
-    if (failures.length) {
+    const meta = { operationId, action, requestedCount, successCount, failedCount };
+    if (result.status !== "success") {
       log.error("download-batch-action-failed", "Steam 下载批量操作未全部完成", {
-        operationId,
-        action,
-        requestedCount,
-        successCount,
-        failedCount: failures.length,
-        error: failures[0],
+        ...meta, error: failures.length === 1 ? failures[0] : new AggregateError(failures, "Steam 下载批量操作多项失败"),
       });
     } else {
-      log.info("download-batch-action-success", "Steam 下载批量操作已完成", {
-        operationId,
-        action,
-        requestedCount,
-        successCount,
-      });
+      log.info("download-batch-action-success", "Steam 下载批量操作已完成", meta);
     }
     return result;
   }
@@ -169,21 +149,30 @@
 
     state.channel = new BroadcastChannel(CHANNEL);
     state.started = true;
-    state.running = null;
     state.onMessage = (event) => {
       const data = event.data || {};
       if (data.script !== ID) {
         return;
       }
       if (data.type === "frontend-hello") {
-        post(status());
+        if (data.operationId && state.receipt?.operationId === data.operationId) {
+          post(state.receipt);
+          return;
+        }
+        post({ ...status(), checkedOperationId: data.operationId });
         return;
       }
       if (data.type !== "run-action" || !ACTIONS.has(data.action)) {
         return;
       }
 
-      const operationId = String(data.operationId || window.STLoggerFactory?.createOperationId?.() || "");
+      const { operationId } = data;
+      if (typeof operationId !== "string" || !operationId) throw new TypeError("下载操作缺少回执标识");
+      if (state.receipt?.operationId === operationId) {
+        post(state.receipt);
+        return;
+      }
+      if (state.running === operationId) return;
       if (state.running) {
         post({
           type: "action-result",
@@ -197,37 +186,19 @@
         return;
       }
 
-      state.running = runAction(data.action, operationId)
-        .then((result) => {
-          const error = post(result);
-          if (error) {
-            log.error("download-batch-result-publish-failed", "Steam 下载批量操作结果发送失败", {
-              operationId,
-              action: data.action,
-              error,
-            });
-          }
-        })
-        .catch((error) => {
-          log.error("download-batch-action-failed", "Steam 下载批量操作失败", {
-            operationId,
-            action: data.action,
-            error,
-          });
-          post({
-            type: "action-result",
-            action: data.action,
-            operationId,
-            status: "failed",
-            requestedCount: 0,
-            successCount: 0,
-            failedCount: 1,
-          });
-        })
-        .finally(() => {
-          state.running = null;
-          post(status());
-        });
+      state.running = operationId;
+      void runAction(data.action, operationId).catch(error => {
+        log.error("download-batch-action-failed", "Steam 下载批量操作失败", { operationId, action: data.action, error });
+        return {
+          type: "action-result", action: data.action, operationId, status: "failed",
+          requestedCount: 0, successCount: 0, failedCount: 0,
+        };
+      }).then(result => {
+        state.receipt = result;
+        state.running = null;
+        post(result);
+        post(status());
+      });
     };
     state.channelListenerHandle = scope?.listener?.("backend-channel-message", state.channel, "message", state.onMessage) || null;
     if (!state.channelListenerHandle) {

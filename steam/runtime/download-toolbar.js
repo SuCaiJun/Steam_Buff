@@ -12,7 +12,7 @@
   "use strict";
 
   const api = window.SteamBuff;
-  const VERSION = "steam-buff-download-toolbar-v5";
+  const VERSION = "steam-buff-download-toolbar-v6";
   const OWNER = "steam:download-toolbar:main-ui";
   const DOWNLOAD_ROUTE = "/library/downloads";
   const SHUTDOWN = "download-auto-shutdown";
@@ -46,25 +46,28 @@
     if (data.status === "busy") {
       return i18n("steam.downloadBatch.busy", "已有批量操作正在进行");
     }
-    if (data.status === "partial") {
-      return i18n("steam.downloadBatch.partial", "已完成 $success$ 项，$failed$ 项失败", {
-        success: Number(data.successCount) || 0,
-        failed: Number(data.failedCount) || 0,
-      });
-    }
+    if (data.status === "unconfirmed") return i18n("steam.downloadBatch.unconfirmed", "未能确认操作结果，请先核对下载队列");
+    if (data.status === "not-sent") return i18n("steam.downloadBatch.sendFailed", "操作未发送，请重新打开下载菜单");
     if (data.status !== "success") {
-      return i18n("steam.downloadBatch.failed", "操作失败，请查看日志");
+      const parts = [];
+      if (data.requestedCount > 0) parts.push(i18n("steam.downloadBatch.partial", "已完成 $success$ 项，$failed$ 项失败", {
+        success: data.successCount, failed: data.failedCount,
+      }));
+      if (data.failedCount > 0) parts.push("AppID " + data.failedAppIds.join(", "));
+      if (data.action === "start-all" && data.globalStatus === "failed")
+        parts.push(i18n("steam.downloadBatch.resumeFailed", "全局恢复失败，请检查 Steam 下载暂停状态"));
+      return parts.join("\n") || i18n("steam.downloadBatch.failed", "操作失败，请核对下载队列");
     }
     if (data.action === "pause-all") {
       return i18n("steam.downloadBatch.pauseSuccess", "已发送全部暂停");
     }
     if (data.action === "remove-all") {
       return i18n("steam.downloadBatch.removeSuccess", "已移除 $count$ 项", {
-        count: Number(data.successCount) || 0,
+        count: data.successCount,
       });
     }
     return i18n("steam.downloadBatch.startSuccess", "已开始 $count$ 项", {
-      count: Number(data.successCount) || 0,
+      count: data.successCount,
     });
   }
 
@@ -78,13 +81,25 @@
       ["remove-all", "steam.downloadBatch.removeAll", "全部移除"],
     ];
     const buttons = new Map();
-    let status = null, operation = null;
+    const feedback = document.createElement("span");
+    feedback.setAttribute("role", "status");
+    let status = null, operation = null, deferred = null;
     const post = (data) => channel.postMessage({ script: BATCH, time: Date.now(), ...data });
-    const query = () => post({ type: "frontend-hello" });
+    function query() {
+      if (!routeActive()) return;
+      if (deferred) {
+        notify(deferred.message, deferred.kind);
+        deferred = null;
+      }
+      post({ type: "frontend-hello", operationId: operation?.id });
+    }
 
     function render() {
       const unavailable = status?.ready !== true || status.busy === true || !!operation;
       panel.setAttribute("aria-busy", operation ? "true" : "false");
+      feedback.textContent = operation?.pending ? i18n("steam.downloadBatch.pending", "仍在等待 Steam 回执，请勿重复操作")
+        : status?.error ? i18n("steam.downloadBatch.unavailable", "下载队列暂不可用，请检查 Steam 下载页面") : "";
+      feedback.hidden = !feedback.textContent;
       for (const [action, control] of buttons) {
         const start = action === "start-all";
         const count = Number(start ? status?.startCount : status?.totalCount) || 0;
@@ -99,7 +114,9 @@
       window.clearTimeout(operation.timer);
       operation = null;
       const kind = data.status === "success" || data.status === "busy" ? "info" : "error";
-      notify(resultText(data), kind);
+      const message = resultText(data);
+      if (routeActive()) notify(message, kind);
+      else deferred = { message, kind };
       render();
       if (routeActive()) query();
     }
@@ -108,8 +125,11 @@
       if (!routeActive() || operation || buttons.get(action).disabled) return;
       const operationId = window.STLoggerFactory.createOperationId();
       operation = { id: operationId, timer: window.setTimeout(() => {
-        batchLog.error("download-batch-action-timeout", "Steam 下载批量操作等待后台响应超时", { operationId, action });
-        finish({ action, status: "failed" });
+        // 等待超时只改变提示。沿用原状态查询核对回执，不重发批量命令
+        operation.pending = true;
+        batchLog.warn("download-batch-action-timeout", "Steam 下载批量操作仍在等待回执", { operationId, action });
+        render();
+        notify(feedback.textContent, "progress");
       }, 10000) };
       closeMenu();
       render();
@@ -118,7 +138,7 @@
         post({ type: "run-action", action, operationId });
       } catch (error) {
         batchLog.error("download-batch-action-send-failed", "Steam 下载批量操作消息发送失败", { operationId, action, error });
-        finish({ action, status: "failed" });
+        finish({ action, status: "not-sent" });
       }
     }
 
@@ -129,11 +149,16 @@
       buttons.set(action, control);
       panel.append(control);
     }
+    panel.append(feedback);
     render();
     channel.addEventListener("message", ({ data }) => {
       if (data?.script !== BATCH) return;
       if (data.type === "backend-status") {
         status = data;
+        if (operation?.pending && data.checkedOperationId === operation.id && data.busy === false) {
+          finish({ status: "unconfirmed" });
+          return;
+        }
         render();
       } else if (data.type === "action-result" && operation && data.operationId === operation.id) {
         finish(data);
