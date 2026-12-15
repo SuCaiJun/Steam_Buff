@@ -22,7 +22,7 @@
     "JSON 转换": "file-code", "日期时间": "calendar", "CSV 转换": "file-type-csv", "Base64 编解码": "binary",
     "游戏名称": "tag", "收藏分组": "folders", "家庭库": "users-group", "游戏成就": "trophy",
     "应用与状态": "apps", "内容与支持": "list-details", "评价与时间": "chart-bar",
-    "商店与价格": "tag", "游戏库与愿望单": "list-details",
+    "商店与价格": "tag", "游戏库与愿望单": "list-details", "Steam 账号": "users-group",
   });
   const categoryOrder = Object.keys(categories).flatMap(name => name === "其他" ? Object.keys(otherCategories) : [name]);
   const groupOrder = Object.keys(groups);

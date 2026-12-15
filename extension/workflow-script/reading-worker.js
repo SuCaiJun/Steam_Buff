@@ -32,6 +32,6 @@ function generateReading({ kind, value, source }) {
 self.onmessage = ({ data }) => {
   try { self.postMessage({ ok: true, value: generateReading(data) }); }
   catch (error) {
-    self.postMessage({ ok: false, error: { name: error.name, message: error.message, code: error.code || "WORKFLOW_SCRIPT_HOST_ERROR" } });
+    self.postMessage({ ok: false, error: { name: error.name, message: error.message, stack: error.stack, code: error.code || "WORKFLOW_SCRIPT_HOST_ERROR" } });
   }
 };

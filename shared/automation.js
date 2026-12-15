@@ -63,6 +63,13 @@
     if (item.children) { for (const child of item.children) yield* conditionFields(child); }
     else yield item.field;
   }
+  const taskFields = Object.freeze(["logged_in", "has_family"]);
+  /** 编辑、导入和执行按同一事件来源选择字段。手动运行可同时提供筛选游戏与当前账号 */
+  function triggerConditionFields(type) {
+    if (type === "schedule") return taskFields;
+    const game = [...Object.keys(root.STWorkflowFields.labels), "target_name", "achievement_language", "untranslated_count", "achievement_count"];
+    return type === "manual" ? game.concat(taskFields) : game;
+  }
   function operators(field) {
     const kind = root.STWorkflowFields.kind(field);
     return kind === "number"
@@ -92,14 +99,16 @@
   function validateCondition(condition, { allowBlank = false, available } = {}) {
     if (!condition || typeof condition !== "object") throw filterError("筛选条件无效", "workflow_error_filter");
     if (["all", "any"].includes(condition.op)) {
-      if (!Array.isArray(condition.children)) throw filterError("条件组需要条件列表", "workflow_error_filter_group");
+      if (Object.hasOwn(condition, "field") || !Array.isArray(condition.children))
+        throw filterError("条件组需要条件列表", "workflow_error_filter_group");
       let complete = true;
       for (const child of condition.children)
         if (!validateCondition(child, { allowBlank, available })) complete = false;
       return complete;
     }
     if (
-      !root.STWorkflowFields.valid(condition.field) ||
+      Object.hasOwn(condition, "children") ||
+      (available ? !available.includes(condition.field) : !root.STWorkflowFields.valid(condition.field)) ||
       !operators(condition.field).includes(condition.op)
     )
       throw filterError("条件字段或关系无效", "workflow_error_filter_op");
@@ -124,7 +133,12 @@
         throw filterError("数值范围无效", "workflow_error_filter_range");
     }
     if (["unknown", "empty", "notEmpty", "between"].includes(condition.op)) return true;
-    const value = condition.value ?? condition.values?.[0];
+    if (condition.values !== undefined && (!Array.isArray(condition.values) ||
+      (condition.values.length && (condition.value !== undefined || condition.values.length > 1 && !(kind === "set" && ["equals", "notEquals"].includes(condition.op))))))
+      throw filterError("匹配条件的值格式无效", "workflow_error_filter");
+    const value = condition.values?.length ? condition.values[0] : condition.value;
+    if (kind === "boolean" && typeof value !== "boolean")
+      throw filterError("登录和家庭状态需要布尔值", "workflow_error_filter");
     const choices = kind === "set" && ["equals", "notEquals"].includes(condition.op)
       ? (condition.values?.length ? condition.values : setTerms(condition.value))
       : [value];
@@ -206,7 +220,10 @@
     }
     const wanted =
       Array.isArray(condition.values) && condition.values.length ? condition.values : [condition.value];
-    if (kind === "boolean") return condition.op === "equals" ? raw === wanted[0] : raw !== wanted[0];
+    if (kind === "boolean") {
+      if (typeof raw !== "boolean") throw missing(condition.field);
+      return condition.op === "equals" ? raw === wanted[0] : raw !== wanted[0];
+    }
     if (kind === "set" && ["equals", "notEquals"].includes(condition.op)) {
       const terms = setTerms(condition.value);
       const wantedValues = condition.values?.length ? condition.values : terms;
@@ -594,11 +611,17 @@
   const invalidToolInput = (message = "输入不符合工具参数定义") =>
     Object.assign(new TypeError(message), { code: "CHAT_TOOL_INVALID" });
 
-  function toolArguments(tool, args) {
-    if (typeof args === "string") {
-      try { args = JSON.parse(args); }
-      catch (cause) { throw Object.assign(invalidToolInput(), { cause }); }
+  /** 对话和工作流共用参数入口，解析异常可含原文，保留原始 cause 并标记为不可披露 */
+  function parseToolArguments(args, message) {
+    if (typeof args !== "string") return args;
+    try { return JSON.parse(args); }
+    catch (cause) {
+      if (!(cause instanceof SyntaxError)) throw cause;
+      throw Object.assign(invalidToolInput(message), { cause: root.STLoggerSchema.markJsonError(cause) });
     }
+  }
+  function toolArguments(tool, args) {
+    args = parseToolArguments(args);
     const parameters = tool.parameters ?? [];
     if (!args || typeof args !== "object" || Array.isArray(args) ||
         Object.keys(args).some(name => !parameters.some(parameter => parameter.name === name))) throw invalidToolInput();
@@ -1008,7 +1031,7 @@
       if (event.type === "schedule") root.STAutomationCalendar.validate(event);
       if (trigger.maxRunMinutes !== undefined && (!Number.isSafeInteger(trigger.maxRunMinutes) || trigger.maxRunMinutes < 0 ||
           !Number.isSafeInteger(trigger.maxRunMinutes * 60_000 + Date.now()))) throw new TypeError("请输入有效的运行时限分钟数");
-      validateCondition(trigger.conditions, { allowBlank: !trigger.enabled });
+      validateCondition(trigger.conditions, { allowBlank: !trigger.enabled, available: triggerConditionFields(event.type) });
       for (const [key, value] of Object.entries(trigger.inputs)) {
         if (!key.trim() || ["__proto__", "constructor", "prototype"].includes(key)) throw new TypeError("输入字段名称无效");
         engine.validateValue(value, new Set(), false);
@@ -1036,7 +1059,7 @@
       }) };
   }
   root.STAutomation = Object.freeze({ empty, KEY, ROUTE, CHANNEL, PREVIEW_CHANNEL, VERSION, DEFAULT_LANGUAGE, CHECK_INTERVAL_MS, isTriggerType,
-    STEP_STATES, NOTICE_TYPES, RANGES, OPS, group, conditionFields,
+    STEP_STATES, NOTICE_TYPES, RANGES, OPS, group, conditionFields, taskFields, triggerConditionFields, parseToolArguments,
     newWorkflow, newTrigger, newTool, newLibrary, validateTool, validateLibrary, libraryOutputs, libraryBindingIssue, parameterAccepts,
     toolDiagnostics, toolParameters, toolArguments, toolSchema, toolTypes, directStoreInstruction, walletCodeBinding, matchesToolProperty, toolOperations, providerId, operationSteps, isDirectTool, isWalletTool, requiresChat, forkFactoryTool, forkBuiltinDefinition, builtinSavedMessage, canonicalConfig, workflowDefinitionKey, triggerEventPaths, triggerParameterIssue, inputBindingIssue, workflowArguments, isPackagedProviderTool, TOOL_CREDENTIALS_KEY, definitionEnabled, definitionStateKey, setDefinitionEnabled, presetSections, definitionFiles, definitionPackage, readDefinitionPackage, isPresetId, isBuiltinId, isBuiltinDefinition, reserveUserId, assemblePresets, loadPresetCatalog, loadDefaults, restoreFamilySchedule, normalize, normalizeBackup, walkSteps, operators, validateCondition, match, matchAsync, dateWindow, inRange, triggered, nativeConfig, clone });
 

@@ -16,12 +16,17 @@
     DOWNLOAD_TASK = "automation-native-downloads",
     DOWNLOAD_CHECK_MS = 30000;
   const log = window.STLoggerFactory.createLogger("steam", "automation");
+  // 同一 SharedJSContext 内重新连接时，只有原代次、原账号才能继续确认未回执事件
+  const eventQueues = new Map();
+  let eventEpoch;
+  const activeOwner = () => window.appStore.m_cm.steamid.ConvertTo64BitString();
   api.reg.addEntry("automation", "backend.js", (_api, _feature, _context, scope) => {
     if (!api.ctx.isShared()) return { started: false, reason: "not-shared-context" };
     let stopped = false,
       config = null,
       sequence = 0,
       checking = false,
+      scanError = null,
       downloadDirty = true;
     let overviewOff = null,
       downloadSubscription = null,
@@ -29,13 +34,11 @@
       downloadRegistered = false,
       gameTriggers = [],
       installStart = false,
-      baselineReady = false;
+      queue = null;
     const pending = new Map(),
       nativeRequests = new Map(),
       changed = new Map(),
       known = new Map(),
-      sent = new Set(),
-      gameEvents = new Map(),
       collectionWrites = new Map();
     const connectionId = window.crypto.randomUUID();
     const post = (value) =>
@@ -49,7 +52,13 @@
           reject(new Error("自动化后台响应超时"));
         }, 120000);
         pending.set(rid, { resolve, reject, timer });
-        post({ action, rid, ...value });
+        try {
+          post({ action, rid, ...value });
+        } catch (error) {
+          pending.delete(rid);
+          window.clearTimeout(timer);
+          reject(error);
+        }
       });
     }
     function language(item) {
@@ -101,9 +110,11 @@
       writable: item.bIsDynamic === false && item.bIsEditable === true }));
     async function read(appid, required = []) {
       const app = libraryApp(appid);
-      const metadataContext = api.nameFilterMetadata.context({ appids: [appid] }),
-        metadata = api.nameFilterMetadata.row(app, metadataContext),
-        options = api.nameFilterMetadata.options(metadataContext);
+      const metadataContext = api.nameFilterMetadata.context({ appids: [appid] });
+      const metadata = api.nameFilterMetadata.row(app, metadataContext);
+      // 批量预览会汇总读取错误，单款游戏的触发器不能据此判定字段未提供
+      if (metadataContext.error) throw metadataContext.error;
+      const options = api.nameFilterMetadata.options(metadataContext);
       const official = originalName(app);
       if (!official) throw new Error("Steam 原名称不可用");
       const fields = {
@@ -370,14 +381,14 @@
     }
     const listener = scope.listener("automation-native-message", window, "message", onMessage);
     function onOverview(apps, removed) {
-      if (!stopped && baselineReady && gameTriggers.length) {
+      if (!stopped && queue && gameTriggers.length) {
         if (!Array.isArray(apps) || !Array.isArray(removed))
           throw new TypeError("Steam 库变更事件契约异常");
         for (const app of apps) changed.set(app.appid, app);
+        // 移出库只改变下次状态比较的基线，不能代替后台确认已发送的事件
         for (const appid of removed) {
           known.delete(appid);
           changed.delete(appid);
-          gameEvents.delete(appid);
         }
       }
     }
@@ -388,37 +399,52 @@
       };
     }
     function configure(value) {
-      if (config && config.revision > value.revision) return;
+      if (config?.epoch === value.epoch && config.revision > value.revision) return;
       const replaced = config?.epoch !== value.epoch;
-      if (replaced) { gameEvents.clear(); changed.clear(); baselineReady = false; }
+      if (eventEpoch !== value.epoch) {
+        eventQueues.clear();
+        eventEpoch = value.epoch;
+      }
+      if (replaced) { changed.clear(); queue = null; }
       config = value;
       gameTriggers = value.triggers.filter(trigger => trigger.enabled && ["added", "installed"].includes(trigger.event.type));
       installStart = gameTriggers.some(({ event }) => event.type === "installed" && event.phase === "started");
       syncSources();
+      if (scanError) {
+        scanError = null;
+        markScan("started");
+      }
     }
     function syncSources() {
-      if (gameTriggers.length && !baselineReady && window.appStore.m_bIsInitialized === true) {
+      if (queue && activeOwner() !== queue.steamId) {
+        queue = null;
+        changed.clear();
+        downloadDirty = true;
+      }
+      if (gameTriggers.length && !queue && window.appStore.m_bIsInitialized === true) {
         known.clear();
         for (const app of window.appStore.m_mapApps.values()) known.set(app.appid, appState(app));
-        baselineReady = true;
+        const steamId = activeOwner();
+        if (!eventQueues.has(steamId)) eventQueues.set(steamId, { steamId, events: new Map(), sent: new Set() });
+        queue = eventQueues.get(steamId);
       }
       if (!gameTriggers.length) {
-        baselineReady = false;
+        queue = null;
         known.clear();
         changed.clear();
-        gameEvents.clear();
+        eventQueues.clear();
         overviewOff?.();
         overviewOff = null;
       } else {
         overviewOff ??= api.appOverviewEvents.subscribe(onOverview);
         if (!api.appOverviewEvents.ensure(window.collectionStore)) throw new Error("Steam 库变更订阅未生效");
       }
-      if (!installStart) sent.clear();
+      if (!installStart) for (const account of eventQueues.values()) account.sent.clear();
       if (gameTriggers.length && !pollRegistered) {
         window.STScheduler.register(
           TASK,
           () => { void poll(); },
-          () => !stopped && !checking && gameTriggers.length > 0,
+          () => !stopped && !scanError && !checking && gameTriggers.length > 0,
           { intervalMs: checkIntervalMs },
         );
         pollRegistered = true;
@@ -447,7 +473,7 @@
         window.STScheduler.register(
           DOWNLOAD_TASK,
           collectInstallStarts,
-          () => !stopped && installStart && downloadDirty,
+          () => !stopped && !scanError && installStart && downloadDirty,
           { intervalMs: DOWNLOAD_CHECK_MS },
         );
         downloadRegistered = true;
@@ -459,12 +485,11 @@
     scope.schedulerTask("automation-native-poll", TASK);
     scope.schedulerTask("automation-native-downloads", DOWNLOAD_TASK);
 
-    function addEvent(queue, event) {
-      if (!queue.has(event.appid)) queue.set(event.appid, []);
-      queue.get(event.appid).push(event);
-    }
     function queueEvent(event) {
-      if (gameTriggers.some((rule) => matchesEvent(rule, event))) addEvent(gameEvents, event);
+      if (!gameTriggers.some((rule) => matchesEvent(rule, event))) return;
+      const { events } = queue;
+      if (!events.has(event.appid)) events.set(event.appid, []);
+      events.get(event.appid).push(event);
     }
     function collectOverviewEvents() {
       for (const app of changed.values()) {
@@ -478,7 +503,8 @@
       changed.clear();
     }
     function collectInstallStarts() {
-      if (!installStart || !downloadDirty || !baselineReady) return;
+      if (!installStart || !downloadDirty || !queue || queue.steamId !== activeOwner()) return;
+      const { sent } = queue;
       downloadDirty = false;
       const transfers = window.downloadsStore.AllTransfers;
       if (!Array.isArray(transfers)) throw new TypeError("Steam 下载任务列表不可用");
@@ -493,30 +519,40 @@
       for (const key of sent) if (!installations.has(key)) sent.delete(key);
       for (const [key, item] of installations) {
         if (!item.active || sent.has(key)) continue;
-        sent.add(key);
         queueEvent({ id: `install-start:${key}:${Date.now()}`, type: "installed", phase: "started", appid: item.appid });
+        sent.add(key);
       }
     }
+    function markScan(status, reason = "", error) {
+      window.STRuntime.get({ id: "steam-buff-page-runtime" }).markFeature({
+        domain: "steam", id: "automation", mode: "backend", entry: "backend.js", status, reason, error,
+      });
+    }
     async function poll() {
-      if (stopped || checking || !gameTriggers.length) return;
+      if (stopped || scanError || checking || !gameTriggers.length) return;
       checking = true;
+      const current = config;
       try {
-        if (!baselineReady) syncSources();
-        if (!baselineReady) return;
-        const current = config;
-        if (stopped || config !== current) return;
+        if (!queue || queue.steamId !== activeOwner()) syncSources();
+        if (!queue) return;
+        const { steamId, events: gameEvents } = queue;
         collectOverviewEvents();
         collectInstallStarts();
+        if (!gameEvents.size) return;
         const checkedAt = Date.now();
-        const batch = new Map([...gameEvents].map(([appid, events]) => [appid, events.slice()]));
+        const batch = Array.from(gameEvents.values(), events => events.slice());
         let groups = [];
         async function send() {
+          if (steamId !== activeOwner()) return false;
           const { received } = await request("events", {
             checkedAt,
+            steamId,
+            epoch: current.epoch,
             revision: current.revision,
             events: groups.flat(),
           });
-          if (!received) return false;
+          if (received === false) return false;
+          if (received !== true) throw new TypeError("自动化事件缺少有效回执");
           // 等待 IPC 时新入队的下载事件留给下一轮
           for (const events of groups) {
             const appid = events[0].appid, pending = gameEvents.get(appid);
@@ -529,14 +565,22 @@
           return !stopped && config === current;
         }
         // 批次以 AppID 为边界，同一游戏的事件在同一批次传入，各触发器独立匹配
-        for (const events of batch.values()) {
+        for (const events of batch) {
           groups.push(events);
           if (groups.length === 20 && !(await send())) return;
         }
         if (groups.length) await send();
       } catch (error) {
-        lifecycle.stop();
-        log.error("automation-native-scan-failed", "自动化检查失败，已停止数据入口，请修复后重新载入", { error });
+        if (stopped) return;
+        if (current !== config) {
+          // 配置同步已接管后续核对，旧批次只保留原事件，不能再暂停新账号
+          log.error("automation-native-receipt-failed", "旧配置事件未获确认", { error, revision: current.revision });
+          return;
+        }
+        // 通信失败不能推断后台是否已经领取。保持命令通道可用，等配置同步后按原 ID 核对
+        scanError = error;
+        markScan("failed", "native-scan-failed", error);
+        log.error("automation-native-scan-failed", "自动化检查已暂停，配置同步后核对待确认事件", { error, count: queue?.events.size });
       } finally {
         checking = false;
       }
@@ -562,7 +606,6 @@
         pending.clear();
         changed.clear();
         known.clear();
-        gameEvents.clear();
       },
     };
     async function connect() {
@@ -581,15 +624,7 @@
       if (stopped) return;
       lifecycle.stop();
       lifecycle.started = false;
-      window.STRuntime.get({ id: "steam-buff-page-runtime" }).markFeature({
-        domain: "steam",
-        id: "automation",
-        mode: "backend",
-        entry: "backend.js",
-        status: "failed",
-        reason: "native-handshake-failed",
-        error,
-      });
+      markScan("failed", "native-handshake-failed", error);
       log.error("automation-native-start-failed", "自动化原生入口启动失败，已释放资源", { error });
     });
     return lifecycle;

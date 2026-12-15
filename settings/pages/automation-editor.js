@@ -253,7 +253,7 @@
     .aw-line[aria-invalid=true]{background-color:var(--st-color-danger-surface)}
     .aw-line[aria-invalid=true]:is(:hover,[aria-selected=true]){background-color:color-mix(in srgb,var(--st-color-danger-text) 17%,transparent)}
     .aw-line[aria-invalid=true][aria-selected=true]{border-color:color-mix(in srgb,var(--st-color-danger-text) 32%,transparent)}
-    .aw-comment-line:focus-visible,.aw-comment-line:has(.aw-handle:focus-visible){outline:none}
+    .aw-line.aw-comment-line:focus-visible,.aw-comment-line:has(.aw-handle:focus-visible){outline:none}
     .aw-comment-line:focus-visible .aw-number,.aw-comment-line .aw-handle:focus-visible{outline:2px solid var(--st-color-steam-blue);outline-offset:-2px;border-radius:var(--st-radius-sm)}
     .aw-standalone-note{grid-column:1/3;align-items:flex-start;padding:4px 0;background:transparent}.aw-standalone-note .aw-note-text{align-self:center;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
     .aw .aw-standalone-note .aw-node-icon{color:inherit}
@@ -294,7 +294,7 @@
     .aw .aw-drag-preview{position:fixed;inset:0 auto auto 0;z-index:var(--st-z-index-dropdown);box-sizing:border-box;pointer-events:none;box-shadow:var(--st-shadow-dialog);transition:none}
     .aw-line.aw-drag-preview{border-color:var(--st-color-border-hover);background-color:var(--st-dialog-surface-raised)}
     .aw-line.aw-comment-line.aw-drag-preview{background-color:color-mix(in srgb,var(--st-dialog-surface-raised),var(--st-color-success) 12%);outline:1px solid var(--st-color-border-hover);outline-offset:-1px}
-    .aw-line.aw-drag-preview[aria-invalid=true]{border-color:color-mix(in srgb,var(--st-color-danger-text) 32%,transparent);background-color:color-mix(in srgb,var(--st-dialog-surface-raised),var(--st-color-danger-text) 17%)}
+    .aw-line.aw-drag-preview[aria-invalid=true]{border-color:color-mix(in srgb,var(--st-color-danger-text) 32%,transparent);background-color:color-mix(in srgb,var(--st-dialog-surface-raised),var(--st-color-danger-text) 32%)}
     .aw-param-dialog .aw-permission-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--st-spacing-xs)}
     .aw-param-dialog .aw-permission-line .aw-donation-link{margin-inline-start:auto;border:1px solid var(--st-dialog-border)}
     @media(prefers-reduced-motion:reduce){.aw-line,.aw .aw-tabs [role=tab],.aw .st-search-combo__toggle::before{transition:none}}`,
@@ -3686,6 +3686,7 @@
       } catch (error) {
         if (previewId !== id || lifetime.signal.aborted) return;
         previewId = null;
+        reportFailure(error, null);
         rememberSiteIssue(editor, trial, error);
         showPreview(tr("workflow_ui_run_failed", "运行失败") + "\n" + view().errorCaption(error));
       }
@@ -3958,10 +3959,7 @@
   const gameEvent = type => Object.hasOwn(gameEvents, type);
   const triggerMode = type => gameEvent(type) ? "automatic" : type;
 
-  function triggerConditionFields(type) {
-    if (type === "schedule") return ["logged_in", "has_family"];
-    return [...Object.keys(root.STWorkflowFields.labels), "target_name", "achievement_language", "untranslated_count", "achievement_count"];
-  }
+  const triggerConditionFields = model.triggerConditionFields;
 
   function triggerEventFields(type) {
     const labels = {
@@ -4079,8 +4077,7 @@
             } else if (setCompare(result)) result.values = terms(value).map(canonical);
             else result.value = canonical(value?.trim() || "");
           }
-          if (!triggerConditionFields(type).includes(result.field)) throw new TypeError(tr("workflow_ui_this_field_is_unavailable_for_this_trigger_type", "该字段不适用于当前触发方式"));
-          model.validateCondition(result);
+          model.validateCondition(result, { available: fields });
           return true;
         } catch (error) {
           if (!(error instanceof TypeError)) throw error;
@@ -4490,7 +4487,7 @@
       const binding = flow.activeValue(trigger.inputs[key]);
       return { key, name, type, value: binding && Object.hasOwn(binding, "literal") ? flow.clone(binding) : parameterSample(type) };
     }) : Object.entries(trigger.inputs).map(([key, value]) => ({ key, name: key, type: "any", value: Object.hasOwn(value, "literal") ? flow.clone(value) : flow.literal("") }));
-    const gameFilter = parameters && [...model.conditionFields(trigger.conditions)].some(field => !["logged_in", "has_family"].includes(field));
+    const gameFilter = parameters && [...model.conditionFields(trigger.conditions)].some(field => !model.taskFields.includes(field));
     const lifetime = new AbortController();
     let container, filterAppIdText = "";
     const render = () => {
@@ -5170,10 +5167,13 @@
       if (event.target.matches("[data-import-library]")) {
         void importLibrary(state, file).catch(error => reportFailure(error, node.querySelector("[data-page-error]")));
       } else if (event.target.matches("[data-import-tool]")) {
-        void importTool(state, file).catch(error => state.ctx.dialog(state.shadow, {
-          title: tr("workflow_tool_import", "导入工具"), message: view().errorCaption(error),
-          actions: [{ id: "close", label: tr("common_close", "关闭") }],
-        }));
+        void importTool(state, file).catch(error => {
+          reportFailure(error, null);
+          return state.ctx.dialog(state.shadow, {
+            title: tr("workflow_tool_import", "导入工具"), message: view().validationCaption(error),
+            actions: [{ id: "close", label: tr("common_close", "关闭") }],
+          });
+        });
       } else void importFlow(state, file).catch(error => reportFailure(error, node.querySelector(".aw-error")));
     });
   }

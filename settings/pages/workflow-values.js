@@ -260,6 +260,10 @@
       if (object && new Set(rows.map(row => row.name)).size !== rows.length) throw new Error(tr("workflow_ui_dictionary_keys_must_be_unique", "字典字段名称不能重复"));
       return object ? Object.fromEntries(rows.map(row => [row.name, row.value])) : rows.map(row => row.value);
     }
+    function invalid(error) {
+      root.STWorkflowView.reportFailure(error, null);
+      container.querySelector(".aw-error").textContent = root.STWorkflowView.validationCaption(error);
+    }
     const answer = await dialog(shadow, { title: object ? tr("workflow_ui_edit_dictionary", "编辑字典") : tr("workflow_ui_edit_list", "编辑列表"), className: "aw-collection-dialog", form: true,
       render: node => {
         container = node; render();
@@ -267,7 +271,7 @@
         node.addEventListener("change", event => {
           if (!event.target.hasAttribute("data-entry-type")) return;
           try { readRows(); const entry = rows[Number(event.target.closest("[data-entry]").dataset.entry)]; entry.type = controlValue(event.target); entry.value = defaults(entry.type); render(); }
-          catch (error) { container.querySelector(".aw-error").textContent = error.message; }
+          catch (error) { invalid(error); }
         });
         node.addEventListener("click", event => {
           try {
@@ -275,10 +279,10 @@
             if (control.hasAttribute("data-entry-delete")) { readRows(); rows.splice(Number(control.dataset.entryDelete), 1); render(); }
             else if (control.hasAttribute("data-entry-add")) { readRows(); rows.push({ name: "", type: "string", value: "" }); render(); }
             else if (control.hasAttribute("data-entry-json")) { value = readRows(); rows.splice(0, rows.length, ...Object.entries(value).map(([name, item]) => ({ name, type: kind(item), value: item }))); raw = !raw; render(); }
-          } catch (error) { container.querySelector(".aw-error").textContent = error.message; }
+          } catch (error) { invalid(error); }
         });
       }, actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "save", label: tr("common_confirm", "确定"), primary: true }],
-      onAction: action => { if (action !== "save") return true; try { result = readRows(); root.STWorkflowData.json(result); return true; } catch (error) { container.querySelector(".aw-error").textContent = error.message; return false; } },
+      onAction: action => { if (action !== "save") return true; try { result = readRows(); root.STWorkflowData.json(result); return true; } catch (error) { invalid(error); return false; } },
     }).finally(() => lifetime.abort());
     return answer === "save" ? result : undefined;
   }

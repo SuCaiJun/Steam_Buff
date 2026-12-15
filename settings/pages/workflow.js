@@ -191,7 +191,12 @@
     function refreshPromptErrors() {
       if (!checkedOnSave) return;
       try { validateForSave(); }
-      catch (error) { promptErrorList(error); return; }
+      catch (error) {
+        // 保存后随输入重新校验，已知的格式问题只更新原位提示
+        if (!(error instanceof TypeError) && !(error instanceof SyntaxError)) throw error;
+        promptErrorList(error);
+        return;
+      }
       promptErrorList(null);
     }
     async function blockedSave(error) {
@@ -292,7 +297,8 @@
             for (const { name, value } of sample.rows) previewSamples.set(name, value);
             return true;
           } catch (error) {
-            container.querySelector(".aw-error").textContent = errorCaption(error);
+            reportFailure(error, null);
+            container.querySelector(".aw-error").textContent = validationCaption(error);
             return false;
           }
         },
@@ -393,7 +399,10 @@
         if (action !== "save") return true;
         checkedOnSave = true;
         try { validateForSave(); }
-        catch (error) { return blockedSave(error); }
+        catch (error) {
+          if (!(error instanceof TypeError) && !(error instanceof SyntaxError)) reportFailure(error, null);
+          return blockedSave(error);
+        }
         promptErrorList(null);
         try {
           const next = model.clone(state.bundle);

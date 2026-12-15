@@ -65,6 +65,7 @@
           type: "AUTOMATION",
           action: data.action,
           events: data.events,
+          ...(data.action === "events" && { steamId: data.steamId, epoch: data.epoch }),
           revision: data.revision,
           checkedAt: data.checkedAt,
           ...(data.action === "native-connected" && { epoch: data.epoch, connectionId: data.connectionId }),

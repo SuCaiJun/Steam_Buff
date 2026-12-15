@@ -125,7 +125,7 @@
       return out;
     });
   }
-  function queued(limit, occupied = new Set()) {
+  function queued(limit, occupied = new Set(), stopped = new Map()) {
     return transaction(["jobs"], "readonly", tx => new Promise((resolve, reject) => {
       const request = tx.objectStore("jobs").index("status-time").openCursor(root.IDBKeyRange.bound(["queued", 0, ""], ["queued", Number.MAX_SAFE_INTEGER, []])), rows = [];
       request.onerror = () => reject(request.error);
@@ -133,7 +133,11 @@
         const cursor = request.result;
         if (!cursor || rows.length >= limit) { resolve(rows); return; }
         const job = cursor.value, key = JSON.stringify([job.owner, job.trigger?.id]);
-        if (!occupied.has(key)) { rows.push(job); occupied.add(key); }
+        // 首项保存失败时仍占据本触发器的位置，不能越过现场执行后续项
+        if (!occupied.has(key)) {
+          occupied.add(key);
+          if (!stopped.has(job.id)) rows.push(job);
+        }
         cursor.continue();
       };
     }));

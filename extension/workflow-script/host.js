@@ -58,7 +58,7 @@
           try { replyReading(message, port); }
           catch (error) {
             stopReading(message.id);
-            port.postMessage({ id: message.id, ok: false, error: { name: error.name, message: error.message, code: "WORKFLOW_SCRIPT_HOST_ERROR" } });
+            port.postMessage({ id: message.id, ok: false, error: { name: error.name, message: error.message, stack: error.stack, code: "WORKFLOW_SCRIPT_HOST_ERROR" } });
           }
           return;
         }
@@ -81,7 +81,7 @@
         port.postMessage(result);
       } catch (error) {
         frame.contentWindow.postMessage({ channel: "workflow-script", action: "http-result", id: result.id,
-          result: { requestId: result.request?.requestId, ok: false, error: { message: error.message, code: "WORKFLOW_HTTP_FAILED" } } }, "*");
+          result: { requestId: result.request?.requestId, ok: false, error: { name: error.name, message: error.message, code: "WORKFLOW_HTTP_FAILED" } } }, "*");
       }
       return;
     }
@@ -89,7 +89,7 @@
     active.delete(result.id); status();
     if (result.ok) {
       try { globalThis.STWorkflowData.json(result.value); }
-      catch (error) { result.ok = false; delete result.value; result.error = { name: "TypeError", message: error.message }; }
+      catch (error) { result.ok = false; delete result.value; result.error = { name: error.name, message: error.message, stack: error.stack }; }
     }
     port.postMessage(result);
   });

@@ -49,6 +49,7 @@
   });
   const copy = model.clone;
   const flow = root.STWorkflow, calendar = root.STAutomationCalendar, runningKeys = new Map();
+  const stoppedJobs = new Map();
   const RUN_TIMEOUT = "WORKFLOW_RUN_TIMEOUT";
   const RESET = "AUTOMATION_RESET";
   function checkReset() { if (resetReason) throw resetReason; }
@@ -118,7 +119,7 @@
           const occupied = new Set(runningKeys.values());
           for (const job of await store.byStatus(activeStates.filter(state => state !== "queued" && state !== "held")))
             occupied.add(JSON.stringify([job.owner, job.trigger?.id]));
-          for (const job of await store.queued(limit - running.size, occupied)) if (!resetReason && !running.has(job.id)) {
+          for (const job of await store.queued(limit - running.size, occupied, stoppedJobs)) if (!resetReason && !running.has(job.id)) {
             runningKeys.set(job.id, JSON.stringify([job.owner, job.trigger.id]));
             void runOne(job.id).catch(error => log.error("automation-worker-failed", "工作流执行失败", { error, requestId: job.id }));
           }
@@ -315,34 +316,24 @@
     return result;
   }
   function conditionContext(appid) {
-    const loaded = new Set(),
-      failures = new Map(),
-      value = { fields: {}, labels: {}, game: { appid } };
-    value.ensure = async (field) => {
-      if (Object.hasOwn(value.fields, field)) return;
-      const kind = ["custom_name", "aliases", "mnemonic", "pinyin", "target_name", "current"].includes(
-        field,
-      )
-        ? "names"
-        : ["achievement_count", "untranslated_count", "achievement_language"].includes(field)
-          ? "achievements"
-          : "metadata";
-      if (failures.has(kind)) throw failures.get(kind);
-      if (loaded.has(kind)) return;
-      loaded.add(kind);
-      try {
-        const next = await context(appid, [field]);
-        Object.assign(value.fields, next.fields);
-        Object.assign(value.labels, next.labels);
-        Object.assign(value.game, next.game);
-      } catch (error) {
+    const reads = new Map(), value = { fields: {}, labels: {} };
+    // 同一事件复用原请求和异常。当前名称可在未登录时读取，个人名称要求已登录
+    function read(field) {
+      return context(appid, [field]).catch(error => {
         if (error.code !== "AUTOMATION_NAME_ACCESS") throw error;
-        const unavailable = Object.assign(new Error(error.message, { cause: error }), {
-          code: "AUTOMATION_DATA_UNAVAILABLE",
-        });
-        failures.set(kind, unavailable);
-        throw unavailable;
-      }
+        throw Object.assign(new Error(error.message, { cause: error }), { code: "AUTOMATION_DATA_UNAVAILABLE" });
+      });
+    }
+    value.ensure = async (field) => {
+      const kind = field === "current" ? field
+        : ["custom_name", "aliases", "mnemonic", "pinyin", "target_name"].includes(field) ? "names"
+        : ["achievement_count", "untranslated_count", "achievement_language"].includes(field) ? "achievements"
+        : "metadata";
+      if (!reads.has(kind)) reads.set(kind, read(field));
+      const next = await reads.get(kind);
+      // 原生快照还包含未经名称模式处理的 current，不得覆盖其他来源的值
+      if (Object.hasOwn(next.fields, field)) value.fields[field] = next.fields[field];
+      if (next.labels && Object.hasOwn(next.labels, field)) value.labels[field] = next.labels[field];
     };
     return value;
   }
@@ -471,6 +462,7 @@
   }
   async function finishEffects(job, error = null) {
     const { id: jobId, status } = job;
+    stoppedJobs.delete(jobId);
     querySnapshots.delete(jobId);
     requests.get(jobId)?.abort(Object.assign(new Error("工作流运行已结束"), { code: "AUTOMATION_EXPIRED" }));
     if (error && status !== "cancelled") {
@@ -2478,7 +2470,9 @@
     if (licenseApproval) chat.bindStoreOwner?.(licenseApproval.steamId, false, true);
     if (wishlistClient) bindNativeOwner(wishlistClient.steamId);
     else if (wishlistApproval) chat.bindStoreOwner?.(wishlistApproval, false, false, true);
-    if (chatScope?.usesSteam) chat.account.approval = { frame: await approvalFrame(), epoch: steamAccountEpoch() };
+    // 客户端愿望单也绑定原生连接，查询完成后同一张审批卡的后续步骤不能跨账号或重连执行
+    if (wishlistClient) chat.account.approval = { frame: wishlistClient.frame, epoch: wishlistClient.snapshot.accountEpoch };
+    else if (chatScope?.usesSteam) chat.account.approval = { frame: await approvalFrame(), epoch: steamAccountEpoch() };
     const items = chatScope ? approvalWriteItems(chatScope, chat) : [];
     if (chatScope?.writes.has(selectedProvider) && !chatScope.writes.get(selectedProvider).size)
       throw outsideApproval("未指定 AppID 或目标内容的 Steam 写入");
@@ -2897,11 +2891,18 @@
           error.code === RESET ? "cancelled" : ["AUTOMATION_EXPIRED", "ACCOUNT_CHANGED"].includes(error.code) ? "expired" :
             hasUnconfirmedRequest(current) || error.code === "WORKFLOW_HTTP_UNCERTAIN" ? "uncertain" : "failed", error, null,
           job ? { job, expectedStep: base } : null);
-      } finally { await arm(); }
+      }
     })();
     running.set(jobId, task);
-    try { return await task; }
-    finally {
+    try {
+      try { await task; }
+      catch (error) {
+        // 正常失败已经写入终态。此处连读取或落盘都未完成，保留现场直到用户停止或后台重新核对
+        stoppedJobs.set(jobId, error);
+        throw error;
+      }
+      await arm();
+    } finally {
       running.delete(jobId); runningKeys.delete(jobId);
       void pump().catch(error => log.error("automation-queue-failed", "工作流队列停止领取", { error }));
     }
@@ -3189,12 +3190,13 @@
     return { ...result.job, claimed: result.created, busy: result.busy === true };
   }
   /** 一批包含各 AppID 在本轮的完整触发，配置变更后的批次交给下一轮 */
-  async function receiveEvents(events, checkedAt = Date.now(), revision) {
+  async function receiveEvents(events, checkedAt = Date.now(), revision, source) {
     if (resetReason) return { received: false };
     const bundle = await root.STSettings.storage.getWorkflow();
-    if (revision !== bundle.revision) return { received: false };
+    if (revision !== bundle.revision || source && source.epoch !== bundle.epoch) return { received: false };
     if (!Array.isArray(events) || !Number.isSafeInteger(checkedAt) || checkedAt <= 0) throw new TypeError("触发事件批次无效");
     const binding = await taskIdentity(), owner = requiredOwner(binding.steamAccountId);
+    if (source && owner !== source.steamId) throw new Error("Steam 账号已切换，不能领取原账号的自动化事件");
     const paused = new Set(bundle.workflows.filter(workflow => workflow.paused === true).map(workflow => workflow.id));
     for (const event of events) {
       if (!event || typeof event.id !== "string" || !event.id || !Number.isSafeInteger(event.appid) || event.appid <= 0 || !["added", "installed"].includes(event.type) ||
@@ -4255,7 +4257,7 @@
       await services.verifyNative(sender);
       if (!Number.isSafeInteger(request.revision) || !Number.isSafeInteger(request.checkedAt))
         throw new TypeError("自动化检查缺少配置版本或时间");
-      return receiveEvents(request.events, request.checkedAt, request.revision);
+      return receiveEvents(request.events, request.checkedAt, request.revision, request);
     }
     if (request.action === "list" || request.action === "get") {
       const binding = await taskIdentity();
@@ -4266,6 +4268,13 @@
       if (request.action === "get" &&
         (!value || (value.owner !== owner && !(value.owner === "" && value.trigger?.event.type === "schedule"))))
         throw new Error("当前账号不能查看此任务");
+      // 只能投影到已通过账号检查的历史记录，存储恢复前仍保留原队列和执行位置
+      for (const row of request.action === "list" ? value.rows : [value]) {
+        const error = stoppedJobs.get(row.id);
+        if (!error) continue;
+        if (finalStates.has(row.status)) stoppedJobs.delete(row.id);
+        else row.error = "运行已暂停，无法确认任务状态：" + failure(error);
+      }
       return value;
     }
     if (request.action === "manual-run") {
@@ -4284,9 +4293,13 @@
       const hasFilterAppId = request.filterAppId !== undefined;
       if (workflow.inputParameters && hasFilterAppId && !root.STAI.isToolAppId(request.filterAppId)) throw new TypeError("请选择有效的筛选 AppID");
       const game = workflow.inputParameters ? (hasFilterAppId ? { appid: request.filterAppId } : null) : inputs.game;
-      const ctx = fields.length && game?.appid ? await context(game.appid, fields) : { game: game || null, fields: {}, labels: {} };
-      if (workflow.inputParameters && fields.length && !ctx.game && fields.every(field => ["logged_in", "has_family"].includes(field)))
-        Object.assign(ctx, await services.taskContext(fields, binding));
+      const gameFields = fields.filter(field => !model.taskFields.includes(field));
+      if (gameFields.length && !root.STAI.isToolAppId(game?.appid)) throw new TypeError("请选择有效的筛选 AppID");
+      const ctx = gameFields.length ? await context(game.appid, gameFields) : { game, fields: {}, labels: {} };
+      if (gameFields.length !== fields.length) {
+        const task = await services.taskContext(fields.filter(field => model.taskFields.includes(field)), binding);
+        Object.assign(ctx.fields, task.fields);
+      }
       if (!await model.matchAsync(trigger.conditions, ctx, regex)) return { matched: false };
       const job = await enqueue(trigger, { id: "manual:" + crypto.randomUUID(), type: "manual", at: Date.now() }, ctx, owner, bundle, { checkRevision: true, binding, inputs });
       return { matched: !!job, id: job?.id };
