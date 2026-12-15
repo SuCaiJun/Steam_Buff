@@ -125,6 +125,7 @@
         throw commitFailure("登录状态存储未初始化", "auth-storage-unavailable");
       }
       const saved = await storage.setAuth(decision.auth, {
+        replaceSession: input.kind === "replace" && authSession.authKey(view.stored) !== authSession.authKey(decision.auth),
         operationId: String(input.operationId || ""),
         requestId: String(input.requestId || ""),
       });

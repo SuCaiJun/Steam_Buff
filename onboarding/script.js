@@ -164,7 +164,8 @@
 
   function icon(name, className) {
     const node = el("span", className || "");
-    node.innerHTML = icons[name] || "";
+    const dom = globalThis.STDomUtils;
+    dom.setTrustedHTML(node, dom.trustedHTML(icons[name], "onboarding-static-icon"));
     return node;
   }
 
@@ -400,12 +401,7 @@
     }
     const summary = { ...globalThis.STLoggerSchema.responseFacts(response), ...globalThis.STLoggerSchema.resultFacts(body, ["code", "device_code", "user_code", "interval", "expires_in"]), businessCode: body?.code, message: body?.message };
     if (options.traceRequest) log.info("api-response-parsed", "设备登录接口回复已解析", { ...details, response: summary, durationMs: Date.now() - startedAt });
-    return { status: response.status, body, diagnostics: summary, requestId, operationId };
-  }
-
-  function okCode(res) {
-    const code = Number(res?.body?.code) || Number(res?.status) || 0;
-    return code >= 200 && code < 300;
+    return { status: response.status, ok: response.ok, body, diagnostics: summary, requestId, operationId };
   }
 
   async function storageGet(key) {
@@ -1017,7 +1013,7 @@
   }
 
   function accountProfile() {
-    const api = window.STSettingsAccountCenter || window.STAccountProfile;
+    const api = window.STAccountProfile;
     if (!api?.normalizeData || !api?.membershipSnapshot) {
       throw new Error(t("settings_account_profileModuleUnavailable", "账号资料模块未加载"));
     }
@@ -1149,14 +1145,6 @@
     }, delay);
   }
 
-  function centerCode(res) {
-    return Number(res?.body?.code) || Number(res?.status) || 0;
-  }
-
-  function centerExpired(res) {
-    return centerCode(res) === 401;
-  }
-
   function expiredSignIn() {
     return Object.assign(new Error(t("store_priceHistory_monitorLoginExpired", "登录已过期，请重新登录")), {
       code: "ONBOARDING_SIGN_IN_EXPIRED",
@@ -1169,13 +1157,13 @@
     const newer = authSession.commitAuth({ kind: "reject", sent: auth, stored });
     if (newer.action === "keep") return newer.auth;
     const res = await storeFetch("/auth/refresh", { refresh_token: auth.refresh_token }, "", "POST", cfg.urls.loginAuthBase, { operationId });
-    if (centerExpired(res)) {
+    if (accountProfile().centerExpired(res)) {
       const latest = await assertLoginSession(auth);
       const decision = authSession.commitAuth({ kind: "reject", sent: auth, stored: latest });
       if (decision.action === "keep") return decision.auth;
       throw expiredSignIn();
     }
-    if (!okCode(res) || !res.body?.access_token) throw new Error(res.body?.message || t("onboarding_refreshSignInFailed", "登录刷新失败，请重新登录"));
+    if (!accountProfile().okCode(res) || !res.body?.access_token) throw new Error(res.body?.message || t("onboarding_refreshSignInFailed", "登录刷新失败，请重新登录"));
     const decision = await globalThis.STAuthClient.commitStored(null, {
       kind: "refresh", sent: auth, incoming: nextAuth(res.body, auth), operationId, requestId: res.requestId,
     });
@@ -1192,15 +1180,19 @@
 
   async function refreshAccountData(auth, operationId, { verifyNameMode = false } = {}) {
     const cfg = await sharedConfig();
+    const saved = await storageGetMany([AUTH_KEY, MEMBERSHIP_KEY]);
+    if (authSession.authKey(saved[AUTH_KEY]) !== authSession.authKey(auth)) {
+      throw new Error(t("onboarding_accountChanged", "登录账号已变化，请重新获取用户信息"));
+    }
+    const ownerId = String(saved[MEMBERSHIP_KEY]?.userId || saved[MEMBERSHIP_KEY]?.user?.id || "");
     let current = auth;
     let res = await fetchUserCenter(current, cfg, operationId);
-    if (centerExpired(res)) {
+    if (accountProfile().centerExpired(res)) {
       current = await refreshStoredAuth(current, cfg, operationId);
       res = await fetchUserCenter(current, cfg, operationId);
     }
-    if (centerExpired(res)) throw expiredSignIn();
-    if (!okCode(res)) throw new Error(res.body?.message || t("onboarding_profileFetchFailed", "获取用户信息失败"));
-    const profile = normalizeAccount(res.body || {}, current);
+    if (accountProfile().centerExpired(res)) throw expiredSignIn();
+    const profile = accountProfile().centerData(res, current, ownerId);
     const namesVerified = typeof res.body?.permissions?.customNames === "boolean"
       || profile.usage.customNames.quota !== null;
     if (verifyNameMode && !namesVerified) {
@@ -1259,7 +1251,7 @@
       const cfg = await sharedConfig();
       const res = await storeFetch("/auth/device/start", { device_name: "Steam Buff 引导页" }, "", "POST", cfg.urls.loginAuthBase, { traceRequest: true });
       if (loginAttempt !== attempt) return;
-      if (!okCode(res) || !res.body?.device_code) {
+      if (!accountProfile().okCode(res) || !res.body?.device_code) {
         const error = new Error(res.body?.message || t("onboarding_deviceCodeFailed", "获取授权码失败"));
         log.error("onboarding-api-response-invalid", "设备登录接口返回未通过校验", {
           operationId: res.operationId, requestId: res.requestId, phase: "validate",
@@ -1325,22 +1317,24 @@
       const res = await storeFetch("/auth/device/token", { device_code: device.device_code }, "", "POST", cfg.urls.loginAuthBase);
       // 取消、跳过或换一组授权码之后，旧响应不得再写入账号或启动轮询。
       if (state.loginDevice !== device) return;
-      const code = Number(res.body?.code) || Number(res.status) || 0;
-      if (code === 202) {
+      if (accountProfile().okCode(res, 202)) {
         state.loginBusy = false;
         state.loginMessage = t("onboarding_waitingForAuthorization", "等待完成授权");
         render();
         scheduleLoginPoll();
         return;
       }
-      if (!okCode(res) || !res.body?.access_token) {
+      if (!accountProfile().deviceAuthorized(res)) {
         throw new Error(res.body?.message || t("onboarding_signInFailed", "登录失败，请重新获取授权码。"));
       }
-      const auth = nextAuth(res.body, state.loginAuth || {});
       state.loginBusy = true;
       state.loginMode = "syncing";
       render();
-      await writeLocalSettings({ [AUTH_KEY]: auth });
+      const decision = await globalThis.STAuthClient.commitStored(null, {
+        kind: "replace", incoming: nextAuth(res.body), operationId: state.loginOperationId, requestId: res.requestId,
+      });
+      if (decision.action !== "write") throw new Error(t("onboarding_tokenSaveFailed", "登录令牌保存失败"));
+      const auth = decision.auth;
       state.loginAuth = auth;
       state.loginDevice = null;
       state.loginMessage = "";
@@ -1761,7 +1755,6 @@
     if (controlsBusy()) return;
     const stepId = activeStep().id;
     if (stepId === "third-party") syncThirdPartyStateFromForm();
-    if (stepId === "ai") syncAiStateFromForm();
     if (!stepCanNext(stepId)) {
       setNote(gateBlockNote(stepId), true, focus);
       return;
@@ -2460,7 +2453,7 @@
     clearKey.hidden = !credentialFields.credentialValue(keyInput);
     setControlDisabled(clearKey, keyInput.disabled, thirdPartyBusy);
     setControlDisabled(testButton, thirdPartyBusy || state.thirdParty.enabled !== true, thirdPartyBusy);
-    testButton.textContent = state.serviceBusy && activeStep().id === "third-party" ? t("settings_thirdParty_testing", "测试中") : t("settings_thirdParty_testConnection", "测试连接");
+    testButton.textContent = state.serviceBusy && activeStep().id === "third-party" ? t("settings_thirdParty_testing", "测试中") : t("common_testConnection", "测试连接");
     status.textContent = state.thirdParty.message || "";
     status.classList.toggle("is-error", state.thirdParty.messageError === true);
     status.classList.toggle("is-success", state.thirdParty.verified === true && !state.thirdParty.messageError);

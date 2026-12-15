@@ -13,6 +13,7 @@
 
   const CFG = root.STConfig || { hosts: {}, urls: {} };
   const t = root.STI18n.text;
+  const { okCode } = root.STAccountProfile;
   const urls = Object.freeze({
     siteHost: CFG.hosts?.site || "",
     siteApex: CFG.hosts?.siteApex || "",
@@ -65,7 +66,8 @@
         const details = { operationId, requestId, phase: "business",
           request: root.STLoggerSchema?.requestFacts?.({ method, url: url(path, base), headers, data, endpointKey: `account:${path}`, timeoutMs: 12_000 }), response: summary };
         const logger = root.STLoggerFactory?.createLogger?.("settings", "account-api");
-        if (!okCode({ status: response.status, body })) logger?.network("account-api-business-failed", "用户中心 API 返回业务失败", details);
+        const result = { status: response.status, ok: response.ok, body };
+        if (!okCode(result) && !(path === "/auth/device/token" && okCode(result, 202))) logger?.network("account-api-business-failed", "用户中心 API 返回业务失败", details);
         else if (path === "/auth/device/start") logger?.info("api-response-parsed", "设备登录接口回复已解析", details);
         return { status: response.status || 0, ok: response.ok !== false, body };
       } catch (error) {
@@ -77,11 +79,6 @@
         throw error;
       }
     });
-  }
-
-  function okCode(res) {
-    const code = Number(res?.body?.code) || Number(res?.status) || 0;
-    return code >= 200 && code < 300;
   }
 
   const api = Object.freeze({ urls, url, request, okCode, externalNavigation: CFG.externalNavigation });

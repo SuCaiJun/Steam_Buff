@@ -62,7 +62,7 @@
     version: () => manifest.version,
     homepage: () => manifest.homepage_url,
     deviceName: () => "Steam Buff " + manifest.version,
-    parseJson: value => JSON.parse(value || "{}"),
+    parseJson: root.STSettingsApiRequest.parseJson,
     timeText: value => value ? new Date(value).toLocaleString(root.STI18n.intlLocale(), { hour12: false }) : t("common.none", "暂无"),
     openChatThread(id, focusTarget) {
       syncChatEntry(true);
@@ -257,7 +257,9 @@
     const bindingsChanged = workflow && ["translate", "custom-names", "ai-services"].includes(active) &&
       (JSON.stringify(workflow.bindings) !== JSON.stringify(oldWorkflow?.bindings) ||
        JSON.stringify(workflow.prompts) !== JSON.stringify(oldWorkflow?.prompts));
-    const searchChanged = Object.hasOwn(changes, root.STConfig.aiSearchKey) && active === "ai-services";
+    // 当前表单提交成功后自行回显，存储事件先于保存回执到达，重绘会丢失焦点和保存状态
+    const searchChanged = Object.hasOwn(changes, root.STConfig.aiSearchKey) && active === "ai-services" &&
+      !shadow.querySelector("[data-ai-search-form][data-saving]");
     for (const [, name, categories, read] of panelsToRead) pendingPanelReads.set(name, { categories, read });
     pendingPaneRedraw ||= Boolean(bindingsChanged || searchChanged);
     if (!pendingPanelReads.size && !pendingPaneRedraw) return;

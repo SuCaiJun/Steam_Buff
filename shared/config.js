@@ -133,10 +133,7 @@
     const text = String(raw || "").trim().toLowerCase();
     if (!text) return "";
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
-      try {
-        return new URL(text).hostname.toLowerCase();
-      } catch {
-      }
+      return new URL(text).hostname.toLowerCase();
     }
     const name = text.split("/")[0];
     return name.includes(":") && !name.startsWith("[") ? name.split(":")[0] : name;
@@ -192,6 +189,37 @@
     return out;
   }
 
+  /** 只有未保存的功能开关沿用目录默认值，类型不符时中止本次快照更新 */
+  function settingSwitch(id, value, fallback) {
+    if (value === undefined) return fallback;
+    if (typeof value !== "boolean") throw new TypeError("功能开关必须为布尔值：" + id);
+    return value;
+  }
+
+  /** 已存排序优先，按目录补上新增项。设置页以完整选项为准，运行时按默认列表识别可用项 */
+  function settingOrder(id, value, defaults, choices = defaults) {
+    if (typeof value === "string") {
+      try {
+        value = JSON.parse(value);
+      } catch (error) {
+        throw root.STLoggerSchema.markJsonError(error);
+      }
+    }
+    if (value === undefined) value = [];
+    if (!Array.isArray(value)) throw new TypeError("设置排序必须为列表：" + id);
+    const allowed = new Set(choices);
+    return [...new Set([...value, ...defaults].filter(item => allowed.has(item)))];
+  }
+
+  /** 设置存储与 Steam 主上下文桥接共用同一枚举，不用默认模式覆盖损坏值 */
+  function readLibraryNameMode(value, fallback) {
+    if (value === undefined) return fallback;
+    if (value !== LIBRARY_NAME_MODES.STEAM_SORT && value !== LIBRARY_NAME_MODES.INDEPENDENT) {
+      throw new TypeError("Steam 库名称模式无效：" + LIBRARY_NAME_MODE_KEY);
+    }
+    return value;
+  }
+
   // 库名称只有一个有效来源；素材君方案必须同时满足独立模式和 customNames 权益。
   function customNamesAllowed(value) {
     const source = value && typeof value === "object" ? value : {};
@@ -241,12 +269,8 @@
 
   /** 解析社区名称的候选页面。分享详情须由内容脚本按指南面包屑确认所属游戏 */
   function communityTitlePage(value) {
-    let url;
-    try {
-      url = new URL(value);
-    } catch {
-      return null;
-    }
+    if (!URL.canParse(value)) return null;
+    const url = new URL(value);
     if (url.origin !== ORIGINS.steamCommunity) return null;
 
     const [app, id, section = "", ...rest] = url.pathname.replace(/\/$/, "").slice(1).split("/");
@@ -263,12 +287,8 @@
 
   /** 客服首页和具备向导入口的页面，只有合法 AppID 才能进入游戏卡片判断 */
   function helpWizardPage(value) {
-    let url;
-    try {
-      url = new URL(value);
-    } catch {
-      return null;
-    }
+    if (!URL.canParse(value)) return null;
+    const url = new URL(value);
     if (url.origin !== ORIGINS.steamHelp) return null;
 
     const path = /^\/(?:[a-z]{2}(?:-[a-z0-9]{2,5})?\/)?(?:wizard\/([a-zA-Z]+)\/?)?$/.exec(url.pathname);
@@ -697,6 +717,8 @@
   ].map(Object.freeze));
 
   root.STConfig = Object.freeze({
+    settingSwitch,
+    settingOrder,
     translationLanguages,
     aiProviders,
     aiSearchProviders,
@@ -746,6 +768,7 @@
     libraryNameMode: Object.freeze({
       key: LIBRARY_NAME_MODE_KEY,
       values: LIBRARY_NAME_MODES,
+      read: readLibraryNameMode,
       snapshotChangedEvent: "steam-buff-user-names-changed",
     }),
     effectiveLibraryNameMode,

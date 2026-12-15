@@ -76,15 +76,9 @@
       return error;
     }
 
-    async function identityOf(ctx, authValue = rt.auth) {
-      if (typeof ctx.storage?.getAuthIdentity === "function") {
-        const stored = await ctx.storage.getAuthIdentity();
-        return {
-          userId: String(stored?.userId || stored?.user?.id || "").trim(),
-          session: authKey(stored?.auth || authValue),
-        };
-      }
-      return { userId: "", session: authKey(authValue) };
+    async function identityOf(ctx) {
+      const stored = await ctx.storage.getAuthIdentity({ strict: true });
+      return { userId: stored.userId, session: authKey(stored.auth) };
     }
 
     function sameOwner(left, right) {
@@ -96,11 +90,11 @@
 
     function sameSession(identity, authValue) {
       const session = authKey(authValue);
-      return !identity?.session || !session || identity.session === session;
+      return !!session && identity.session === session;
     }
 
     async function assertIdentity(ctx, bound, authValue = rt.auth) {
-      const current = await identityOf(ctx, authValue);
+      const current = await identityOf(ctx);
       if (!sameOwner(bound, current) || !sameSession(current, authValue)) {
         throw ownerChangedError();
       }
@@ -143,25 +137,23 @@
       refresh(ctx);
       try {
         const auth = getAuth();
-        const beforeReady = await identityOf(ctx, rt.auth);
+        const beforeReady = await identityOf(ctx);
         let current = await auth.readyAuth(ctx, { operationId });
-        const afterReady = await identityOf(ctx, current);
+        const afterReady = await identityOf(ctx);
         if (!sameOwner(beforeReady, afterReady) || !sameSession(afterReady, current)) {
           throw ownerChangedError();
         }
         let bound = afterReady;
         let res = await api.request("/user/center", null, current.access_token, ctx, "GET", api.urls.steamBuffBase, { operationId });
         await assertIdentity(ctx, bound, current);
-        let code = Number(res.body?.code) || res.status || 0;
-        if (code === 401 && current?.refresh_token) {
+        if (profile().centerExpired(res) && current.refresh_token) {
           await assertIdentity(ctx, bound, current);
           current = await auth.refreshAuth(ctx, { operationId });
           bound = await assertIdentity(ctx, bound, current);
           res = await api.request("/user/center", null, current.access_token, ctx, "GET", api.urls.steamBuffBase, { operationId });
           await assertIdentity(ctx, bound, current);
-          code = Number(res.body?.code) || res.status || 0;
         }
-        if (code === 401) {
+        if (profile().centerExpired(res)) {
           await auth.clearAuthState(ctx, {
             operationId,
             ownerId: bound.userId,
@@ -170,16 +162,13 @@
           });
           throw new Error(res.body?.message || t("settings.account.loginExpired", "登录已过期，请重新登录"));
         }
-        if (code < 200 || code >= 300) {
-          throw new Error(res.body?.message || t("settings.account.centerLoadFailed", "获取用户中心失败"));
-        }
-
-        await assertIdentity(ctx, bound, current);
+        const data = profile().centerData(res, current, bound.userId);
+        const snapshot = profile().membershipSnapshot(data);
         if (typeof ctx.storage?.setMembership !== "function") {
           throw new Error(t("settings.account.membershipStorageUnavailable", "会员状态存储未初始化"));
         }
         const membership = await ctx.storage.setMembership(
-          profile().membershipSnapshot(profile().normalizeData(res.body || null, current)),
+          snapshot,
           {
             operationId,
             ownerId: bound.userId,
@@ -192,13 +181,13 @@
         await auth.touchUsed(ctx, { operationId, ownerId: bound.userId, sent: current });
         current = rt.auth || current;
         bound = await assertIdentity(ctx, bound, current);
-        rt.center = res.body || null;
+        rt.center = res.body;
         cacheCenter(rt.center, current);
         rt.centerError = "";
         log.info("account-center-sync-success", "用户中心同步成功", {
           operationId,
           durationMs: Date.now() - startedAt,
-          membershipActive: profile().membershipSnapshot(profile().normalizeData(rt.center, current)).active === true,
+          membershipActive: snapshot.active,
         });
         try {
           if (typeof root.STSettingsCloudUi?.preload === "function") {
@@ -221,7 +210,7 @@
         refreshed = opts.force === true;
         return rt.center;
       } catch (error) {
-        rt.centerError = opts.force ? "" : error?.message || String(error);
+        rt.centerError = error.message;
         if (opts.force) void root.STSettingsDialogs.notice(shadow, { message: error?.message || String(error) });
         if (error?.code === "owner-changed") {
           rt.center = null;

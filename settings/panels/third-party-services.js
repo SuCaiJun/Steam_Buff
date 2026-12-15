@@ -31,42 +31,6 @@
     return root.STSettingsHtml?.[name] || ((text) => String(text ?? ""));
   }
 
-  function clone(value) {
-    try {
-      return JSON.parse(JSON.stringify(value ?? {}));
-    } catch {
-      return {};
-    }
-  }
-
-  function getPath(src, path, fallbackValue = "") {
-    const parts = String(path || "").split(".").filter(Boolean);
-    let cur = src;
-    for (const part of parts) {
-      if (!cur || typeof cur !== "object" || !Object.hasOwn(cur, part)) {
-        return fallbackValue;
-      }
-      cur = cur[part];
-    }
-    return cur === undefined ? fallbackValue : cur;
-  }
-
-  function setPath(target, path, value) {
-    const parts = String(path || "").split(".").filter(Boolean);
-    if (!parts.length) {
-      return;
-    }
-    let cur = target;
-    for (let i = 0; i < parts.length - 1; i += 1) {
-      const part = parts[i];
-      if (!cur[part] || typeof cur[part] !== "object" || Array.isArray(cur[part])) {
-        cur[part] = {};
-      }
-      cur = cur[part];
-    }
-    cur[parts[parts.length - 1]] = value;
-  }
-
   function requestId() {
     return `itad-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   }
@@ -118,7 +82,8 @@
       : (...args) => root.STSettingsFields?.fieldInput?.(...args) || "";
     const dialog = typeof options.dialog === "function" ? options.dialog : () => Promise.resolve("");
     const savePrompt = typeof options.savePrompt === "function" ? options.savePrompt : () => Promise.resolve();
-    const storage = options.storage || root.STSettings?.storage || {};
+    const storage = options.storage || root.STSettings.storage;
+    const { clone, getPath, setPath } = root.STSettings.storage.thirdPartyFields;
     const onConfigChange = typeof options.onConfigChange === "function" ? options.onConfigChange : () => {};
     const getDefaults = typeof options.getDefaults === "function"
       ? options.getDefaults

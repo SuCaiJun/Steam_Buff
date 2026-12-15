@@ -704,11 +704,18 @@
         if (reload.disabled) return true;
         reload.disabled = true;
         storage.getReviewFilter().then(value => {
-          onConfigChange(setConfig(value));
-          if (reload.isConnected) options.render(shadow);
+          if (!reload.isConnected) return;
+          // 编辑器补出的规则 ID 只用于显示，比较并发写入时保留存储中的原值
+          onConfigChange(value);
+          options.render(shadow);
         }).catch(error => {
           log.error("review-filter-reload-failed", "重新读取评论过滤规则失败", { error });
+          if (!reload.isConnected) return;
           reload.disabled = false;
+          return dialog(shadow, {
+            title: uiText("settings.reviewFilter.readFailed", "读取评论过滤规则失败。"),
+            message: globalThis.STLoggerSchema.redactText(error.message),
+          });
         });
         return true;
       }

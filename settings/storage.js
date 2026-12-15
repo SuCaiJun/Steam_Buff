@@ -83,30 +83,10 @@
       return typeof fallback === "string" && fallback ? fallback : next;
     }
     if (control === "order") {
-      if (typeof value === "string") {
-        try {
-          value = JSON.parse(value);
-        } catch (error) {
-          globalThis.STLoggerFactory.reportError(error, { domain: "settings", feature: "storage", event: "normalize-stored-failed", message: "设置中心处理失败", level: "warn", phase: "normalizeStored" });
-          value = null;
-        }
-      }
-      const allowed = new Set((api.catalog?.featureById?.(id)?.options || []).map((option) => option.value));
-      const source = Array.isArray(value) ? value : [];
-      const out = [];
-      for (const item of source) {
-        if (allowed.has(item) && !out.includes(item)) {
-          out.push(item);
-        }
-      }
-      for (const item of Array.isArray(fallback) ? fallback : []) {
-        if (allowed.has(item) && !out.includes(item)) {
-          out.push(item);
-        }
-      }
-      return out;
+      const choices = api.catalog.featureById(id).options.map(option => option.value);
+      return globalThis.STConfig.settingOrder(id, value, fallback, choices);
     }
-    return typeof value === "boolean" ? value : fallback;
+    return globalThis.STConfig.settingSwitch(id, value, fallback);
   }
 
   function localeOf(value, fallback = "zh_CN") {
@@ -201,15 +181,12 @@
     };
   }
 
+  // 设置与面板共享 JSON 配置的复制和字段读写，无法序列化时向保存入口抛出原异常
   function clone(value) {
-    try {
-      return JSON.parse(JSON.stringify(value ?? {}));
-    } catch {
-      return {};
-    }
+    return JSON.parse(JSON.stringify(value));
   }
 
-  function getPath(src, path, fallback) {
+  function getPath(src, path, fallback = "") {
     const parts = String(path || "").split(".").filter(Boolean);
     let cur = src;
     for (const part of parts) {
@@ -422,6 +399,10 @@
             resolve({});
             return;
           }
+          if (options.strict === true && (!rt || typeof rt !== "object" || Array.isArray(rt))) {
+            reject(new TypeError("本地设置读取结果无效"));
+            return;
+          }
           resolve(rt || {});
         });
       } catch (error) {
@@ -442,19 +423,24 @@
         operationId: String(diagnostics?.operationId || ""),
         owner: "settings:storage",
         reason: String(diagnostics?.reason || "settings-storage-write"),
+        strict: diagnostics.strict === true,
       });
     }
     const box = area();
     if (!box) {
-      return Promise.resolve(false);
+      if (diagnostics.strict) throw new Error("本地设置存储不可用");
+      return false;
     }
 
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       try {
         box.set(data, () => {
-          resolve(!chrome.runtime.lastError);
+          const error = chrome.runtime.lastError;
+          if (error && diagnostics.strict) reject(error);
+          else resolve(!error);
         });
       } catch (error) {
+        if (diagnostics.strict) return reject(error);
         globalThis.STLoggerFactory.reportError(error, { domain: "settings", feature: "storage", event: "put-failed", message: "保存本地设置失败", level: "error", phase: "put" });
         resolve(false);
       }
@@ -463,7 +449,7 @@
 
   /**
    * 读取并归一化功能开关；force 绕过快照缓存，strict 要求本次存储读取成功，失败交由调用方处理。
-   * strict 同时绕过缓存；成功读取时未保存的键仍使用目录默认值，不传选项保持原行为。
+   * 读取失败会拒绝，成功读取时未保存的键仍使用目录默认值
    */
   async function getAll(options = {}) {
     const defs = defaults();
@@ -479,12 +465,13 @@
       });
     }
     const keys = ids.map(key);
-    const rt = await get(keys, { strict: options.strict === true });
+    const rt = await get(keys, { strict: true });
     const out = {};
+    const mode = globalThis.STConfig.libraryNameMode;
 
     for (const id of ids) {
       const value = rt[key(id)];
-      out[id] = normalizeStored(id, value, defs[id]);
+      out[id] = id === mode.key ? mode.read(value, defs[id]) : normalizeStored(id, value, defs[id]);
     }
 
     return out;
@@ -560,7 +547,7 @@
     return true;
   }
 
-  async function getUiLocale(options = {}) {
+  async function getUiLocale(options = { strict: true }) {
     const rt = await get([UI_LOCALE_KEY], options);
     if (options.confirmed && !Object.hasOwn(rt, UI_LOCALE_KEY)) return null;
     return localeOf(rt[UI_LOCALE_KEY]);
@@ -595,19 +582,20 @@
   }
 
   async function getAuth() {
-    const rt = await get([AUTH_KEY]);
+    const rt = await get([AUTH_KEY], { strict: true });
     const value = rt[AUTH_KEY];
     return value && typeof value === "object" ? value : null;
   }
 
   // 一次读出令牌和会员 userId，认证请求绑定身份时不能拆成两次读取
   async function getAuthIdentity(options = {}) {
-    const rt = await get([AUTH_KEY, MEMBERSHIP_KEY], options);
+    const rt = await get([AUTH_KEY, MEMBERSHIP_KEY], { strict: true });
     const auth = rt[AUTH_KEY] && typeof rt[AUTH_KEY] === "object" ? rt[AUTH_KEY] : null;
     const membership = rt[MEMBERSHIP_KEY] && typeof rt[MEMBERSHIP_KEY] === "object" ? rt[MEMBERSHIP_KEY] : null;
     return {
       auth,
       userId: String(membership?.userId || membership?.user?.id || "").trim(),
+      ...(options.withPriceMonitor === true && { priceMonitor: normalizeMembership(membership, auth).permissions.priceMonitor }),
       ...(options.withSettingsCloud === true && {
         settingsCloud: normalizeMembership(membership, auth).permissions.settingsCloud === true,
       }),
@@ -618,11 +606,14 @@
     if (!value || typeof value !== "object") {
       return clearAuth(diagnostics);
     }
-    const ok = await put({ [AUTH_KEY]: value }, diagnostics);
-    if (!ok) {
-      const error = new Error("登录状态保存失败");
-      error.code = "AUTH_STORAGE_WRITE_FAILED";
-      throw error;
+    // 新会话和旧权益失效必须一次写入，刷新同一会话的 access 不影响上次核实的权益
+    const patch = { [AUTH_KEY]: value };
+    if (diagnostics.replaceSession) patch[MEMBERSHIP_KEY] = null;
+    try {
+      await put(patch, { ...diagnostics, strict: true });
+    } catch (cause) {
+      const message = cause.message ? "登录状态保存失败 · " + cause.message : "登录状态保存失败";
+      throw Object.assign(new Error(message, { cause }), { code: "AUTH_STORAGE_WRITE_FAILED" });
     }
     return value;
   }
@@ -659,7 +650,7 @@
     return session === await globalThis.STAuthSession.fingerprint(auth) ? session : "";
   }
 
-  async function getMembership(options = {}) {
+  async function getMembership(options = { strict: true }) {
     const rt = await get([MEMBERSHIP_KEY, AUTH_KEY], options);
     const raw = rt[MEMBERSHIP_KEY], auth = rt[AUTH_KEY];
     const membership = normalizeMembership(raw, auth);
@@ -673,16 +664,9 @@
   async function setMembership(value, diagnostics = {}) {
     const expectedOwner = String(diagnostics?.ownerId || "").trim();
     const expectedSession = String(diagnostics?.sessionKey || "").trim();
-    if (expectedOwner || expectedSession) {
-      const identity = await getAuthIdentity();
-      const currentSession = globalThis.STAuthSession?.authKey?.(identity.auth) || "";
-      if ((expectedOwner && identity.userId !== expectedOwner)
-        || (expectedSession && currentSession !== expectedSession)) {
-        return null;
-      }
-    }
-    const rt = await get([AUTH_KEY, MEMBERSHIP_KEY]);
+    const rt = await get([AUTH_KEY, MEMBERSHIP_KEY], { strict: true });
     const next = normalizeMembership(value, { access_token: "__snapshot__" });
+    if (expectedOwner && next.userId !== expectedOwner) return null;
     if (expectedSession) {
       if (globalThis.STAuthSession.authKey(rt[AUTH_KEY]) !== expectedSession) return null;
       if (typeof next.permissions.workflowAdvanced === "boolean") next.workflowSession = await globalThis.STAuthSession.fingerprint(rt[AUTH_KEY]);
@@ -693,6 +677,13 @@
         next.workflowSession = session;
         next.permissions.workflowAdvanced = previous.permissions.workflowAdvanced;
       } else delete next.permissions.workflowAdvanced;
+    }
+    // 计算权限指纹期间可能切换登录，写入前以同一次读取的账号和会话为准
+    if (expectedOwner || expectedSession || next.workflowSession) {
+      const identity = await getAuthIdentity();
+      const session = expectedSession || globalThis.STAuthSession.authKey(rt[AUTH_KEY]);
+      const owner = expectedOwner || (identity.userId && next.userId);
+      if (globalThis.STAuthSession.authKey(identity.auth) !== session || (owner && identity.userId !== owner)) return null;
     }
     const operationId = String(diagnostics?.operationId || "");
     const ok = await put({ [MEMBERSHIP_KEY]: next }, { operationId });
@@ -877,7 +868,7 @@
     return ok;
   }
 
-  async function getSearchSuggestions(options = {}) {
+  async function getSearchSuggestions(options = { strict: true }) {
     const defs = searchSuggestionDefaults();
     const ids = Object.keys(defs);
     const keys = ids.map(searchSuggestionKey);
@@ -949,8 +940,7 @@
 
   async function setAiSearch(settings, diagnostics) {
     const value = globalThis.STAI.normalizeSearchSettings(settings);
-    if (!await put({ [globalThis.STConfig.aiSearchKey]: value }, diagnostics))
-      throw new Error("保存搜索服务失败");
+    await put({ [globalThis.STConfig.aiSearchKey]: value }, { ...diagnostics, strict: true });
   }
 
   /** 三处关联配置在后台串行校验后一次写入，避免迁移或导入留下悬空引用 */
@@ -986,10 +976,11 @@
     if (setupLocale) data[SETUP_KEY] = setupLocale;
     if (gameLinks) data[GAME_LINKS_KEY] = gameLinks;
     if (typeof familyFeature === "boolean") data[key("family-library-owned-marker")] = familyFeature;
-    if (!Object.keys(data).length || !(await put(data, diagnostics))) throw new Error("AI、翻译与自动化配置写入失败");
+    if (!Object.keys(data).length) throw new TypeError("缺少要写入的 AI、翻译或自动化配置");
+    await put(data, { ...diagnostics, strict: true });
   }
 
-  async function getThirdPartyServices(options = {}) {
+  async function getThirdPartyServices(options = { strict: true }) {
     const defs = thirdPartyServicesDefaults();
     const paths = thirdPartyServicesPaths();
     const keys = paths.map(thirdPartyServicesKey);
@@ -1090,7 +1081,7 @@
     return ok ? next : false;
   }
 
-  async function getStorePriceChart(options = {}) {
+  async function getStorePriceChart(options = { strict: true }) {
     const [rt, services] = await Promise.all([
       get([STORE_PRICE_CHART_KEY], options),
       getThirdPartyServices(options),
@@ -1219,7 +1210,7 @@
 
   async function getPanelSettings(options = {}) {
     await waitForAiSettings();
-    const readOptions = { strict: options.strict === true };
+    const readOptions = { strict: true };
     const sections = {
       features: getAll(readOptions),
       uiLocale: getUiLocale(readOptions),
@@ -1438,6 +1429,7 @@
     setUpdateCheck,
     getAuth,
     getAuthIdentity,
+    AUTH_KEY,
     setAuth,
     clearAuth,
     MEMBERSHIP_KEY,
@@ -1470,6 +1462,7 @@
     setAiSearch,
     writeAiSettings,
     THIRD_PARTY_SERVICES_PREFIX,
+    thirdPartyFields: Object.freeze({ clone, getPath, setPath }),
     getThirdPartyServices,
     getSteamWebApiKey,
     hasSteamWebApiKey,

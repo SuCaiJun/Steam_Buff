@@ -33,6 +33,7 @@
   });
 
   const cache = new Map();
+  const snapshotReads = new Map();
   const subscribers = new Map();
   const stats = {
     reads: 0,
@@ -65,39 +66,16 @@
     return `${PREFIX}${text(id)}${SUFFIX}`;
   }
 
-  function decodeValue(value, def) {
-    if (Array.isArray(def)) {
-      if (typeof value === "string") {
-        try {
-          value = JSON.parse(value);
-        } catch {
-          value = null;
-        }
-      }
-      if (!Array.isArray(value)) {
-        return def.slice();
-      }
-      const allowed = new Set(def);
-      const out = [];
-      for (const item of value) {
-        if (allowed.has(item) && !out.includes(item)) {
-          out.push(item);
-        }
-      }
-      for (const item of def) {
-        if (!out.includes(item)) {
-          out.push(item);
-        }
-      }
-      return out;
-    }
+  function decodeValue(id, value, def) {
+    if (Array.isArray(def)) return root.STConfig.settingOrder(id, value, def);
     if (typeof def === "string") {
-      if (typeof value === "string" && value) {
-        return value;
-      }
-      return def;
+      const mode = root.STConfig.libraryNameMode;
+      if (id === mode.key) return mode.read(value, def);
+      if (value === undefined) return def;
+      if (typeof value !== "string") throw new TypeError("设置值必须为文本：" + id);
+      return value || def;
     }
-    return typeof value === "boolean" ? value : def;
+    return root.STConfig.settingSwitch(id, value, def);
   }
 
   function ownerOf(options = {}) {
@@ -250,6 +228,9 @@
       return 0;
     }
     let count = 0;
+    for (const [key, read] of snapshotReads) {
+      if (read.storageKeys.some(id => target.has(id))) snapshotReads.delete(key);
+    }
     for (const [key, item] of Array.from(cache.entries())) {
       if (!item.storageKeys?.length || item.storageKeys.some(storageKey => target.has(storageKey))) {
         cache.delete(key);
@@ -285,6 +266,10 @@
             resolve({});
             return;
           }
+          if (options.strict === true && (!rt || typeof rt !== "object" || Array.isArray(rt))) {
+            reject(new TypeError("本地设置读取结果无效"));
+            return;
+          }
           resolve(rt || {});
         });
       } catch (error) {
@@ -303,20 +288,22 @@
     });
   }
 
+  /** 默认返回写入回执，strict 由最终任务接收原始存储异常并反馈原因 */
   function rawSet(data, options = {}) {
     const box = store();
     if (!box) {
+      if (options.strict) return Promise.reject(new Error("本地设置存储不可用"));
       return Promise.resolve(false);
     }
     stats.writes += 1;
     const keys = changedKeysFrom(data);
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const cloudWrite = boundStorage && options.reason === "settings-cloud-apply" && options.owner === "settings:storage"
         ? rememberWrite(data, options) : null;
       try {
         box.set(data, () => {
-          const ok = !root.chrome?.runtime?.lastError;
-          if (ok) {
+          const error = root.chrome.runtime.lastError;
+          if (!error) {
             invalidateKeys(keys);
             if (!boundStorage) {
               publish({
@@ -328,18 +315,20 @@
             }
           } else {
             if (cloudWrite) forgetWrite(cloudWrite);
+            if (options.strict) return reject(error);
             log.warn("settings-bus-write-failed", "设置总线写入失败", {
               operationId: text(options.operationId || ""),
               owner: ownerOf(options),
               reason: text(options.reason || "write"),
               keyCount: keys.length,
-              error: root.chrome?.runtime?.lastError,
+              error,
             });
           }
-          resolve(ok);
+          resolve(!error);
         });
       } catch (error) {
         if (cloudWrite) forgetWrite(cloudWrite);
+        if (options.strict) return reject(error);
         log.warn("settings-bus-write-failed", "设置总线写入失败", {
           operationId: text(options.operationId || ""),
           owner: ownerOf(options),
@@ -397,7 +386,7 @@
     });
   }
 
-  /** strict 必须重新读取存储；失败不归一化、不缓存、不广播，成功缺省键仍使用目录默认值。 */
+  /** strict 跳过缓存。所有实际读取失败均拒绝，不缓存或广播默认快照 */
   async function loadSettingsSnapshot(options = {}) {
     const owner = ownerOf(options);
     const defaults = options.defaults && typeof options.defaults === "object" ? options.defaults : {};
@@ -413,13 +402,24 @@
         return { ...cached };
       }
     }
-    const rt = await rawGet(storageKeys, { owner, reason: "snapshot-read", strict: options.strict === true });
+    // 键变更、owner 释放或更新的同组读取会使本次发布失效，旧回调不能覆盖新缓存
+    const key = cacheId(owner, cacheKey);
+    const read = { owner, storageKeys };
+    snapshotReads.set(key, read);
+    let rt, current;
+    try {
+      rt = await rawGet(storageKeys, { owner, reason: "snapshot-read", strict: true });
+    } finally {
+      current = snapshotReads.get(key) === read;
+      if (current) snapshotReads.delete(key);
+    }
     const out = {};
     for (const id of ids) {
       const def = Object.hasOwn(defaults, id) ? defaults[id] : true;
       const value = rt[keyBuilder(id)];
-      out[id] = decodeValue(value, def);
+      out[id] = decodeValue(id, value, def);
     }
+    if (!current) return out;
     cacheSet(owner, cacheKey, out, {
       ttlMs: options.ttlMs,
       storageKeys,
@@ -583,6 +583,9 @@
 
   function clearOwner(owner) {
     const target = text(owner);
+    for (const [key, read] of snapshotReads) {
+      if (read.owner === target) snapshotReads.delete(key);
+    }
     let count = 0;
     for (const [key, item] of Array.from(cache.entries())) {
       if (item.owner === target) {

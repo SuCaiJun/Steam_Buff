@@ -216,6 +216,45 @@
     };
   }
 
+  /** 认证与用户中心均返回数字业务码，只有设备授权轮询会显式等待 202 */
+  function okCode({ status, ok, body }, expected = 200) {
+    return ok !== false && status === expected && body?.code === expected;
+  }
+
+  /** 新设备授权须提供完整令牌对，不能借用上次登录的刷新令牌 */
+  function deviceAuthorized(response) {
+    return okCode(response) && ["access_token", "refresh_token"].every(key =>
+      typeof response.body[key] === "string" && response.body[key].trim());
+  }
+
+  /** 仅处理当前接口明确拒绝的登录，其他 HTTP 故障不能因正文中的代码清除凭据 */
+  function centerExpired({ status, body }) {
+    return status === 401 || (status === 200 && body?.code === 401);
+  }
+
+  /** 校验成功回执与发起账号后再归一化。首次登录尚无 ownerId，调用方仍须核对令牌会话 */
+  function centerData({ status, ok, body }, auth, ownerId) {
+    if (!okCode({ status, ok, body })) {
+      const code = status === 200 ? body?.code : status;
+      const message = body?.code !== 200 && typeof body?.message === "string" && body.message;
+      throw Object.assign(new Error(message || root.STI18n.text("settings.account.centerLoadFailed", "获取用户中心失败")), { status, code });
+    }
+    const { user, permissions, usage } = body;
+    const validPermissions = permissions && typeof permissions === "object" && !Array.isArray(permissions)
+      && PERMISSION_KEYS.some(key => Object.hasOwn(permissions, key))
+      && PERMISSION_KEYS.every(key => !Object.hasOwn(permissions, key) || typeof permissions[key] === "boolean");
+    // 旧用户中心以 usage 提供实际权益，不能把缺失整份权益的异常响应写成全关
+    const legacy = permissions === undefined && (quotaValue(usage?.custom_names) !== null
+      || quotaValue(usage?.game_notes) !== null || typeof usage?.search_suggestions?.enabled === "boolean");
+    if (!Number.isSafeInteger(user?.id) || user.id <= 0 || user.is_loged_in === false || user.is_logged_in === false
+        || (ownerId && String(user.id) !== ownerId) || (!validPermissions && !legacy)) {
+      throw Object.assign(new TypeError(root.STI18n.text("settings.account.centerLoadFailed", "获取用户中心失败")), {
+        code: "ACCOUNT_CENTER_INVALID",
+      });
+    }
+    return normalizeData(body, auth);
+  }
+
   function membershipSnapshot(data = {}) {
     const src = data?.sponsor ? data : normalizeData(data);
     const activeSource = src.entitlement?.active || null;
@@ -250,6 +289,10 @@
     dateText,
     explicitPermissions,
     permissionsValue,
+    okCode,
+    deviceAuthorized,
+    centerExpired,
+    centerData,
     normalizeData,
     membershipSnapshot,
   });

@@ -140,13 +140,12 @@
 
       const startedAt = Number(rt.device.started_at) || Date.now();
       const res = await api.request("/auth/device/token", { device_code: rt.device.device_code }, "", ctx, "POST", api.urls.loginAuthBase, { operationId });
-      const code = Number(res.body?.code) || res.status || 0;
-      if (code === 202) {
+      if (api.okCode(res, 202)) {
         setStatus(shadow, t("settings.account.waitingAuthorization", "等待浏览器授权"));
         schedule(shadow, ctx);
         return;
       }
-      if (!api.okCode(res) || !res.body?.access_token) {
+      if (!root.STAccountProfile.deviceAuthorized(res)) {
         rt.busy = false;
         result(shadow, res.body?.message || t("settings.account.loginFailed", "登录失败"));
         rt.copyMsg = "";
@@ -154,7 +153,7 @@
         rt.device = null;
         log.error("device-login-failed", "设备码登录失败", {
           operationId,
-          status: code,
+          status: res.status,
           reason: res.body?.message || t("settings.account.loginFailed", "登录失败"),
           durationMs: Date.now() - startedAt,
         });
@@ -164,7 +163,7 @@
 
       await auth.storeAuth(
         ctx,
-        root.STSettingsAccountAuth.nextAuth(res.body, rt.auth || {}),
+        root.STSettingsAccountAuth.nextAuth(res.body),
         { operationId }
       );
       rt.busy = false;

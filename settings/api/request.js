@@ -52,7 +52,7 @@
 
   function parseJson(source, message = "") {
     try {
-      return JSON.parse(source || "{}");
+      return JSON.parse(source);
     } catch (error) {
       root.STLoggerSchema?.markJsonError?.(error);
       const err = new Error(message || text("settings.api.parseFailed", "官网接口返回解析失败"));
@@ -179,13 +179,11 @@
       || root.STLoggerFactory?.createRequestId?.()
       || root.STLoggerSchema?.createId?.("request")
       || "";
-    let debugResponse;
     const requestDetails = {
       service: options.service,
       operationId,
       requestId,
       request: root.STLoggerSchema?.requestFacts?.({ ...options, method, url, headers, timeoutMs, endpointKey: options.endpointKey || "settings-api" }),
-      debugData: () => ({ request: { url, method, headers, body: options.body, data: options.data }, response: debugResponse }),
     };
 
     return (async () => {
@@ -208,7 +206,6 @@
             service: options.service,
             traceRequest: options.traceRequest === true,
           }, timeoutMs, translate);
-          debugResponse = response;
           if (options.traceRequest === true) log.info("api-response-received", "设置中心已收到关键 API 消息回复", { ...requestDetails, response: root.STLoggerSchema?.responseFacts?.(response), durationMs: Date.now() - startedAt });
           if (!response?.success) {
             const error = new Error(responseErrorMessage(response, translate));
