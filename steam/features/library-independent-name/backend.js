@@ -39,74 +39,15 @@
     return text(value).toLocaleLowerCase();
   }
 
-  function prototypeOwner(obj, name) {
-    if (!obj || (typeof obj !== "object" && typeof obj !== "function")) {
-      return null;
-    }
-    for (let current = Object.getPrototypeOf(obj); current; current = Object.getPrototypeOf(current)) {
-      if (Object.prototype.hasOwnProperty.call(current, name)) {
-        return current;
-      }
-    }
-    return null;
-  }
-
-  function patchRecords() {
-    if (!Array.isArray(window[PATCHES])) {
-      window[PATCHES] = [];
-    }
-    return window[PATCHES];
-  }
-
-  function restorePatches() {
-    for (const item of patchRecords().splice(0)) {
-      try {
-        if (item?.obj?.[item.name] === item.fn) {
-          item.obj[item.name] = item.orig;
-        }
-      } catch {
-      }
-    }
-  }
-
-  function patch(obj, name, flag, wrap) {
-    const original = obj?.[name];
-    if (typeof original !== "function") {
-      return false;
-    }
-    if (original[flag] === true) {
-      return true;
-    }
-    const wrapped = wrap(original);
-    if (typeof wrapped !== "function") {
-      return false;
-    }
-    try {
-      Object.defineProperty(wrapped, flag, { value: true });
-      wrapped.toString = () => original.toString();
-      obj[name] = wrapped;
-      if (obj[name] !== wrapped) {
-        return false;
-      }
-      patchRecords().push({ obj, name, fn: wrapped, orig: original });
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  const { prototypeOwner, restorePatches, patchMethod } = window.SteamBuff.ctx;
+  const records = window[PATCHES] ??= [];
 
   function readSearchIndex() {
-    const raw = document.documentElement?.dataset?.steamBuffUserNameSearch || "{}";
+    const raw = document.documentElement.dataset.steamBuffUserNameSearch;
     const out = new Map();
-    let data;
-    try {
-      data = JSON.parse(raw) || {};
-    } catch {
-      return out;
-    }
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-      return out;
-    }
+    if (raw === undefined) return out;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("独立名称搜索索引无效");
     for (const [id, value] of Object.entries(data)) {
       const appid = Number(id) || 0;
       if (!appid || !value || typeof value !== "object" || Array.isArray(value)) {
@@ -144,18 +85,14 @@
     if (!app || (typeof app !== "object" && typeof app !== "function")) {
       return null;
     }
-    try {
-      const proxy = Object.create(app);
-      const displayName = `${text(app.display_name)} ${text(query)}`.trim();
-      const sortAs = `${text(app.sort_as)} ${text(query)}`.trim();
-      Object.defineProperties(proxy, {
-        display_name: { value: displayName, configurable: true },
-        sort_as: { value: sortAs, configurable: true },
-      });
-      return proxy;
-    } catch {
-      return null;
-    }
+    const proxy = Object.create(app);
+    const displayName = `${text(app.display_name)} ${text(query)}`.trim();
+    const sortAs = `${text(app.sort_as)} ${text(query)}`.trim();
+    Object.defineProperties(proxy, {
+      display_name: { value: displayName, configurable: true },
+      sort_as: { value: sortAs, configurable: true },
+    });
+    return proxy;
   }
 
   function filterBaseOwner(filter) {
@@ -192,11 +129,11 @@
       return true;
     }
     if (rt.searchOwner && rt.searchOwner !== owner) {
-      restorePatches();
+      restorePatches(records);
       rt.searchOwner = null;
       hookSearchSetter(rt);
     }
-    const matchesReady = patch(owner, "MatchesImpl", MATCHES_FLAG, (original) => function independentMatches(...args) {
+    const matchesReady = patchMethod(records, owner, "MatchesImpl", MATCHES_FLAG, (original) => function independentMatches(...args) {
       const current = window[RT];
       if (!current?.scheduled) {
         return original.apply(this, args);
@@ -214,7 +151,7 @@
       const proxy = searchableApp(app, query);
       return proxy ? original.call(this, proxy, ...args.slice(1)) : result;
     });
-    const scoredReady = patch(owner, "MatchesScoredImpl", SCORED_FLAG, (original) => function independentMatchesScored(...args) {
+    const scoredReady = patchMethod(records, owner, "MatchesScoredImpl", SCORED_FLAG, (original) => function independentMatchesScored(...args) {
       const current = window[RT];
       if (!current?.scheduled) {
         return original.apply(this, args);
@@ -233,7 +170,7 @@
       return proxy ? original.call(this, proxy, ...args.slice(1)) : result;
     });
     if (!matchesReady || !scoredReady) {
-      restorePatches();
+      restorePatches(records);
       return false;
     }
     rt.searchOwner = owner;
@@ -245,7 +182,7 @@
     if (!owner) {
       return false;
     }
-    return patch(owner, "SetSearchText", SET_SEARCH_FLAG, (original) => function independentSetSearchText(...args) {
+    return patchMethod(records, owner, "SetSearchText", SET_SEARCH_FLAG, (original) => function independentSetSearchText(...args) {
       const result = original.apply(this, args);
       ensureSearchPatch(window[RT]);
       return result;
@@ -289,10 +226,7 @@
     if (!text(filter?.m_filterSpec?.strSearchText)) {
       return;
     }
-    try {
-      window.uiStore?.UpdateGameListSelection?.();
-    } catch {
-    }
+    window.uiStore.UpdateGameListSelection();
   }
 
   function observeSearchIndex(rt) {
@@ -331,15 +265,7 @@
   }
 
   function post(ch, msg) {
-    try {
-      ch?.postMessage({
-        script: ID,
-        side: "backend",
-        time: Date.now(),
-        ...msg,
-      });
-    } catch {
-    }
+    ch.postMessage({ script: ID, side: "backend", time: Date.now(), ...msg });
   }
 
   async function listPage(offset, rt, alive, requestId) {
@@ -401,8 +327,8 @@
       scheduled: true,
       q: null, queueSeq: 0, lastDone: null,
       pendingSort: new Map(),
-      ch: new BroadcastChannel(CH),
       searchIndex: readSearchIndex(),
+      ch: new BroadcastChannel(CH),
       searchOwner: null,
       searchObserver: null,
       metadataContext: null,
@@ -534,8 +460,7 @@
       rt.ch.addEventListener("message", rt.onMessage);
     }
 
-    const cancelSearchStart = startSearch(rt, scope);
-    observeSearchIndex(rt);
+    let cancelSearchStart;
 
     rt.stop = () => {
       if (rt.q) { rt.q.cancelled = true; rt.q.paused = false; }
@@ -545,7 +470,6 @@
       cancelSearchStart?.();
       rt.searchObserver?.disconnect?.();
       rt.searchObserver = null;
-      restorePatches();
       rt.searchOwner = null;
       channelListenerHandle?.dispose?.();
       if (!channelListenerHandle) {
@@ -555,8 +479,16 @@
       if (window[RT] === rt) {
         delete window[RT];
       }
+      restorePatches(records);
     };
     window[RT] = rt;
+    try {
+      cancelSearchStart = startSearch(rt, scope);
+      observeSearchIndex(rt);
+    } catch (error) {
+      rt.stop();
+      throw error;
+    }
     return { started: true, stop: rt.stop };
   }
 

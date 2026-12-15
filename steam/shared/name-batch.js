@@ -709,6 +709,11 @@
       change,
     });
   }
+  /** 按 STNameTable 校验过的列顺序生成同宽的表头和表身，宽度随拖动更新 */
+  function colgroupHtml(order) {
+    return `<colgroup data-lin-colgroup><col>${order.map(id => `<col data-lin-col="${id}" style="width:var(--st-lin-col-${id})">`).join("")}</colgroup>`;
+  }
+
   function toolbarHtml(o) {
     // Attr 和 menuHtml 只来自调用方固定模板；所有用户文本仍由 esc 转义。
     const { esc, i18n } = o,
@@ -1201,6 +1206,7 @@
     createFilters,
     actionGroupsHtml,
     create,
+    colgroupHtml,
     toolbarHtml,
     openProgress,
     openCommunityProgress,

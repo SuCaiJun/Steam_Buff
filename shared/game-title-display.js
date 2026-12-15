@@ -105,6 +105,7 @@
       let host = null;
       let label = null;
       let button = null;
+      let retry = null;
       let displayed = null;
       let edit = null;
       let editor = null;
@@ -113,6 +114,8 @@
       function clear() {
         label?.remove();
         button?.remove();
+        retry?.remove();
+        retry = null;
         host?.classList.remove(hostClass);
         label = null;
         button = null;
@@ -121,11 +124,11 @@
       }
 
       function steamTitle(title) {
-        return names.text(Array.from(title.childNodes).filter(node => node !== label && node !== button)
+        return names.text(Array.from(title.childNodes).filter(node => node !== label && node !== button && node !== retry)
           .map(node => node.textContent).join(""));
       }
 
-      function render(page, identity, item) {
+      function render(page, identity, item, error) {
         const { title, editAfter } = page;
         if (!style) {
           style = document.createElement("style");
@@ -154,6 +157,23 @@
           else host.append(button);
         }
         displayed = { page, identity };
+        if (error && !retry) {
+          retry = document.createElement("button");
+          retry.className = `st-title-custom-name-btn ${labelClass}-retry`;
+          retry.type = "button";
+          retry.textContent = root.STI18n.text("store.titleCustomName.readRetry", "名称读取失败，重试");
+          retry.title = error.code ? root.STI18n.text("common.requestFailedCode", "请求失败：$code$", { code: error.code }) : error.message;
+          retry.addEventListener("click", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            request = null;
+            update();
+          });
+          button.before(retry);
+        } else if (!error && retry) {
+          retry.remove();
+          retry = null;
+        }
         if (!names.shouldShowName(item, steamTitle(title))) {
           label?.remove();
           label = null;
@@ -285,18 +305,18 @@
           mark("skipped", identity.reason);
           return;
         }
-        // 单文档的同一 AppID、来源和会话共享一次读取，卡片替换时可以直接复用
+        // 同一绑定共享读取。失败保留明确的重试入口，卡片重绘和页面可见性变化不自动重放
         if (!request || !sameBinding(identity, request)) {
           render(page, identity, null);
           const client = getAuthClient();
-          const next = { ...identity, task: null, failed: false };
+          const next = { ...identity, task: null, error: null };
           request = next;
           next.task = readName(client, next, () => guardRequest(next));
         }
         const pending = request;
-        if (pending.failed) {
+        if (pending.error) {
           const present = target();
-          if (present?.appid === identity.appid) render(present, identity, null);
+          if (present?.appid === identity.appid) render(present, identity, null, pending.error);
           return;
         }
         let item;
@@ -310,7 +330,9 @@
             mark("skipped", error.code);
             return;
           }
-          pending.failed = true;
+          pending.error = error;
+          const present = target();
+          if (present?.appid === identity.appid) render(present, identity, null, error);
           throw error;
         }
         if (!current(seq)) return;
@@ -334,6 +356,7 @@
         }
         void refresh(seq).catch(error => {
           if (!current(seq)) return;
+          if (request?.error !== error) clear();
           mark("failed", "read-failed", error);
           log.warn(`${surface}-title-name-load-failed`, "游戏名称加载失败", { error });
         });

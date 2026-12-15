@@ -36,35 +36,15 @@
   }
 
   function post(ch, msg) {
-    try {
-      ch?.postMessage({
-        script: ID,
-        side: "backend",
-        time: now(),
-        ...msg,
-      });
-    } catch {
-    }
+    ch.postMessage({ script: ID, side: "backend", time: now(), ...msg });
   }
 
   const log = window.STLoggerFactory.createLogger("steam", ID);
 
-  function appById(appid) {
-    const id = Number(appid);
-    if (!Number.isFinite(id) || id <= 0) {
-      return null;
-    }
-    try {
-      if (typeof window.appStore?.GetAppOverviewByAppID === "function") {
-        return window.appStore.GetAppOverviewByAppID(id);
-      }
-    } catch {
-    }
-    return null;
-  }
-
   function currentApp(data) {
-    return appById(data?.appid);
+    const id = Number(data.appid);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new TypeError("Steam AppID 无效");
+    return window.appStore.GetAppOverviewByAppID(id);
   }
 
   function appType(app) {
@@ -93,8 +73,9 @@
   }
 
   function apps() {
-    const list = window.SteamBuff?.ctx?.apps?.() || [];
-    return list.map(row).filter(Boolean);
+    const list = window.SteamBuff.ctx.apps();
+    if (!list) throw new Error("Steam 游戏库尚未就绪");
+    return list.map(item => row(item)).filter(Boolean);
   }
 
   function appValues() {
@@ -102,8 +83,7 @@
     if (store?.m_mapApps && typeof store.m_mapApps.values === "function") {
       return store.m_mapApps.values();
     }
-    const list = window.SteamBuff?.ctx?.apps?.() || [];
-    return Array.isArray(list) ? list.values() : [][Symbol.iterator]();
+    throw new Error("Steam 游戏库尚未就绪");
   }
 
   async function prepareList(rt, rid) {
@@ -118,27 +98,25 @@
     const list = [];
     let scanned = 0;
     rt.previewToken = sid;
+    // 只在异步让出后核对归属。取消仍对原请求回执，已停止的后台不能再访问关闭的通道
+    function active() {
+      if (window[RT] !== rt) return false;
+      if (rt.previewToken === sid) return true;
+      post(rt.ch, { type: "prepare-list-result", rid, ok: false, error: i18n("steam.libraryCustomName.previewCancelled", "批量预览已取消") });
+      return false;
+    }
     try {
       await window.SteamBuff.reg.loadScript(METADATA_LIB);
-      if (rt.previewToken !== sid) return;
+      if (!active()) return;
       const context = window.SteamBuff.nameFilterMetadata.context();
       for (const app of appValues()) {
-        if (rt.previewToken !== sid) {
-          post(rt.ch, { type: "prepare-list-result", rid, ok: false, error: i18n("steam.libraryCustomName.previewCancelled", "批量预览已取消") });
-          return;
-        }
         const item = row(app, context);
         scanned += 1;
-        if (item) {
-          list.push(item);
+        if (item) list.push(item);
+        if (scanned % SCAN_YIELD === 0) {
+          await new Promise(resolve => window.setTimeout(resolve, 0));
+          if (!active()) return;
         }
-        if (scanned > 0 && scanned % SCAN_YIELD === 0) {
-          await sleep(0);
-        }
-      }
-      if (rt.previewToken !== sid) {
-        post(rt.ch, { type: "prepare-list-result", rid, ok: false, error: i18n("steam.libraryCustomName.previewCancelled", "批量预览已取消") });
-        return;
       }
       window.SteamBuff.nameFilterMetadata.reportFailure(context,log,rid);
       rt.preview = {
@@ -150,6 +128,7 @@
       };
       post(rt.ch, { type: "prepare-list-result", rid, ok: true, sid, total: list.length, scanned });
     } catch (error) {
+      if (window[RT] !== rt) return;
       log.error("steam-name-metadata-list-failed", "读取 Steam 批量筛选元数据失败", { error, requestId: rid });
       const detail = error.message;
       post(rt.ch, { type: "prepare-list-result", rid, ok: false, error: detail });
@@ -256,18 +235,18 @@
         }
         const rid = text(data.rid);
 
-        if (data.type === "current-app") {
-          const app = currentApp(data);
-          post(ch, {
-            type: "current-app-result",
-            rid,
-            ok: !!app,
-            app: app ? row(app) : null,
-          });
-          return;
-        }
-        if (data.type === "list-apps") {
-          post(ch, { type: "list-result", rid, ok: true, apps: apps() });
+        if (data.type === "current-app" || data.type === "list-apps") {
+          const single = data.type === "current-app";
+          const type = single ? "current-app-result" : "list-result";
+          try {
+            if (single) {
+              const app = currentApp(data);
+              post(ch, { type, rid, ok: !!app, app: app ? row(app) : null });
+            } else post(ch, { type, rid, ok: true, apps: apps() });
+          } catch (error) {
+            log.error("library-custom-name-read-failed", "读取 Steam 游戏信息失败", { error, requestId: rid });
+            post(ch, { type, rid, ok: false, error: error.message });
+          }
           return;
         }
         if (data.type === "prepare-list") {
@@ -325,7 +304,12 @@
     window[RT] = rt;
     channelHandle = scope?.listener?.("backend-channel-message", ch, "message", rt.onMsg) || null;
     if (!channelHandle) ch.addEventListener("message", rt.onMsg);
-    post(ch, { type: "backend-ready" });
+    try {
+      post(ch, { type: "backend-ready" });
+    } catch (error) {
+      rt.stop();
+      throw error;
+    }
     return { started: true, stop: rt.stop };
   }
 

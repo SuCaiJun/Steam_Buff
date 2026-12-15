@@ -56,11 +56,7 @@
       if (typeof store?.GetCustomSortAs !== "function") {
         return { known: false, value: "" };
       }
-      try {
-        return { known: true, value: clean(store.GetCustomSortAs(appid)) };
-      } catch {
-        return { known: false, value: "" };
-      }
+      return { known: true, value: clean(store.GetCustomSortAs(appid)) };
     }
 
     function restore() {
@@ -91,13 +87,16 @@
       const wrapped = async function customSortEventHook(appid, sortAs, ...rest) {
         const id = Number(appid) || 0;
         const name = clean(sortAs);
-        const app = typeof this.GetAppOverviewByAppID === "function" ? this.GetAppOverviewByAppID(id) : null;
-        let shortcut = false;
+        let app, shortcut, before;
         try {
+          app = typeof this.GetAppOverviewByAppID === "function" ? this.GetAppOverviewByAppID(id) : null;
           shortcut = app?.BIsShortcut?.() === true;
-        } catch {
+          before = shortcut ? { known: false, value: "" } : storedName(this, id);
+        } catch (error) {
+          // 比较依据不可用时不发布错误的变更事件，也不拦截原生保存
+          log.error("native-custom-sort-read-failed", "读取 Steam 排序变更前状态失败", { appid: id, error });
+          return orig.call(this, appid, sortAs, ...rest);
         }
-        const before = shortcut ? { known: false, value: "" } : storedName(this, id);
         const base = {
           store: this,
           app,

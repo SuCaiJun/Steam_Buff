@@ -15,6 +15,9 @@
   const CH = "__steam_library_independent_name_Ricky";
   const MODAL = "__RickyLibraryIndependentNameModal";
   const BATCH_MODAL = "__RickyLibraryIndependentNameBatchModal";
+  // Steam 稳定版与新版的 FocusNavigationRoot、ContextMenuPosition 均由同一主窗口持有
+  const MENU_HOST = "div._27qasW5wLU4h4nUgawpo1q, div.WNvEFTxTLLs-";
+  const MENU_POSITION = "div._2yAm5LY_eu-Vg_52l0HFlM, div.vBujnFG7jC4-";
   const MENU_ENTRY_ATTR = "data-steam-buff-independent-name-entry";
   const REQ_ATTR = "data-steam-buff-user-names-request";
   const RES_ATTR = "data-steam-buff-user-names-response";
@@ -277,6 +280,7 @@
       contextMenu: null,
       contextMenuGeneration: 0,
       menuObserver: null,
+      menuHost: null,
       menuLabels: null,
       menuFrame: 0,
       menuErrorReported: false,
@@ -362,9 +366,6 @@
         },
       });
       refreshTableHeaders();
-    }
-    function colgroupHtml() {
-      return `<colgroup data-lin-colgroup><col style="width:40px">${state.tablePrefs.order.map(id => `<col data-lin-col="${id}" style="width:var(--st-lin-col-${id})">`).join("")}</colgroup>`;
     }
     function headersHtml() {
       return `<th scope="col" class="st-lin-check"><input type="checkbox" data-lin-select-all aria-label="${esc(i18n("steam.independentName.selectAll", "全选"))}"></th>${state.tablePrefs.order.map(id => {
@@ -2230,7 +2231,7 @@
       const focus = rememberEditing(body);
       setHtml(body, `
         <div style="height:${range.before}px"></div>
-        <table class="st-lin-table">${colgroupHtml()}
+        <table class="st-lin-table">${window.SteamBuff.nameBatch.colgroupHtml(state.tablePrefs.order)}
           <tbody>${rowsHtml(range)}</tbody>
         </table>
         <div style="height:${range.after}px"></div>
@@ -2278,7 +2279,7 @@
             <p class="st-lin-msg" data-lin-table-status role="status" hidden></p>
           </div>
           <div class="st-lin-cols">
-            <table class="st-lin-table">${colgroupHtml()}
+            <table class="st-lin-table">${window.SteamBuff.nameBatch.colgroupHtml(state.tablePrefs.order)}
               <thead>
                 <tr data-lin-header>${headersHtml()}</tr>
               </thead>
@@ -3078,14 +3079,20 @@
       state.menuErrorReported = false;
     }
 
+    function observeMenus() {
+      if (document.hidden || !state.started || state.menuHost?.isConnected) return;
+      state.menuObserver.disconnect();
+      state.menuHost = document.getElementById("popup_target")?.querySelector(MENU_HOST);
+      if (state.menuHost) state.menuObserver.observe(state.menuHost, { childList: true });
+    }
+
     function onMenuMutations(mutations) {
       if (state.started !== true || document.hidden) return;
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes || []) {
-          if (node.nodeType !== 1) continue;
-          const items = node.matches?.('[role="menuitem"].contextMenuItem') ? [node]
-            : node.querySelectorAll?.('[role="menuitem"].contextMenuItem');
-          if (!items?.length) continue;
+          if (node.nodeType !== 1 || !node.matches(MENU_POSITION)) continue;
+          const items = node.querySelectorAll('[role="menuitem"].contextMenuItem');
+          if (!items.length) continue;
           let labels;
           try {
             labels = favoriteLabels();
@@ -3111,6 +3118,7 @@
     }
 
     function onLibraryContextMenu() {
+      observeMenus();
       state.contextMenuGeneration += 1;
       cancelMenuFrame();
       closeContextMenu();
@@ -3435,6 +3443,7 @@
     function onVisibility() {
       if (document.hidden) {
         state.menuObserver?.disconnect();
+        state.menuHost = null;
         state.contextMenuGeneration += 1;
         cancelMenuFrame();
         closeContextMenu();
@@ -3444,7 +3453,7 @@
         }
         return;
       }
-      state.menuObserver?.observe(document.documentElement, { childList: true, subtree: true });
+      observeMenus();
       // modal 不存在时 hidden 是 undefined，不能把它当成窗口仍打开
       if (state.started !== true || window.__SteamBuffLibraryIndependentNameUi !== state || document.hidden) {
         return;
@@ -3474,7 +3483,7 @@
 
     css();
     state.menuObserver = new MutationObserver(onMenuMutations);
-    if (!document.hidden) state.menuObserver.observe(document.documentElement, { childList: true, subtree: true });
+    observeMenus();
     scope?.listener?.("library-context-menu", document, "contextmenu", onLibraryContextMenu, true);
     if (!scope?.listener) {
       document.addEventListener("contextmenu", onLibraryContextMenu, true);
@@ -3485,6 +3494,7 @@
       state.started = false;
       state.menuObserver?.disconnect();
       state.menuObserver = null;
+      state.menuHost = null;
       state.contextMenuGeneration += 1;
       cancelMenuFrame();
       closeContextMenu();

@@ -26,7 +26,6 @@
   const REQ_ATTR = "data-steam-buff-name-request";
   const RES_ATTR = "data-steam-buff-name-response";
   const SETTINGS_ATTR = "data-steam-buff-settings";
-  const MOUNT_LOG_MS = 60000;
   const RESP_MS = 12000;
   const SAVE_STATUS_MS = 3000;
   const SAVE_STATUS_MAX_MISSES = 3;
@@ -432,55 +431,6 @@
     log[method](event, message, meta);
   }
 
-  function rectMeta(el) {
-    const rect = el?.getBoundingClientRect?.();
-    if (!rect) {
-      return null;
-    }
-    return {
-      x: Math.round(rect.x),
-      y: Math.round(rect.y),
-      width: Math.round(rect.width),
-      height: Math.round(rect.height),
-      visible: rect.width > 0 && rect.height > 0,
-    };
-  }
-
-  function nodeMeta(el) {
-    if (!el) {
-      return null;
-    }
-    return {
-      tag: el.tagName || "",
-      id: el.id || "",
-      className: String(el.className || "").slice(0, 180),
-      rect: rectMeta(el),
-    };
-  }
-
-  function pageMeta(extra = {}) {
-    return {
-      route: window.SteamBuff?.ctx?.route?.() || window.tempNavStore?.m_locationPathname || "",
-      title: document.title || "",
-      innerWidth: Math.round(window.innerWidth || 0),
-      innerHeight: Math.round(window.innerHeight || 0),
-      devicePixelRatio: Number(window.devicePixelRatio) || 1,
-      ...extra,
-    };
-  }
-
-  function logMountState(key, level, event, message, meta = {}) {
-    const at = now();
-    const repeatMs = Number(meta.repeatMs) || 0;
-    if (s.mountLogKey === key && (!repeatMs || at - (s.mountLogAt || 0) < repeatMs)) {
-      return;
-    }
-    s.mountLogKey = key;
-    s.mountLogAt = at;
-    const { repeatMs: _repeatMs, ...cleanMeta } = meta;
-    logByLevel(level, event, message, pageMeta(cleanMeta));
-  }
-
   function statsMeta() {
     return {
       total: batch.stats.total,
@@ -882,21 +832,12 @@
     }
   }
 
-  function settings() {
-    const raw = document.documentElement?.dataset?.steamBuffSettings || "{}";
-    try {
-      return JSON.parse(raw) || {};
-    } catch {
-      return {};
-    }
-  }
-
   function cloudFetchAllowed() {
-    return settings().cloudNameFetchAllowed === true;
+    return window.SteamBuff.ctx.settings().cloudNameFetchAllowed === true;
   }
 
   function cloudFetchHint() {
-    const allowed = settings().cloudNameFetchAllowed;
+    const allowed = window.SteamBuff.ctx.settings().cloudNameFetchAllowed;
     if (typeof allowed !== "boolean") {
       return i18n("steam.libraryCustomName.fetchPermissionMissing", "获取社区名称权限尚未同步，请更新后端并刷新用户中心");
     }
@@ -914,22 +855,10 @@
   // 云端权益只更新批量获取按钮；AI 生成使用独立的配置与账号校验。
   function refreshCloudAccess() { refreshQueryState(); }
 
-  function settingOn(id) {
-    return settings()[id] !== false;
-  }
-
-  function offMsg() {
-    return i18n("steam.libraryCustomName.disabled", "库列表显示自定义名称已关闭");
-  }
-
   function ensureOn() {
-    const st = {
-      enabled: settingOn(SETTING_ID),
-    };
-    if (!st.enabled) {
-      throw new Error(offMsg());
+    if (!window.SteamBuff.ctx.settingOn(SETTING_ID)) {
+      throw new Error(i18n("steam.libraryCustomName.disabled", "库列表显示自定义名称已关闭"));
     }
-    return st;
   }
 
   // content.js 将名称请求结果写回属性；rid 只结算对应请求，迟到或重复响应不再回填。
@@ -968,11 +897,6 @@
     styles?.ensureFeatureStyle?.(ID);
   }
 
-  function visible(el) {
-    const r = el?.getBoundingClientRect?.();
-    return !!r && r.width > 30 && r.height > 12;
-  }
-
   function visibleInViewport(el) {
     const rect = el?.getBoundingClientRect?.();
     if (!rect || rect.width <= 30 || rect.height <= 12) {
@@ -992,32 +916,6 @@
       cur = cur.parentElement;
     }
     return true;
-  }
-
-  function nearText(el) {
-    let cur = el;
-    let out = "";
-    for (let i = 0; cur && i < 6; i += 1, cur = cur.parentElement) {
-      if (cur === document.body || cur === document.documentElement) {
-        break;
-      }
-      out += ` ${cur.textContent || ""}`;
-    }
-    return out.replace(/\s+/g, " ").trim();
-  }
-
-  function inputMeta(input) {
-    return {
-      placeholder: String(input?.placeholder || "").slice(0, 80),
-      ariaLabel: String(input?.getAttribute?.("aria-label") || "").slice(0, 80),
-      rect: rectMeta(input),
-      nearText: nearText(input).slice(0, 220),
-      parent: nodeMeta(input?.parentElement || null),
-    };
-  }
-
-  function inputSamples(inputs) {
-    return inputs.slice(0, 5).map(inputMeta);
   }
 
   function sortInput() {
@@ -1076,12 +974,7 @@
       return null;
     }
     const rect = clampRect(panel.getBoundingClientRect?.());
-    return rect ? { el: panel, rect, mode: "fixed-panel-bottom" } : null;
-  }
-
-  function barHost(input) {
-    const area = fixedArea(input);
-    return area ? { box: document.body, originalBox: area.el, row: null, mode: area.mode } : null;
+    return rect ? { rect, mode: "fixed-panel-bottom" } : null;
   }
 
   function fixedBar(input, bar) {
@@ -2446,7 +2339,6 @@
   }
 
   function insertBar(input) {
-    const host = barHost(input);
     let bar = document.getElementById(BAR);
     clearBars(bar);
     if (!bar) {
@@ -2457,91 +2349,43 @@
     }
 
     const area = fixedBar(input, bar);
-    if (area) {
-      return {
-        ok: true,
-        bar,
-        box: bar.parentElement,
-        originalBox: area.el || host?.originalBox || null,
-        row: null,
-        mode: area.mode || host?.mode || "fixed-area-bottom",
-      };
-    }
+    if (area) return { bar, mode: area.mode };
     clearBars(null);
-    return { ok: false, reason: "host-missing" };
+    return null;
+  }
+
+  // 宿主已按面板、输入框与尺寸去重，诊断只记录挂载结果的变化
+  function logMountState(surface, result, hadBar) {
+    if (!surface.active) {
+      if (hadBar) log.info("library-custom-name-bar-cleanup", "离开自定义排序页，已清理名称按钮");
+      if (surface.reason === "input-count" && s.mountLogKey !== "input-count") {
+        log.info("library-custom-name-mount-input-missing", "未找到唯一的自定义排序名称输入框", { inputCount: surface.inputs.length });
+      }
+      s.mountLogKey = surface.reason;
+      return;
+    }
+    if (!s.mountLogKey) log.info("library-custom-name-ui-start", "库自定义名称界面入口已进入目标页");
+    const key = !result ? "host-missing" : visibleInViewport(result.bar) && !result.bar.hidden ? "visible" : "hidden";
+    if (s.mountLogKey === key) return;
+    s.mountLogKey = key;
+    if (!result) {
+      log.warn("library-custom-name-mount-host-missing", "库自定义名称按钮未找到可挂载容器");
+    } else if (key === "visible") {
+      log.info("library-custom-name-mount-success", "库自定义名称按钮挂载完成", { mode: result.mode });
+    } else {
+      log.warn("library-custom-name-mount-invisible", "库自定义名称按钮已挂载但当前不可见", { mode: result.mode });
+    }
   }
 
   function tick(surface = customSortSurface()) {
     css();
-    const inputs = surface.inputs;
-    const input = surface.input;
     const active = surface.active;
-    if (!active) {
-      const hadBar = hasBar();
-      clearBars(null);
-      if (hadBar) {
-        logMountState(
-          `bar-cleanup-tick:${document.title}`,
-          "info",
-          "library-custom-name-bar-cleanup",
-          "库自定义名称底部按钮已离开自定义排序页后隐藏",
-          { repeatMs: MOUNT_LOG_MS }
-        );
-      }
-      return;
-    }
-
-    logMountState(
-      `ui-start:${document.title}`,
-      "info",
-      "library-custom-name-ui-start",
-      "库自定义名称界面入口已进入目标页"
-    );
-    if (!input) {
-      clearBars(null);
-      logMountState(
-        `input-missing:${document.title}:${inputs.length}`,
-        "info",
-        "library-custom-name-mount-input-missing",
-        "库自定义名称按钮未找到自定义排序名称输入框",
-        {
-          inputCount: inputs.length,
-          inputSamples: inputSamples(inputs),
-        }
-      );
-      return;
-    }
-
-    const result = insertBar(input);
-    if (!result.ok) {
-      logMountState(
-        `host-missing:${document.title}:${inputs.length}`,
-        "warn",
-        "library-custom-name-mount-host-missing",
-        "库自定义名称按钮未找到可挂载容器",
-        {
-          inputCount: inputs.length,
-          input: inputMeta(input),
-        }
-      );
-      return;
-    }
-    const visibleBar = visibleInViewport(result.bar) && !result.bar.hidden;
-    logMountState(
-      `mounted:${document.title}:${visibleBar}:${result.mode}:${result.box?.className || ""}`,
-      visibleBar ? "info" : "warn",
-      visibleBar ? "library-custom-name-mount-success" : "library-custom-name-mount-invisible",
-      visibleBar ? "库自定义名称按钮挂载完成" : "库自定义名称按钮已挂载但当前不可见",
-      {
-        inputCount: inputs.length,
-        mode: result.mode || "",
-        input: inputMeta(input),
-        host: nodeMeta(result.box),
-        originalHost: nodeMeta(result.originalBox),
-        row: nodeMeta(result.row),
-        bar: nodeMeta(result.bar),
-      }
-    );
+    const debug = window.STLoggerFactory.getDebugState().enabled;
+    const hadBar = debug && !active && hasBar();
+    const result = active ? insertBar(surface.input) : null;
+    if (!active) clearBars(null);
+    if (debug) logMountState(surface, result, hadBar);
+    else s.mountLogKey = "";
   }
 
   function onPropertySurface(surface) {
@@ -2642,10 +2486,6 @@
     return id === "appid" ? "AppID" : i18n(`steam.libraryCustomName.${keys[id]}`, TABLE.columns.find(column => column.id === id).title);
   }
 
-  function tableColgroup() {
-    return `<colgroup data-lin-colgroup><col style="width:40px">${batch.tablePrefs.order.map(id => `<col data-lin-col="${id}" style="width:var(--st-lin-col-${id})">`).join("")}</colgroup>`;
-  }
-
   function tableHeaders() {
     const view = activeRows();
     const selected = view.length && batch.viewSelected === view.length;
@@ -2679,7 +2519,7 @@
     const rows = activeRows();
     const range = virtualRange(rows);
     const empty = batch.loadingLocal ? i18n("steam.libraryCustomName.localListLoading", "正在加载本地库列表...") : batch.localRows.length ? i18n("steam.libraryCustomName.noMatches", "没有匹配的游戏") : i18n("steam.libraryCustomName.localListEmpty", "暂无本地列表数据");
-    return `<div class="st-lin-cols"><table>${tableColgroup()}<thead><tr data-lin-header>${tableHeaders()}</tr></thead></table></div><div class="st-lcn-table-wrap" data-lin-scroll tabindex="0" role="region" aria-label="${attr(i18n("steam.libraryCustomName.batchTitle", "Steam Buff · 批量设置自定义排序名称"))}"><table aria-rowcount="${rows.length}">${tableColgroup()}<tbody data-lcn-virtual-body>${virtualRowsHtml(rows, range)}</tbody></table>${!rows.length ? `<div class="st-lcn-empty">${esc(empty)}</div>` : ""}</div>`;
+    return `<div class="st-lin-cols"><table>${window.SteamBuff.nameBatch.colgroupHtml(batch.tablePrefs.order)}<thead><tr data-lin-header>${tableHeaders()}</tr></thead></table></div><div class="st-lcn-table-wrap" data-lin-scroll tabindex="0" role="region" aria-label="${attr(i18n("steam.libraryCustomName.batchTitle", "Steam Buff · 批量设置自定义排序名称"))}"><table aria-rowcount="${rows.length}">${window.SteamBuff.nameBatch.colgroupHtml(batch.tablePrefs.order)}<tbody data-lcn-virtual-body>${virtualRowsHtml(rows, range)}</tbody></table>${!rows.length ? `<div class="st-lcn-empty">${esc(empty)}</div>` : ""}</div>`;
   }
 
   function batchActionsHtml() {
@@ -3672,6 +3512,7 @@
 
   async function fetchCommunityNames() {
     if (batch.busy || batch.searching) return;
+    ensureCloudFetch();
     const windowSeq = batch.windowSeq;
     const seq = batch.previewSeq + 1;
     const startedAt = now();
@@ -4225,7 +4066,10 @@
     if (action === "edit-sort") {
       openBulkEditor();
     } else if (action === "query") {
-      fetchCommunityNames();
+      fetchCommunityNames().catch(error => {
+        setMessage(error.message, "result");
+        log.error("library-custom-name-preview-failed", "准备获取社区名称失败", { error });
+      });
     } else if (action === "ai-generate") {
       void generateBatchNames();
     } else if (action === "mnemonic") {
@@ -4340,6 +4184,7 @@
     s.started = true;
     s.scope = scope || null;
     s.propertySurface = null;
+    s.mountLogKey = "";
     s.resObs = new MutationObserver((items) => {
       for (const item of items) {
         if (item.attributeName === SETTINGS_ATTR) {

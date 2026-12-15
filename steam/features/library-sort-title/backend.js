@@ -89,65 +89,8 @@
     return result;
   }
 
-  function patches() {
-    if (!Array.isArray(window[PATCHES])) {
-      window[PATCHES] = [];
-    }
-    return window[PATCHES];
-  }
-
-  function restorePatches() {
-    for (const item of patches().splice(0)) {
-      try {
-        if (item?.descriptor) {
-          const current = Object.getOwnPropertyDescriptor(item.obj, item.name);
-          if (current?.get === item.fn) {
-            Object.defineProperty(item.obj, item.name, item.descriptor);
-          }
-          continue;
-        }
-        if (item?.obj?.[item.name] === item.fn) {
-          item.obj[item.name] = item.orig;
-        }
-      } catch {
-      }
-    }
-  }
-
-  function patch(obj, name, flag, wrap) {
-    const original = obj?.[name];
-    if (typeof original !== "function") {
-      return false;
-    }
-    if (original[flag] === true) {
-      return true;
-    }
-    const wrapped = wrap(original);
-    if (typeof wrapped !== "function") {
-      return false;
-    }
-    try {
-      Object.defineProperty(wrapped, flag, { value: true });
-      wrapped.toString = () => original.toString();
-      obj[name] = wrapped;
-      patches().push({ obj, name, fn: wrapped, orig: original });
-      return obj[name] === wrapped;
-    } catch {
-      return false;
-    }
-  }
-
-  function prototypeOwner(obj, name) {
-    if (!obj || (typeof obj !== "object" && typeof obj !== "function")) {
-      return null;
-    }
-    for (let current = Object.getPrototypeOf(obj); current; current = Object.getPrototypeOf(current)) {
-      if (Object.prototype.hasOwnProperty.call(current, name)) {
-        return current;
-      }
-    }
-    return null;
-  }
+  const { prototypeOwner, restorePatches, patchMethod } = window.SteamBuff.ctx;
+  const records = window[PATCHES] ??= [];
 
   function names() {
     if (!window[ORIGS]) {
@@ -181,18 +124,11 @@
     if (app[ORIG]) {
       return;
     }
-    try {
-      Object.defineProperty(app, ORIG, {
-        value,
-        writable: true,
-        configurable: true,
-      });
-    } catch {
-      try {
-        app[ORIG] = value;
-      } catch {
-      }
-    }
+    Object.defineProperty(app, ORIG, {
+      value,
+      writable: true,
+      configurable: true,
+    });
   }
 
   function officialName(app, argument) {
@@ -201,14 +137,9 @@
     }
     const cached = window.STSteamAppNames.cachedName(app);
     if (cached) return cached;
-    try {
-      if (argument && typeof argument.display_name === "function") {
-        const value = clean(argument.display_name());
-        if (value) {
-          return value;
-        }
-      }
-    } catch {
+    if (argument && typeof argument.display_name === "function") {
+      const value = clean(argument.display_name());
+      if (value) return value;
     }
     return clean(app.display_name);
   }
@@ -1085,9 +1016,16 @@
   }
 
   function post(rt, message) {
+    if (!rt.channel) return;
     try {
-      rt.channel?.postMessage({ script: ID, side: "backend", revision: rt.revision, ...message });
-    } catch {
+      rt.channel.postMessage({ script: ID, side: "backend", revision: rt.revision, ...message });
+    } catch (error) {
+      // 原生排序调用已经完成，终止失效通道，等待现有前台恢复入口重建
+      rt.channel.close();
+      rt.channel = null;
+      rt.channelReady = false;
+      window.STErrorBoundary.capture(error, { domain: "steam", feature: ID,
+        event: "library-sort-title-send-failed", message: "排序名称通道发送失败", phase: message.type });
     }
   }
 
@@ -1155,8 +1093,8 @@
       || (rt.groupLabelsEnabled && !rt.groupIndexReady)
       || (rt.customSortEnabled && (!rt.sortOk || !rt.stableBootstrapped))
       || Number(window.appStore?.m_mapApps?.size || 0) <= 0) return;
-    rt.channelReady = true;
     post(rt, { type: "backend-ready" });
+    rt.channelReady = !!rt.channel;
   }
 
   function settingsValue(api, id, fallback) {
@@ -1276,11 +1214,17 @@
   function hookSort(rt, owner = findSortOwner()) {
     if (!owner) return false;
     rt.sortOwner = owner;
-    return patch(owner, "SetSortAs", S_FLAG, (original) => function sortHook(...args) {
+    return patchMethod(records, owner, "SetSortAs", S_FLAG, (original) => function sortHook(...args) {
       const currentRt = window[RT];
       if (currentRt?.scheduled !== true) return original.apply(this, args);
-      const name = officialName(this, args[0]);
-      if (name && !this[ORIG]) saveOriginalName(this, name);
+      try {
+        const name = officialName(this, args[0]);
+        if (name && !this[ORIG]) saveOriginalName(this, name);
+      } catch (error) {
+        // 名称增强失败时结束本次覆盖，Steam 自身的排序操作仍须且只能执行一次
+        log.error("library-sort-title-stable-failed", "记录 Steam 原始名称失败", { appid: this.appid, error });
+        return original.apply(this, args);
+      }
       const result = original.apply(this, args);
       // SetSortAs 已重新计算原生键，即使恰好与覆盖值相同也不能沿用旧基线。
       currentRt.sortAsOriginals.delete(Number(this.appid) || 0);
@@ -1484,7 +1428,7 @@
   function hookCollectionEvents(rt) {
     const store = window.collectionStore;
     if (!store) return false;
-    const membershipReady = patch(store, "AddOrRemoveApp", COLLECTION_FLAG, (original) => function addOrRemoveHook(...args) {
+    const membershipReady = patchMethod(records, store, "AddOrRemoveApp", COLLECTION_FLAG, (original) => function addOrRemoveHook(...args) {
       const result = original.apply(this, args);
       if (window[RT]?.scheduled === true) {
         try {
@@ -1501,14 +1445,14 @@
     // collection.Save / collectionStore.SaveCollection 兼容路径
     let ready = membershipReady;
     const map = store.m_mapCollectionsFromStorage;
-    ready = patch(map, "set", COLLECTION_FLAG, (original) => function cloudSetHook(...args) {
+    ready = patchMethod(records, map, "set", COLLECTION_FLAG, (original) => function cloudSetHook(...args) {
       const result = original.apply(this, args);
       scheduleTimeout(window[RT], "collection-cloud-refresh", () => {
         refreshGroupIndex(window[RT], "collection-cloud");
       }, 0);
       return result;
     }) && ready;
-    ready = patch(map, "delete", COLLECTION_FLAG, (original) => function cloudDeleteHook(...args) {
+    ready = patchMethod(records, map, "delete", COLLECTION_FLAG, (original) => function cloudDeleteHook(...args) {
       const result = original.apply(this, args);
       scheduleTimeout(window[RT], "collection-cloud-refresh", () => {
         refreshGroupIndex(window[RT], "collection-cloud");
@@ -1516,7 +1460,7 @@
       return result;
     }) && ready;
     const uiOwner = prototypeOwner(window.uiStore, "UpdateGameListSelection");
-    ready = patch(uiOwner, "UpdateGameListSelection", G_FLAG, (original) => function groupedModeHook(...args) {
+    ready = patchMethod(records, uiOwner, "UpdateGameListSelection", G_FLAG, (original) => function groupedModeHook(...args) {
       const result = original.apply(this, args);
       const currentRt = window[RT];
       const after = groupedMode();
@@ -1779,7 +1723,6 @@
         rt.settingsObserver = null;
         if (rt.channel && rt.onMessage) rt.channel.removeEventListener("message", rt.onMessage);
         rt.channel?.close?.();
-        restorePatches();
         rt.model.clear();
         rt.groupTagsByApp.clear();
         names().clear();
@@ -1787,6 +1730,7 @@
         document.removeEventListener("visibilitychange", schedule);
         if (window[RT] === rt) delete window[RT];
         rt.scope = null;
+        restorePatches(records);
       }
     };
     window[RT] = rt;

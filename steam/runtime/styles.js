@@ -18,6 +18,7 @@
   const LIBRARY_INDEPENDENT_NAME_BATCH_MODAL = "__RickyLibraryIndependentNameBatchModal";
   const NAME_BATCH_SELECTOR = `:is(#${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}, #${LIBRARY_CUSTOM_NAME_MODAL})`;
   const nameBatchCss = `
+    ${NAME_BATCH_SELECTOR} [data-lin-colgroup] > col:first-child { width: 40px; }
       ${NAME_BATCH_SELECTOR} .st-lin-filter-shell, ${NAME_BATCH_SELECTOR} .st-lin-toolbar { font-family: var(--st-name-batch-font); }
       ${NAME_BATCH_SELECTOR} .st-lin-filter-shell { font-size: 14px; }
       ${NAME_BATCH_SELECTOR} .st-lin-top {
@@ -1370,6 +1371,8 @@
         align-items: stretch;
         gap: 4px;
         min-width: 230px;
+        max-height: calc(100vh - 99px - 32px - 8px);
+        overflow: auto;
         padding: 6px;
         border: 1px solid var(--st-download-toolbar-menu-border);
         border-radius: 4px;
@@ -1384,6 +1387,16 @@
       #${DOWNLOAD_SHUTDOWN_STATUS} > [hidden],
       #${DOWNLOAD_TOOLBAR_MENU} .st-download-shutdown-feedback:empty {
         display: none !important;
+      }
+      #${DOWNLOAD_TOOLBAR_MENU} .st-download-plan {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 7px;
+      }
+      #${DOWNLOAD_TOOLBAR_MENU} .st-download-plan:focus-within {
+        outline: 1px solid var(--st-sdas-border-hover);
+        outline-offset: 1px;
       }
       #${DOWNLOAD_TOOLBAR_MENU} .st-download-shutdown-feedback {
         display: block;
@@ -1438,9 +1451,15 @@
       }
       #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_TOOLBAR_MENU} .st-download-batch-actions {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         width: 100%;
         gap: 4px;
+      }
+      #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_TOOLBAR_MENU} .st-download-batch-actions [role="status"] {
+        flex-basis: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
       }
       #${DOWNLOAD_SURFACE_ROOT} #${DOWNLOAD_TOOLBAR_MENU} .st-download-action {
         box-sizing: border-box;
