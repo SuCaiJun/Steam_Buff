@@ -36,11 +36,7 @@
   }
 
   function clone(value) {
-    try {
-      return JSON.parse(JSON.stringify(value ?? null));
-    } catch {
-      return null;
-    }
+    return settings.storage.fields.clone(value ?? null);
   }
 
   function isPlainObject(value) {

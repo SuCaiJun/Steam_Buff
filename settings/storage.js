@@ -1464,7 +1464,7 @@
     setAiSearch,
     writeAiSettings,
     THIRD_PARTY_SERVICES_PREFIX,
-    thirdPartyFields: Object.freeze({ clone, getPath, setPath }),
+    fields: Object.freeze({ clone, getPath, setPath }),
     getThirdPartyServices,
     getSteamWebApiKey,
     hasSteamWebApiKey,

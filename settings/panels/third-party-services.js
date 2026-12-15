@@ -83,7 +83,7 @@
     const dialog = typeof options.dialog === "function" ? options.dialog : () => Promise.resolve("");
     const savePrompt = typeof options.savePrompt === "function" ? options.savePrompt : () => Promise.resolve();
     const storage = options.storage || root.STSettings.storage;
-    const { clone, getPath, setPath } = root.STSettings.storage.thirdPartyFields;
+    const { clone, getPath, setPath } = root.STSettings.storage.fields;
     const onConfigChange = typeof options.onConfigChange === "function" ? options.onConfigChange : () => {};
     const getDefaults = typeof options.getDefaults === "function"
       ? options.getDefaults
@@ -312,7 +312,7 @@
           saved = privateSettings && preserveItadKey && JSON.stringify(next) === JSON.stringify(previous)
             ? await storage.getThirdPartyServices({ strict: true })
             : await storage.setThirdPartyServices(next, {
-              operationId, preserveItadKey, expectedItadKey: preserveItadKey ? undefined : getPath(previous, itadKeyPath),
+              operationId, strict: true, preserveItadKey, expectedItadKey: preserveItadKey ? undefined : getPath(previous, itadKeyPath),
             });
         } catch (error) {
           if (error?.code !== "ITAD_KEY_CHANGED") throw error;
@@ -372,7 +372,7 @@
         });
         dialog(shadow, {
           title: text("common.saveFailed", "保存失败"),
-          message: text("settings.thirdParty.saveException", "数据服务配置保存异常，请稍后重试。"),
+          message: text("settings.thirdParty.saveException", "数据服务配置保存异常，请稍后重试。") + "\n" + root.STLoggerSchema.redactErrorMessage(error),
         });
         return false;
       } finally {

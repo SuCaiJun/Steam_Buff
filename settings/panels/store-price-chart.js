@@ -24,7 +24,7 @@
   function create(options = {}) {
     const esc = options.esc || root.STSettingsHtml?.esc || ((value) => String(value ?? ""));
     const escAttr = options.escAttr || root.STSettingsHtml?.escAttr || esc;
-    const storage = options.storage || root.STSettings?.storage || {};
+    const storage = options.storage || root.STSettings.storage;
     const dialog = options.dialog || (() => Promise.resolve());
     const savePrompt = options.savePrompt || (() => Promise.resolve());
     const onThirdPartyChange = options.onThirdPartyChange || (() => {});
@@ -32,7 +32,8 @@
     const chartDefaults = options.catalog?.storePriceChartDefaults?.()
       || root.STSettings?.catalog?.storePriceChartDefaults?.()
       || {};
-    let thirdPartyServices = clone(options.thirdPartyServices);
+    const { clone } = root.STSettings.storage.fields;
+    let thirdPartyServices = clone(options.thirdPartyServices ?? {});
     let chart = normalizeChart(options.storePriceChart);
     let saving = false;
 
@@ -52,14 +53,6 @@
       return uiText("settings.storePriceChart.series.steam", "Steam（$region$）", {
         region: regionLabel(cc),
       });
-    }
-
-    function clone(value) {
-      try {
-        return JSON.parse(JSON.stringify(value ?? {}));
-      } catch {
-        return {};
-      }
     }
 
     function normalizeChart(value) {
@@ -389,8 +382,8 @@
       }
       const operationId = root.STLoggerFactory?.createOperationId?.() || "";
       try {
-        const result = await storage.setStorePriceChartSettings?.({ thirdPartyServices, storePriceChart: chart }, {
-          operationId, preserveItadKey: true,
+        const result = await storage.setStorePriceChartSettings({ thirdPartyServices, storePriceChart: chart }, {
+          operationId, preserveItadKey: true, strict: true,
         });
         if (!result) throw new Error("STORAGE_REJECTED");
         thirdPartyServices = clone(result.thirdPartyServices);
@@ -407,7 +400,7 @@
         log?.error?.("store-price-chart-settings-save-failed", "商店详情价格图表设置保存失败", { operationId, error });
         dialog(shadow, {
           title: uiText("settings.storePriceChart.saveFailed.title", "保存失败"),
-          message: uiText("settings.storePriceChart.saveFailed.message", "价格图表设置保存失败，请稍后重试。"),
+          message: uiText("settings.storePriceChart.saveFailed.message", "价格图表设置保存失败，请稍后重试。") + "\n" + root.STLoggerSchema.redactErrorMessage(error),
         });
         return;
       } finally {
