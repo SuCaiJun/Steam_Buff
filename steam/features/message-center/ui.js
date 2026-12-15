@@ -478,7 +478,7 @@
       else if (fullOpen) showList();
     }
     function onSearchInput(event) {
-      clearSearchTimer();
+      // 空白、大小写及输入法确认可能产生等价输入，只有实际换词时才由 filterChanged 替换等待中的查询
       if (event.isComposing) return;
       showSources();
       const query = model.searchText(searchInput.value);
