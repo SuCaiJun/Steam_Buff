@@ -12,7 +12,7 @@
   "use strict";
 
   const schema = root.STLoggerSchema;
-  const VERSION = "steam-buff-runtime-logger-v5-logging-state";
+  const VERSION = "steam-buff-runtime-logger-v6-summary";
   if (!schema || root.STLogger?.version === VERSION) {
     return;
   }
@@ -162,9 +162,6 @@
             }
             const box = fallbackBox(result?.[FALLBACK_KEY]);
             if (entry.debugData && entry.debugData.sessionId !== current.sessionId) { resolve(false); return; }
-            if (entry.debugData && schema.byteLength(JSON.stringify(entry)) > FALLBACK_BYTES / 2) {
-              entry = schema.normalizeEntry({ ...entry, debugData: { ...entry.debugData, text: JSON.stringify({ omitted: "fallback-capacity-exceeded" }), truncated: true } });
-            }
             const generationId = box.generationId || schema.createId("fallback");
             const storedEntry = {
               entry,
@@ -244,11 +241,7 @@
         return;
       }
     }
-    try {
-      root.postMessage({ type: EVENT, entry, ...(forcePersist ? { forcePersist: true } : {}) }, "*");
-    } catch {
-      // page world 无 chrome.storage 权限，postMessage 失败时不能制造第二套日志。
-    }
+    root.postMessage({ type: EVENT, entry, ...(forcePersist ? { forcePersist: true } : {}) }, "*");
   }
 
   function normalizedEntry(input = {}, options = {}) {
@@ -264,7 +257,7 @@
     });
   }
 
-  /** 已开启时规范化并发送条目；关闭时返回 null，不读取输入或触发失败回退 */
+  /** 开启时规范化并发送条目；关闭时不读取输入，日志结构或页面桥接失败时返回 null，禁止递归发布日志 */
   function append(input = {}, options = {}) {
     const state = debugSnapshot();
     if (!state.enabled) return null;
@@ -272,14 +265,14 @@
     try {
       if (input.debugData && input.debugData.sessionId !== state.sessionId) return null;
       if (!schema.isTrustedEntry(input) && input.debugData === undefined) {
-        input = { ...input, debugData: { sessionId: state.sessionId, data: input } };
+        input = { ...input, debugData: { sessionId: state.sessionId } };
       }
       entry = normalizedEntry(input, options);
+      send(entry, options);
+      return entry;
     } catch {
       return null;
     }
-    send(entry, options);
-    return entry;
   }
 
   function bindGlobalLoggers() {

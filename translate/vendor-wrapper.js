@@ -96,12 +96,7 @@
     if (level === "info" && !topFrame()) {
       return;
     }
-    try {
-      const log = logger();
-      const fn = log?.[level] || log?.info || log?.warn || log?.error;
-      fn?.(event, message, meta);
-    } catch {
-    }
+    logger()?.[level](event, message, meta);
   }
 
   function ownerForPhase(phase = state.activeKey) {

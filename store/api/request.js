@@ -66,7 +66,6 @@
           : undefined,
         durationMs: Date.now() - startedAt,
         ...(error ? { error } : {}),
-        debugData: () => ({ request: { url: config.url, method: config.method, headers: config.headers, body: config.data, data: config.requestData }, response, result: data }),
       });
     } catch (logError) {
       void logError;

@@ -521,11 +521,7 @@
     if (level === "info" && !topFrame()) {
       return;
     }
-    try {
-      const fn = log?.[level] || log?.error || log?.warn || log?.info;
-      fn?.(event, message, meta);
-    } catch {
-    }
+    log?.[level](event, message, meta);
   }
 
   function installPostHook(trans) {

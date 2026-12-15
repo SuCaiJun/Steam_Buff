@@ -11,7 +11,7 @@
 ((root) => {
   "use strict";
 
-  const LOGGER_FACTORY_VERSION = "steam-buff-logger-factory-v6-performance";
+  const LOGGER_FACTORY_VERSION = "steam-buff-logger-factory-v7-summary";
   const schema = root.STLoggerSchema;
   if (!schema) {
     return;
@@ -48,7 +48,6 @@
     "retry",
     "recovery",
     "context",
-    "debugData",
   ]));
 
   const contextExecution = execution();
@@ -151,7 +150,9 @@
     const input = value && typeof value === "object" ? value : {};
     const details = {};
     const meta = {};
-    for (const [key, item] of Object.entries(input)) {
+    for (const key of Object.keys(input)) {
+      if (key === "debugData") continue;
+      const item = input[key];
       if (DETAIL_FIELDS.has(key) && (key !== "source" || (item && typeof item === "object"))) details[key] = item;
       else meta[key] = item;
     }
@@ -164,12 +165,9 @@
     if (!debugState.enabled) return;
     const forcePersist = diagnostics.enabled && entry.level === "debug";
     if (!schema.shouldPersist(entry, { forcePersist, debugEnabled: debugState.enabled })) return;
-    try {
-      const transport = root.STLogger?.append?.(entry, forcePersist ? { forcePersist: true } : undefined);
-      transport?.catch?.(() => null);
-    } catch {
-      // 日志链自身失败不得递归记录。
-    }
+    // 同步故障由 log 的最终边界隔离，后台异步写入失败不能递归写日志
+    const transport = root.STLogger?.append?.(entry, forcePersist ? { forcePersist: true } : undefined);
+    transport?.catch?.(() => null);
   }
 
   function log(level, domain, feature, event, message, details = {}, scopedSessionId = "", options = {}) {
@@ -178,22 +176,16 @@
     try {
       const normalizedLevel = normalizeLevel(level);
       // 同一异常传播到外层时不重复生成最终失败；真实重试 warn 仍各自保留。
-      const error = details.error;
+      const cleanDetails = splitDetails(details);
+      if (options.scopedOperationId && !Object.hasOwn(cleanDetails, "operationId")) cleanDetails.operationId = options.scopedOperationId;
+      const error = cleanDetails.error;
       if (["error", "fatal"].includes(normalizedLevel) && error && typeof error === "object") {
-        const operation = String(details.operationId || "");
+        const operation = String(cleanDetails.operationId || "");
         if (reportedErrors.get(error)?.has(operation)) return null;
       }
-      const cleanDetails = splitDetails(details);
-      let data;
-      let incomplete = false;
-      try {
-        data = typeof details.debugData === "function" ? details.debugData() : details.debugData === undefined ? details : details.debugData;
-      } catch {
-        // 诊断数据提供失败不能丢失原始业务错误，也不能递归写日志。
-        data = { unavailable: "diagnostic-provider-failed" };
-        incomplete = true;
-      }
-      cleanDetails.debugData = { sessionId: debugState.sessionId, data, incomplete };
+      // 会话标记用于拒绝关闭后的在途消息，不复制业务参数或执行任意诊断回调
+      cleanDetails.debugData = { sessionId: debugState.sessionId };
+      if (event === "performance-report") cleanDetails.debugData.data = details.debugData;
       const entry = schema.createEntry({
         level: normalizedLevel,
         domain: normalizePart(domain, "shared"),
@@ -203,13 +195,13 @@
         sessionId: String(scopedSessionId || "").trim() || sessionId,
         ...cleanDetails,
       }, {
-        requestUrlPolicy: options.requestUrlPolicy || root.STConfig?.diagnosticUrlPolicy?.(details.request?.url),
-        responseUrlPolicy: root.STConfig?.diagnosticUrlPolicy?.(details.response?.finalUrl),
+        requestUrlPolicy: options.requestUrlPolicy || root.STConfig?.diagnosticUrlPolicy?.(cleanDetails.request?.url),
+        responseUrlPolicy: root.STConfig?.diagnosticUrlPolicy?.(cleanDetails.response?.finalUrl),
       });
       publish(entry);
       if (["error", "fatal"].includes(normalizedLevel) && error && typeof error === "object") {
         const operations = reportedErrors.get(error) || new Set();
-        operations.add(String(details.operationId || ""));
+        operations.add(String(cleanDetails.operationId || ""));
         reportedErrors.set(error, operations);
       }
       return entry;
@@ -228,13 +220,9 @@
     const requestUrlPolicy = scopedDefaults.requestUrlPolicy && typeof scopedDefaults.requestUrlPolicy === "object"
       ? scopedDefaults.requestUrlPolicy
       : undefined;
-    const withDefaults = (details) => ({
-      ...(scopedOperationId ? { operationId: scopedOperationId } : {}),
-      ...((details && typeof details === "object") ? details : {}),
-    });
     const emit = (level, event, message, details) => {
       if (!debugState.enabled) return null;
-      return log(level, scopedDomain, scopedFeature, event, message, withDefaults(details), scopedSessionId, { requestUrlPolicy });
+      return log(level, scopedDomain, scopedFeature, event, message, details, scopedSessionId, { requestUrlPolicy, scopedOperationId });
     };
     return Object.freeze({
       domain: scopedDomain,

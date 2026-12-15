@@ -191,17 +191,22 @@
     const operation = { manual, task: null, eventId: "extension-update-check:" + crypto.randomUUID() };
     pending = operation;
     operation.task = (async () => {
+      let phase = "network";
       try {
         const result = await root.STNetworkRequest.run(10_000, async (signal, check) => {
           const response = await fetch(url, {
             method: "GET", headers: CFG.client.versionedHeaders(url, { Accept: "application/json" }),
             cache: "no-cache", credentials: "omit", signal,
           });
+          phase = "http";
           if (!response.ok) throw new Error(`更新检查 HTTP 状态异常: ${response.status}`);
+          phase = "response-read";
           const payload = await response.json();
           check();
+          phase = "validate";
           return normalize(payload, cycleId);
         });
+        phase = "persist";
         await serial(async () => {
           const data = await read(); const plan = planOf(data);
           await chrome.storage.local.set({ [CACHE_KEY]: {
@@ -218,6 +223,7 @@
         });
         return result;
       } catch (error) {
+        if (error instanceof Error && Object.isExtensible(error)) error.phase = phase;
         const message = error.message;
         try {
           await serial(async () => {
@@ -346,7 +352,7 @@
       }
       sendResponse({ success: true, data: cached(await read()) });
     } catch (error) {
-      log.error(request.manual ? "update-manual-check-failed" : "update-request-failed", "扩展更新操作失败", { error, action: request.action });
+      log.error(request.manual ? "update-manual-check-failed" : "update-request-failed", "扩展更新操作失败", { error, phase: error.phase, action: request.action });
       const message = error.message;
       sendResponse({ success: false, error: message });
     }

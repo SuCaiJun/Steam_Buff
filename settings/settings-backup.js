@@ -124,10 +124,15 @@
   }
 
   function parse(input) {
-    if (typeof input === "string") {
+    if (typeof input !== "string") return input;
+    try {
       return JSON.parse(input);
+    } catch (cause) {
+      if (!(cause instanceof SyntaxError)) throw cause;
+      // 解析器的错误消息可能含备份原文，界面及工具回执只展示文件格式错误
+      globalThis.STLoggerSchema.markJsonError(cause);
+      throw new Error(text("about.backup.invalidFormat", "设置备份文件格式无效。"), { cause });
     }
-    return input;
   }
 
   function invalidField(field) {
@@ -197,7 +202,7 @@
     }
     if (Number(data.schemaVersion) !== SCHEMA_VERSION) {
       throw new Error(text("about.backup.unsupportedVersion", "暂不支持的设置备份版本：$version$", {
-        version: data.schemaVersion || text("common.unknown", "未知"),
+        version: Number.isSafeInteger(data.schemaVersion) ? data.schemaVersion : text("common.unknown", "未知"),
       }));
     }
     const snap = snapshot();
@@ -210,7 +215,13 @@
       defaulted: 0,
     };
     checkSettings(data.settings);
-    const normalized = snap.normalize(data.settings, statsBox);
+    let normalized;
+    try {
+      normalized = snap.normalize(data.settings, statsBox);
+    } catch (error) {
+      // 手动导入需要在本机定位具体字段，日志和聊天回执不回显配置原文
+      throw globalThis.STLoggerSchema.markJsonError(error);
+    }
     const settingsValue = normalized.settings;
     const stats = {
       imported: statsBox.imported,

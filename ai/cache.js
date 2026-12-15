@@ -116,31 +116,25 @@
 
   function reportFailure(action, error, meta = {}) {
     activeFailures.add(action);
-    try {
-      log?.warn?.("ai-cache-storage-failed", "AI 翻译缓存存储操作失败，已降级为无缓存", {
-        action,
-        ...meta,
-        error,
-      });
-    } catch {
-    }
+    log?.warn?.("ai-cache-storage-failed", "AI 翻译缓存存储操作失败，已降级为无缓存", {
+      action,
+      ...meta,
+      error,
+    });
   }
 
   function reportRecovery(action) {
     if (!activeFailures.delete(action)) {
       return;
     }
-    try {
-      log?.warn?.("ai-cache-storage-recovered", "AI 翻译缓存存储操作已恢复", {
-        action,
-        recovery: {
-          attempted: true,
-          success: true,
-          strategy: "next-operation-success",
-        },
-      });
-    } catch {
-    }
+    log?.warn?.("ai-cache-storage-recovered", "AI 翻译缓存存储操作已恢复", {
+      action,
+      recovery: {
+        attempted: true,
+        success: true,
+        strategy: "next-operation-success",
+      },
+    });
   }
 
   function area() {

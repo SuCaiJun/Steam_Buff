@@ -12,7 +12,7 @@
   "use strict";
 
   const VERSION = "steam-buff-logger-schema-v2";
-  const IMPLEMENTATION_VERSION = "steam-buff-logger-schema-v2-debug-data";
+  const IMPLEMENTATION_VERSION = "steam-buff-logger-schema-v2-summary";
   if (root.STLoggerSchema?.implementationVersion === IMPLEMENTATION_VERSION) {
     return;
   }
@@ -25,7 +25,6 @@
   const ERROR_TOTAL_MAX = 64 * 1024;
   const META_MAX = 4 * 1024;
   const DEBUG_DATA_MAX = 3 * 1024 * 1024;
-  const CREDENTIAL_KEY = /(?:authorization|cookie|token|password|secret|sessionid|api[_-]?key|device[_-]?code|user[_-]?code|cloud[_-]?key|encryption[_-]?key|^key$)/iu;
   const META_MAX_DEPTH = 6;
   const META_MAX_NODES = 256;
   const META_MAX_ARRAY_ITEMS = 64;
@@ -49,7 +48,7 @@
     "device_code",
     "user_code",
   ]));
-  const SENSITIVE_KEY = /(?:authorization|cookie|set-cookie|access[_-]?token|refresh[_-]?token|api[_-]?key|token|sessionid|password|secret|device[_-]?code|user[_-]?code|headers?|requestbody|responsebody|requestdata|responsetext|prompt|messages|content|custom[_-]?name|nickname|remark)/iu;
+  const SENSITIVE_KEY = /(?:authorization|cookie|set-cookie|access[_-]?token|refresh[_-]?token|api[_-]?key|token|sessionid|password|secret|device[_-]?code|user[_-]?code|headers?|^body$|^data$|^texts?$|requestbody|responsebody|requestdata|responsetext|prompt|messages|content|custom[_-]?name|nickname|remark)/iu;
   const ASSIGNMENT_SECRET = /["']?\b(authorization|cookie|set-cookie|access[_-]?token|refresh[_-]?token|api[_-]?key|token|sessionid|password|secret|device[_-]?code|user[_-]?code)\b["']?\s*[:=]\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^,\s;&]+)/giu;
   const BEARER_SECRET = /\bBearer\s+[A-Za-z0-9._~+\/-]+=*/giu;
   const WINDOWS_USER_PATH = /(\b[A-Za-z]:[\\/]+Users[\\/]+)[^\\/\s"'?#&]+/giu;
@@ -377,18 +376,30 @@
 
   const sensitiveJsonErrors = new WeakSet();
 
+  // 解析和配置校验都可能把输入嵌入消息。保留本地异常原件，只在序列化时省略消息与原因中的输入
   function markJsonError(error) {
-    if (error && typeof error === "object") sensitiveJsonErrors.add(error);
+    if (error && typeof error === "object") {
+      sensitiveJsonErrors.add(error);
+      const cause = deepestCause(error);
+      if (cause && typeof cause === "object") sensitiveJsonErrors.add(cause);
+    }
     return error;
   }
 
+  /** 工具回执和日志共用的可公开错误消息，日志长度预算只在生成诊断条目时应用 */
+  function redactErrorMessage(error) {
+    if (!sensitiveJsonErrors.has(error)) return redactText(error?.message ?? String(error));
+    return error.name === "SyntaxError" ? "JSON 解析失败，原始输入已省略" : "JSON 内容校验失败，原始输入已省略";
+  }
+
   function normalizedErrorFields(error) {
-    const sensitiveJson = error && typeof error === "object" && sensitiveJsonErrors.has(error);
-    const safeMessage = sensitiveJson ? "JSON 解析失败，原始输入已省略" : error?.message || String(error || "");
-    const safeStack = sensitiveJson
-      ? `${error.name}: ${safeMessage}\n${String(error.stack || "").split("\n").filter(line => /^\s*at\s/u.test(line)).join("\n")}`
-      : error?.stack || "";
-    const message = limitedText(safeMessage, ERROR_MESSAGE_MAX, 12 * 1024, 4 * 1024);
+    const safeMessage = redactErrorMessage(error);
+    let safeStack = error?.stack || "";
+    if (sensitiveJsonErrors.has(error)) {
+      const frames = String(safeStack).replace(error.message, "").split("\n").filter(line => /^\s*at\s/u.test(line));
+      safeStack = [`${error.name}: ${safeMessage}`, ...frames].join("\n");
+    }
+    const message = truncateText(safeMessage, ERROR_MESSAGE_MAX, 12 * 1024, 4 * 1024);
     const stack = limitedText(safeStack, ERROR_STACK_MAX, 24 * 1024, 8 * 1024);
     const out = {
       name: sourcePart(error?.name || "Error", 256) || "Error",
@@ -396,7 +407,7 @@
     };
     const code = directCode(error);
     const status = directStatus(error);
-    const source = sourceFromStack(error?.stack);
+    const source = sourceFromStack(safeStack);
     if (code !== undefined) out.code = code;
     if (status !== undefined) out.status = status;
     if (stack.value) out.stack = stack.value;
@@ -624,13 +635,7 @@
 
   function normalizeMeta(value) {
     if (!value || typeof value !== "object") return undefined;
-    try {
-      if (value.truncated === true && typeof value.text === "string") {
-        return truncatedMeta(value.text, finiteNumber(value.originalBytes));
-      }
-    } catch {
-      // 继续按普通对象逐字段提取，其余安全字段仍可保留。
-    }
+    // 跨上下文传来的截断标记不能证明文本已脱敏，和其他元数据走同一条提取路径
     let clean;
     try {
       clean = sanitizeValue(value);
@@ -644,77 +649,59 @@
     return truncatedMeta(json, originalBytes);
   }
 
-  // 诊断正文只接受调用方明确提供的数据；凭据始终脱敏，容量截断必须保留标记。
-  function normalizeDebugData(value, canonical = false) {
+  // 页面桥接可提交同名事件，性能指标也只能接收 getSummary 的数值和固定状态
+  function performanceFacts(report) {
+    const metrics = (source, fields) => Object.fromEntries(fields
+      .filter(key => source[key] === null || Number.isFinite(source[key]))
+      .map(key => [key, source[key]]));
+    const status = (value, choices) => choices.includes(value) ? value : undefined;
+    const { scheduler, observers, capture, business, longTasks, runtime } = report;
+    return {
+      ...metrics(report, ["schemaVersion", "injectCount", "activeFeatureCount", "startTime", "uptimeMs", "uptimeMin",
+        "monitorBookkeepingMs", "monitorBookkeepingRatioPct"]),
+      scope: status(report.scope, ["current-page-context"]),
+      scheduler: scheduler && {
+        ...metrics(scheduler, ["heartbeatCount", "registeredTaskCount", "activeTaskCount", "pausedTaskCount"]),
+        scope: status(scheduler.scope, ["STScheduler"]),
+        running: typeof scheduler.running === "boolean" ? scheduler.running : undefined,
+      },
+      observers: observers && {
+        ...metrics(observers, ["createdCount", "connectedCount"]),
+        scope: status(observers.scope, ["STObserverUtils"]),
+      },
+      capture: capture && {
+        ...metrics(capture, ["durationMs"]),
+        enabled: typeof capture.enabled === "boolean" ? capture.enabled : undefined,
+        status: status(capture.status, ["not-started", "recording", "stopped"]),
+      },
+      business: business && Object.fromEntries(["schedulerCallback", "schedulerCondition", "observerCallback"]
+        .filter(key => business[key]).map(key => [key, metrics(business[key], ["count", "totalSyncMs", "maxSyncMs"])])),
+      longTasks: longTasks && {
+        ...metrics(longTasks, ["count", "totalDurationMs", "maxDurationMs"]),
+        scope: status(longTasks.scope, ["page-main-thread"]),
+        status: status(longTasks.status, ["disabled", "unsupported", "paused-hidden", "observing", "stopped", "failed"]),
+      },
+      runtime: runtime && {
+        ...metrics(runtime, ["adapterCount", "featureCount", "registeredResourceCount", "errorCount"]),
+        status: status(runtime.status, ["created", "registered", "running", "disposing", "disposed"]),
+      },
+    };
+  }
+
+  // 旧包、页面桥接及本地回退队列都可能携带完整请求，禁止透传原始诊断正文
+  function normalizeDebugData(value, canonical = false, event = "") {
     if (!value || typeof value !== "object" || !value.sessionId) return undefined;
-    let body;
-    let originalBytes;
-    let incomplete = value.incomplete === true;
-    if (canonical) {
-      if (typeof value.text !== "string" || value.format !== "json") return undefined;
-      const clean = normalizeDebugData({ sessionId: value.sessionId, data: JSON.parse(value.text) });
-      if (!clean) return undefined;
-      return { ...clean, originalBytes: Math.max(clean.originalBytes, Number(value.originalBytes) || 0), truncated: clean.truncated || value.truncated === true };
-    } else {
-      const ancestors = [];
-      const seenErrors = new WeakSet();
-      try {
-        body = JSON.stringify(value.data, function(key, item) {
-        if (CREDENTIAL_KEY.test(key)) return "[REDACTED]";
-        if (typeof item === "string") {
-          // 请求与响应中的 JSON 正文按 JSON 契约脱敏，避免转义引号泄漏凭据尾部。
-          if (/^\s*[\[{]/u.test(item)) {
-            try {
-              const parsed = JSON.parse(item);
-              return JSON.stringify(parsed, (field, data) => CREDENTIAL_KEY.test(field) ? "[REDACTED]" : typeof data === "string" ? data.replace(ASSIGNMENT_SECRET, "$1=[REDACTED]").replace(BEARER_SECRET, "Bearer [REDACTED]") : data);
-            } catch {
-              // 非 JSON 正文仍按明确的凭据文本格式脱敏。
-            }
-          }
-          return item.replace(ASSIGNMENT_SECRET, "$1=[REDACTED]").replace(BEARER_SECRET, "Bearer [REDACTED]");
-        }
-        if (typeof item === "bigint") return String(item);
-        if (isRealError(item)) {
-          if (seenErrors.has(item)) { incomplete = true; return "[CircularError]"; }
-          seenErrors.add(item);
-          return { name: item.name, message: item.message, stack: item.stack, code: item.code, status: item.status, cause: item.cause };
-        }
-        if (typeof item === "function" || typeof item === "symbol") {
-          incomplete = true;
-          return `[Unsupported:${typeof item}]`;
-        }
-        if (item && typeof item === "object") {
-          while (ancestors.length && ancestors[ancestors.length - 1] !== this) ancestors.pop();
-          if (ancestors.includes(item)) { incomplete = true; return "[Circular]"; }
-          ancestors.push(item);
-        }
-        return item;
-        });
-      } catch {
-        // 对象 getter/toJSON 失败属于数据不可序列化，保留主日志并明确标记。
-        incomplete = true;
-        body = JSON.stringify({ unavailable: "diagnostic-serialization-failed" });
-      }
-      if (typeof body !== "string") return undefined;
-      originalBytes = byteLength(body);
-    }
-    let limited = { value: body, truncated: false };
-    if (byteLength(body) > DEBUG_DATA_MAX) {
-      let budget = DEBUG_DATA_MAX - 128;
-      for (let attempt = 0; attempt < 12; attempt += 1) {
-        const preview = truncateText(body, budget, budget, 0).value;
-        limited = { value: JSON.stringify({ truncated: true, preview }), truncated: true };
-        const size = byteLength(limited.value);
-        if (size <= DEBUG_DATA_MAX) break;
-        budget = Math.max(0, budget - (size - DEBUG_DATA_MAX));
-      }
+    let text = "{}";
+    if (event === "performance-report") {
+      const report = canonical && typeof value.text === "string" ? JSON.parse(value.text) : value.data;
+      if (report?.schemaVersion === 2) text = JSON.stringify(performanceFacts(report));
     }
     return {
       sessionId: String(value.sessionId),
       format: "json",
-      text: limited.value,
-      originalBytes,
-      truncated: incomplete || limited.truncated,
+      text,
+      originalBytes: byteLength(text),
+      truncated: value.truncated === true || (canonical && typeof value.text === "string" && value.text !== text),
     };
   }
 
@@ -970,7 +957,7 @@
     if (recovery) out.recovery = recovery;
     if (context) out.context = context;
     if (meta) out.meta = meta;
-    const debugData = normalizeDebugData(input.debugData, options.canonicalInput === true);
+    const debugData = normalizeDebugData(input.debugData, options.canonicalInput === true, event);
     if (debugData) out.debugData = debugData;
     if (options.allowAggregation === true) {
       const group = optionalId(input.fingerprint);
@@ -1115,6 +1102,7 @@
     byteLength,
     truncateText,
     redactText,
+    redactErrorMessage,
     safeUrl,
     normalizeSource,
     sourceFromErrorEvent,

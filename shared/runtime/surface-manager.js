@@ -34,11 +34,7 @@
     try {
       callback(...args);
     } catch (error) {
-      try {
-        log.error("surface-callback-failed", "Surface Host 回调执行失败", { ...failure, error });
-      } catch {
-        // 日志故障不得破坏 Surface Host 的隔离与后续生命周期。
-      }
+      log.error("surface-callback-failed", "Surface Host 回调执行失败", { ...failure, error });
     }
   }
 

@@ -16,20 +16,17 @@
   }
 
   function logInjectFailed(path, reason, error) {
-    try {
-      globalThis.STLoggerFactory?.createLogger?.("extension", "page-script-injector")?.error?.(
-        "page-script-inject-failed",
-        "页面脚本注入失败",
-        {
-          error: error || reason,
-          scriptPath: path,
-          reason,
-          host: location.hostname,
-          path: location.pathname,
-        },
-      );
-    } catch {
-    }
+    globalThis.STLoggerFactory?.createLogger?.("extension", "page-script-injector")?.error?.(
+      "page-script-inject-failed",
+      "页面脚本注入失败",
+      {
+        error: error || reason,
+        scriptPath: path,
+        reason,
+        host: location.hostname,
+        path: location.pathname,
+      },
+    );
   }
 
   // 注入顺序依赖前一个脚本注册全局对象，script.async 必须保持 false 并逐个 await。
