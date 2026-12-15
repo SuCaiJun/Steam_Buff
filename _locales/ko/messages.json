@@ -3487,6 +3487,15 @@
   "about_support_thankYou": {
     "message": "Steam Buff를 후원해 주셔서 감사합니다"
   },
+  "store_titleCustomName_readRetry": {
+    "message": "이름을 불러오지 못함 · 다시 시도"
+  },
+  "about_support_failed": {
+    "message": "후원자 목록을 불러오지 못했습니다"
+  },
+  "about_support_stale": {
+    "message": "새로 고치지 못해 이전 목록을 표시합니다"
+  },
   "about_support_beFirst": {
     "message": "첫 번째 후원자가 되어 보세요 ❤"
   },
@@ -4752,7 +4761,7 @@
     "message": "다른 일괄 작업이 이미 실행 중입니다"
   },
   "steam_downloadBatch_failed": {
-    "message": "작업에 실패했습니다. 자세한 내용은 로그를 확인하세요."
+    "message": "작업에 실패했습니다. 다운로드 대기열을 확인하세요."
   },
   "steam_downloadBatch_itemCount": {
     "message": "목록에 $count$개 항목",
@@ -4792,6 +4801,21 @@
         "content": "$1"
       }
     }
+  },
+  "steam_downloadBatch_pending": {
+    "message": "Steam 응답을 기다리는 중입니다. 작업을 반복하지 마세요."
+  },
+  "steam_downloadBatch_unconfirmed": {
+    "message": "결과를 확인할 수 없습니다. 먼저 다운로드 대기열을 확인하세요."
+  },
+  "steam_downloadBatch_resumeFailed": {
+    "message": "전체 재개에 실패했습니다. Steam 다운로드 일시 정지 상태를 확인하세요."
+  },
+  "steam_downloadBatch_unavailable": {
+    "message": "다운로드 대기열을 사용할 수 없습니다. Steam 다운로드 화면을 확인하세요."
+  },
+  "steam_downloadBatch_sendFailed": {
+    "message": "작업을 전송하지 못했습니다. 다운로드 메뉴를 다시 열어 주세요."
   },
   "steam_downloadBatch_running": {
     "message": "다운로드 대기열을 처리하는 중..."
@@ -4834,7 +4858,7 @@
     "message": "현재 뉴스 카드를 인식하지 못했습니다"
   },
   "steam_newsTranslate_chunkCountMismatch": {
-    "message": "AI 청크 번역 개수가 일치하지 않습니다"
+    "message": "번역 결과 수가 일치하지 않습니다"
   },
   "steam_newsTranslate_chunkEmpty": {
     "message": "AI 번역 청크가 비어 있습니다"
@@ -5900,6 +5924,15 @@
   "common_saving": {
     "message": "저장 중..."
   },
+  "common_create": {
+    "message": "새로 만들기"
+  },
+  "settings_account_login": {
+    "message": "로그인"
+  },
+  "settings_cloud_deviceManage": {
+    "message": "기기 관리 상태 확인"
+  },
   "common_testConnection": {
     "message": "연결 테스트"
   },
@@ -6807,6 +6840,9 @@
   },
   "store_cartSelect_useLegacy": {
     "message": "이전 선택 사용"
+  },
+  "store_cartCheckout_checkFailed": {
+    "message": "임시 저장한 항목을 확인할 수 없습니다. 장바구니로 돌아가 확인하세요."
   },
   "store_cartCheckout_restoreButton": {
     "message": "장바구니로 돌아가 복원"
@@ -7913,7 +7949,7 @@
     "message": "로그 켜기"
   },
   "about_debug_warning": {
-    "message": "켜면 전체 업무 요청, 응답 및 진단 데이터를 기록합니다. 계정 정보, 게임 정보, 입력 내용 등 개인정보가 포함될 수 있습니다.\n로그인 토큰, Cookie, 비밀번호 및 키는 계속 가려집니다.\n다시 시작해도 로그 기록은 계속 켜져 있습니다. 문제를 재현하고 로그를 내보낸 뒤 수동으로 꺼 주세요.\n\n로그는 신뢰할 수 있는 사람에게만 제공하고 공개적으로 공유하지 마세요. 꼭 필요한 경우에만 켜세요. 계속하시겠습니까?"
+    "message": "요청 및 응답 요약, 처리 시간과 오류를 기록합니다. 계정 상태, 게임 정보, 입력 길이 등 개인 정보가 포함될 수 있습니다.\n로그인 토큰, Cookie, 비밀번호 및 키는 계속 가려집니다.\n다시 시작해도 로그 기록은 계속 켜져 있습니다. 문제를 재현하고 로그를 내보낸 뒤 수동으로 꺼 주세요.\n\n로그는 신뢰할 수 있는 사람에게만 제공하고 공개적으로 공유하지 마세요. 꼭 필요한 경우에만 켜세요. 계속하시겠습니까?"
   },
   "about_debug_enable": {
     "message": "계속"
@@ -7937,16 +7973,16 @@
     "message": "로그에 상세 업무 데이터와 개인정보가 포함될 수 있습니다. 로그를 꺼도 이 기록은 삭제되지 않습니다. 내보낸 파일은 신뢰할 수 있는 사람에게만 제공하세요. 계속 내보내시겠습니까?"
   },
   "about_debug_warningRecord": {
-    "message": "전체 업무 요청, 응답 및 진단 데이터를 기록합니다"
+    "message": "요청 및 응답 요약, 처리 시간과 오류"
   },
   "about_debug_warningAccount": {
-    "message": "계정 정보"
+    "message": "계정 상태"
   },
   "about_debug_warningGames": {
     "message": "게임 정보"
   },
   "about_debug_warningInput": {
-    "message": "입력 내용"
+    "message": "입력 길이"
   },
   "about_debug_warningShare": {
     "message": "로그는 신뢰할 수 있는 사람에게만 제공하고 공개적으로 공유하지 마세요."
@@ -13268,8 +13304,22 @@
   "ai_chat_composer_placeholder": {
     "message": "무엇이든 물어보세요…"
   },
+  "ai_chat_local_file": {
+    "message": "로컬 JSON · 승인 후 읽기"
+  },
+  "ai_chat_remove_local_file": {
+    "message": "로컬 첨부 파일 삭제"
+  },
+  "ai_chat_sent_local_files": {
+    "message": "로컬 첨부 파일 $count$개",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_add_images": {
-    "message": "이미지 추가"
+    "message": "이미지 또는 로컬 JSON 설정 추가"
   },
   "ai_chat_remove_image": {
     "message": "이미지 제거"
@@ -13934,7 +13984,7 @@
     "message": "이미지는 로컬에서만 미리 볼 수 있습니다. 텍스트를 보내려면 이미지를 제거하세요."
   },
   "ai_chat_image_type": {
-    "message": "PNG, JPEG, WebP, GIF 또는 AVIF 이미지를 선택하세요."
+    "message": "PNG, JPEG, WebP, GIF, AVIF 이미지 또는 로컬 JSON 설정을 선택하세요."
   },
   "ai_chat_image_unreadable": {
     "message": "이 이미지를 미리 볼 수 없습니다"
@@ -17260,7 +17310,7 @@
     "message": "일시 중지됨"
   },
   "ai_systemTool_localInput": {
-    "message": "사용자가 이 기기에서 입력"
+    "message": "첨부한 로컬 설정에서 가져옴"
   },
   "ai_systemTool_previousValue": {
     "message": "현재 값"
@@ -17495,8 +17545,19 @@
   "ai_chat_search_http": {
     "message": "검색 요청에 실패했습니다. 잠시 후 다시 시도하세요."
   },
+  "ai_chat_search_scope": {
+    "message": "검색마다 후보 $count$개를 요청하고 사용 가능한 출처를 표시합니다",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_search_large": {
+    "message": "검색 응답이 512 KiB를 초과했습니다. 검색 범위를 좁혀 다시 시도하세요."
+  },
   "ai_chat_search_response": {
-    "message": "검색 서비스가 잘못되었거나 너무 큰 응답을 반환했습니다."
+    "message": "검색 서비스가 잘못된 응답을 반환했습니다."
   },
   "ai_chat_search_transient_sources": {
     "message": "Brave 출처는 이번 답변에서만 표시됩니다."

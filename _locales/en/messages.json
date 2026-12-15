@@ -3487,6 +3487,15 @@
   "about_support_thankYou": {
     "message": "Thank you for supporting Steam Buff"
   },
+  "store_titleCustomName_readRetry": {
+    "message": "Name unavailable · Retry"
+  },
+  "about_support_failed": {
+    "message": "Couldn’t load supporters"
+  },
+  "about_support_stale": {
+    "message": "Couldn’t refresh. Showing the previous list."
+  },
   "about_support_beFirst": {
     "message": "Become the first supporter ❤"
   },
@@ -4752,7 +4761,7 @@
     "message": "Another batch action is already running"
   },
   "steam_downloadBatch_failed": {
-    "message": "The action failed. Check the logs for details."
+    "message": "Action failed. Check the download queue."
   },
   "steam_downloadBatch_itemCount": {
     "message": "$count$ items in the list",
@@ -4792,6 +4801,21 @@
         "content": "$1"
       }
     }
+  },
+  "steam_downloadBatch_pending": {
+    "message": "Waiting for Steam to confirm. Please do not repeat the action."
+  },
+  "steam_downloadBatch_unconfirmed": {
+    "message": "Result unconfirmed. Check the download queue first."
+  },
+  "steam_downloadBatch_resumeFailed": {
+    "message": "Steam could not resume all downloads. Check whether downloads are paused."
+  },
+  "steam_downloadBatch_unavailable": {
+    "message": "Download queue unavailable. Check the Steam Downloads page."
+  },
+  "steam_downloadBatch_sendFailed": {
+    "message": "Action not sent. Reopen the downloads menu."
   },
   "steam_downloadBatch_running": {
     "message": "Processing the download queue..."
@@ -4834,7 +4858,7 @@
     "message": "The current news card was not recognized"
   },
   "steam_newsTranslate_chunkCountMismatch": {
-    "message": "The AI chunk translation count does not match"
+    "message": "The translation returned a different number of segments"
   },
   "steam_newsTranslate_chunkEmpty": {
     "message": "The AI translation chunk is empty"
@@ -5900,6 +5924,15 @@
   "common_saving": {
     "message": "Saving..."
   },
+  "common_create": {
+    "message": "Create"
+  },
+  "settings_account_login": {
+    "message": "Sign in"
+  },
+  "settings_cloud_deviceManage": {
+    "message": "Check device management status"
+  },
   "common_testConnection": {
     "message": "Test connection"
   },
@@ -6807,6 +6840,9 @@
   },
   "store_cartSelect_useLegacy": {
     "message": "Use previous selections"
+  },
+  "store_cartCheckout_checkFailed": {
+    "message": "Couldn’t check saved items. Return to the cart to review them."
   },
   "store_cartCheckout_restoreButton": {
     "message": "Return to cart to restore"
@@ -7913,7 +7949,7 @@
     "message": "Enable logging"
   },
   "about_debug_warning": {
-    "message": "Once enabled, full business requests, responses and diagnostic data will be recorded. This may include account details, game information and input content.\nLogin tokens, cookies, passwords and keys will still be redacted.\nLogging stays enabled after restarting. Reproduce the issue, export the logs, then turn logging off manually.\n\nOnly share logs with trusted people. Never share them publicly. Enable this mode only when necessary. Are you sure you want to continue?"
+    "message": "Logs record request and response summaries, timing and errors. They may reveal account status, game information and input length.\nLogin tokens, cookies, passwords and keys will still be redacted.\nLogging stays enabled after restarting. Reproduce the issue, export the logs, then turn logging off manually.\n\nOnly share logs with trusted people. Never share them publicly. Enable this mode only when necessary. Are you sure you want to continue?"
   },
   "about_debug_enable": {
     "message": "Continue"
@@ -7937,16 +7973,16 @@
     "message": "These logs contain detailed business data and may include private information. Turning logging off does not delete these records. Share exported files only with trusted people. Continue exporting?"
   },
   "about_debug_warningRecord": {
-    "message": "full business requests, responses and diagnostic data will be recorded"
+    "message": "record request and response summaries, timing and errors"
   },
   "about_debug_warningAccount": {
-    "message": "account details"
+    "message": "account status"
   },
   "about_debug_warningGames": {
     "message": "game information"
   },
   "about_debug_warningInput": {
-    "message": "input content"
+    "message": "input length"
   },
   "about_debug_warningShare": {
     "message": "Only share logs with trusted people. Never share them publicly."
@@ -13268,8 +13304,22 @@
   "ai_chat_composer_placeholder": {
     "message": "Ask anything…"
   },
+  "ai_chat_local_file": {
+    "message": "Local JSON · Approval required"
+  },
+  "ai_chat_remove_local_file": {
+    "message": "Remove local attachment"
+  },
+  "ai_chat_sent_local_files": {
+    "message": "Local attachments ($count$)",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_add_images": {
-    "message": "Add images"
+    "message": "Attach images or local JSON settings"
   },
   "ai_chat_remove_image": {
     "message": "Remove image"
@@ -13934,7 +13984,7 @@
     "message": "Images are previewed locally. Remove them to send text."
   },
   "ai_chat_image_type": {
-    "message": "Choose PNG, JPEG, WebP, GIF, or AVIF images."
+    "message": "Select a PNG, JPEG, WebP, GIF or AVIF image or a local JSON configuration."
   },
   "ai_chat_image_unreadable": {
     "message": "This image could not be previewed"
@@ -17260,7 +17310,7 @@
     "message": "Paused"
   },
   "ai_systemTool_localInput": {
-    "message": "Entered locally by the user"
+    "message": "From the attached local settings"
   },
   "ai_systemTool_previousValue": {
     "message": "Current value"
@@ -17495,8 +17545,19 @@
   "ai_chat_search_http": {
     "message": "The search request failed. Try again in a moment."
   },
+  "ai_chat_search_scope": {
+    "message": "Requests $count$ candidates per search and shows available sources",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_search_large": {
+    "message": "The search response exceeded 512 KiB. Narrow your query and try again."
+  },
   "ai_chat_search_response": {
-    "message": "The search service returned an invalid or oversized response."
+    "message": "The search service returned an invalid response."
   },
   "ai_chat_search_transient_sources": {
     "message": "Brave sources are available only during the reply."

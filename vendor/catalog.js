@@ -92,6 +92,14 @@
       directory: "markdown-it",
     }),
     entry({
+      id: "codemirror", name: "CodeMirror", url: "https://codemirror.net/",
+      license: "MIT", kind: "bundled", directory: "codemirror",
+    }),
+    entry({
+      id: "htmlparser2", name: "htmlparser2", url: "https://github.com/fb55/htmlparser2",
+      license: "MIT", kind: "bundled", directory: "htmlparser2",
+    }),
+    entry({
       id: "tabler-icons",
       name: "Tabler Icons (Outline)",
       url: "https://github.com/tabler/tabler-icons",

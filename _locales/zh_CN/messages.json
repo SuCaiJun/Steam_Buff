@@ -3487,6 +3487,15 @@
   "about_support_thankYou": {
     "message": "感谢支持 Steam Buff"
   },
+  "store_titleCustomName_readRetry": {
+    "message": "名称读取失败，重试"
+  },
+  "about_support_failed": {
+    "message": "支持者列表加载失败"
+  },
+  "about_support_stale": {
+    "message": "刷新失败，显示上次的列表"
+  },
   "about_support_beFirst": {
     "message": "成为第一位支持者 ❤"
   },
@@ -4752,7 +4761,7 @@
     "message": "已有批量操作正在进行"
   },
   "steam_downloadBatch_failed": {
-    "message": "操作失败，请查看日志"
+    "message": "操作失败，请核对下载队列"
   },
   "steam_downloadBatch_itemCount": {
     "message": "当前 $count$ 项",
@@ -4792,6 +4801,21 @@
         "content": "$1"
       }
     }
+  },
+  "steam_downloadBatch_pending": {
+    "message": "仍在等待 Steam 回执，请勿重复操作"
+  },
+  "steam_downloadBatch_unconfirmed": {
+    "message": "未能确认操作结果，请先核对下载队列"
+  },
+  "steam_downloadBatch_resumeFailed": {
+    "message": "全局恢复失败，请检查 Steam 下载暂停状态"
+  },
+  "steam_downloadBatch_unavailable": {
+    "message": "下载队列暂不可用，请检查 Steam 下载页面"
+  },
+  "steam_downloadBatch_sendFailed": {
+    "message": "操作未发送，请重新打开下载菜单"
   },
   "steam_downloadBatch_running": {
     "message": "正在处理下载队列..."
@@ -4834,7 +4858,7 @@
     "message": "未识别当前新闻卡"
   },
   "steam_newsTranslate_chunkCountMismatch": {
-    "message": "AI 分块翻译结果数量不一致"
+    "message": "分块翻译结果数量不一致"
   },
   "steam_newsTranslate_chunkEmpty": {
     "message": "AI 分块文本为空"
@@ -5900,6 +5924,15 @@
   "common_saving": {
     "message": "保存中..."
   },
+  "common_create": {
+    "message": "新建"
+  },
+  "settings_account_login": {
+    "message": "登录"
+  },
+  "settings_cloud_deviceManage": {
+    "message": "查询设备管理状态"
+  },
   "common_testConnection": {
     "message": "测试连接"
   },
@@ -6807,6 +6840,9 @@
   },
   "store_cartSelect_useLegacy": {
     "message": "沿用旧勾选"
+  },
+  "store_cartCheckout_checkFailed": {
+    "message": "无法检查暂存数据，请返回购物车确认。"
   },
   "store_cartCheckout_restoreButton": {
     "message": "返回购物车恢复"
@@ -7913,7 +7949,7 @@
     "message": "开启日志"
   },
   "about_debug_warning": {
-    "message": "开启后将记录完整的业务请求、响应及诊断数据，可能包含账号资料、游戏信息、输入内容等隐私信息。\n登录令牌、Cookie、密码和密钥仍会脱敏。\n日志将持续记录，重启后仍保持开启，请在复现问题并导出日志后手动关闭。\n\n请仅将日志提供给可信人员，切勿公开分享。非必要情况下请勿开启，确定继续吗？"
+    "message": "开启后将记录请求与响应摘要、耗时和错误信息，可能涉及账号状态、游戏信息和输入长度等隐私数据。\n登录令牌、Cookie、密码和密钥仍会脱敏。\n日志将持续记录，重启后仍保持开启，请在复现问题并导出日志后手动关闭。\n\n请仅将日志提供给可信人员，切勿公开分享。非必要情况下请勿开启，确定继续吗？"
   },
   "about_debug_enable": {
     "message": "继续"
@@ -7937,16 +7973,16 @@
     "message": "日志包含详细业务数据，可能涉及隐私。关闭日志不会删除这些记录，请仅将导出文件提供给可信人员。是否继续导出？"
   },
   "about_debug_warningRecord": {
-    "message": "记录完整的业务请求、响应及诊断数据"
+    "message": "记录请求与响应摘要、耗时和错误信息"
   },
   "about_debug_warningAccount": {
-    "message": "账号资料"
+    "message": "账号状态"
   },
   "about_debug_warningGames": {
     "message": "游戏信息"
   },
   "about_debug_warningInput": {
-    "message": "输入内容"
+    "message": "输入长度"
   },
   "about_debug_warningShare": {
     "message": "请仅将日志提供给可信人员，切勿公开分享。"
@@ -13268,8 +13304,22 @@
   "ai_chat_composer_placeholder": {
     "message": "尽管问…"
   },
+  "ai_chat_local_file": {
+    "message": "本机 JSON · 仅授权后读取"
+  },
+  "ai_chat_remove_local_file": {
+    "message": "移除本机附件"
+  },
+  "ai_chat_sent_local_files": {
+    "message": "$count$ 个本机附件",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_add_images": {
-    "message": "添加图片"
+    "message": "添加图片或本机 JSON 配置"
   },
   "ai_chat_remove_image": {
     "message": "移除图片"
@@ -13934,7 +13984,7 @@
     "message": "图片仅供本地预览，移除图片后可发送文字。"
   },
   "ai_chat_image_type": {
-    "message": "请选择 PNG、JPEG、WebP、GIF 或 AVIF 图片。"
+    "message": "请选择 PNG、JPEG、WebP、GIF、AVIF 图片或本机 JSON 配置。"
   },
   "ai_chat_image_unreadable": {
     "message": "无法预览此图片"
@@ -17260,7 +17310,7 @@
     "message": "已暂停"
   },
   "ai_systemTool_localInput": {
-    "message": "由用户在本机输入"
+    "message": "来自本机配置附件"
   },
   "ai_systemTool_previousValue": {
     "message": "当前值"
@@ -17495,8 +17545,19 @@
   "ai_chat_search_http": {
     "message": "搜索服务请求失败，请稍后重试。"
   },
+  "ai_chat_search_scope": {
+    "message": "每次请求 $count$ 条候选，显示可用来源",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_search_large": {
+    "message": "搜索响应超过 512 KiB，请缩小搜索范围后重试。"
+  },
   "ai_chat_search_response": {
-    "message": "搜索服务返回了无效或过大的响应。"
+    "message": "搜索服务返回了无效响应。"
   },
   "ai_chat_search_transient_sources": {
     "message": "Brave 来源仅在本次回复中展示。"

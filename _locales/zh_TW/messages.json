@@ -3487,6 +3487,15 @@
   "about_support_thankYou": {
     "message": "感謝支持 Steam Buff"
   },
+  "store_titleCustomName_readRetry": {
+    "message": "名稱讀取失敗，重試"
+  },
+  "about_support_failed": {
+    "message": "支持者清單載入失敗"
+  },
+  "about_support_stale": {
+    "message": "重新整理失敗，顯示上次的清單"
+  },
   "about_support_beFirst": {
     "message": "成為第一位支持者 ❤"
   },
@@ -4752,7 +4761,7 @@
     "message": "已有批次操作正在進行"
   },
   "steam_downloadBatch_failed": {
-    "message": "操作失敗，請查看日誌"
+    "message": "操作失敗，請檢查下載佇列"
   },
   "steam_downloadBatch_itemCount": {
     "message": "目前 $count$ 項",
@@ -4792,6 +4801,21 @@
         "content": "$1"
       }
     }
+  },
+  "steam_downloadBatch_pending": {
+    "message": "仍在等候 Steam 回覆，請勿重複操作"
+  },
+  "steam_downloadBatch_unconfirmed": {
+    "message": "無法確認操作結果，請先檢查下載佇列"
+  },
+  "steam_downloadBatch_resumeFailed": {
+    "message": "全域恢復失敗，請檢查 Steam 下載暫停狀態"
+  },
+  "steam_downloadBatch_unavailable": {
+    "message": "下載佇列暫時無法使用，請檢查 Steam 下載頁面"
+  },
+  "steam_downloadBatch_sendFailed": {
+    "message": "操作未傳送，請重新開啟下載選單"
   },
   "steam_downloadBatch_running": {
     "message": "正在處理下載佇列..."
@@ -4834,7 +4858,7 @@
     "message": "無法識別目前的新聞卡片"
   },
   "steam_newsTranslate_chunkCountMismatch": {
-    "message": "AI 分塊翻譯結果數量不一致"
+    "message": "分段翻譯結果數量不一致"
   },
   "steam_newsTranslate_chunkEmpty": {
     "message": "AI 分塊文字為空"
@@ -5900,6 +5924,15 @@
   "common_saving": {
     "message": "正在儲存..."
   },
+  "common_create": {
+    "message": "新增"
+  },
+  "settings_account_login": {
+    "message": "登入"
+  },
+  "settings_cloud_deviceManage": {
+    "message": "查詢裝置管理狀態"
+  },
   "common_testConnection": {
     "message": "測試連線"
   },
@@ -6807,6 +6840,9 @@
   },
   "store_cartSelect_useLegacy": {
     "message": "沿用舊勾選"
+  },
+  "store_cartCheckout_checkFailed": {
+    "message": "無法檢查暫存資料，請返回購物車確認。"
   },
   "store_cartCheckout_restoreButton": {
     "message": "返回購物車復原"
@@ -7913,7 +7949,7 @@
     "message": "開啟日誌"
   },
   "about_debug_warning": {
-    "message": "開啟後將記錄完整的業務請求、回應及診斷資料，可能包含帳號資料、遊戲資訊、輸入內容等隱私資訊。\n登入權杖、Cookie、密碼和金鑰仍會遮蔽。\n日誌將持續記錄，重新啟動後仍保持開啟，請在重現問題並匯出日誌後手動關閉。\n\n請僅將日誌提供給可信任的人員，切勿公開分享。非必要情況下請勿開啟，確定繼續嗎？"
+    "message": "開啟後將記錄請求與回應摘要、耗時和錯誤資訊，可能涉及帳號狀態、遊戲資訊及輸入長度等隱私資料。\n登入權杖、Cookie、密碼和金鑰仍會遮蔽。\n日誌將持續記錄，重新啟動後仍保持開啟，請在重現問題並匯出日誌後手動關閉。\n\n請僅將日誌提供給可信任的人員，切勿公開分享。非必要情況下請勿開啟，確定繼續嗎？"
   },
   "about_debug_enable": {
     "message": "繼續"
@@ -7937,16 +7973,16 @@
     "message": "日誌包含詳細業務資料，可能涉及隱私。關閉日誌不會刪除這些記錄，請僅將匯出檔案提供給可信任的人員。是否繼續匯出？"
   },
   "about_debug_warningRecord": {
-    "message": "記錄完整的業務請求、回應及診斷資料"
+    "message": "記錄請求與回應摘要、耗時和錯誤資訊"
   },
   "about_debug_warningAccount": {
-    "message": "帳號資料"
+    "message": "帳號狀態"
   },
   "about_debug_warningGames": {
     "message": "遊戲資訊"
   },
   "about_debug_warningInput": {
-    "message": "輸入內容"
+    "message": "輸入長度"
   },
   "about_debug_warningShare": {
     "message": "請僅將日誌提供給可信任的人員，切勿公開分享。"
@@ -13268,8 +13304,22 @@
   "ai_chat_composer_placeholder": {
     "message": "儘管問…"
   },
+  "ai_chat_local_file": {
+    "message": "本機 JSON · 僅授權後讀取"
+  },
+  "ai_chat_remove_local_file": {
+    "message": "移除本機附件"
+  },
+  "ai_chat_sent_local_files": {
+    "message": "$count$ 個本機附件",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "ai_chat_add_images": {
-    "message": "新增圖片"
+    "message": "新增圖片或本機 JSON 設定"
   },
   "ai_chat_remove_image": {
     "message": "移除圖片"
@@ -13934,7 +13984,7 @@
     "message": "圖片僅供本機預覽，移除圖片後即可傳送文字。"
   },
   "ai_chat_image_type": {
-    "message": "請選擇 PNG、JPEG、WebP、GIF 或 AVIF 圖片。"
+    "message": "請選擇 PNG、JPEG、WebP、GIF、AVIF 圖片或本機 JSON 設定。"
   },
   "ai_chat_image_unreadable": {
     "message": "無法預覽這張圖片"
@@ -17260,7 +17310,7 @@
     "message": "已暫停"
   },
   "ai_systemTool_localInput": {
-    "message": "由使用者在本機輸入"
+    "message": "來自本機設定附件"
   },
   "ai_systemTool_previousValue": {
     "message": "目前值"
@@ -17495,8 +17545,19 @@
   "ai_chat_search_http": {
     "message": "搜尋服務請求失敗，請稍後重試。"
   },
+  "ai_chat_search_scope": {
+    "message": "每次請求 $count$ 筆候選結果，顯示可用來源",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "ai_chat_search_large": {
+    "message": "搜尋回應超過 512 KiB，請縮小搜尋範圍後重試。"
+  },
   "ai_chat_search_response": {
-    "message": "搜尋服務傳回無效或過大的回應。"
+    "message": "搜尋服務傳回無效回應。"
   },
   "ai_chat_search_transient_sources": {
     "message": "Brave 來源僅在本次回覆中顯示。"
