@@ -299,7 +299,7 @@
     }
     return list;
   }
-  function showApproval(notice, message, sendDecision) {
+  function showApproval(notice, message, sendDecision, localFiles) {
     clearApproval();
     if (message.storeLogin) return showSteamStoreLogin(notice, message, sendDecision);
     const card = document.createElement("article"), title = document.createElement("h2");
@@ -352,25 +352,14 @@
           .filter(line => line !== false && line !== undefined && line !== "").join("\n"),
       ])));
     }
-    const inputs = new Map();
-    for (const field of message.settingInputs ?? []) {
-      const row = document.createElement("label"), label = document.createElement("span"), input = document.createElement("input");
-      row.className = "chat-settings-local-field";
-      label.textContent = field.label;
-      input.type = field.type === "file" ? "file" : "password";
-      if (input.type === "file") input.accept = ".json,application/json";
-      else input.autocomplete = "off";
-      input.required = !field.optional;
-      row.append(label, input);
-      body.append(row);
-      inputs.set(field.id, input);
-    }
+    const files = message.settingFiles ?? [];
+    if (files.length) body.append(approvalList(files.map(({ label, ref }) => [label, "#" + ref + " " + localFiles[ref - 1].name])));
     if (message.settingOrigins?.length)
       body.append(approvalList(message.settingOrigins.map(origin => [text("workflow_site_permissions", "域名授权"), origin])));
     const inputError = document.createElement("p");
     inputError.setAttribute("role", "alert");
     inputError.hidden = true;
-    if (inputs.size || message.settingOrigins?.length) body.append(inputError);
+    if (files.length || message.settingOrigins?.length) body.append(inputError);
     function updateBodyFocus() {
       if (body.scrollHeight > body.clientHeight) body.tabIndex = 0;
       else body.removeAttribute("tabindex");
@@ -378,30 +367,37 @@
     let confirming = false;
     async function decide(approved) {
       if (toolApproval?.card !== card) return;
-      let settingValues;
-      if (approved && (inputs.size || message.settingOrigins?.length)) {
+      if (approved && (files.length || message.settingOrigins?.length)) {
         if (confirming) return;
-        for (const input of inputs.values()) if (!input.reportValidity()) return;
         confirming = true;
+        const allow = actions.querySelector(".chat-approval-allow");
+        allow.disabled = true;
+        allow.setAttribute("aria-busy", "true");
         try {
-          if (message.settingOrigins?.length &&
-              !await chrome.permissions.request({ origins: message.settingOrigins })) {
-            approved = false;
+          if (message.settingOrigins?.length) approved = await chrome.permissions.request({ origins: message.settingOrigins });
+          if (toolApproval?.card !== card) return;
+          let contents;
+          if (approved && files.length) {
+            // 本轮文件只在用户授权后读取；多个字段可以引用同一个本机配置
+            const refs = new Set(files.map(file => file.ref));
+            contents = Object.fromEntries(await Promise.all([...refs].map(async ref => [ref, await localFiles[ref - 1].text()])));
+            if (toolApproval?.card !== card) return;
           }
-          if (approved) settingValues = Object.fromEntries(await Promise.all([...inputs].map(async ([id, input]) =>
-            [id, input.type === "file" ? await input.files[0]?.text() ?? "" : input.value])));
+          sendDecision(approved, contents);
         } catch (error) {
           inputError.hidden = false;
-          inputError.textContent = error.message;
+          failed(error, inputError);
           return;
-        } finally { confirming = false; }
-        if (toolApproval?.card !== card) return;
-      }
+        } finally {
+          confirming = false;
+          allow.disabled = false;
+          allow.removeAttribute("aria-busy");
+        }
+      } else sendDecision(approved);
       clearApproval();
       notice.dataset.phase = "active";
       notice.textContent = approved ? text("ai_chat_approval_executing", "正在执行…") : text("ai_chat_approval_declined", "已拒绝本次操作");
       stop.focus({ preventScroll: true });
-      sendDecision(approved, settingValues);
     }
     for (const [approved, label, shortcut] of [
       [false, text("ai_chat_approval_reject", "拒绝"), "Esc"],
@@ -525,10 +521,10 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         return;
       }
-      if (message.type === "tool-approval") return progress?.(message, (approved, settingValues) => {
+      if (message.type === "tool-approval") return progress?.(message, (approved, settingFiles) => {
         if (port === opened && pending?.sequence === message.sequence) opened.postMessage({
           action: "decide-tool", sequence: message.sequence, id: message.id, approved,
-          ...(settingValues && { settingValues }),
+          ...(settingFiles && { settingFiles }),
         });
       });
       if (["delta", "tools", "thinking", "reasoning", "usage", "compaction"].includes(message.type)) return progress?.(message);
@@ -1135,7 +1131,7 @@
         field("execution", text("ai_chat_tool_detail_execution", "执行信息"), entry.execution);
         loaded = true;
       } catch (error) {
-        status.textContent = failureText(error.code, error.parameter, error.detail);
+        failed(error, status);
       } finally {
         loading = false;
       }
@@ -1319,7 +1315,8 @@
     const { row, content } = messageFrame(message.role);
     if (message.role === "user") {
       const attachments = message.imageCount && text("ai_chat_sent_images", "$count$ 张图片", { count: message.imageCount });
-      content.textContent = [message.content, attachments].filter(Boolean).join("\n");
+      const local = message.fileCount && text("ai_chat_sent_local_files", "$count$ 个本机附件", { count: message.fileCount });
+      content.textContent = [message.content, attachments, local].filter(Boolean).join("\n");
     }
     else {
       const hasProcess = Boolean(message.steps?.length || message.reasoningSteps?.length);
@@ -1993,7 +1990,8 @@
       CHAT_SEARCH_TIMEOUT: ["ai_chat_search_timeout", "搜索服务响应超时，请稍后重试。"],
       CHAT_SEARCH_NETWORK: ["ai_chat_search_network", "无法连接搜索服务，请检查网络。"],
       CHAT_SEARCH_HTTP: ["ai_chat_search_http", "搜索服务请求失败，请稍后重试。"],
-      CHAT_SEARCH_RESPONSE: ["ai_chat_search_response", "搜索服务返回了无效或过大的响应。"],
+      CHAT_SEARCH_RESPONSE: ["ai_chat_search_response", "搜索服务返回了无效响应。"],
+      CHAT_SEARCH_TOO_LARGE: ["ai_chat_search_large", "搜索响应超过 512 KiB，请缩小搜索范围后重试。"],
       CHAT_SEARCH_SENSITIVE_QUERY: ["ai_chat_search_sensitive_query", "搜索词含有访问密钥，本轮已停止。"],
       AI_HOST_PERMISSION_REQUIRED: ["ai_chat_permission", "请在「AI 服务」中编辑并保存当前服务，以授权 AI 网关。"],
       AI_CONFIG_UNAVAILABLE: desktop ? ["ai_chat_setup_service", "请前往「扩展设置 → AI 服务」配置可用的服务。"] :
@@ -2281,11 +2279,11 @@
 
     return {
       row,
-      progress(update, decide) {
+      progress(update, decide, localFiles) {
         if (update.type === "tool-approval") {
           if (stop.hasAttribute("aria-busy")) return;
           if (previewTimer) { clearTimeout(previewTimer); flush(); }
-          showApproval(notice, update, decide);
+          showApproval(notice, update, decide, localFiles);
           return;
         }
         updates.push(update);
@@ -2375,6 +2373,7 @@
     const provider = enabledSearchProvider();
     const serviceRevision = model.revision;
     stashDraft();
+    const localFiles = !direct && !continuing && composerView ? composerView.localFiles() : [];
     let images = [];
     if (!direct && !continuing && composerView?.imageCount()) {
       busy(true);
@@ -2392,7 +2391,7 @@
     if (pane) welcome.hidden = true;
     toolsMenu.open = false;
     status.textContent = "";
-    const question = continuing ? undefined : addMessage({ role: "user", content: message, imageCount: images.length });
+    const question = continuing ? undefined : addMessage({ role: "user", content: message, imageCount: images.length, fileCount: localFiles.length });
     const reply = startReply(previous);
     if (pausedRow) {
       const focused = pausedRow.contains(document.activeElement);
@@ -2412,15 +2411,15 @@
       reasoningProgress: true, searchEnabled, ...(provider && { searchProvider: provider }),
       ...(reasoning !== undefined && { reasoning }), ...(!thread.revision && preference && { composer: preference }),
       ...(replacedComposer !== undefined && { previousComposerServiceId: replacedComposer }),
-      ...(images.length && { images }) };
+      ...(images.length && { images }), ...(localFiles.length && { fileCount: localFiles.length }) };
     try {
       applyThreadUpdate(await call(continuing ? "resume" : "send", request, (update, decide) => {
         if (update.type === "usage") { liveUsage = update.usage; syncUsage(); }
         else if (update.type === "compaction" && update.scope !== "turn") beginCompaction();
-        else reply.progress(update, decide);
+        else reply.progress(update, decide, localFiles);
       }));
       liveUsage = undefined;
-      if (!direct && !continuing) composerView?.clearImages();
+      if (!direct && !continuing) composerView?.clearAttachments();
       finishCompaction();
       records = [thread, ...records.filter(item => item.id !== thread.id)];
       if (retainsDrafts && !continuing && !direct) drafts.delete(thread.id);
@@ -2442,7 +2441,10 @@
           if (question) transcript.append(question);
           transcript.append(reply.row);
         }
-        catch (readError) { failure = readError; }
+        catch (readError) {
+          log.error("chat-thread-reload-failed", "会话变化后重新读取失败", { error: readError });
+          failure = readError;
+        }
       }
     } finally {
       if (pausedRow && failure && !refreshed) reply.row.before(pausedRow);

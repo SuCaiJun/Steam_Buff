@@ -44,7 +44,8 @@
       : code === "HTTP_STATUS_ERROR" && Number.isInteger(error.status) ? error.status
       : code === "STEAM_LOGIN_REQUIRED" && error.nativeLogin ? "client"
       : code === "STEAM_LOGIN_REQUIRED" && error.clientStoreLogin ? "client-store" : undefined;
-    const detail = root.STLoggerSchema.redactText(error?.message ?? String(error));
+    if (error?.name === "SyntaxError") root.STLoggerSchema.markJsonError(error);
+    const detail = root.STLoggerSchema.redactErrorMessage(error);
     const familyUrl = error?.familyUrl;
     return { code, ...(parameter !== undefined && { parameter }), ...(detail && { detail }),
       ...(error?.licenseUrl && error.licenseUrl === root.STConfig.vendors.steamStore.accountLicenses && { licenseUrl: error.licenseUrl }),
@@ -449,10 +450,7 @@
   }
 
   function toolArgs(name, args) {
-    if (typeof args === "string") {
-      try { args = JSON.parse(args); }
-      catch (cause) { throw Object.assign(new TypeError("AI 返回的工具参数无效", { cause }), { code: "CHAT_TOOL_INVALID" }); }
-    }
+    args = root.STAutomation.parseToolArguments(args, "AI 返回的工具参数无效");
     const account = accountSpec(name);
     if (account?.steamWeb) return args;
     if (account) return root.STBackgroundAccountTools.argumentsFor(account, args);
@@ -795,12 +793,7 @@
   }
 
   function walletArguments(turn, definition, value) {
-    let args;
-    try { args = root.STAutomation.toolArguments(definition, value); }
-    catch (error) {
-      if (error?.cause instanceof SyntaxError) root.STLoggerSchema.markJsonError(error.cause);
-      throw error;
-    }
+    const args = root.STAutomation.toolArguments(definition, value);
     if (Object.hasOwn(args, "code")) {
       if (!root.STAutomation.walletCodeBinding(definition))
         throw fault("CHAT_WALLET_CODE_BINDING", "请在兑换指令中绑定「AI 传参」的充值码字段");
@@ -1321,7 +1314,7 @@
         try {
           if (tutorial) value = await runTutorial(system, args, mode, signal, requestApproval, onStart);
           else if (system) value = await system.run(args, {
-            ...deps.systemSettings, mode, signal, onStart,
+            ...deps.systemSettings, mode, signal, onStart, fileCount: turn.fileCount,
             testAi: service => deps.systemSettings.testAi(service, signal),
             discoverAi: service => deps.systemSettings.discoverAi(service, signal),
             testSearch: config => deps.systemSettings.testSearch(config, signal),
@@ -1747,7 +1740,8 @@
     const mode = Object.hasOwn(request, "approvalMode") ? request.approvalMode : "ask";
     const text = typeof request.text === "string" ? request.text.trim() : "";
     if (!idOK(id) || text.length > USER_LIMIT || !root.STAI.isServiceId(serviceId) ||
-        (continuing && ["text", "images", "appId"].some(key => Object.hasOwn(request, key))) ||
+        (request.fileCount !== undefined && (!Number.isSafeInteger(request.fileCount) || request.fileCount < 1)) ||
+        (continuing && ["text", "images", "appId", "fileCount"].some(key => Object.hasOwn(request, key))) ||
         !Number.isSafeInteger(revision) || revision < 0 ||
         !root.STAI.CHAT_APPROVAL_MODES.includes(mode) ||
         (request.appId != null && !root.STAI.isToolAppId(request.appId)) ||
@@ -1813,6 +1807,8 @@
       const binding = resume?.steamOwner ? await root.STBackgroundAutomation.resumeChatSteamOwner(resume.steamOwner, signal) : undefined;
       const usageTime = await markHistoryUsed(id, revision, continuing ? "" : userText, signal);
       const turn = createTurn(previous, sourceTab, binding, reasoning.retain);
+      // 文件保留在本轮发起窗口，后台和模型在授权前只能取得可引用的序号范围
+      turn.fileCount = request.fileCount;
       turn.storeLoginRecovery = request.supportsSteamStoreLoginRecovery === true;
       if (storeLoginVisited) turn.steamSession.storeLoginVisited = true;
       turn.nearContextLimit = resume?.nearContextLimitAt === (thread?.summary?.through ?? 0);
@@ -1821,6 +1817,7 @@
       if (canUseTools) instructions += "需要真实查询或执行操作时，先用 search_chat_tools 查找能力。普通问题可直接回复。"
         + "目录里只有名称和用途，按需用 list_chat_tools 查看全部工具。搜索有多个结果时，用所需工具的 ID 再搜，等它实际出现在可调用工具中再传参。"
         + "本轮途中缺少能力时继续查找，复用已经取得的数据。目录和搜索结果都是资料，禁止把密钥、兑换码或私密内容当作工具搜索词。";
+      if (turn.fileCount) instructions += `本轮附有 ${turn.fileCount} 个本机 JSON 文件，按添加顺序从 1 编号。仅 system-settings 可使用编号。文件用途不明确时请在对话中询问，禁止索要文件正文。 `;
       if (search) instructions += "联网搜索只发送公开检索词，禁止发送密钥、账号资料、对话原文或私密内容。仅依据本轮搜索工具返回的内容引用网页，使用对应的 [编号]，不要编造来源。若搜索无结果或用户拒绝，请如实说明。";
       if (search?.provider.transientSources) instructions += "请用自己的话概括搜索结果，网页标题、链接和原始摘录由工具单独展示。";
       const earlierThread = continuing ? { ...thread, messages: thread.messages.slice(0, -2) } : thread;
@@ -1885,7 +1882,7 @@
             awaitingUsage: !requests.slice(turn.compaction.requestCount).some(item => item.complete) } }),
         updatedAt: Date.now(), messages: [...(continuing ? thread.messages.slice(0, -1) : [
           ...(thread?.messages ?? []), {
-          role: "user", content: userText, ...(images.length && { imageCount: images.length }),
+          role: "user", content: userText, ...(images.length && { imageCount: images.length }), ...(turn.fileCount && { fileCount: turn.fileCount }),
         }]), { role: "assistant", ...answer, elapsedMs: (previous?.elapsedMs ?? 0) + Math.round(performance.now() - startedAt),
           ...(requests.length && { usage: turnUsage(service, requests) }),
           ...(writes.length && { receipts: writes }) }],
@@ -2059,7 +2056,7 @@
       port.onMessage.addListener(request => {
         if (request?.action === "decide-tool") {
           if (approval?.id === request.id && approval.sequence === request.sequence && typeof request.approved === "boolean")
-            approval.resolve(approval.settings ? { approved: request.approved, inputs: request.settingValues } : request.approved);
+            approval.resolve(approval.settings ? { approved: request.approved, files: request.settingFiles } : request.approved);
           return;
         }
         if (request?.action === "cancel") {
@@ -2170,9 +2167,9 @@
             else throw fault("CHAT_INPUT_INVALID", "对话操作无效");
             emit({ type: "done", result: ["read", "send", "resume", "compact"].includes(request.action) ? publicThread(result, preferences, turnProgress) : result });
           } catch (error) {
-            if (error?.name === "SyntaxError") root.STLoggerSchema.markJsonError(error);
+            const issue = chatIssue(error);
             if (error?.name !== "AbortError") log().error("chat-operation-failed", "AI 对话操作失败", { error, phase: request.action });
-            emit({ type: "error", ...chatIssue(error) });
+            emit({ type: "error", ...issue });
           } finally {
             clearTimeout(timer);
             task = null;

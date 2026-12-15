@@ -564,7 +564,8 @@
         CHAT_SEARCH_RATE: ["ai_chat_search_rate", "搜索服务达到请求频率或配额限制。"],
         CHAT_SEARCH_TIMEOUT: ["ai_chat_search_timeout", "搜索服务响应超时，请稍后重试。"],
         CHAT_SEARCH_NETWORK: ["ai_chat_search_network", "无法连接搜索服务，请检查网络。"],
-        CHAT_SEARCH_RESPONSE: ["ai_chat_search_response", "搜索服务返回了无效或过大的响应。"],
+        CHAT_SEARCH_RESPONSE: ["ai_chat_search_response", "搜索服务返回了无效响应。"],
+      CHAT_SEARCH_TOO_LARGE: ["ai_chat_search_large", "搜索响应超过 512 KiB，请缩小搜索范围后重试。"],
       };
       return Object.hasOwn(messages, code) ? uiText(...messages[code])
         : uiText("settings_ai_search_test_failed", "搜索测试失败，请查看诊断日志后重试。");
@@ -697,7 +698,8 @@
             }
             saved = current;
           } else {
-            await storage.setAiSearch(selection ? { provider: selection.id, apiKey } : null, { operationId });
+            form.setAttribute("data-saving", "");
+          await storage.setAiSearch(selection ? { provider: selection.id, apiKey } : null, { operationId });
             saved = { provider: selection?.id || "", invalid: false, keyLength: selection ? apiKey.length : 0 };
           }
           key.value = "";
@@ -707,6 +709,7 @@
           log.error("ai-search-settings-save-failed", "保存搜索服务失败", { operationId, error });
           status.textContent = error.code?.startsWith("AI_HOST_PERMISSION_") ? error.message : saveFailed();
         } finally {
+          form.removeAttribute("data-saving");
           if (form.isConnected) lock(false);
         }
       });

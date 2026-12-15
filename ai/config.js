@@ -974,6 +974,7 @@
     checkout_preview: "tool-30", wallet_checkout: "tool-31", wallet_redeem: "tool-32", family_library: "tool-33", library_web: "tool-34" });
   const STORE_SEARCH_TOOL_ID = PROVIDER_TOOL_IDS.search;
   const WEB_SEARCH_TOOL_ID = "web_search";
+  const WEB_SEARCH_COUNT = 6;
   const searchProvider = id => globalThis.STConfig.aiSearchProviders.find(provider => provider.id === id);
   const isSearchKey = value => typeof value === "string" && /^[!-~]{1,2048}$/.test(value);
 
@@ -1228,7 +1229,7 @@
     chatRequest,
     CHAT_TOOLS, CHAT_APPROVAL_MODES, CHAT_APPROVAL_VERSION, ACCOUNT_TOOLS, PROVIDER_TOOL_IDS, STEAM_QUERY_DEFAULTS, TOOL_APP_ID_MAX, isToolAppId, STORE_SEARCH_TOOL_ID, storeTool, steamProvider, isDirectSteamTool,
     FACTORY_TOOL_CATALOG_VERSION, factoryTool, factoryToolForProvider, isReplacedFactoryTool,
-    WEB_SEARCH_TOOL_ID, searchProvider, isSearchKey, searchSettingsState, normalizeSearchSettings,
+    WEB_SEARCH_TOOL_ID, WEB_SEARCH_COUNT, searchProvider, isSearchKey, searchSettingsState, normalizeSearchSettings,
     validateChatToolIds, isPresetChatTool, isChatTool, chatToolsFromWorkflow,
     chatBody,
     chatText,

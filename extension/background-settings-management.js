@@ -13,7 +13,7 @@
   "use strict";
 
   const values = root.STBackgroundSettingsValues;
-  const { plan, patch, secret, localFile, recheck, publishResult } = root.STBackgroundSettingsResources;
+  const { plan, patch, localFile, recheck, publishResult } = root.STBackgroundSettingsResources;
   const { invalid, locked, label } = values;
   const tr = (...args) => root.STI18n.text(...args);
   const storage = () => root.STSettings.storage;
@@ -193,11 +193,11 @@
       const resolveConflict = ["use-cloud", "use-local"].includes(action);
       if (resolveConflict && !before.meta.pending?.ticket) throw invalid("当前没有等待处理的云同步冲突");
       const actionsWithFiles = {
-        "approve-device": [localFile("pair", tr("settings.cloud.pairCode", "设备配对请求"))],
-        "recover-device": [localFile("recovery", tr("settings.cloud.recoveryFile", "恢复文件"))],
-        "restore-remote": [localFile("recovery", tr("settings.cloud.recoveryFile", "恢复文件"))],
-        "restore-archive": [localFile("archive", tr("settings.cloud.archiveFile", "加密备份文件")),
-          { ...localFile("recovery", tr("settings.cloud.recoveryFile", "恢复文件")), optional: true }],
+        "approve-device": [localFile(change, "pair", tr("settings.cloud.pairCode", "设备配对请求"))],
+        "recover-device": [localFile(change, "recovery", tr("settings.cloud.recoveryFile", "恢复文件"))],
+        "restore-remote": [localFile(change, "recovery", tr("settings.cloud.recoveryFile", "恢复文件"))],
+        "restore-archive": [localFile(change, "archive", tr("settings.cloud.archiveFile", "加密备份文件")),
+          ...(change.recoveryAttachment === undefined ? [] : [localFile(change, "recovery", tr("settings.cloud.recoveryFile", "恢复文件"), change.recoveryAttachment)])],
       };
       const configure = action === "update" || action === "test-webdav";
       const fields = configure && value !== undefined
@@ -213,10 +213,10 @@
       if (webdav && (!username || typeof username !== "string")) throw invalid("请填写 WebDAV 用户名");
       const replace = webdav && (credential === "replace" || directory !== before.current?.dav?.directory
         || username !== before.current?.dav?.username);
-      const inputs = [...(actionsWithFiles[action] ?? []),
-        ...(replace ? [secret("password", tr("settings.cloud.webdavPassword", "密码或应用密码"))] : [])];
+      const files = replace ? [values.credentialFile(change, "password", { directory, username }, "password",
+        tr("settings.cloud.webdavPassword", "密码或应用密码"))] : actionsWithFiles[action];
       const after = !configure ? action : { ...fields, ...(webdav && { directory, username }),
-        ...(replace && { password: tr("ai_systemTool_localInput", "由用户在本机输入") }) };
+        ...(replace && { password: tr("ai_systemTool_localInput", "来自本机配置附件") }) };
       const approvalAction = fields.enabled === true ? "enable"
         : ["reset", "restore-remote", "restore-archive"].includes(action) ? action : null;
       const note = approvalAction && cloud().approvalText(approvalAction, fields.provider ?? (webdav ? "webdav" : before.current?.provider));
@@ -270,7 +270,7 @@
             throw error;
           return { status: "partial", code: error.code, reason: error.message, ...(error.cloudCleared && { value: { remoteDeleted: true } }) };
         }
-      }, { confirm: true, inputs, note, permission: directory ? root.STAI.hostPermissionPattern(directory) : null });
+      }, { confirm: true, files, note, permission: directory ? root.STAI.hostPermissionPattern(directory) : null });
     },
   };
 
@@ -294,13 +294,13 @@
         if (!decision || decision.approved === false) return { status: "skipped" };
         await diagnostics.beforeCloudWrite();
         try {
-          const applied = await backup.importPackage(local.backup, diagnostics);
+          const applied = await backup.importPackage(preview.package, diagnostics);
           return publishResult({ sections: applied.sections, stats: applied.stats });
         } catch (error) {
           if (!error.savedSections?.length) throw error;
           return { status: "partial", value: { savedSections: error.savedSections, failedSections: error.failedSections }, reason: error.message };
         }
-      }, { confirm: true, inputs: action === "import" ? [localFile("backup", tr("about.card.backup.title", "设置备份"))] : [] });
+      }, { confirm: true, files: action === "import" ? [localFile(change, "backup", tr("about.card.backup.title", "设置备份"))] : [] });
     },
   };
 

@@ -19,7 +19,7 @@
   const editable = {
     get: withTarget, create: withValue, update: ["target", "value"], delete: withTarget,
   };
-  const automationFileActions = { copy: withTarget, import: ["target"], export: withTarget };
+  const automationFileActions = { copy: withTarget, import: ["target", "attachment"], export: withTarget };
   const automation = [
     ["workflows", "workflow_ui_workflows", "工作流", { ...editable, ...automationFileActions }],
     ["prompts", "workflow_ui_prompts", "提示词", editable],
@@ -136,12 +136,12 @@
       const concurrency = catalog.aiFields().find(field => field.key === "aiConcurrency");
       if (concurrency) add("ai-services", "ai-flags", concurrency);
       command("ai-services", "ai", "connections", "settings_ai_services_section", "AI 服务列表",
-        { ...editable, create: ["value", "credential"], update: ["target", "value", "credential"], order: withValue, test: withTarget },
+        { ...editable, create: ["value", "credential", "attachment"], update: ["target", "value", "credential", "attachment"], order: withValue, test: withTarget },
         { credential: true });
-      command("ai-services", "ai", "models", "settings_ai_models_section", "模型列表",
+      command("ai-services", "ai", "models", "settings_ai_modelList", "模型列表",
         { ...editable, create: ["owner", "value"], order: ["owner", "value"], default: withTarget, discover: ["owner"] });
       command("ai-services", "ai-search", "provider", "settings_ai_search_section", "搜索服务",
-        { get: [], update: ["value", "credential"], clear: [], test: ["value", "credential"] },
+        { get: [], update: ["value", "credential", "attachment"], clear: [], test: ["value", "credential", "attachment"] },
         { credential: true });
     }
     for (const [key, labelKey, label, actions] of automation) command("automation", "automation", key,
@@ -149,18 +149,18 @@
     command("automation", "automation", "site-permissions", "workflow_site_permissions", "域名授权",
       { get: [], grant: withTarget, revoke: withTarget });
     command("automation", "automation", "tool-key", "workflow_tool_credentials", "工具本机密钥",
-      { get: ["target", "owner"], update: ["target", "owner"], clear: ["target", "owner"] },
+      { get: ["target", "owner"], update: ["target", "owner", "attachment"], clear: ["target", "owner"] },
       { credential: true });
     command("automation", "automation", "management", "settings_page_automation_name", "自动化管理",
       { get: ["target", "cursor"], reset: [], stop: withTarget });
     command("account", "account", "session", "settings.nav.page.account", "账号", { get: [], login: [], logout: [], profile: [] });
     command("sync-backup", "cloud", "sync", "settings.cloud.title", "设置云同步",
-      { get: withTarget, update: ["value", "credential"], sync: [], "use-cloud": [], "use-local": [], reset: [],
-        "restore-remote": [], "restore-archive": [], "test-webdav": ["value", "credential"],
-        "pair-request": [], "approve-device": [], "recover-device": [], "new-recovery": withTarget,
+      { get: withTarget, update: ["value", "credential", "attachment"], sync: [], "use-cloud": [], "use-local": [], reset: [],
+        "restore-remote": ["attachment"], "restore-archive": ["attachment", "recoveryAttachment"], "test-webdav": ["value", "credential", "attachment"],
+        "pair-request": [], "approve-device": ["attachment"], "recover-device": ["attachment"], "new-recovery": withTarget,
         "recovery-saved": withTarget, "export-archive": [] },
       { credential: true });
-    command("sync-backup", "backup", "settings", "about.card.backup.title", "设置备份", { get: [], import: [], export: [] });
+    command("sync-backup", "backup", "settings", "about.card.backup.title", "设置备份", { get: [], import: ["attachment"], export: [] });
     add("about", "diagnostics", { key: "enabled", labelKey: "about.debug.title", label: "开启日志", type: "checkbox" });
     command("about", "diagnostics", "logs", "about.card.logs.title", "诊断日志", { get: [], export: [], clear: [] });
     command("about", "about", "version", "about.card.versionLog.title", "扩展版本", { get: [], check: [] });

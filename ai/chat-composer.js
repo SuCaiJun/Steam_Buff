@@ -77,7 +77,7 @@
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const nativeSizing = CSS.supports("field-sizing", "content");
     const allowedTypes = new Set(files.accept.split(","));
-    const images = new Map();
+    const images = new Map(), localFiles = new Map();
     const numbers = new Intl.NumberFormat(locale);
     const percent = new Intl.NumberFormat(locale, { style: "percent" });
     const effortField = window.STChatEffortField.mount(track.querySelector("canvas"), track, reduceMotion, signal);
@@ -224,7 +224,8 @@
         : !searchSettings.provider ? text("ai_chat_search_config", "请在「AI 服务 → 搜索服务」设置提供商和 API 密钥。")
         : !selected ? text("ai_chat_select_service", "选择 AI 服务")
         : selected.supportsTools === false ? text("ai_chat_search_model", "当前模型不支持工具调用")
-        : pressed ? text("ai_chat_search_on", "联网搜索已开启") : text("ai_chat_search_off", "联网搜索已关闭");
+        : (pressed ? text("ai_chat_search_on", "联网搜索已开启") : text("ai_chat_search_off", "联网搜索已关闭")) +
+          " · " + text("ai_chat_search_scope", "每次请求 $count$ 条候选，显示可用来源", { count: globalThis.STAI.WEB_SEARCH_COUNT });
     }
 
     function syncSize() {
@@ -567,7 +568,9 @@
     }
 
     function updateAttachments() {
-      attachments.hidden = images.size === 0;
+      attachments.hidden = images.size === 0 && localFiles.size === 0;
+      let index = 0;
+      for (const [row, file] of localFiles) row.querySelector("span").textContent = "#" + (++index) + " " + file.name;
       syncAttachmentStatus();
       onDraftChange();
     }
@@ -601,18 +604,20 @@
       return true;
     }
 
-    function removeImage(url) {
-      const item = images.get(url);
-      const focus = item.row.nextElementSibling?.firstElementChild || item.row.previousElementSibling?.firstElementChild || add;
-      if (previewTrigger === item.row.firstElementChild) closePreview();
-      item.row.remove();
-      images.delete(url);
-      URL.revokeObjectURL(url);
+    function removeAttachment(row) {
+      const focus = row.nextElementSibling?.querySelector("button") || row.previousElementSibling?.querySelector("button") || add;
+      if (previewTrigger === row.firstElementChild) closePreview();
+      const url = row.dataset.composerImage;
+      if (url) {
+        images.delete(url);
+        URL.revokeObjectURL(url);
+      } else localFiles.delete(row);
+      row.remove();
       updateAttachments();
       focus.focus({ preventScroll: true });
     }
 
-    function addImages(selected) {
+    function addAttachments(selected) {
       tools.open = false;
       modelMenu.set(false);
       approvalMenu.set(false);
@@ -620,36 +625,48 @@
       let rejected = false, oversize = false;
       let size = [...images.values()].reduce((bytes, item) => bytes + item.file.size, 0);
       for (const file of selected) {
-        if (!allowedTypes.has(file.type)) {
+        const local = file.type === "application/json" || /\.json$/i.test(file.name);
+        if (!local && !allowedTypes.has(file.type)) {
           rejected = true;
           continue;
         }
-        if (images.size >= STAI.CHAT_IMAGE_COUNT || size + file.size > STAI.CHAT_IMAGE_BYTES || !file.size) {
+        if (!local && (images.size >= STAI.CHAT_IMAGE_COUNT || size + file.size > STAI.CHAT_IMAGE_BYTES || !file.size)) {
           oversize = true;
           continue;
         }
-        size += file.size;
-        const row = document.createElement("div");
+        const row = document.createElement("div"), remove = document.createElement("button");
         row.className = "composer-attachment";
-        const tile = document.createElement("button"), remove = document.createElement("button");
-        tile.type = remove.type = "button";
-        const image = document.createElement("img");
-        const url = URL.createObjectURL(file);
-        row.dataset.composerImage = url;
-        image.alt = "";
-        image.src = url;
-        tile.append(image);
-        tile.title = file.name;
-        tile.setAttribute("aria-label", file.name);
-        icon(remove, text("ai_chat_remove_image", "移除图片"));
+        remove.type = "button";
         remove.className = "composer-icon composer-image-remove";
-        row.append(tile, remove);
-        images.set(url, { row, file });
+        if (local) {
+          const tile = document.createElement("div"), tag = document.createElement("small");
+          tile.className = "composer-local-file";
+          tile.title = file.name;
+          tag.textContent = text("ai_chat_local_file", "本机 JSON · 仅授权后读取");
+          tile.append(document.createElement("span"), tag);
+          icon(remove, text("ai_chat_remove_local_file", "移除本机附件") + " " + file.name);
+          row.append(tile, remove);
+          localFiles.set(row, file);
+        } else {
+          size += file.size;
+          const tile = document.createElement("button"), image = document.createElement("img");
+          tile.type = "button";
+          const url = URL.createObjectURL(file);
+          row.dataset.composerImage = url;
+          image.alt = "";
+          image.src = url;
+          tile.append(image);
+          tile.title = file.name;
+          tile.setAttribute("aria-label", file.name);
+          icon(remove, text("ai_chat_remove_image", "移除图片"));
+          row.append(tile, remove);
+          images.set(url, { row, file });
+        }
         attachments.append(row);
       }
       updateAttachments();
       if (oversize) setAttachmentStatus(text("ai_chat_image_limit", "每条消息最多 4 张图片，合计不超过 8 MiB。"));
-      else if (rejected) setAttachmentStatus(text("ai_chat_image_type", "请选择 PNG、JPEG、WebP、GIF 或 AVIF 图片。"));
+      else if (rejected) setAttachmentStatus(text("ai_chat_image_type", "请选择 PNG、JPEG、WebP、GIF、AVIF 图片或本机 JSON 配置。"));
     }
 
     function readImages() {
@@ -661,10 +678,11 @@
       })));
     }
 
-    function clearImages() {
+    function clearAttachments() {
       closePreview();
       for (const url of images.keys()) URL.revokeObjectURL(url);
       images.clear();
+      localFiles.clear();
       attachments.replaceChildren();
       attachments.hidden = true;
       setAttachmentStatus("");
@@ -700,7 +718,7 @@
       return true;
     }
 
-    icon(add, text("ai_chat_add_images", "添加图片"));
+    icon(add, text("ai_chat_add_images", "添加图片或本机 JSON 配置"));
     panel.setAttribute("aria-label", text("ai_chat_model", "模型"));
     range.setAttribute("aria-label", text("ai_chat_effort", "推理强度"));
     usage.setAttribute("aria-label", text("ai_chat_context_window", "上下文用量"));
@@ -845,13 +863,14 @@
     listen(window, "pointercancel", event => finishDrag(true, event.pointerId));
     listen(window, "blur", () => finishDrag(true));
     listen(add, "click", () => files.click());
-    listen(files, "change", () => { addImages(files.files); files.value = ""; });
+    listen(files, "change", () => { addAttachments(files.files); files.value = ""; });
     listen(attachments, "click", event => {
       const button = event.target.closest("button");
-      const url = button?.closest("[data-composer-image]")?.dataset.composerImage;
-      if (!url) return;
-      if (button.classList.contains("composer-image-remove")) removeImage(url);
-      else openPreview(images.get(url).file, button, url);
+      const row = button?.closest(".composer-attachment");
+      if (!row || busy) return;
+      if (button.classList.contains("composer-image-remove")) return removeAttachment(row);
+      const url = row.dataset.composerImage;
+      openPreview(images.get(url).file, button, url);
     });
     attachments.addEventListener("error", event => {
       const image = event.target, tile = image.closest("button");
@@ -865,7 +884,7 @@
     listen(form, "paste", event => {
       if (busy || event.target !== input || !event.clipboardData?.files.length) return;
       event.preventDefault();
-      addImages(event.clipboardData.files);
+      addAttachments(event.clipboardData.files);
     });
     listen(form, "dragover", event => {
       if (!event.dataTransfer?.types.includes("Files")) return;
@@ -875,7 +894,7 @@
     listen(form, "drop", event => {
       if (!event.dataTransfer?.files.length) return;
       event.preventDefault();
-      if (!busy) addImages(event.dataTransfer.files);
+      if (!busy) addAttachments(event.dataTransfer.files);
     });
     listen(previewClose, "click", closePreview);
     listen(preview, "cancel", event => { event.preventDefault(); closePreview(); });
@@ -921,10 +940,12 @@
       },
       getApprovalMode: () => approvals.querySelector("input:checked").value,
       imageCount: () => images.size,
-      draftFiles: () => [...images.values()].map(item => item.file),
-      imagesSendable, readImages, clearImages,
+      localFiles: () => [...localFiles.values()],
+      draftFiles: () => [...images.values()].map(item => item.file).concat([...localFiles.values()]),
+      imagesSendable, readImages, clearAttachments,
       setBusy(value) {
         busy = value;
+        for (const button of attachments.querySelectorAll(".composer-image-remove")) button.disabled = busy;
         add.disabled = model.disabled = approval.disabled = value;
         range.disabled = value || track.hidden;
         compact.disabled = value || !canCompact;
@@ -943,8 +964,8 @@
         draftId = id;
         approvals.querySelector("input[checked]").checked = true;
         syncApproval();
-        clearImages();
-        if (files.length) addImages(files);
+        clearAttachments();
+        if (files.length) addAttachments(files);
         closeUsage(true);
         setUsage(null);
         mention.hidden = true;
@@ -959,7 +980,7 @@
         clearUsageTimer();
         usageMenu.settle();
         settle?.cancel();
-        clearImages();
+        clearAttachments();
       },
     };
   }

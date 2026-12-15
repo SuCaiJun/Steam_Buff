@@ -13,14 +13,12 @@
   "use strict";
 
   const values = root.STBackgroundSettingsValues;
-  const { object, same, changed, invalid, label } = values;
+  const { object, same, changed, invalid, label, credentialFile } = values;
   const storage = () => root.STSettings.storage;
   const strict = { strict: true };
   const t = (...args) => root.STI18n.text(...args);
   const own = (value, key) => Object.hasOwn(value, key);
-  const name = (id, label) => ({ id, label });
-  const secret = (id, label) => ({ ...name(id, label), type: "password" });
-  const localFile = (id, label) => ({ ...name(id, label), type: "file" });
+  const localFile = (change, id, label, ref = change.attachment) => ({ id, label, ref });
   const snapshot = value => structuredClone(value);
 
   function patch(value, fields) {
@@ -61,6 +59,7 @@
 
   function plan(change, before, after, execute, extra = {}) {
     const { note, ...options } = extra;
+    if (change.attachment !== undefined && !options.files?.length) throw invalid("该操作不需要配置附件");
     return { rows: [approvalRow(change, before, after, note)], execute, ...options };
   }
 
@@ -229,16 +228,6 @@
     return id;
   }
 
-  function localHeaders(value) {
-    try {
-      const headers = JSON.parse(value);
-      if (Array.isArray(headers)) return headers;
-    } catch {
-      // 本机输入可能包含密钥，解析错误不能附带原文。
-    }
-    throw invalid("自定义请求头须为包含 name 和 value 的 JSON 数组");
-  }
-
   function modelOwner(registry, id) {
     const connection = registry.connections.find(item => item.models.some(model => model.id === id));
     if (!connection) throw invalid("模型已不存在或未指定");
@@ -268,15 +257,11 @@
       const prior = identity ? record(previous.connections, identity) : undefined;
       if (!connection && ["create", "order", "discover"].includes(action) && !prior) throw invalid("请指定所属 AI 连接");
       if (credentialEdit && !connection) throw invalid("请选择模型所属的 AI 连接配置密钥");
-      const inputs = [
-        ...(credential === "replace" ? [secret("secret", t("settings_ai_apiKey", "API 密钥"))] : []),
-        ...(value?.headers === "replace" ? [secret("headers", t("settings_ai_customHeaders", "自定义请求头 JSON"))] : []),
-      ];
       const before = identity ? publicAi(previous).connections.find(item => item.id === identity) : undefined;
       const edit = value === undefined && credentialEdit ? {} : snapshot(value);
       const headerEdit = edit?.headers;
       if (headerEdit !== undefined) {
-        if (!connection || !["replace", "clear"].includes(headerEdit)) throw invalid("请在本机输入自定义请求头");
+        if (!connection || !["replace", "clear"].includes(headerEdit)) throw invalid("自定义请求头仅支持引用本机配置替换或清除");
         delete edit.headers;
       }
       if (action === "create" || action === "update" && (!credentialEdit && !headerEdit || Object.keys(edit ?? {}).length))
@@ -298,6 +283,11 @@
       }
       const host = connection && typeof edit?.host === "string" ? edit.host : prior?.host;
       if (host && connection && own(edit ?? {}, "host")) ai.endpoint({ host });
+      const provider = edit?.provider ?? prior?.provider;
+      const scope = { host, ...(provider && { provider }) };
+      const files = [];
+      if (credential === "replace") files.push(credentialFile(change, "secret", scope, "key", t("settings_ai_apiKey", "API 密钥")));
+      if (headerEdit === "replace") files.push(credentialFile(change, "headers", scope, "headers", t("settings_ai_customHeaders", "自定义请求头 JSON")));
       const credentialsChanged = connection && action === "update" &&
         ((own(edit, "provider") && prior.provider !== edit.provider) || ai.connectionOrigin(prior.host) !== ai.connectionOrigin(host));
       if (credential === "replace" && (edit?.keyMode ?? prior?.keyMode) === "none")
@@ -309,9 +299,9 @@
       const requiresTest = connection && (action === "create" || action === "update" && ai.requiresConnectionTest(prior));
       const after = connection && (action === "update" || action === "create") ? {
         ...edit, ...((credentialEdit || credentialsChanged) && { key: credential === "replace"
-          ? t("ai_systemTool_localInput", "由用户在本机输入") : t("common_clear", "清除") }),
+          ? t("ai_systemTool_localInput", "来自本机配置附件") : t("common_clear", "清除") }),
         ...((headerEdit || credentialsChanged) && { headers: headerEdit === "replace"
-          ? t("ai_systemTool_localInput", "由用户在本机输入") : t("common_clear", "清除") }),
+          ? t("ai_systemTool_localInput", "来自本机配置附件") : t("common_clear", "清除") }),
       } : value;
       const note = requiresTest ? t("common_testConnection", "测试连接") : undefined;
       return plan(change, before, after, async (local, diagnostics) => {
@@ -337,7 +327,7 @@
           draft.connections.push(next);
           for (const row of models) next.models.push({ id: aiId(draft), revision: "draft", enabled: true, ...patch(row, aiFields.models()) });
           if (credentialEdit) next.key = credential === "replace" ? local.secret : "";
-          if (headerEdit) next.headers = headerEdit === "replace" ? localHeaders(local.headers) : undefined;
+          if (headerEdit) next.headers = headerEdit === "replace" ? local.headers : undefined;
         } else if (connection && action === "update") {
           if (credentialsChanged) {
             conn.key = "";
@@ -345,7 +335,7 @@
           }
           Object.assign(conn, edit);
           if (credentialEdit) conn.key = credential === "replace" ? local.secret : "";
-          if (headerEdit) conn.headers = headerEdit === "replace" ? localHeaders(local.headers) : undefined;
+          if (headerEdit) conn.headers = headerEdit === "replace" ? local.headers : undefined;
         } else if (connection && action === "order") draft.connections = reorder(draft.connections, value);
         else if (connection && action === "delete") draft.connections = draft.connections.filter(item => item.id !== target);
         else if (action === "create") conn.models.push({ id: aiId(draft), revision: "draft", enabled: true, ...edit });
@@ -370,7 +360,7 @@
         }
         const normalized = ai.serviceSettings(ai.normalizeDefaultModelId(draft));
         return publishResult(publicAi(verifySaved(await storage().setAi(normalized, { ...diagnostics, registryOnly: true }))));
-      }, { inputs, permission, note, confirm: protectedFields || Boolean(headerEdit) || requiresTest || ["default", "test", "discover"].includes(action) });
+      }, { files, permission, note, confirm: protectedFields || Boolean(headerEdit) || requiresTest || ["default", "test", "discover"].includes(action) });
     },
   };
 
@@ -392,7 +382,7 @@
         if (action === "test") return { status: "completed", value: await dependencies.testSearch(next) };
         await storage().setAiSearch(next, diagnostics);
         return publishResult(await aiSearch.get());
-      }, { confirm: true, inputs: replacement ? [secret("secret", t("settings_ai_apiKey", "API 密钥"))] : [],
+      }, { confirm: true, files: replacement ? [credentialFile(change, "secret", configuration, "apiKey")] : [],
         permission: action === "test" ? root.STAI.hostPermissionPattern(provider.endpoint) : null });
     },
   };
@@ -454,7 +444,7 @@
           const request = credentialRequest(previous, tool, node, "tool-credential");
           await runAutomation({ ...request, value: action === "clear" ? "" : local.secret });
           return publishResult({ configured: action !== "clear" });
-        }, { confirm: true, inputs: action === "update" ? [secret("secret", label(entry))] : [] });
+        }, { confirm: true, files: action === "update" ? [credentialFile(change, "secret", { owner, target })] : [] });
       }
       if (action === "import") return prepareImport(change, dependencies, previous);
       const old = action === "create" ? null : record(previous[section], target);
@@ -561,10 +551,14 @@
     if (change.target !== undefined && !["copy", "update"].includes(change.target))
       throw invalid("导入目标只能选择另存副本或更新同编号定义");
     return plan(change, undefined, change.target ?? "import", async (local, diagnostics) => {
-      let contents;
-      try { contents = JSON.parse(local.file); }
-      catch { throw invalid("文件内容须为有效 JSON"); }
-      const definition = model.readDefinitionPackage(section, contents);
+      let definition;
+      try {
+        definition = model.readDefinitionPackage(section, JSON.parse(local.file));
+      } catch (error) {
+        root.STLoggerSchema.markJsonError(error);
+        if (error instanceof SyntaxError) throw invalid("文件内容须为有效 JSON", { cause: error });
+        throw error;
+      }
       const current = await storage().getWorkflow();
       if (current.epoch !== before.epoch) throw changed();
       const existing = section !== "workflows" && current[section].find(item => item.id === definition.id);
@@ -596,7 +590,7 @@
       const creation = !updating && { section, id: definition.id, retainId: section !== "workflows" && change.target !== "copy" && !factory };
       const saved = verifySaved(await storage().setWorkflow(next, { ...diagnostics, ...(creation && { creation }) }));
       return publishResult({ section, revision: saved.revision });
-    }, { confirm: true, inputs: [localFile("file", label(change.entry))] });
+    }, { confirm: true, files: [localFile(change, "file", label(change.entry))] });
   }
 
   function credentialRequest(bundle, tool, node, action) {
@@ -618,6 +612,6 @@
 
   const adapters = { links, prices, review: rules, ai, "ai-search": aiSearch, automation };
 
-  root.STBackgroundSettingsResources = Object.freeze({ adapters, plan, patch, secret, localFile, publishResult, recheck,
+  root.STBackgroundSettingsResources = Object.freeze({ adapters, plan, patch, localFile, publishResult, recheck,
     describeRecord, verifySaved });
 })(globalThis);

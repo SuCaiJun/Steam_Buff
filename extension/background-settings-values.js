@@ -14,7 +14,7 @@
 
   const strict = { strict: true };
   const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-  const invalid = message => Object.assign(new TypeError(message), { code: "SYSTEM_SETTING_INVALID" });
+  const invalid = (message, options) => Object.assign(new TypeError(message, options), { code: "SYSTEM_SETTING_INVALID" });
   const changed = () => Object.assign(new Error("设置在确认期间已变化，请重新查询"), { code: "SETTINGS_CHANGED" });
   const locked = message => Object.assign(new Error(message), { code: "SYSTEM_SETTING_UNAVAILABLE" });
   const tr = (...args) => root.STI18n.text(...args);
@@ -24,6 +24,11 @@
   const object = value => value && typeof value === "object" && !Array.isArray(value);
   const names = (...path) => path.join(" → ");
   const label = entry => names(entry.categoryName, ...(entry.section ? [entry.section] : []), entry.name);
+
+  // 凭据只能从用户选定的本机配置解析，作用域随目标确定，禁止把密钥转给另一个服务或工具
+  function credentialFile(change, id, scope, field = "key", title = label(change.entry)) {
+    return { id, ref: change.attachment, label: title, scope, field };
+  }
 
   function readPath(source, path) {
     return path.split(".").reduce((entry, key) => entry?.[key], source);
@@ -170,7 +175,8 @@
     return entry.type === "password" ? { configured: typeof value === "string" && value.length > 0 } : value;
   }
 
-  async function prepareCredentialTest({ entry, credential }, signal) {
+  async function prepareCredentialTest(change, signal) {
+    const { entry, credential } = change;
     const stored = readPath(await load(entry), entry.key);
     const replace = credential === "replace";
     if (!replace && !stored) throw invalid(label(entry) + "尚未填写");
@@ -194,8 +200,8 @@
       return { status: "completed" };
     };
     return { rows: [{ id: entry.id, label: label(entry), action: "test", before: publicValue(entry, stored),
-      after: replace ? tr("ai_systemTool_localInput", "由用户在本机输入") : undefined }],
-      inputs: replace ? [{ id: "secret", label: label(entry), type: "password" }] : [], confirm: true, execute };
+      after: replace ? tr("ai_systemTool_localInput", "来自本机配置附件") : undefined }],
+      files: replace ? [credentialFile(change, "secret", { id: entry.id })] : [], confirm: true, execute };
   }
 
   async function describe(entry, cache) {
@@ -247,13 +253,13 @@
         rows: [...rows.map(change => ({
           id: change.entry.id, label: label(change.entry), before: publicValue(change.entry, readPath(previous, change.entry.key)),
           after: change.entry.type === "password" ? change.action === "clear"
-            ? tr("common_clear", "清除") : tr("ai_systemTool_localInput", "由用户在本机输入") : change.value,
+            ? tr("common_clear", "清除") : tr("ai_systemTool_localInput", "来自本机配置附件") : change.value,
           ...(change.entry.restart && { note: tr("settings.libraryNameMode.restartConfirmEmphasis", "需要手动重启 Steam") }),
           ...(change.entry.group === "ai-flags" && change.entry.key === "enabled" && change.value === false
             && { note: tr("ai_systemTool_disableAiImpact", "依赖 AI 服务的活动自动化任务会过期") }),
         })), ...extra],
-        inputs: rows.filter(item => item.entry.type === "password" && item.action === "set")
-          .map(({ entry }) => ({ id: entry.id, label: label(entry), type: "password" })),
+        files: rows.filter(item => item.entry.type === "password" && item.action === "set")
+          .map(item => credentialFile(item, item.entry.id, { id: item.entry.id })),
         confirm: rows.some(item => item.entry.type === "password" || item.entry.restart || item.entry.group === "diagnostics"
           || item.entry.id === "ai" && item.value === false || item.entry.id === "cart-remove-all-confirm" && item.value === false),
         async execute(locals, diagnostics) {
@@ -263,7 +269,6 @@
             const before = readPath(previous, entry.key);
             const now = readPath(current, entry.key);
             const target = entry.type === "password" ? action === "clear" ? "" : locals[entry.id] : value;
-            if (entry.type === "password" && typeof target !== "string") throw invalid("缺少本机凭据输入");
             if (same(now, target)) continue;
             if (!same(now, before)) throw changed();
             expected[entry.key] = before;
@@ -297,6 +302,6 @@
   }
 
   root.STBackgroundSettingsValues = Object.freeze({
-    same, invalid, changed, locked, object, label, describe, prepare, prepareCredentialTest,
+    same, invalid, changed, locked, object, label, describe, prepare, prepareCredentialTest, credentialFile,
   });
 })(globalThis);

@@ -12,26 +12,26 @@
   "use strict";
 
   const QUERY_LIMIT = 128;
-  const RESULTS = 6;
+  const RESULTS = root.STAI.WEB_SEARCH_COUNT;
   const TIMEOUT_MS = 15_000;
   const RESPONSE_BYTES = 512 * 1024;
   const fault = (code, message, options) => Object.assign(new Error(message, options), { code });
-  const invalidResponse = () => fault("CHAT_SEARCH_RESPONSE", "搜索服务响应格式无效");
+  const invalidResponse = options => fault("CHAT_SEARCH_RESPONSE", "搜索服务响应格式无效", options);
   const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const networkFailure = error => error instanceof TypeError
     ? fault("CHAT_SEARCH_NETWORK", "无法连接搜索服务", { cause: error }) : error;
 
   const definition = {
     id: root.STAI.WEB_SEARCH_TOOL_ID,
-    description: "Search the public web for time-sensitive facts or public sources when needed. Never include secrets, private account details, or unrelated conversation text in the search query.",
+    description: `Search the public web for time-sensitive facts or public sources. Each query requests ${RESULTS} candidates. Results contain provider excerpts. Refine the query for more sources. Never include secrets, private account details, or unrelated conversation text in the search query.`,
     parameters: [{ name: "query", type: "string", required: true,
-      description: "Only public search keywords. Use 1–128 Unicode characters." }],
+      description: `Only public search keywords. Use 1–${QUERY_LIMIT} Unicode characters without control characters.` }],
   };
 
   function argumentsFor(input) {
     const query = root.STAutomation.toolArguments(definition, input).query.trim();
     if (!query || Array.from(query).length > QUERY_LIMIT || /[\p{Cc}]/u.test(query))
-      throw fault("CHAT_TOOL_INVALID", "搜索词必须为 1 到 128 个字符且不能包含控制字符");
+      throw fault("CHAT_TOOL_INVALID", `搜索词必须为 1 到 ${QUERY_LIMIT} 个字符且不能包含控制字符`);
     return { query };
   }
 
@@ -95,7 +95,7 @@
         if (part.done) break;
         received += part.value.byteLength;
         if (received > RESPONSE_BYTES) {
-          const error = fault("CHAT_SEARCH_RESPONSE", "搜索服务响应超过大小限制");
+          const error = fault("CHAT_SEARCH_TOO_LARGE", "搜索服务响应超过 512 KiB");
           await reader.cancel(error);
           throw error;
         }
@@ -107,14 +107,14 @@
     try { return JSON.parse(body); }
     catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
-      // 解析错误的原文可能附带响应片段，避免把第三方数据带入日志。
-      throw invalidResponse();
+      throw invalidResponse({ cause: root.STLoggerSchema.markJsonError(error) });
     }
   }
 
   function normalizeResults(adapter, payload, apiKey) {
     const rows = adapter.rows(payload);
     if (!Array.isArray(rows)) throw invalidResponse();
+    // count 指定请求候选数。供应商可能返回额外来源，仅去重并排除不可用链接
     const results = new Map();
     for (const item of rows) {
       if (!record(item)) throw invalidResponse();
@@ -122,15 +122,13 @@
       if (!page) continue;
       const { title, url, content } = page;
       if (typeof title !== "string" || typeof content !== "string" || typeof url !== "string") throw invalidResponse();
-      if (url.length > 4096) continue;
       if ([title, content, url].some(value => value.includes(apiKey))) throw invalidResponse();
       let link;
       try { link = new URL(url); }
       catch (error) { if (error instanceof TypeError) continue; throw error; }
       if (!["http:", "https:"].includes(link.protocol) || link.username || link.password) continue;
       if (results.has(link.href)) continue;
-      results.set(link.href, { title: title.trim().slice(0, 240) || link.hostname, url: link.href, content: content.trim().slice(0, 1400) });
-      if (results.size >= RESULTS) break;
+      results.set(link.href, { title: title.trim() || link.hostname, url: link.href, content: content.trim() });
     }
     return [...results.values()];
   }

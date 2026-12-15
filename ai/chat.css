@@ -289,20 +289,6 @@ button[type=submit] { background: var(--st-color-primary-surface); color: var(--
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.chat-settings-local-field {
-  display: grid;
-  gap: 4px;
-  margin-block-start: 8px;
-}
-.chat-settings-local-field input {
-  min-inline-size: 0;
-  min-block-size: var(--st-control-height-regular);
-  padding: 4px 8px;
-  color: inherit;
-  background: var(--st-dialog-surface-inset);
-  border: 1px solid var(--st-dialog-divider);
-  border-radius: var(--st-control-radius);
-}
 .chat-tool-approval footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .chat-tool-approval :is(button, .chat-approval-visit), .reply-continue {
   display: inline-flex;
@@ -1150,6 +1136,19 @@ summary { cursor: pointer; padding: 4px 2px; }
   overflow: hidden;
   border-radius: var(--st-radius-lg);
 }
+.composer-local-file {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 51px;
+  max-inline-size: 185px;
+  padding: 0 26px 0 10px;
+  background: var(--st-dialog-surface-inset);
+  border-radius: var(--st-radius-lg);
+  font-size: 12px;
+}
+.composer-local-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-local-file small { color: var(--st-color-text-secondary); }
 .composer-attachment img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .chat-composer .composer-image-remove {
   --composer-icon: url("../images/lucide/x.svg");
