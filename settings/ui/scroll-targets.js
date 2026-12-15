@@ -43,14 +43,6 @@
     targets.push(node);
   }
 
-  function queryOne(doc, selector) {
-    try {
-      return doc?.querySelector?.(selector) || null;
-    } catch {
-      return null;
-    }
-  }
-
   function create(options = {}) {
     const doc = options.document || root.document;
     const selectors = Array.isArray(options.selectors) ? options.selectors : DEFAULT_SELECTORS;
@@ -77,7 +69,7 @@
       addUnique(next, doc?.documentElement);
       addUnique(next, doc?.body);
       for (const selector of selectors) {
-        addUnique(next, queryOne(doc, selector));
+        addUnique(next, doc.querySelector(selector));
       }
       cached = next;
       cacheAt = now;

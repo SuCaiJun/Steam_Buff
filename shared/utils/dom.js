@@ -252,11 +252,7 @@
   }
 
   function closest(element, selector) {
-    try {
-      return element?.closest?.(selector) || null;
-    } catch {
-      return null;
-    }
+    return element?.closest?.(selector) ?? null;
   }
 
   root.STDomUtils = Object.freeze({
