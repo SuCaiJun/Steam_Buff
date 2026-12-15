@@ -29,13 +29,8 @@
   let timer = null;
 
   function triggerResize() {
-    try {
-      window.dispatchEvent(new Event("resize"));
-      if (typeof window.onresize === "function") {
-        window.onresize();
-      }
-    } catch {
-    }
+    // dispatchEvent 会调用已注册的 onresize，不能再手动调用第二次
+    window.dispatchEvent(new Event("resize"));
   }
 
   function pageWidth(root) {

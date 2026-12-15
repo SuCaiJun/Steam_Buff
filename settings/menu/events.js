@@ -149,7 +149,8 @@
         return;
       }
       const holder = document.createElement("template");
-      holder.innerHTML = html.trim();
+      const dom = root.STDomUtils;
+      dom.setTrustedHTML(holder, dom.trustedHTML(html.trim(), "settings-order-template"));
       const next = holder.content.querySelector("[data-setting-order]");
       if (next) {
         current.replaceWith(next);

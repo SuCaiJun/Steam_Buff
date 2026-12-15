@@ -901,6 +901,8 @@
   let logStats = null;
   let donors = null;
   let donorsLoadedAt = 0;
+  let donorsLoading = false;
+  let donorsFailed = false;
   const log = globalThis.STLoggerFactory.createLogger("settings", "about");
   let debugReady = false;
   let debugReadFailed = false;
@@ -937,12 +939,12 @@
   }
 
   function debugWarning() {
-    const message = text("about.debug.warning", "开启后将记录完整的业务请求、响应及诊断数据，可能包含账号资料、游戏信息、输入内容等隐私信息。\n登录令牌、Cookie、密码和密钥仍会脱敏。\n日志将持续记录，重启后仍保持开启，请在复现问题并导出日志后手动关闭。\n\n请仅将日志提供给可信人员，切勿公开分享。非必要情况下请勿开启，确定继续吗？");
+    const message = text("about.debug.warning", "开启后将记录请求与响应摘要、耗时和错误信息，可能涉及账号状态、游戏信息和输入长度等隐私数据。\n登录令牌、Cookie、密码和密钥仍会脱敏。\n日志将持续记录，重启后仍保持开启，请在复现问题并导出日志后手动关闭。\n\n请仅将日志提供给可信人员，切勿公开分享。非必要情况下请勿开启，确定继续吗？");
     const highlights = [
-      [text("about.debug.warningRecord", "记录完整的业务请求、响应及诊断数据"), { danger: true }],
-      [text("about.debug.warningAccount", "账号资料"), { danger: true }],
+      [text("about.debug.warningRecord", "记录请求与响应摘要、耗时和错误信息"), { danger: true }],
+      [text("about.debug.warningAccount", "账号状态"), { danger: true }],
       [text("about.debug.warningGames", "游戏信息"), { danger: true }],
-      [text("about.debug.warningInput", "输入内容"), { danger: true }],
+      [text("about.debug.warningInput", "输入长度"), { danger: true }],
       [text("about.debug.warningShare", "请仅将日志提供给可信人员，切勿公开分享。"), { emphasize: true }],
     ];
     const punctuation = /^[，。、,.!?;:！？；：]$/u;
@@ -1362,7 +1364,7 @@
       }
 
       logSettingsBackup("info", "settings-import-start", "开始导入设置备份", { ...preview.stats, operationId });
-      const result = await backup.importPackage(fileText);
+      const result = await backup.importPackage(preview.package);
       logSettingsBackup("info", "settings-import-success", "设置备份导入成功", {
         ...(result.stats || {}),
         operationId,
@@ -1492,22 +1494,21 @@
   }
 
   async function loadDonors(shadow, ctx) {
-    if (Array.isArray(donors) && Date.now() - donorsLoadedAt < DONATION_CACHE_MS) {
-      return;
-    }
+    if (donorsLoading || (donors && Date.now() - donorsLoadedAt < DONATION_CACHE_MS)) return;
+    donorsLoading = true;
+    donorsFailed = false;
     try {
       const data = await fetchDonations(DONATIONS_API);
       donors = data.map(normalizeDonation);
       donorsLoadedAt = Date.now();
-      ctx.refresh("about");
-      scheduleDonorMarqueeSpeed(shadow);
     } catch (error) {
+      donorsFailed = true;
       globalThis.STLoggerFactory.reportError(error, { domain: "settings", feature: "pages-about", event: "load-donors-failed", message: "加载支持者列表失败", level: "warn", phase: "loadDonors" });
-      donors = [];
-      donorsLoadedAt = Date.now();
-      ctx.refresh("about");
-      scheduleDonorMarqueeSpeed(shadow);
+    } finally {
+      donorsLoading = false;
     }
+    ctx.refresh("about");
+    scheduleDonorMarqueeSpeed(shadow);
   }
 
   async function exportDiagLog(shadow, ctx) {
@@ -1913,8 +1914,16 @@
   }
 
   function donorsHtml(ctx) {
-    const list = Array.isArray(donors) ? donors : [];
-    if (!list.length) {
+    let status = "";
+    if (donorsFailed) {
+      const message = donors?.length ? text("about.support.stale", "刷新失败，显示上次的列表") : text("about.support.failed", "支持者列表加载失败");
+      status = `<div class="about-donors-empty" role="status"><span>${ctx.esc(message)}</span>
+        <button type="button" class="btn btn-secondary about-donors-retry">${ctx.esc(text("common.retry", "重试"))}</button></div>`;
+    } else if (donorsLoading || !donors) {
+      status = `<div class="about-donors-empty" role="status">${ctx.esc(text("common.loading", "正在加载"))}</div>`;
+    }
+    if (!donors?.length) {
+      if (status) return status;
       return `
         <div class="about-donors-empty">
           <span>${ctx.esc(text("about.support.beFirst", "成为第一位支持者 ❤"))}</span>
@@ -1922,8 +1931,8 @@
         </div>
       `;
     }
-    const chips = list.slice(0, 100).map(item => donorChip(ctx, item)).join("");
-    return `
+    const chips = donors.map(item => donorChip(ctx, item)).join("");
+    return `${status}
       <div class="about-marquee">
         <div class="about-marquee-track">${chips}${chips}</div>
       </div>
@@ -2049,6 +2058,11 @@
   }
 
   function handle(event, shadow, ctx) {
+    if (event.target.closest(".about-donors-retry")) {
+      void loadDonors(shadow, ctx);
+      ctx.refresh("about");
+      return true;
+    }
     if (event.target.closest(".about-debug-toggle")) {
       void toggleDebug(shadow, ctx);
       return true;

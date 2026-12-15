@@ -369,7 +369,11 @@
               if (readOnly || selected !== "save") return true;
               let values;
               try { values = await read(); }
-              catch (error) { errorLine.textContent = error.message; return false; }
+              catch (error) {
+                if (!(error instanceof TypeError)) log.error("my-data-record-read-failed", "读取记录编辑内容失败", { error, phase: id });
+                errorLine.textContent = error.message;
+                return false;
+              }
               if (!values) return false;
               const empty = records.isEmpty(id, values);
               if (empty && await ctx.dialog(shadow, deleteOptions(row, signal)) !== "delete") return false;

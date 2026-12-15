@@ -452,22 +452,19 @@ function createModuleContainer(moduleClass, title, loadingText = '正在加载..
 }
 
 function showError(container, loadingContainer, errorText = '加载失败') {
-    try {
-        loadingContainer.remove();
-        const errorContent = document.createElement("div");
-        errorContent.className = "block underlined_links";
-        const block = document.createElement("div");
-        block.className = "block_content";
-        api.styles?.applyStyles?.(block, {
-            padding: '10px',
-            color: 'var(--st-color-text-muted)',
-            textAlign: 'center',
-        });
-        block.textContent = errorText;
-        errorContent.appendChild(block);
-        container.appendChild(errorContent);
-    } catch (error) {
-    }
+    loadingContainer.remove();
+    const errorContent = document.createElement("div");
+    errorContent.className = "block underlined_links";
+    const block = document.createElement("div");
+    block.className = "block_content";
+    api.styles?.applyStyles?.(block, {
+        padding: '10px',
+        color: 'var(--st-color-text-muted)',
+        textAlign: 'center',
+    });
+    block.textContent = errorText;
+    errorContent.appendChild(block);
+    container.appendChild(errorContent);
 }
 
 function appIdFromSteamUrl(url) {

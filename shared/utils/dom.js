@@ -46,19 +46,11 @@
   }
 
   function query(selector, scope = root.document) {
-    try {
-      return scope?.querySelector?.(selector) || null;
-    } catch {
-      return null;
-    }
+    return scope.querySelector(selector);
   }
 
   function queryAll(selector, scope = root.document) {
-    try {
-      return Array.from(scope?.querySelectorAll?.(selector) || []);
-    } catch {
-      return [];
-    }
+    return Array.from(scope.querySelectorAll(selector));
   }
 
   function addClass(element, ...classes) {

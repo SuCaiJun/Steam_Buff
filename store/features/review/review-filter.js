@@ -207,14 +207,6 @@
       && left.nicknameCandidates.every((value, index) => value === right.nicknameCandidates[index]);
   }
 
-  function triggerNativeResize() {
-    try {
-      window.dispatchEvent(new Event("resize"));
-      if (typeof window.onresize === "function") window.onresize();
-    } catch {
-    }
-  }
-
   function logDomain() {
     const domain = MATCH?.logDomainForHost?.(location.hostname) || "";
     return domain && domain !== "web" ? domain : "store";
@@ -252,11 +244,7 @@
   }
 
   function fireLayoutEvent() {
-    try {
-      window.dispatchEvent(new CustomEvent(LAYOUT_EVT));
-    } catch {
-      triggerNativeResize();
-    }
+    window.dispatchEvent(new CustomEvent(LAYOUT_EVT));
   }
 
   // 一轮过滤完成后只安排一次社区重排；停止或隐藏取消尚未执行的布局任务
