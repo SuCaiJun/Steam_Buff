@@ -22,14 +22,6 @@
   const CACHE_MAX_STORAGE_BYTES = 1024 * 1024;
   let managerSequence = 0;
 
-  function entrySize(key, value) {
-    try {
-      return key.length + JSON.stringify(value).length;
-    } catch {
-      return key.length;
-    }
-  }
-
   function entryTime(value) {
     return Number(value?.createdAt || value?.expiresAt || 0);
   }
@@ -69,11 +61,12 @@
     return { capacity, parts };
   }
 
-  function pruneOverflow(cache) {
+  function pruneOverflow(cache, sizes) {
+    // 使用本轮准备写入时的实际长度，避免配额失败后再次序列化同一批数据
     const entries = Object.entries(cache).map(([key, value]) => ({
       key,
       time: entryTime(value),
-      size: entrySize(key, value),
+      size: sizes.get(key),
     }));
     entries.sort((left, right) => left.time - right.time || right.size - left.size);
     const count = Math.max(1, Math.ceil(entries.length * 0.15));
@@ -92,11 +85,7 @@
   }
 
   function cacheStorageBytes(cache) {
-    try {
-      return JSON.stringify(cache).length;
-    } catch {
-      return Object.entries(cache).reduce((sum, [key, value]) => sum + entrySize(key, value), 0);
-    }
+    return JSON.stringify(cache).length;
   }
 
   function pruneCapacity(cache, maxEntries, maxBytes, capacity) {
@@ -230,7 +219,7 @@
         // 以首次失败时的条目数限定重试，新请求补入缓存也不能延长这轮重试。
         this.quotaMaxAttempts = quotaAttemptLimit(this.capacity.sizes.size);
       }
-      const removed = quota ? pruneOverflow(this.cache) : [];
+      const removed = quota ? pruneOverflow(this.cache, this.capacity.sizes) : [];
       removed.forEach(key => removeCapacity(this.capacity, key));
       const retry = quota
         ? removed.length > 0 && this.failedWrites < this.quotaMaxAttempts
