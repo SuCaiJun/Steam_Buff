@@ -23,11 +23,7 @@
   let restoreHandler = null;
 
   function log(level, event, message, meta = {}) {
-    try {
-      const fn = logger?.[level] || logger?.info;
-      fn?.(event, message, meta);
-    } catch {
-    }
+    logger?.[level](event, message, meta);
   }
 
   function recoverMeta(pageInfo, reason, extra = {}) {

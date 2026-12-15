@@ -40,8 +40,8 @@
       }
       responseText = await response.text();
     } catch (error) {
-      if (signal.aborted) ontimeout();
-      else onerror();
+      if (signal.aborted) ontimeout(error);
+      else onerror(error);
       return;
     }
     onload({ responseText });

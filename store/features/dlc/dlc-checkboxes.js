@@ -19,6 +19,7 @@
   const MODULE_CLASSES = api.dom.MODULE_CLASSES;
   const apiCache = api.cache;
   let claimingFreeDLC = false;
+  let refreshController = null;
   const dlcBridge = api.features.dlcBridge;
   const scan = api.features.dlcScan;
   const log = window.STLoggerFactory.createLogger("store", "dlc-checkboxes");
@@ -173,7 +174,7 @@ function addSelectionPanel(dlcSection, options = {}) {
     const panel = document.createElement("div");
     panel.id = "es_dlc_option_panel";
     actions.forEach((action) => {
-        const item = document.createElement(action.id === "free_dlc_claim" ? "button" : "div");
+        const item = document.createElement((action.id === "free_dlc_claim" || action.id === "refresh_dlc_cache") ? "button" : "div");
         if (item.tagName === "BUTTON") item.type = "button";
         item.id = action.id;
         item.className = `es_dlc_option${action.className ? ` ${action.className}` : ""}`;
@@ -211,8 +212,8 @@ function addSelectionPanel(dlcSection, options = {}) {
         deselectAllDLC(dlcSection);
     });
 
-    panel.querySelector("#refresh_dlc_cache")?.addEventListener("click", () => {
-        refreshDLCPageCache(panel.querySelector("#refresh_dlc_cache"));
+    panel.querySelector("#refresh_dlc_cache").addEventListener("click", event => {
+        refreshDLCPageCache(event.currentTarget, dlcSection);
     });
 }
 
@@ -311,71 +312,69 @@ function showDLCStoreCacheNotice() {
     showDLCNotice(t("store_dlc_stateNoticeTitle", "DLC 状态提示"), cacheNotice(), false, 6000);
 }
 
-function clearApiCache() {
+async function refreshDLCPageCache(button, section) {
+    if (refreshController) return;
+    const controller = new AbortController();
+    refreshController = controller;
+    button.disabled = true;
+    button.textContent = t("store_dlc_refreshing", "正在刷新状态...");
     try {
-        if (typeof apiCache !== 'undefined' && typeof apiCache.clear === 'function') {
-            apiCache.clear();
-            return;
-        }
-
-        localStorage.removeItem('steam_helper_api_cache');
+        apiCache.clear();
+        await refreshDLCSection(section, controller.signal);
     } catch (error) {
-      void error;
-    }
-}
-
-async function refreshDLCPageCache(button) {
-    clearApiCache();
-    if (button) {
-        button.textContent = t("store_dlc_refreshing", "正在刷新状态...");
-        button.classList.add('es_dlc_option_disabled');
-    }
-
-    try {
-        const changed = await refreshDLCSection();
-        if (button && !changed) {
-            button.textContent = t("store_dlc_refreshState", "刷新DLC状态");
-            button.classList.remove('es_dlc_option_disabled');
-        }
-    } catch (error) {
-        if (button) {
-            button.textContent = t("store_dlc_refreshState", "刷新DLC状态");
-            button.classList.remove('es_dlc_option_disabled');
-        }
+        if (controller.signal.aborted) return;
+        // 页面桥保留解析异常的名称与堆栈，不能把其中的商店配置或用户数据回显到提示和日志
+        const invalidJson = error.name === "SyntaxError";
+        if (invalidJson) globalThis.STLoggerSchema.markJsonError(error);
+        log.error("dlc-refresh-failed", "DLC 状态刷新失败", { error });
         showDLCNotice(
             t("store_dlc_refreshFailed", "刷新DLC状态失败"),
             t("store_dlc_refreshFailedDetail", "错误信息：$error$\n请稍后再试，或手动刷新当前商店页。", {
-                error: error.message || t("store_dlc_unknownError", "未知错误"),
+                error: invalidJson ? t("settings_api_parseFailed", "接口返回解析失败") : error.message || t("store_dlc_unknownError", "未知错误"),
             }),
             true,
             5200
         );
+    } finally {
+        if (refreshController === controller) refreshController = null;
+        button.disabled = false;
+        button.textContent = t("store_dlc_refreshState", "刷新DLC状态");
     }
 }
 
-async function refreshDLCSection() {
-    const currentSection = document.querySelector(".game_area_dlc_section");
-    if (!currentSection) return false;
-
-    await dlcBridge.invalidateStore();
+async function refreshDLCSection(currentSection, signal) {
+    await dlcBridge.invalidateStore(signal);
 
     const url = new URL(location.href);
     url.searchParams.set('st_dlcts', Date.now().toString());
 
     const html = await fetchSameOriginHtml(url, {
         credentials: 'include',
-        cache: 'no-store'
+        cache: 'no-store',
+        signal
     });
+    signal.throwIfAborted();
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const nextSection = doc.querySelector(".game_area_dlc_section");
-    if (!nextSection) {
+    if (!nextSection || !currentSection.isConnected) {
         throw new Error(t("store_dlc_refreshSectionMissing", "未找到新的DLC区块"));
     }
 
-    currentSection.replaceWith(document.importNode(nextSection, true));
-    await dlcBridge.decorateDLC();
-    addDLCCheckboxes();
-    return true;
+    // Steam 只能装饰主文档中的区块，保留原节点及选择，失败时可原样恢复
+    const replacement = document.importNode(nextSection, true);
+    currentSection.replaceWith(replacement);
+    try {
+        await dlcBridge.decorateDLC(signal);
+        signal.throwIfAborted();
+        if (!replacement.isConnected) throw new Error(t("store_dlc_refreshSectionMissing", "未找到新的DLC区块"));
+        addDLCCheckboxes();
+    } catch (error) {
+        releaseSection(replacement);
+        if (signal.aborted || !replacement.isConnected) releaseSection(currentSection);
+        else replacement.replaceWith(currentSection);
+        throw error;
+    }
+    releaseSection(currentSection);
 }
 
 async function fetchSameOriginHtml(input, init = {}) {
@@ -385,7 +384,9 @@ async function fetchSameOriginHtml(input, init = {}) {
     }
 
     // ⚠️ 例外：DLC 状态和免费领取参数只在 Steam 同源 HTML 中可见，时限含正文读取。
-    const response = await fetch(url.toString(), { ...init, signal: AbortSignal.timeout(SAME_ORIGIN_FETCH_TIMEOUT_MS) });
+    const timeout = AbortSignal.timeout(SAME_ORIGIN_FETCH_TIMEOUT_MS);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    const response = await fetch(url.toString(), { ...init, signal });
     if (!response.ok) throw new Error(t("store_dlc_requestFailed", "请求失败，HTTP 状态码：$status$", { status: response.status }));
     return response.text();
 }
@@ -740,15 +741,17 @@ function addDLCCheckboxesStyles() {
     window.STStore?.styles?.ensureFeatureStyle?.("dlc-checkboxes");
 }
 
+function releaseSection(section) {
+    const resources = sectionResources.get(section);
+    resources?.wishlistObserver?.disconnect();
+    if (resources?.changeHandler) section.removeEventListener("change", resources.changeHandler);
+    sectionResources.delete(section);
+}
+
 function stopDLCCheckboxes() {
-    document.querySelectorAll(".game_area_dlc_section").forEach(section => {
-        const resources = sectionResources.get(section);
-        resources?.wishlistObserver?.disconnect?.();
-        if (resources?.changeHandler) {
-            section.removeEventListener("change", resources.changeHandler);
-        }
-        sectionResources.delete(section);
-    });
+    refreshController?.abort();
+    refreshController = null;
+    document.querySelectorAll(".game_area_dlc_section").forEach(releaseSection);
 
     document.querySelectorAll(".es_dlc_label").forEach(label => label.remove());
     document.querySelectorAll("#es_dlc_option_panel, #es_selected_btn, #es_dlc_notice, #es_free_dlc_status, .es_free_dlc_overlay").forEach(node => node.remove());

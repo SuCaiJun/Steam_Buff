@@ -14,10 +14,10 @@
   const api = window.STStore;
   if (!api) return;
 
-  const DECORATE_EVT = 'STStoreDLCDecorateDone';
+  const REFRESH_TIMEOUT_MS = 12 * 1000;
   const CART_EVT = 'STStoreDLCCartDone';
   const CART_TIMEOUT_MS = 10 * 1000;
-  const USERDATA_BASE = window.STConfig?.vendors?.steamStore?.dynamicStoreUserdataBase || "";
+  const USERDATA_BASE = window.STConfig.vendors.steamStore.dynamicStoreUserdataBase;
   const log = window.STLoggerFactory.createLogger("store", "dlc-bridge");
 
   function logInjectFailed(scriptPath, reason, meta = {}) {
@@ -131,58 +131,50 @@
     });
   }
 
-  function invalidateStore() {
-    return new Promise(resolve => {
-      const scriptPath = 'store/page/dlc-cache-invalidate.js';
+  // 回执只监听本次 script 节点，脚本加载完成不代表 Steam 已完成操作
+  function runRefreshScript(scriptPath, signal) {
+    return new Promise((resolve, reject) => {
+      signal.throwIfAborted();
       const script = document.createElement('script');
       script.src = chrome.runtime.getURL(scriptPath);
-      script.onload = function() {
-        this.remove();
-        resolve(true);
-      };
-      script.onerror = function() {
-        this.remove();
-        logInjectFailed(scriptPath, "load-error");
-        resolve(false);
-      };
-      (document.head || document.documentElement).appendChild(script);
+      script.dataset.event = 'STStoreDLCRefresh';
+      script.dataset.userdataBase = USERDATA_BASE;
+      const timer = setTimeout(() => finish(new Error('Steam DLC 刷新超时')), REFRESH_TIMEOUT_MS);
+      const cancel = () => finish(signal.reason);
+      function finish(error) {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', cancel);
+        script.removeEventListener(script.dataset.event, onDone);
+        script.onerror = null;
+        if (error) script.dispatchEvent(new Event('STStoreDLCAbort'));
+        script.remove();
+        if (error) reject(error);
+        else resolve(true);
+      }
+      function onDone({ detail }) {
+        if (detail?.ok === true) return finish();
+        const error = new Error(detail?.error?.message || 'Steam DLC 刷新未返回有效结果');
+        if (detail?.error?.name) error.name = detail.error.name;
+        if (detail?.error?.stack) error.stack = detail.error.stack;
+        finish(error);
+      }
+      signal.addEventListener('abort', cancel);
+      script.addEventListener(script.dataset.event, onDone);
+      script.onerror = () => finish(new Error('DLC 刷新脚本加载失败'));
+      try {
+        (document.head || document.documentElement).appendChild(script);
+      } catch (error) {
+        finish(error);
+      }
     });
   }
 
-  function decorateDLC() {
-    return new Promise(resolve => {
-      const scriptPath = 'store/page/dlc-dynamicstore-decorate.js';
-      const id = `dlc_decorate_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-      const script = document.createElement('script');
-      let done = false;
+  function invalidateStore(signal) {
+    return runRefreshScript('store/page/dlc-cache-invalidate.js', signal);
+  }
 
-      const finish = ok => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        window.removeEventListener(DECORATE_EVT, onDone);
-        script.remove();
-        resolve(!!ok);
-      };
-
-      const onDone = event => {
-        if (event.detail?.id !== id) return;
-        finish(event.detail?.ok);
-      };
-
-      const timer = setTimeout(() => finish(false), 10000);
-
-      window.addEventListener(DECORATE_EVT, onDone, { once: true });
-      script.src = chrome.runtime.getURL(scriptPath);
-      script.dataset.event = DECORATE_EVT;
-      script.dataset.id = id;
-      script.dataset.userdataBase = USERDATA_BASE;
-      script.onerror = () => {
-        logInjectFailed(scriptPath, "load-error");
-        finish(false);
-      };
-      (document.head || document.documentElement).appendChild(script);
-    });
+  function decorateDLC(signal) {
+    return runRefreshScript('store/page/dlc-dynamicstore-decorate.js', signal);
   }
 
   api.features.dlcBridge = Object.freeze({ claimBatch, addToCart, invalidateStore, decorateDLC });

@@ -134,11 +134,13 @@
     let active = true;
     const wrapped = () => {
       if (!active) return;
-      active = false;
-      set.delete(wrapped);
       try {
         dispose();
-      } catch {
+        active = false;
+        set.delete(wrapped);
+      } catch (error) {
+        // 释放失败单独反馈，不覆盖刷新结果，也不丢弃还未成功释放的句柄
+        reportFailure(error);
       }
     };
     set.add(wrapped);
@@ -147,7 +149,6 @@
 
   function clearDisposers(set) {
     Array.from(set).forEach(dispose => dispose());
-    set.clear();
   }
 
   function removeDetailForUnsupportedSharing(appId, source) {
@@ -543,15 +544,11 @@
 
   function showBlockingWait() {
     if (typeof window.ShowBlockingWaitDialog === "function") {
-      try {
-        const dialog = window.ShowBlockingWaitDialog(
-          i18n("store.familyLibrary.scanningTitle", "正在扫描家庭组游戏数据..."),
-          i18n("store.familyLibrary.scanningMessage", "扫描期间不要关闭浏览器，耐心等待！"),
-        );
-        const close = trackDisposer(blockingWaitClosers, () => dialog?.Dismiss?.());
-        return { close };
-      } catch {
-      }
+      const dialog = window.ShowBlockingWaitDialog(
+        i18n("store.familyLibrary.scanningTitle", "正在扫描家庭组游戏数据..."),
+        i18n("store.familyLibrary.scanningMessage", "扫描期间不要关闭浏览器，耐心等待！"),
+      );
+      return { close: trackDisposer(blockingWaitClosers, () => dialog.Dismiss()) };
     }
     const modal = createModal({
       title: i18n("store.familyLibrary.scanningTitle", "正在扫描家庭组游戏数据..."),
@@ -608,10 +605,14 @@
     setStatus(options.container, i18n("store.familyLibrary.updating", "正在更新..."));
     if (link) link.hidden = true;
     const client = window.STClientEnvironment.isSteamClientPage();
-    const wait = client ? { close() {} } : showBlockingWait();
+    let cache;
     try {
-      const cache = await refreshFamilyLibrary(options.binding);
-      wait.close();
+      const wait = client ? null : showBlockingWait();
+      try {
+        cache = await refreshFamilyLibrary(options.binding);
+      } finally {
+        wait?.close();
+      }
       if (!detailActive || options.binding !== detailBinding || String(options.appId || "") !== detailAppId) {
         return;
       }
@@ -621,12 +622,7 @@
       if (detailActive && !removeDetailForUnsupportedSharing(options.appId, "refresh-success")) {
         mountCard(options.appId, cache);
       }
-      await showAlert(
-        i18n("store.familyLibrary.sharingCheck", "Steam Buff共享检查"),
-        i18n("store.familyLibrary.cachedCount", "已将 $count$ 个家庭库游戏记录到本地缓存。", { count: cache.stats.appCount }),
-      );
     } catch (error) {
-      wait.close();
       if (!detailActive || options.binding !== detailBinding || String(options.appId || "") !== detailAppId) {
         return;
       }
@@ -643,6 +639,11 @@
       await showRefreshFailure(error, options);
       throw error;
     }
+    // 缓存和卡片已更新，提示框故障只报告界面失败，不能把本次刷新改为失败
+    await showAlert(
+      i18n("store.familyLibrary.sharingCheck", "Steam Buff共享检查"),
+      i18n("store.familyLibrary.cachedCount", "已将 $count$ 个家庭库游戏记录到本地缓存。", { count: cache.stats.appCount }),
+    ).catch(reportFailure);
   }
 
   function removeEmptyBadgeHost(container) {

@@ -45,12 +45,11 @@
     }
 
     function recentTry() {
-        try {
-            const value = Number(sessionStorage.getItem(getAgeCookieAttemptKey()) || 0);
-            return value > 0 && Date.now() - value < AGE_TRY_TTL;
-        } catch (error) {
-            return false;
-        }
+        const stored = sessionStorage.getItem(getAgeCookieAttemptKey());
+        if (stored === null) return false;
+        const timestamp = Number(stored);
+        if (!Number.isSafeInteger(timestamp) || timestamp <= 0) throw new TypeError("年龄验证跳转标记无效");
+        return Date.now() - timestamp < AGE_TRY_TTL;
     }
 
     function getAgeCookieAttemptKey() {
@@ -58,27 +57,12 @@
         return `${AGE_TRY_KEY}${url.pathname}${url.search}`;
     }
 
-    function markAgeCookieAttempt() {
-        try {
-            sessionStorage.setItem(getAgeCookieAttemptKey(), String(Date.now()));
-        } catch (error) {
-        }
-    }
-
     function clearAgeCookieAttempt() {
-        try {
-            sessionStorage.removeItem(getAgeCookieAttemptKey());
-        } catch (error) {
-        }
+        sessionStorage.removeItem(getAgeCookieAttemptKey());
     }
 
-    function redirectAgeCheckPage(markAttempt = false) {
-        const redirectUrl = new URL(getAgeCheckRedirectUrl());
-        if (markAttempt) {
-            markAgeCookieAttempt();
-        }
-
-        const targetUrl = redirectUrl.toString();
+    function redirectAgeCheckPage() {
+        const targetUrl = getAgeCheckRedirectUrl();
         if (targetUrl !== location.href) {
             location.replace(targetUrl);
         }
@@ -175,14 +159,15 @@
     function skipAgeCheckPage() {
         if (!isAgeCheckPage()) return false;
 
+        // 标记读写成功后才能改 Cookie 或跳转，存储异常时保留原生表单供用户操作
+        const attempted = recentTry();
+        if (attempted) clearAgeCookieAttempt();
+        else sessionStorage.setItem(getAgeCookieAttemptKey(), String(Date.now()));
         setAdultContentCookies();
-
-        if (!recentTry()) {
-            redirectAgeCheckPage(true);
+        if (!attempted) {
+            redirectAgeCheckPage();
             return true;
         }
-
-        clearAgeCookieAttempt();
 
         let handled = false;
         let observer = null;
@@ -196,7 +181,6 @@
             if (handled) return;
             if (!submitAgeCheckForm()) return;
 
-            clearAgeCookieAttempt();
             stop();
             setTimeout(() => {
                 if (isAgeCheckPage()) {
@@ -289,9 +273,16 @@
         setTimeout(stop, 10000);
     }
 
-    if (skipAgeCheckPage()) return;
-
-    clearAgeCookieAttempt();
+    try {
+        if (skipAgeCheckPage()) return;
+        clearAgeCookieAttempt();
+    } catch (error) {
+        window.STStore.ageGateFailure = window.STErrorBoundary.capture(error, {
+            domain: "store", feature: "age-gate", event: "age-gate-start-failed",
+            phase: "start", message: "商店年龄验证自动处理已停止",
+        });
+        return;
+    }
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", observeContentWarning, { once: true });

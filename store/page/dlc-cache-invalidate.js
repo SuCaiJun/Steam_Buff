@@ -9,15 +9,14 @@
  * @Remind        : 二次开发请保留原版权信息，谢谢。
  */
 (function() {
+    const script = document.currentScript;
+    let detail;
     try {
-        window.GDynamicStore?.InvalidateCache?.();
-    } catch (error) {
-      void error;
-    }
-
-    try {
+        window.GDynamicStore.InvalidateCache();
         window.StoreItemCache?.ResetCache?.();
+        detail = { ok: true };
     } catch (error) {
-      void error;
+        detail = { ok: false, error: { name: error.name, message: error.message, stack: error.stack } };
     }
+    script.dispatchEvent(new CustomEvent(script.dataset.event, { detail }));
 })();

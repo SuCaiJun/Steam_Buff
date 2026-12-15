@@ -159,20 +159,15 @@
     }
 
     _loadCache() {
-      try {
-        const data = localStorage.getItem(this.storageKey);
-        if (data) {
-          const cache = JSON.parse(data);
-          if (cache && typeof cache === "object" && !Array.isArray(cache)) {
-            this.capacity = prepareCache(cache).capacity;
-            pruneCapacity(cache, this.maxEntries, this.maxStorageBytes, this.capacity);
-            return cache;
-          }
-        }
-      } catch (e) {
+      const data = localStorage.getItem(this.storageKey);
+      if (data === null) return {};
+      const cache = JSON.parse(data);
+      if (!cache || typeof cache !== "object" || Array.isArray(cache)) {
+        throw new TypeError("商店缓存格式无效：" + this.storageKey);
       }
-      this.capacity = emptyCapacity();
-      return {};
+      this.capacity = prepareCache(cache).capacity;
+      pruneCapacity(cache, this.maxEntries, this.maxStorageBytes, this.capacity);
+      return cache;
     }
 
     _canRun() {
@@ -317,15 +312,16 @@
     }
 
     clear() {
+      // 手动清理同步落盘后再更新内存，存储失败由本次操作反馈，不能继续刷新 DLC
+      localStorage.setItem(this.storageKey, "{}");
       this.cache = {};
       this.capacity = emptyCapacity();
       this.failedWrites = 0;
       this.quotaMaxAttempts = 0;
       this.retryAt = 0;
       this.writeBlocked = false;
-      this._saveCache();
-      // 手动清理仍立即持久化空缓存，DLC 刷新不能读回旧数据。
-      this._forceFlush("clear");
+      this.dirty = false;
+      this.writeFailed = false;
     }
 
     clearExpired(save = true) {
