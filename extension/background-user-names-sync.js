@@ -33,6 +33,8 @@
   const ALARM = "steam-buff-user-names";
   const COMMIT_TYPE = "USER_NAMES_COMMIT";
   const PERIOD_MIN = 2;
+  const IDLE_CHECK = "st.buff.names.idle";
+  const IDLE_MS = 10 * 60_000;
   const FETCH_TIMEOUT_MS = 20_000;
   const CENTER_TIMEOUT_MS = 8_000;
   const READ_RECOVERY_MAX = 3;
@@ -82,8 +84,8 @@
   }
 
   function ownerFrom(stored) {
-    const auth = stored[AUTH_KEY];
     const membership = stored[MEMBERSHIP_KEY];
+    const auth = root.STAuthSession.businessAuth(membership, stored[AUTH_KEY]);
     return {
       ownerId: store.signedInUserId(membership, auth),
       sessionKey: root.STAuthSession.authKey(auth),
@@ -177,8 +179,9 @@
   }
 
   function sinceRevision(local) {
-    const since = Number(local.revision) || 0;
-    const proved = Number(local.confirmedRevision) === since && since > 0;
+    const since = local.revision;
+    if (since === "0" && local.confirmedRevision === "0") return since;
+    const proved = String(local.confirmedRevision) === String(since) && since > 0;
     // 额度拦住、又还没有这次 revision 的确认集时，不带 sinceRevision，才能拿到全量有名记录
     return since > 0 && (proved || !store.quotaBlocked(local)) ? since : 0;
   }
@@ -283,6 +286,7 @@
     // 当前账号没变化就不写回，其他账号的槽留到真正写入时再整理
     const index = indexOf(loaded);
     const current = store.readUser(index, id);
+    current.userId = id;
     const next = mutate(current);
     const updates = {};
     if (!unchanged(current, next)) {
@@ -306,7 +310,8 @@
   }
 
   function commitOwner(ownerId, mutate, options) {
-    return enqueue(() => applyOwner(ownerId, mutate, options));
+    // 与切换时的待核对标记串行，避免快照的读改写覆盖另一侧刚提交的结果
+    return enqueue(() => root.STAuthClient.exclusive(() => applyOwner(ownerId, mutate, options)));
   }
 
   async function verifyCustomNames(owner, operationId) {
@@ -364,15 +369,20 @@
   }
 
   function transientReadFailure(error) {
-    return TRANSIENT_READ_CODES.has(Number(error?.code))
+    return TRANSIENT_READ_CODES.has(Number(error?.status ?? error?.code))
       || error?.name === "TimeoutError"
       || (error?.name === "TypeError" && (error.phase === "network" || error.phase === "response-read"));
   }
 
-  async function pauseSync(owner, stage, operationId, reason, { forbidden = false, retry = false, recoverRead = false } = {}) {
+  async function pauseSync(owner, stage, operationId, reason, { forbidden = false, retry = false, recoverRead = false, rejectedId, requestId, limited } = {}) {
     const hold = recoverRead ? "read-pending" : stage;
     let newHold = false;
     const result = await commitOwner(owner.ownerId, (snapshot) => {
+      // 确认被权益或 API 额度拒绝的新提交没有服务端任务，只移除该编号，保留原内容和其他待办
+      if (rejectedId && snapshot.submission) {
+        const keep = snapshot.submission.filter(job => job.request.operation_id !== rejectedId);
+        snapshot = { ...snapshot, submission: keep.length ? keep : undefined };
+      }
       if (snapshot.syncHold && (snapshot.syncHold !== "read-pending" || hold === "read-pending")) return snapshot;
       newHold = true;
       return { ...snapshot, syncHold: hold, readRecoveryAttempts: undefined };
@@ -380,15 +390,17 @@
     if (!result.ok) return result;
     if (newHold || (forbidden && retry)) {
       log.warn("user-names-sync-paused", recoverRead ? "独立名称待读回云端结果" : "独立名称云同步已暂停", {
-        operationId,
+        operationId, requestId,
         ownerId: owner.ownerId,
         stage,
         reason,
-        status: forbidden ? 403 : undefined,
+        status: forbidden ? 403 : limited?.status,
       });
     }
-    if (forbidden && (newHold || retry)) await recheckCustomNames(owner, operationId);
-    return { ok: false, reason: "sync-paused", code: forbidden ? 403 : undefined, kept: true };
+    // V2 由业务请求层合并复核，旧接口仍走原来的账号中心
+    if (forbidden && owner.auth.version !== "V2" && (newHold || retry)) await recheckCustomNames(owner, operationId);
+    return { ok: false, reason: "sync-paused", code: forbidden ? 403 : limited?.code,
+      quotaMessage: limited?.message, kept: true, requestId };
   }
 
   function syncMode(stored) {
@@ -405,14 +417,57 @@
       && Array.isArray(item.aliases) && item.aliases.every(alias => typeof alias === "string");
   }
 
-  async function editCloudItem(owner, item, operationId) {
+  async function editCloudItem(owner, edit, operationId) {
+    const { item, remove, independent } = edit;
     const { ownerId, sessionKey } = owner;
     const options = { sessionKey, requireCustomNames: true };
     const current = await commitOwner(ownerId, snapshot => snapshot, options);
     if (!current.ok) return current;
     const previous = current.snapshot.pending[String(item.appid)];
     const previousPending = previous ? store.payloadFingerprint(previous) : null;
-    // 设置中心的显式保存复用同一写入队列。它直接写云端，库名方案仍决定平时是否自动上传
+    // 独立名称的离线编辑沿用本地待办。已存在的离线输入须保留原基线，不能借普通保存跳过冲突
+    if (owner.auth.version === "V2") {
+      if (independent && !edit.resolve && (edit.offline || current.snapshot.syncHold || previous)) {
+        return commitOwner(ownerId, snapshot => store.applyLocal(snapshot, item), options);
+      }
+      if (edit.resolve) {
+        if (current.snapshot.syncErrors[item.appid]?.conflict !== true || previousPending !== edit.fingerprint)
+          throw Object.assign(new Error("待核对的名称已变化，请刷新"), { code: "stale-read" });
+        // 只在用户核对离线冲突时确认两侧仍是预览内容，普通保存无需事前读
+        const info = await root.STBuff.invoke(owner.auth, "aliases/query", { body: { appid: item.appid }, operationId });
+        if (store.payloadFingerprint(info.data) !== edit.remote) throw Object.assign(new Error("云端名称已变化，请重新核对"), { code: "stale-read" });
+        if (edit.resolve === "cloud") {
+          return commitOwner(ownerId, snapshot => store.confirmCloudItem(snapshot, info.data, null, previousPending), options);
+        }
+      }
+      let receipt;
+      try {
+        receipt = await root.STBuff.invoke(owner.auth, remove ? "names/delete" : "names/save", { body: item, operationId });
+      } catch (error) {
+        // 仅已受理的待入库条目转交原任务核对。其他失败保持编辑器草稿，不以批量接口重放
+        if (!independent || error.code !== "waiting_catalog") throw error;
+        return commitOwner(ownerId, snapshot => {
+          const pending = snapshot.pending[item.appid];
+          const same = (pending ? store.payloadFingerprint(pending) : null) === previousPending;
+          const next = same ? store.applyLocal(snapshot, item) : { ...snapshot };
+          // 原任务只关联发送过的值，不能把传输中产生的批量草稿登记成旧任务的内容
+          const entry = { request: { operation_id: error.operationId }, batch: [item], catalog: true };
+          next.submission = [...(snapshot.submission ?? []), entry];
+          return store.blockPendingBatch(next, [{ payload: item, waitingCatalog: true, message: error.message }]);
+        }, options);
+      }
+      const record = remove ? item : receipt.data;
+      const saved = await commitOwner(ownerId, snapshot => {
+        const next = store.confirmCloudItem(snapshot, record, null, edit.resolve ? previousPending : null);
+        // 设置中心只显示云端记录，不代表用户放弃了这款游戏的本地草稿
+        if (!independent && previous && next.pending[item.appid]) {
+          return store.blockPendingBatch(next, [{ payload: previous, conflict: true, message: "云端名称已变化" }]);
+        }
+        return next;
+      }, options);
+      if (independent || saved.reason === "owner-changed") return saved;
+      return { ok: true, cloudEdited: true, localSynced: saved.ok };
+    }
     const body = await requestFor(owner, "POST", CFG.steamBuff("/user/names"), item, operationId, { retry: true, cloudEdit: true });
     const { record, revision } = body ?? {};
     if (body?.code !== 200 || !validCloudItem(record) || record.appid !== item.appid || typeof record.steam_name !== "string"
@@ -439,11 +494,27 @@
         return { ok: false, reason: "owner-changed" };
       }
       const { appid, custom_name, mnemonic, pinyin, mnemonic_locked, pinyin_locked, aliases } = item;
-      return run("settings", owner, operationId, { appid, custom_name, mnemonic, pinyin, mnemonic_locked, pinyin_locked, aliases });
+      const remove = owner.auth.version === "V2" && request.op.remove === true;
+      if (remove && (custom_name || mnemonic || pinyin || aliases.length || mnemonic_locked || pinyin_locked)) {
+        throw Object.assign(new TypeError("清空名称不能提交其他内容"), { code: "invalid" });
+      }
+      return run("settings", owner, operationId, { item: { appid, custom_name, mnemonic, pinyin, mnemonic_locked, pinyin_locked, aliases }, remove });
     }
     if (kind === "merge") {
       // 旧内容脚本没有随云端响应附带会话标识。只回读当前账号的本地快照。
       return commitOwner(request.ownerId, (snapshot) => snapshot);
+    }
+    if (kind === "resolve" || kind === "apply" && String(request.ownerId).startsWith("V2:")) {
+      const stored = await readStorage([MODE_KEY, MEMBERSHIP_KEY, AUTH_KEY]);
+      const owner = ownerFrom(stored);
+      if (!store.sameUser(owner.ownerId, request.ownerId) || owner.auth.version !== "V2" ||
+          request.session !== await root.STAuthSession.fingerprint(owner.auth) ||
+          syncMode(stored) !== CFG.libraryNameMode.values.INDEPENDENT) return { ok: false, reason: "owner-changed" };
+      const { item, offline, choice, fingerprint, remote } = request.op;
+      if (!validCloudItem(item) || kind === "resolve" && (!["cloud", "local"].includes(choice) || store.payloadFingerprint(item) !== fingerprint))
+        throw Object.assign(new TypeError("名称编辑无效"), { code: "invalid" });
+      return run("editor", owner, operationId, { item, independent: true, offline: offline === true,
+        resolve: kind === "resolve" ? choice : undefined, fingerprint, remote });
     }
     if (kind !== "pull" && kind !== "retry") {
       const mutate = mutationFor(request?.op);
@@ -495,25 +566,31 @@
         sendResponse({
           success: false,
           reason,
-          error: reason === "entitlement-denied" ? "当前权益不包含自定义名称" : operation === "retry" || operation === "pull" ? "名称云同步未完成" : "名称本地保存失败",
+          error: result?.quotaMessage ?? (reason === "entitlement-denied" ? "当前权益不包含自定义名称" :
+            operation === "retry" || operation === "pull" ? "名称云同步未完成" : "名称本地保存失败"),
           code: result?.code || reason,
+          requestId: result?.requestId,
         });
         return;
       }
-      sendResponse({ success: true, snapshot: result.snapshot });
+      // 任务请求与操作编号只在后台存储，页面读取、保存和手动重试均只返回展示用快照
+      const snapshot = { ...result.snapshot };
+      delete snapshot.submission;
+      sendResponse({ success: true, snapshot });
     }).catch((error) => {
       const invalid = error?.code === "invalid";
       log[invalid ? "warn" : "error"](
         invalid ? "user-names-commit-rejected" : "user-names-commit-failed",
         invalid ? "独立名称变更无法识别" : "独立名称操作失败", {
         operationId,
-        requestId,
+        requestId: error?.requestId ?? requestId,
         error,
       });
       sendResponse({
         success: false,
         error: error?.message || "名称保存失败",
         code: error?.code || "commit-failed",
+        status: error?.status, requestId: error?.requestId,
       });
     });
   }
@@ -668,24 +745,52 @@
     }
   }
 
-  async function takeCloud(owner, local, operationId, reason, { retry = false, touchAuth = false, postAccepted = false, recoverRead = false } = {}) {
+  async function takeCloud(owner, local, operationId, reason, { retry = false, touchAuth = false, postAccepted = false, recoverRead = false, confirmIds } = {}) {
     const { ownerId, sessionKey } = owner;
     try {
-      const since = sinceRevision(local);
-      const url = CFG.steamBuff("/user/names") + (since ? `?sinceRevision=${encodeURIComponent(String(since))}` : "");
-      const body = await requestFor(owner, "GET", url, undefined, operationId, { retry, touchAuth, recoverRead });
-      const sameRevision = body?.unchanged === true;
-      if (!Number.isSafeInteger(body?.revision) || body.revision < 0
-        || !Number.isSafeInteger(body.quota) || body.quota < -1
-        || (sameRevision ? !since || body.revision !== since : !Array.isArray(body.data))) {
+      const device = owner.auth.version === "V2";
+      const since = device ? (local.synced ? String(local.revision) : undefined) : sinceRevision(local);
+      let body;
+      if (device) {
+        const api = root.STBuff;
+        const input = { locale: api.locale, page_size: 500, since };
+        body = await root.STBuffRequests.snapshot(owner.auth, since,
+          () => api.query(owner.auth, "names/sync", input, () => assertOwner(owner)), postAccepted || recoverRead);
+        await assertOwner(owner);
+      } else {
+        const url = CFG.steamBuff("/user/names") + (since ? `?sinceRevision=${encodeURIComponent(String(since))}` : "");
+        body = await requestFor(owner, "GET", url, undefined, operationId, { retry, touchAuth, recoverRead });
+      }
+      const sameRevision = device ? body.mode === "unchanged" : body?.unchanged === true;
+      if (owner.auth.version === "V2" ? !root.STBuff.validRevision(body?.revision) : !Number.isSafeInteger(body?.revision) || body.revision < 0) {
+        throw new TypeError("名称版本无效");
+      }
+      if (!Number.isSafeInteger(body.quota) || body.quota < -1
+        || (sameRevision ? !since || String(body.revision) !== String(since) : !Array.isArray(body.data))) {
         throw new TypeError("名称云端快照响应无效");
       }
       const cloud = sameRevision ? null : store.compactCloud(body);
+      // 同值提交不推进同步版本。仅核对本轮增量没有覆盖的同值条目，并沿用读回的失败出口
+      let checked;
+      if (device && confirmIds?.size && body.mode !== "full") {
+        const covered = new Set([...body.deleted_appids, ...body.data.map(row => row.appid)]);
+        const appids = [...confirmIds].filter(id => !covered.has(id));
+        if (appids.length) {
+          checked = await root.STBuff.query(owner.auth, "names/query",
+            { locale: root.STBuff.locale, appids, page_size: 500 }, () => assertOwner(owner));
+        }
+      }
       const committed = await commitOwner(ownerId, (snapshot) => {
         if (!retry && (recoverRead ? snapshot.syncHold !== "read-pending" : snapshot.syncHold)) return snapshot;
         let next = snapshot;
-        if (cloud) next = store.mergeCloud(snapshot, cloud);
-        else if (snapshot.revision === body.revision) next = store.withQuota(snapshot, body.quota);
+        if (device && (BigInt(snapshot.revision) > BigInt(body.revision) || since !== undefined && BigInt(snapshot.revision) < BigInt(since)))
+          throw Object.assign(new Error("名称同步位置已变化"), { code: "stale-read" });
+        if (cloud) next = store.mergeCloud(snapshot, cloud, body.mode === "incremental" ? body.deleted_appids : null);
+        else if (String(snapshot.revision) === String(body.revision)) next = store.withQuota(snapshot, body.quota);
+        if (checked) {
+          const verified = store.compactCloud({ data: checked.data, revision: next.revision, quota: next.quota, updatedAt: next.updatedAt });
+          next = store.mergeCloud(next, verified, checked.missing_appids);
+        }
         return retry || recoverRead ? { ...next, syncHold: "", readRecoveryAttempts: undefined } : next;
       }, { sessionKey, requireCustomNames: true });
       if (committed.reason === "owner-changed") {
@@ -703,29 +808,187 @@
       if (recoverRead && committed.snapshot.syncHold) {
         return { done: true, result: { ok: false, reason: "sync-paused", kept: true } };
       }
+      if (device) {
+        await chrome.storage.session.set({ [IDLE_CHECK]: { ownerId, epoch: owner.auth.epoch, until: Date.now() + IDLE_MS } });
+      }
       return { done: false, local: committed.snapshot };
     } catch (error) {
       if (error?.code === "owner-changed") {
         await logOwnerChanged(ownerId, operationId, reason);
         return { done: true, result: { ok: false, reason: "owner-changed", kept: true } };
       }
-      if (Number(error?.code) === 403) {
-        return { done: true, result: await pauseSync(owner, "read", operationId, reason, { forbidden: true, retry }) };
+      if (error?.code === "stale-read" || error?.code === "snapshot_changed") {
+        return { done: true, result: { ok: false, reason: "stale-read", kept: true, requestId: error.requestId } };
+      }
+      if (owner.auth.version === "V2" && root.STBuff.apiLimited(error)) {
+        const result = postAccepted || recoverRead
+          ? await pauseSync(owner, "read", operationId, reason, { limited: error, requestId: error.requestId })
+          : { ok: false, reason: "pull-failed", kept: true, code: error.code, quotaMessage: error.message, requestId: error.requestId };
+        return { done: true, result };
+      }
+      if (Number(error?.status ?? error?.code) === 403) {
+        return { done: true, result: await pauseSync(owner, "read", operationId, reason, { forbidden: true, retry, requestId: error.requestId }) };
       }
       if (error?.code === "sync-paused") {
         return { done: true, result: { ok: false, reason: "sync-paused", kept: true } };
       }
       log.warn("user-names-snapshot-failed", "独立名称云端快照读取失败", {
-        operationId,
+        operationId, requestId: error?.requestId,
         error,
         reason,
       });
       if (postAccepted || recoverRead) {
         const canRecover = transientReadFailure(error) && (!recoverRead || local.readRecoveryAttempts < READ_RECOVERY_MAX);
-        return { done: true, result: await pauseSync(owner, "read", operationId, reason, { recoverRead: canRecover }) };
+        return { done: true, result: await pauseSync(owner, "read", operationId, reason, { recoverRead: canRecover, requestId: error?.requestId }) };
       }
-      return { done: true, result: { ok: false, reason: "pull-failed", kept: true } };
+      return { done: true, result: { ok: false, reason: "pull-failed", kept: true, requestId: error?.requestId } };
     }
+  }
+
+  // 请求发出前保存原批次和编号。后台重启后先查任务，绝不因为缺少响应重新上传
+  async function deviceSync(owner, local, operationId, reason, retry) {
+    const api = root.STBuff;
+    const bound = owner.auth;
+    const commit = mutate => commitOwner(owner.ownerId, mutate, { sessionKey: owner.sessionKey, requireCustomNames: true });
+    const list = local.submission ?? [];
+    // 已保存、只待索引的提交随原同步节奏核对，不占用下一批上传位置
+    const watching = entry => entry.catalog || entry.indexing;
+    let job = list.find(item => !watching(item));
+    const batch = store.pendingBatch(local);
+    if (!job && !batch.length && !list.length && !retry && !store.quotaBlocked(local)) {
+      const idle = (await chrome.storage.session.get(IDLE_CHECK))[IDLE_CHECK];
+      if (idle && idle.ownerId === owner.ownerId && idle.epoch === bound.epoch && Date.now() < idle.until)
+        return { skipped: true, reason: "empty" };
+    }
+    if (retry && local.syncHold === "read") {
+      const cloud = await takeCloud(owner, local, operationId, reason, { retry });
+      return cloud.done ? cloud.result : { ok: true, snapshot: cloud.local };
+    }
+    let fresh = false;
+    if (!job && batch.length) {
+      // 不同离线起点分批发送。只限制单次请求体，余下的待办保留在原队列
+      const items = [];
+      const encoder = new TextEncoder();
+      const request = { operation_id: crypto.randomUUID(), locale: api.locale, revision: batch[0].baseRevision, items };
+      let bytes = encoder.encode(JSON.stringify(request)).length;
+      for (const item of batch) {
+        if (item.baseRevision !== request.revision) break;
+        const patch = api.namePatch(item);
+        bytes += encoder.encode(JSON.stringify(patch)).length + (items.length ? 1 : 0);
+        if (bytes > 2 * 1024 * 1024) break;
+        items.push(patch);
+      }
+      if (!items.length) throw new Error("单项超过请求容量，请在名称编辑器核对");
+      job = { request, batch: batch.slice(0, items.length) };
+      fresh = true;
+    }
+    const jobs = fresh ? [...list, job] : list;
+    const replies = [];
+    let receipts;
+    let needsSnapshot = retry || !jobs.length;
+    const confirmIds = new Set();
+    for (const entry of jobs) {
+      const id = entry.request.operation_id;
+      const submit = fresh && job.request.operation_id === id;
+      let result, savedBatch, accepted = false;
+      if (submit) {
+        savedBatch = await commit(snapshot => ({ ...snapshot, submission: jobs }));
+        if (!savedBatch.ok) return savedBatch;
+      }
+      try {
+        if (submit) {
+          const ack = await api.call(bound, "submissions/submit", entry.request, operationId);
+          api.ensure(ack.operation_id === id && ack.total === entry.batch.length && typeof ack.status === "string", "submissions/submit", ack);
+          // 受理回执不证明单项已落库。排队任务留到下轮查，已执行的任务读取逐项结果
+          accepted = true;
+          if (ack.status === "pending") {
+            replies.push({ entry, result: { status: "pending", items: [] } });
+            continue;
+          }
+          result = await api.call(bound, "submissions/status", { operation_id: id }, operationId);
+        } else {
+          if (!receipts) {
+            receipts = await api.statuses(bound, list.map(item => item.request.operation_id), operationId);
+          }
+          result = receipts.get(id);
+          if (result === null) throw Object.assign(new Error("原提交编号未登记，请核对后编辑"), { status: 404 });
+        }
+      } catch (error) {
+        if (error.code === "owner-changed") return { ok: false, reason: "owner-changed" };
+        if (error.code === "stale-read") return { ok: false, reason: "stale-read", kept: true };
+        const rejectedId = submit && !accepted ? id : undefined;
+        if (api.apiLimited(error)) return pauseSync(owner, "upload", operationId, reason, {
+          limited: error, requestId: error.requestId, rejectedId,
+        });
+        if (error.status === 403) return pauseSync(owner, "upload", operationId, reason, {
+          forbidden: true, retry, requestId: error.requestId, rejectedId,
+        });
+        if ((!submit && receipts?.get(id) === null) || (rejectedId && (error.status === 422 || error.status === 0 && error.requestId))) {
+          // 已拒绝或未登记的任务由用户重新核对，禁止换一个编号自动重放
+          const blocked = await commit(snapshot => {
+            const next = store.blockPending(snapshot, entry.batch, "未确认提交，请重新核对名称版本后编辑");
+            next.submission = snapshot.submission.filter(item => item.request.operation_id !== id);
+            return { ...next, syncHold: "read" };
+          });
+          if (!blocked.ok) return blocked;
+          throw error;
+        }
+        log.warn("user-names-status-failed", "名称任务结果待核对，已保留操作编号", { operationId, requestId: error.requestId, error });
+        return pauseSync(owner, "upload", operationId, reason, { requestId: error.requestId });
+      }
+      api.ensure(result.operation_id === id && result.total === entry.batch.length && Array.isArray(result.items)
+        && result.items.length === entry.batch.length && result.items.every((item, index) =>
+          item.item_index === index && item.appid === entry.batch[index].appid), "submissions/status", result);
+      replies.push({ entry, result });
+      if (!watching(entry) && result.status !== "pending") {
+        needsSnapshot = true;
+        for (const item of result.items) {
+          if (item.status === "unchanged") confirmIds.add(item.appid);
+        }
+      }
+      if (replies.length === list.length && list.some(watching)) {
+        // 待入库条目继续由原任务处理，确认只读取上个完整版本之后的差异
+        const cloud = await takeCloud(owner, local, operationId, reason, { retry, postAccepted: true, confirmIds });
+        if (cloud.done) return cloud.result;
+        needsSnapshot = false;
+        confirmIds.clear();
+        // 版本变化时不能发送按旧版本准备的新批次
+        if (String(cloud.local.revision) !== String(local.revision)) break;
+      }
+    }
+    if (needsSnapshot) {
+      const cloud = await takeCloud(owner, local, operationId, reason, { retry, postAccepted: jobs.length > 0, confirmIds });
+      if (cloud.done) return cloud.result;
+      if (!jobs.length) return { ok: true, snapshot: cloud.local };
+    }
+    // 仅按本次上传的指纹登记失败。并行编辑过的新值仍是独立待办
+    return commit(snapshot => {
+      const retained = [];
+      const failures = [];
+      for (const { entry, result } of replies) {
+        let catalog = false;
+        for (const item of result.items) {
+          const payload = entry.batch[item.item_index];
+          if (item.status === "waiting_catalog") {
+            catalog = true;
+            failures.push({ payload, waitingCatalog: true, message: item.error_code === "catalog_unavailable"
+              ? "暂未获取到游戏资料，等待入库" : "等待游戏资料入库" });
+          } else if (["rejected", "conflict", "failed"].includes(item.status)) {
+            failures.push({ payload, conflict: item.status === "conflict", message: item.error_code === "quota_exhausted"
+              ? "自定义名称额度已用完" : "名称未保存，请核对云端记录后编辑" });
+          } else if (["saved", "unchanged", "superseded"].includes(item.status)) {
+            // 同步读回成功会自动移除匹配项，读回值又发生变化时须由本人核对
+            if (snapshot.pending[payload.appid]) failures.push({ payload, conflict: true, message: "云端内容已变化，请核对后编辑" });
+          } else if (item.status !== "pending") {
+            throw new Error("名称任务返回了未知状态");
+          }
+        }
+        const indexing = result.status === "indexing";
+        if (result.status === "pending" || catalog || indexing) retained.push({ ...entry, catalog, indexing });
+      }
+      const next = failures.length ? store.blockPendingBatch(snapshot, failures) : snapshot;
+      return { ...next, ...(retry && { syncHold: "" }), submission: retained.length ? retained : undefined };
+    });
   }
 
   async function runOnce(reason, retryOwner, operationId) {
@@ -789,6 +1052,7 @@
     if (retry && !local.syncHold) {
       return { ok: true, snapshot: local };
     }
+    if (owner.auth.version === "V2") return deviceSync(owner, local, operationId, reason, retry);
     let batch = local.syncHold && local.syncHold !== "upload" ? [] : store.pendingBatch(local);
     const recover = !batch.length && store.quotaBlocked(local);
     if (!retry && !batch.length && !recover) {

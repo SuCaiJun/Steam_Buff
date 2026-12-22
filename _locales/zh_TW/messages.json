@@ -7804,6 +7804,18 @@
   "steam_independentName_waitingCloud": {
     "message": "等待雲端處理"
   },
+  "steam_independentName_compare": {
+    "message": "核對名稱"
+  },
+  "steam_independentName_later": {
+    "message": "稍後處理"
+  },
+  "steam_independentName_useCloud": {
+    "message": "放棄本機修改，使用雲端"
+  },
+  "steam_independentName_useLocal": {
+    "message": "用本機修改覆蓋雲端"
+  },
   "steam_independentName_syncBlocked": {
     "message": "雲端拒絕：$message$",
     "placeholders": {
@@ -17905,6 +17917,74 @@
   "buff_manage": {
     "message": "管理追蹤"
   },
+  "buff_community": {
+    "message": "社群名稱"
+  },
+  "buff_alias": {
+    "message": "社群別名"
+  },
+  "buff_catalog": {
+    "message": "上次送出正在等候遊戲資料入庫"
+  },
+  "buff_confirmed": {
+    "message": "上次送出已確認，已讀取雲端名稱"
+  },
+  "buff_unconfirmed": {
+    "message": "上次送出尚未確認儲存，請核對雲端名稱"
+  },
+  "buff_kind": {
+    "message": "候選類型"
+  },
+  "buff_candidate": {
+    "message": "公開候選名稱"
+  },
+  "buff_mine": {
+    "message": "使用我的名稱"
+  },
+  "buff_contribute": {
+    "message": "公開送出"
+  },
+  "buff_empty": {
+    "message": "暫無候選"
+  },
+  "buff_withdraw": {
+    "message": "撤回支持"
+  },
+  "buff_vote": {
+    "message": "支持"
+  },
+  "buff_votes": {
+    "message": "$count$ 人支持",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_qualified": {
+    "message": " · 已達標"
+  },
+  "buff_adopt": {
+    "message": "用作我的名稱"
+  },
+  "buff_processing": {
+    "message": "正在處理…"
+  },
+  "buff_alreadySupported": {
+    "message": "你已支持此候選項目"
+  },
+  "buff_noVote": {
+    "message": "已公開送出，尚未投票"
+  },
+  "buff_notUpdated": {
+    "message": "已送出，清單未更新 · "
+  },
+  "buff_refresh": {
+    "message": "重新整理清單"
+  },
+  "buff_unchanged": {
+    "message": "沒有需要送出的修改"
+  },
   "buff_switched": {
     "message": "帳號或介面已切換"
   },
@@ -17922,6 +18002,15 @@
   },
   "buff_quotaChanged": {
     "message": "名稱額度已變更，請重新同步"
+  },
+  "buff_cloud": {
+    "message": "雲端內容"
+  },
+  "buff_nameConflict": {
+    "message": "雲端名稱已變更"
+  },
+  "buff_proposed": {
+    "message": "將送出的修改"
   },
   "buff_badUrl": {
     "message": "服務網址不屬於素材君"

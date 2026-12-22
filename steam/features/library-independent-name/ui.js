@@ -20,6 +20,7 @@
   const MENU_POSITION = "div._2yAm5LY_eu-Vg_52l0HFlM, div.vBujnFG7jC4-";
   const MENU_ENTRY_ATTR = "data-steam-buff-independent-name-entry";
   const REQ_ATTR = "data-steam-buff-user-names-request";
+  const EDIT_ATTR = "data-steam-buff-user-names-edit";
   const RES_ATTR = "data-steam-buff-user-names-response";
   const PROGRESS_ATTR = "data-steam-buff-user-names-reference-progress";
   const SYNC_HOLD_ATTR = "data-steam-buff-user-names-sync-hold";
@@ -554,6 +555,12 @@
       return cloudOf(appid);
     }
 
+    // 记录用户开始编辑时看到的版本。其他窗口后来推进账号同步进度时不能替换它
+    function draftBase(appid) {
+      if (!state.snapshot.userId?.startsWith("V2:")) return {};
+      return { baseRevision: state.drafts.get(appid)?.baseRevision ?? String(state.snapshot.revision) };
+    }
+
     function ensureEdited(appid) {
       const current = state.drafts.get(appid);
       if (current?.edited) {
@@ -566,8 +573,10 @@
         edited: true,
         conflict: false,
         base: cloud,
+        ...draftBase(appid),
       };
       state.drafts.set(appid, draft);
+      reportEdits();
       syncSelectedDraft(appid);
       return draft;
     }
@@ -588,6 +597,15 @@
     function syncSelectedDrafts() {
       state.selectedDrafts.clear();
       for (const appid of state.selected) syncSelectedDraft(appid);
+    }
+
+    // 只在独立名称草稿从无到有或全部清除时通知隔离上下文，不传递编辑内容
+    let editing = false;
+    function reportEdits() {
+      const next = state.drafts.size > 0;
+      if (!draftOwner || editing === next) return;
+      editing = next;
+      document.documentElement.setAttribute(EDIT_ATTR, JSON.stringify({ owner: draftOwner, editing }));
     }
 
     function parkDrafts() {
@@ -612,11 +630,13 @@
           state.selected = edits?.selected || new Set();
           state.importSelection.clear();
           draftOwner = owner;
+          editing = state.drafts.size > 0;
         }
         state.snapshot = snapshot;
         if (snapshot.meta && typeof snapshot.meta === "object") state.meta = snapshot.meta;
       }
       state.drafts = adoptDrafts(state.drafts, cloudOf);
+      reportEdits();
       state.dirtyRows = new Set([...state.drafts.keys(), ...state.nativeDirty]);
       syncSelectedDrafts();
       refreshSyncHold();
@@ -801,10 +821,10 @@
     function singleSyncStatus(game) {
       if (!game.owner || game.owner !== state.snapshot.userId) return { kind: "", text: "" };
       const live = game.syncStatus;
-      if (live && live.revision >= (state.snapshot.revision || 0)) {
+      if (live && BigInt(live.revision) >= BigInt(state.snapshot.revision ?? 0)) {
         // 清除名称时云端不会回传该行，待上传被清掉同样算确认
         const saved = live.saved || (!live.pending && !!state.snapshot.pending?.[game.appid]);
-        return nameSyncStatus(live.pending, live.rejection, saved);
+        return nameSyncStatus(live.pending, live.rejection, saved, live.waitingCatalog, live.conflict);
       }
       return syncStatus(game.appid);
     }
@@ -814,16 +834,19 @@
       const change = event.detail;
       if (!game || !change || change.appid !== game.appid || change.access !== game.access
         || game.access !== document.documentElement.getAttribute(ACCESS_ATTR)
-        || !Number.isSafeInteger(change.revision)) return;
+        || !(Number.isSafeInteger(change.revision) && change.revision >= 0
+            || typeof change.revision === "string" && /^(0|[1-9]\d*)$/.test(change.revision))) return;
       // 新窗口在身份回执前还持有上个账号的快照，两个账号的版本号不能比较
       const revision = game.owner && game.owner === state.snapshot.userId ? state.snapshot.revision || 0 : 0;
-      if (change.revision < Math.max(revision, game.syncStatus?.revision || 0)) return;
+      if (BigInt(change.revision) < BigInt(revision) || BigInt(change.revision) < BigInt(game.syncStatus?.revision ?? 0)) return;
 
       const pending = change.pending === true;
       game.syncStatus = {
         revision: change.revision,
         pending,
         rejection: typeof change.rejection === "string" ? change.rejection : "",
+        waitingCatalog: change.waitingCatalog === true,
+        conflict: change.conflict === true,
         saved: !pending && (change.saved === true || game.syncStatus?.saved || game.syncStatus?.pending),
       };
       if (state.singleMessage) return;
@@ -833,6 +856,7 @@
       const status = singleSyncStatus(game);
       message.classList.toggle("st-lin-sync-error", status.kind === "rejected");
       if (message.textContent !== status.text) message.textContent = status.text;
+      event.currentTarget.querySelector("[data-lin-compare]").hidden = !status.conflict;
     }
 
     function singleModalHtml() {
@@ -879,6 +903,8 @@
             </div>
           </div>
           <p class="st-lin-msg ${status.kind === "rejected" ? "st-lin-sync-error" : ""}" data-lin-single-msg role="status">${esc(message)}</p>
+          <button class="st-lin-btn" type="button" data-lin-compare="${appid}" ${status.conflict ? "" : "hidden"}>${esc(i18n("steam.independentName.compare", "核对名称"))}</button>
+          <div data-lin-comparison hidden></div>
           <footer class="st-lin-single-footer">
             <div class="st-lin-single-actions">
               <button class="st-lin-btn" type="button" data-lin-open-batch>${esc(i18n("steam.independentName.batch", "批量设置"))}</button>
@@ -1255,7 +1281,7 @@
 
     function aliasSummaryHtml(aliases) {
       const summary = aliases.length ? aliases.join("、") : i18n("steam.independentName.aliasAdd", "添加别名");
-      return `<span class="st-lin-alias-text">${esc(summary)}</span><span class="st-lin-alias-count">${aliases.length}/${ALIAS_MAX}</span>`;
+      return `<span class="st-lin-alias-text">${esc(summary)}</span><span class="st-lin-alias-count">${aliases.length > ALIAS_MAX ? aliases.length : aliases.length + '/' + ALIAS_MAX}</span>`;
     }
 
     function readingBase(appid) {
@@ -1771,7 +1797,7 @@
       if (prepared.some(({row, base}) => !unchanged(row.appid, base))) throw new Error(bulkText("updated"));
       for (const {row, base} of prepared) {
         const current = draftOf(row.appid);
-        state.drafts.set(row.appid, { ...current, aliases: current.aliases.slice(), edited: true, base: current.base || base.saved, ...row.patch });
+        state.drafts.set(row.appid, { ...current, aliases: current.aliases.slice(), edited: true, base: current.base || base.saved, ...row.patch, ...draftBase(row.appid) });
       }
       syncSelectedDrafts();
       resultNotice(bulkText("applied", { n: bulk.changed }), false);
@@ -2074,10 +2100,13 @@
     // 只读快照模块留下的 syncErrors。指纹对不上的旧错误已在 normalize 丢掉
     function syncStatus(appid) {
       const key = String(appid);
-      return nameSyncStatus(!!state.snapshot.pending?.[key], state.snapshot.syncErrors?.[key]?.message, !!state.snapshot.items?.[key]);
+      const result = state.snapshot.syncErrors?.[key];
+      return nameSyncStatus(!!state.snapshot.pending?.[key], result?.message, !!state.snapshot.items?.[key], result?.waitingCatalog, result?.conflict);
     }
 
-    function nameSyncStatus(pending, rejection, saved) {
+    function nameSyncStatus(pending, rejection, saved, waitingCatalog, conflict) {
+      if (pending && conflict) return { kind: "rejected", conflict: true, text: i18n("buff_nameConflict", "云端名称已变化") };
+      if (pending && waitingCatalog) return { kind: "waiting", text: rejection };
       if (pending && rejection) {
         return {
           kind: "rejected",
@@ -2105,7 +2134,8 @@
       return `<div class="st-lin-slot">${html}</div>`;
     }
 
-    function statusLine(status) {
+    function statusLine(status, appid) {
+      if (status.conflict) return `<button type="button" class="st-lin-btn" data-lin-compare="${appid}">${esc(i18n("steam.independentName.compare", "核对名称"))}</button>`;
       if (!status?.text) {
         return "";
       }
@@ -2130,7 +2160,7 @@
         const cells = {
           appid: slot(String(row.appid)),
           official: slot(`<span class="st-lin-clip" title="${official}">${official}</span>`),
-          custom: slot(`<input class="st-lin-name" type="text" maxlength="200" value="${esc(draft.custom_name)}" title="${esc(conflict)}">${conflict ? `<div class="st-lin-sync-error" title="${esc(conflict)}">${esc(conflict)}</div>` : statusLine(status)}`),
+          custom: slot(`<input class="st-lin-name" type="text" maxlength="200" value="${esc(draft.custom_name)}" title="${esc(conflict)}">${conflict ? `<div class="st-lin-sync-error" title="${esc(conflict)}">${esc(conflict)}</div>` : statusLine(status, row.appid)}`),
           alias: slot(aliasHtml(row.appid, draft.aliases)),
           mnemonic: slot(`<input class="st-lin-mnemonic" type="text" maxlength="200" value="${esc(draft.mnemonic)}">`),
           pinyin: slot(`<input class="st-lin-pinyin" type="text" maxlength="200" value="${esc(draft.pinyin)}"><div class="st-lin-batch-readings" data-lin-batch-readings>${readingsHtml(batchReading(row.appid))}</div>`),
@@ -2272,6 +2302,7 @@
             <p class="st-lin-msg st-lin-filter-stats" data-lin-stats></p>
             ${window.SteamBuff.nameBatch.toolbarHtml({esc,i18n,saveAttr:"data-lin-save-all",saveDisabled:true,selectedAttr:"data-lin-selected-count",actionsAttr:"data-lin-actions-toggle",menuId:"st-lin-actions-menu",menuAttr:"data-lin-actions-menu",menuHtml:actionsMenuHtml(),searchAttr:"data-lin-search",searchValue:state.search,searchLabel:i18n("steam.independentName.search","搜索名称 / AppID / 别名"),fileAttr:"data-lin-file"})}
             <p class="st-lin-msg" data-lin-msg role="status" hidden></p>
+            <div data-lin-comparison hidden></div>
             <div data-lin-sync-hold hidden>
               <p class="st-lin-msg" data-lin-sync-message role="status"></p>
               <button class="st-lin-btn" type="button" data-lin-sync-retry>${esc(i18n("steam.independentName.retrySync", "重试同步"))}</button>
@@ -2508,6 +2539,7 @@
       return {
         appid,
         steam_name: row?.official_name || "",
+        ...(draft.baseRevision !== undefined && { baseRevision: draft.baseRevision }),
         custom_name: draft.custom_name,
         aliases: Array.isArray(draft.aliases) ? draft.aliases.slice() : [],
         mnemonic: draft.mnemonic,
@@ -2582,6 +2614,10 @@
           sort.initial = result.name;
           sort.edited = false;
           sort.reload = false;
+        }
+        if (nameSaved && state.snapshot.syncErrors[appid]?.waitingCatalog) {
+          state.singleMessage = i18n("buff_waiting", "等待游戏资料入库，已保留提交");
+          return;
         }
         closeSingleModal();
       } catch (error) {
@@ -2920,7 +2956,7 @@
             for(let index=0;index<rows.length;index++){
               if(!valid()||!sameTransfer(transferBase(rows[index].appid),rows[index].before))throw new Error(i18n("steam.independentName.transfer.updated","目标游戏的内容已更新，请重新选择文件预览。"));
               const row=rows[index],{native_sort_name,native_sort_ready,native_sort_initial,saved,...name}=row.next;
-              if(!sameNameDraft(name,draftOf(row.appid)))names.set(row.appid,{...name,aliases:name.aliases.slice(),edited:true,importPrepared:true,base:state.drafts.get(row.appid)?.base||saved});
+              if(!sameNameDraft(name,draftOf(row.appid)))names.set(row.appid,{...name,aliases:name.aliases.slice(),edited:true,importPrepared:true,base:state.drafts.get(row.appid)?.base||saved,...draftBase(row.appid)});
               if(native_sort_name!==row.before.native_sort_name){const current=state.nativeSort.get(row.appid);sorts.set(row.appid,{...current,value:native_sort_name,edited:native_sort_name!==current.initial});}
               selected.add(row.appid);if((index+1)%16===0)await yieldUI();
             }
@@ -3128,7 +3164,80 @@
       }
     }
 
+    // 双方内容只在用户点击核对后读取。确认时后台仍按原待办指纹核实，稍后处理保留输入
+    async function compareName(button, single) {
+      const game = state.currentGame;
+      const modal = single ? document.getElementById(MODAL) : state.batchElement;
+      const panel = modal.querySelector("[data-lin-comparison]");
+      const ownerId = state.snapshot.userId;
+      const accessRevision = single ? game.access : batchAccess;
+      if (panel.querySelector("[data-choice]:disabled")) return;
+      const appid = Number(button.dataset.linCompare);
+      const generation = state.batchGeneration;
+      const current = () => panel.isConnected && !modal.hidden && state.snapshot.userId === ownerId &&
+        accessRevision === document.documentElement.getAttribute(ACCESS_ATTR) &&
+        (single ? game === state.currentGame : generation === state.batchGeneration);
+      const target = { ownerId, appid, accessRevision };
+      panel.hidden = false;
+      panel.textContent = i18n("steam.independentName.loading", "正在加载...");
+      const marker = panel.firstChild;
+      const dismiss = () => {
+        panel.hidden = true;
+        panel.replaceChildren();
+        if (button.isConnected) button.focus();
+      };
+      const fail = error => {
+        if (!current()) return;
+        log.warn("independent-name-conflict-failed", "名称差异核对失败", { error, appid });
+        panel.textContent = error.message;
+      };
+      try {
+        const result = await request("compare-name", target);
+        if (!current() || panel.firstChild !== marker) return;
+        const field = (label, value, locked) => `<div>${esc(label)} · ${esc(value || "—")}${locked ? " 🔒" : ""}</div>`;
+        const side = (title, value) => `<section><strong>${esc(title)}</strong>
+          ${field(i18n("steam.independentName.colCustom", "自定义名称"), value.custom_name)}
+          ${field(i18n("steam.independentName.colAlias", "别名"), value.aliases.join("、"))}
+          ${field(i18n("steam.independentName.colMnemonic", "助记符"), value.mnemonic, value.mnemonic_locked)}
+          ${field(i18n("steam.independentName.colPinyin", "拼音全拼"), value.pinyin, value.pinyin_locked)}</section>`;
+        setHtml(panel, `<strong>AppID ${appid}</strong><div>${side(i18n("buff_proposed", "将提交的修改"), result.pending)}
+          ${side(i18n("buff_cloud", "云端内容"), result.cloud)}</div>
+          <footer><button type="button" class="st-lin-btn" data-choice="later">${esc(i18n("steam.independentName.later", "稍后处理"))}</button>
+          <button type="button" class="st-lin-btn" data-choice="cloud">${esc(i18n("steam.independentName.useCloud", "放弃本地修改，使用云端"))}</button>
+          <button type="button" class="st-lin-btn st-lin-primary" data-choice="local">${esc(i18n("steam.independentName.useLocal", "用本地修改覆盖云端"))}</button></footer>`, "library-independent-name-compare");
+        const choices = panel.querySelectorAll("[data-choice]");
+        choices[0].focus();
+        for (const control of choices) control.addEventListener("click", async () => {
+          if (control.dataset.choice === "later") return dismiss();
+          if (!current()) return;
+          for (const item of choices) item.disabled = true;
+          try {
+            const { data } = await request("resolve-name", { ...target, choice: control.dataset.choice,
+              fingerprint: result.fingerprint, remote: result.remote }, 52_000);
+            if (!current() || !control.isConnected) return;
+            dismiss();
+            adoptSnapshot(data);
+            if (single) {
+              game.syncStatus = null;
+              state.singleMessage = "";
+              renderSingleModal({ preserveFocus: true });
+            } else {
+              state.message = "";
+              applySearch();
+              renderTable();
+            }
+          } catch (error) {
+            if (control.isConnected) fail(error);
+          }
+        });
+      } catch (error) {
+        if (panel.firstChild === marker) fail(error);
+      }
+    }
+
     function onSingleClick(event) {
+      const compare = event.target.closest("[data-lin-compare]");
+      if (compare) { void compareName(compare, true); return; }
       if (onSingleReadingPreviewClick(event)) return;
       if (onSingleReadingClick(event)) return;
       if (event.target.closest("[data-lin-single-close], [data-lin-single-cancel]")) {
@@ -3228,6 +3337,8 @@
     }
 
     function onBatchClick(event) {
+      const compare = event.target.closest("[data-lin-compare]");
+      if (compare) { void compareName(compare, false); return; }
       if (event.target.closest("[data-lin-table-reset]")) {
         if (!state.tableReady || state.busy || state.batchSaving) return;
         state.tablePrefs = TABLE.defaults(); state.tableControl?.update(state.tablePrefs);

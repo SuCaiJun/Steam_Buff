@@ -76,8 +76,15 @@
   }
   const log = root.STLoggerFactory.createLogger("store", "title-custom-name");
 
-  function namesUrl(editor = false) {
-    return titleNames.url(titleNames.sources(api.settings?.all?.() || {}, editor));
+  async function titles(appids, edit) {
+    const sources = titleNames.sources(api.settings?.all?.() || {}, Boolean(edit));
+    const options = edit ? editorOptions(edit) : {};
+    const bound = edit ? { version: edit.ownerId.startsWith("V2:") ? "V2" : "V1",
+      ownerId: edit.ownerId, epoch: edit.sessionKey } : await root.STBuff.scope();
+    if (bound.version === "V2") {
+      return root.STBuff.invoke(bound, "names/store", { ...options, sources, body: { appids } });
+    }
+    return authedPost(titleNames.url(sources), { appids }, options);
   }
 
   async function authedPost(url, body, diagnostics = {}) {
@@ -251,13 +258,15 @@
   }
 
   async function editorIdentity() {
-    const { auth, userId } = await storage().getAuthIdentity({ strict: true });
-    return { ownerId: userId, sessionKey: root.STAuthSession.authKey(auth) };
+    const { auth, userId, permissions } = await storage().getAuthIdentity({ strict: true, withEditor: true });
+    return { ownerId: userId, sessionKey: root.STAuthSession.authKey(auth),
+      canName: permissions.customNames, canNote: permissions.gameNotes };
   }
 
   async function sameEditorIdentity(ctx) {
     const current = await editorIdentity();
-    return ctx.routeSeq === refreshSeq && ctx.ownerId === current.ownerId && ctx.sessionKey === current.sessionKey;
+    return ctx.routeSeq === refreshSeq && ctx.ownerId === current.ownerId && ctx.sessionKey === current.sessionKey
+      && ctx.canName === current.canName && ctx.canNote === current.canNote;
   }
 
   async function guardEditor(ctx) {
@@ -277,11 +286,19 @@
     try {
       const identity = await editorIdentity();
       if (seq !== editorSeq || routeSeq !== refreshSeq) return;
+      if (!identity.sessionKey || !identity.ownerId) throw new Error(i18n("store.gameNotes.loginRequired", "请先在设置中登录"));
+      if (!(initialTab === "note" ? identity.canNote : identity.canName)) {
+        throw new Error(i18n("settings.account.deniedRight", "当前账号暂无此权益"));
+      }
       editor ||= root.STGameInfoEditor.create({
         domain: "store",
         feature: "search",
         log,
         async post(url, body, diagnostics, edit) {
+          if (edit.ownerId.startsWith("V2:")) {
+            const bound = { version: "V2", epoch: edit.sessionKey, ownerId: edit.ownerId };
+            return root.STBuff.invoke(bound, root.STBuff.actionFor(url), { ...editorOptions(edit, diagnostics), body });
+          }
           const data = await authedPost(url, body, editorOptions(edit, diagnostics));
           if (url === root.STConfig.steamBuff("/aliases/query")) await guardEditor(edit);
           return data;
@@ -347,7 +364,7 @@
     const startedAt = Date.now();
     log.info("title-custom-name-load-start", "开始读取商店标题中文名", { appid });
     try {
-      const body = await authedPost(namesUrl(Boolean(edit)), { appids: [appid] }, edit ? editorOptions(edit) : {});
+      const body = await titles([appid], edit);
       if (edit) await guardEditor(edit);
       const data = decorateName(Array.isArray(body?.data) ? body.data[0] : null);
       log.info("title-custom-name-load-success", "商店标题中文名读取完成", {
@@ -384,7 +401,7 @@
       }
       const startedAt = Date.now();
       try {
-        const body = await authedPost(namesUrl(false), { appids: part });
+        const body = await titles(part);
         if (requestSeq !== refreshSeq || !started || !api.settings?.on?.(FEATURE_ID)) {
           break;
         }
@@ -711,10 +728,14 @@
     return true;
   }
 
+  function closeEditor() {
+    editorSeq += 1;
+    editor?.close();
+  }
+
   function stop() {
     const previousAppId = state?.appid;
     refreshSeq += 1;
-    editorSeq += 1;
     detailRefresh = null;
     started = false;
     tries = 0;
@@ -738,7 +759,7 @@
     document.querySelectorAll(".st-title-custom-name-wishlist-title").forEach(node => {
       node.classList.remove("st-title-custom-name-wishlist-title");
     });
-    editor?.close();
+    closeEditor();
     lastDetailTargetMissing = false;
     lastWishlistTargetMissing = false;
     log.info("title-custom-name-stop-success", "商店标题自定义名已停止并清理资源", {
@@ -752,6 +773,7 @@
     refresh,
     stop,
     openEditor: openModal,
+    closeEditor,
     shouldShowName,
     currentName,
     /** 订阅已选名称的真实变化，返回释放句柄；不向订阅者传递名称记录。 */

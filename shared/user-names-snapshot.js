@@ -11,8 +11,8 @@
 
 // 本地 items 是库列表显示源。pending 只保留尚未被云端快照确认的提交。
 // confirmed 只来自云端有名记录，用来判断待上传算不算新增占额，本地 items 已经混入 pending，不能拿它当云端原值
-// 云端 GET /user/names 在 revision 变化时返回全量有名记录，不是按行差量。
-// 存储值是 { byUser: { [userId]: 快照 } }，槽位只认 WordPress userId，退出登录不删除
+// V2 仅在完整同步轮次结束时推进账号版本。单条回执更新该游戏，待办保留开始编辑时的基线
+// V1 按旧站 UID 存储，V2 按新站 UID 与迁移档案分槽，退出登录不删除
 // 没有 byUser 的旧扁平快照没有主人，不能挂到当前账号，也不能上传
 // writeUser 不接受 null、undefined 或非对象。键不存在时由调用方传入 emptyIndex()，避免读失败覆盖其他账号
 ((root) => {
@@ -55,14 +55,17 @@
   }
 
   function userIdOf(value) {
+    if (value?.version === "V2") return root.STAuthSession.businessAuth(value, null)?.ownerId ?? "";
     if (!value || typeof value !== "object") {
       return String(value ?? "").trim();
     }
     return String(value.userId || value.user?.id || "").trim();
   }
 
-  // 没有 access/refresh 就不是当前登录用户，即使会员快照里还留着 userId
+  // V2 仅消费后台发布的有效会员视图，旧站仍须检查活动令牌
   function signedInUserId(membership, auth) {
+    if (membership?.verifying) return "";
+    if (membership?.version === "V2") return userIdOf(membership);
     const record = auth && typeof auth === "object" ? auth : null;
     if (!String(record?.access_token || "") && !String(record?.refresh_token || "")) {
       return "";
@@ -80,7 +83,7 @@
     return String(value || "").trim();
   }
 
-  // 与服务端 alias normalize 一致：去首尾和内部空白后比较小写，保留先出现的原文
+  // 按服务端规则忽略大小写和空白。快照必须保留已有全部别名，新增数量只由对应编辑入口控制
   function aliasKey(value) {
     return text(value).toLowerCase().replace(/\s+/g, "");
   }
@@ -99,9 +102,6 @@
       }
       seen.add(key);
       out.push(name);
-      if (out.length >= ALIAS_MAX) {
-        break;
-      }
     }
     return out;
   }
@@ -160,7 +160,7 @@
       if (!appid || !message || !fingerprint) {
         continue;
       }
-      out[String(appid)] = { message, fingerprint };
+      out[String(appid)] = { message, fingerprint, ...(value.waitingCatalog === true && { waitingCatalog: true }), ...(value.conflict === true && { conflict: true }) };
     }
     // 没有对应待上传，或指纹已经不是这份内容时，旧拒绝不再有效
     if (pending) {
@@ -191,7 +191,11 @@
     return out;
   }
 
+  // Rust 修订号是十进制 u64，不经过 Number
+  const revisionOf = raw => typeof raw === "string" && /^(0|[1-9]\d*)$/.test(raw) ? raw : Number(raw) || 0;
+
   function confirmedRevisionOf(raw) {
+    if (typeof raw?.confirmedRevision === "string") return revisionOf(raw.confirmedRevision);
     const revision = Number(raw?.confirmedRevision);
     return Number.isInteger(revision) && revision > 0 ? revision : 0;
   }
@@ -215,6 +219,7 @@
       }
       items[String(appid)] = next;
     }
+    const account = userIdOf(raw.userId);
     const pending = {};
     const pendingSource = raw.pending && typeof raw.pending === "object" ? raw.pending : {};
     for (const [id, row] of Object.entries(pendingSource)) {
@@ -223,6 +228,12 @@
         continue;
       }
       pending[String(appid)] = { ...rowFrom(row), appid, type: "Game" };
+      // 旧开发版待办只有所属名册的同步位置，必须在第一次合并新快照前固定它
+      if (account.startsWith("V2:")) {
+        const base = row.baseRevision ?? String(raw.revision);
+        if (typeof base !== "string" || !/^(0|[1-9]\d*)$/.test(base)) throw new TypeError("离线名称同步起点无效");
+        pending[String(appid)].baseRevision = base;
+      }
     }
     const quota = Number(raw.quota);
     const syncHold = syncHoldOf(raw.syncHold);
@@ -231,8 +242,10 @@
     const readRecoveryAttempts = syncHold === "read-pending" && Number.isSafeInteger(attempts) && attempts > 0
       ? attempts : undefined;
     return {
-      userId: userIdOf(raw.userId),
-      revision: Number(raw.revision) || 0,
+      userId: account,
+      revision: revisionOf(raw.revision),
+      ...(raw.synced === true && { synced: true }),
+      ...(raw.submission && { submission: raw.submission }),
       updatedAt: String(raw.updatedAt || ""),
       count: Object.values(items).filter((row) => !!row.custom_name).length,
       quota: Number.isInteger(quota) ? quota : -1,
@@ -324,7 +337,7 @@
     }
     const quota = Number(body.quota);
     return {
-      revision: Number(body.revision) || 0,
+      revision: revisionOf(body.revision),
       updatedAt: String(body.updatedAt || ""),
       count: Object.values(items).filter((row) => !!row.custom_name).length,
       quota: Number.isInteger(quota) ? quota : -1,
@@ -407,6 +420,12 @@
     } else {
       delete current.items[key];
     }
+    if (current.userId.startsWith("V2:")) {
+      const base = current.pending[key]?.baseRevision ?? item.baseRevision ?? String(current.revision);
+      if (typeof base !== "string" || !/^(0|[1-9]\d*)$/.test(base) || BigInt(base) > BigInt(current.revision))
+        throw new TypeError("名称编辑起点无效");
+      payload.baseRevision = base;
+    }
     current.pending[key] = payload;
     // 内容和上次被拒绝的提交一样时保留拒绝。只有内容变了才去掉，避免原样再存把旧错误清掉后又上传
     const kept = current.syncErrors[key];
@@ -455,61 +474,43 @@
       && sameAliases(cloud.aliases, payload.aliases);
   }
 
-  // 仍在 pending 里的 AppID 保留本地；云端已确认的待上传项才删掉。
-  function mergeCloud(local, cloud) {
+  // 部分同步只更新出现过的游戏。完整同步额外检查本地已有和待删除的记录
+  function mergeCloud(local, cloud, deleted = null) {
     const current = normalize(local);
     const remote = normalize(cloud);
-    if (remote.revision < current.confirmedRevision) {
-      return current;
+    if (BigInt(remote.revision) < BigInt(current.confirmedRevision)) return current;
+    const ids = new Set(Object.keys(remote.items));
+    if (deleted === null) {
+      for (const id of Object.keys(current.items)) ids.add(id);
+      for (const id of Object.keys(current.pending)) ids.add(id);
+      current.confirmed = {};
+    } else {
+      for (const id of deleted) ids.add(String(id));
     }
-    const items = {};
-    for (const [id, row] of Object.entries(remote.items)) {
-      if (current.pending[id]) {
-        continue;
-      }
-      items[id] = row;
+    for (const id of ids) {
+      const row = remote.items[id];
+      if (row?.custom_name) current.confirmed[id] = true;
+      else delete current.confirmed[id];
+      const pending = current.pending[id];
+      if (pending && !cloudHasPending(pending, remote.items)) continue;
+      delete current.pending[id];
+      delete current.syncErrors[id];
+      if (row) current.items[id] = row;
+      else delete current.items[id];
     }
-    for (const [id, payload] of Object.entries(current.pending)) {
-      if (cloudHasPending(payload, remote.items)) {
-        delete current.pending[id];
-        delete current.syncErrors[id];
-        if (remote.items[id]) {
-          items[id] = remote.items[id];
-        }
-        continue;
-      }
-      if (current.items[id]) {
-        items[id] = current.items[id];
-      }
-    }
-    const confirmed = {};
-    for (const [id, row] of Object.entries(remote.items)) {
-      if (row.custom_name) {
-        confirmed[id] = true;
-      }
-    }
-    // 这次全量有名记录替换确认集，再按当前额度重算拦截，避免旧额度标记留在已经放行的内容上
-    return applyQuotaHold({
-      userId: current.userId,
-      revision: remote.revision,
-      updatedAt: remote.updatedAt,
-      count: Object.values(items).filter((row) => !!row.custom_name).length,
-      quota: remote.quota,
-      allowed: true,
-      syncHold: current.syncHold,
-      readRecoveryAttempts: current.readRecoveryAttempts,
-      items,
-      pending: current.pending,
-      syncErrors: current.syncErrors,
-      confirmed,
-      confirmedRevision: remote.revision,
-    });
+    current.revision = remote.revision;
+    current.confirmedRevision = remote.revision;
+    current.quota = remote.quota;
+    current.allowed = true;
+    current.updatedAt = remote.updatedAt;
+    if (current.userId.startsWith("V2:") && deleted === null) current.synced = true;
+    return applyQuotaHold(current);
   }
 
   /** 单条云端写入已有回执。全量同步游标保留，防止漏掉同一批 revision 中的其他变更 */
   function confirmCloudItem(snapshot, item, revision, previousPending) {
     const current = normalize(snapshot);
-    if (revision < current.confirmedRevision) return current;
+    if (revision !== null && BigInt(revision) < BigInt(current.confirmedRevision)) return current;
     const key = String(item.appid);
     const row = rowFrom(item);
     const pending = current.pending[key];
@@ -522,15 +523,20 @@
     }
     if (row.custom_name) current.confirmed[key] = true;
     else delete current.confirmed[key];
-    current.confirmedRevision = revision;
+    if (revision !== null) current.confirmedRevision = revision;
     return applyQuotaHold(finishApply(current));
   }
 
   // 失败请求的指纹必须仍等于当前待上传。飞行期间又保存过的新内容不能带上旧错误
   function blockPending(snapshot, payloads, message) {
+    return blockPendingBatch(snapshot, payloads.map(payload => ({ payload, message })));
+  }
+
+  // 整批回执只整理一次名册，逐行核对上传时和当前待办的指纹
+  function blockPendingBatch(snapshot, failures) {
     const current = normalize(snapshot);
-    const reason = text(message) || "云端没有收下这项名称";
-    for (const payload of payloads || []) {
+    for (const { payload, message, waitingCatalog, conflict } of failures) {
+      const reason = text(message) || "云端没有收下这项名称";
       const appid = Number(payload?.appid) || 0;
       const key = String(appid);
       const pending = current.pending[key];
@@ -543,10 +549,10 @@
         continue;
       }
       const prev = current.syncErrors[key];
-      if (prev && prev.fingerprint === fingerprint && prev.message === reason) {
+      if (prev && prev.fingerprint === fingerprint && prev.message === reason && !!prev.conflict === !!conflict) {
         continue;
       }
-      current.syncErrors[key] = { message: reason, fingerprint };
+      current.syncErrors[key] = { message: reason, fingerprint, ...(waitingCatalog && { waitingCatalog }), ...(conflict && { conflict }) };
     }
     return current;
   }
@@ -646,7 +652,11 @@
     return Object.values(current.pending).filter((payload) => {
       const blocked = current.syncErrors[String(payload.appid)];
       return !blocked || blocked.fingerprint !== payloadFingerprint(payload);
-    }).slice(0, size).map(payloadOf);
+    }).slice(0, size).map(item => {
+      const payload = payloadOf(item);
+      if (current.userId.startsWith("V2:")) payload.baseRevision = item.baseRevision;
+      return payload;
+    });
   }
 
   root.STUserNamesSnapshot = Object.freeze({
@@ -675,6 +685,7 @@
     mergeCloud,
     confirmCloudItem,
     blockPending,
+    blockPendingBatch,
     applyQuotaHold,
     withQuota,
     quotaBlocked,

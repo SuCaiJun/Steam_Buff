@@ -135,6 +135,7 @@
   const USER_NAMES_HOLD_ATTR = "data-steam-buff-user-names-sync-hold";
   const USER_NAMES_ACCESS_ATTR = "data-steam-buff-user-names-access-revision";
   const USER_NAMES_REQ_ATTR = "data-steam-buff-user-names-request";
+  const USER_NAMES_EDIT_ATTR = "data-steam-buff-user-names-edit";
   const USER_NAMES_RES_ATTR = "data-steam-buff-user-names-response";
   const USER_NAMES_PROGRESS_ATTR = "data-steam-buff-user-names-reference-progress";
   const USER_NAMES_SYNC_STATUS_EVENT = "steam-buff-user-name-sync-status";
@@ -813,7 +814,7 @@
 
   async function nameAllowed() {
     const [on, membership] = await Promise.all([enabled(SORT_TITLE_ID), loadMembership()]);
-    return { enabled: on, allowed: membership.permissions?.cloudNameFetch };
+    return { enabled: on, allowed: namePermissions(membership)?.cloudNameFetch };
   }
 
   function aiConcurrency(value) {
@@ -1445,8 +1446,8 @@
     const auth = rt[AUTH_KEY] && typeof rt[AUTH_KEY] === "object" ? rt[AUTH_KEY] : null;
     const membership = rt[MEMBERSHIP_KEY] && typeof rt[MEMBERSHIP_KEY] === "object" ? rt[MEMBERSHIP_KEY] : null;
     return {
-      auth,
-      userId: String(membership?.userId || membership?.user?.id || "").trim(),
+      auth: authSession.businessAuth(membership, auth),
+      userId: userNamesStore.userIdOf(membership),
     };
   }
 
@@ -1510,11 +1511,8 @@
   }
 
   function mapAuthFailure(error) {
-    if (error?.code === "owner-changed") {
-      throw ownerChangedError();
-    }
-    if (Number(error?.status) === 401) {
-      throw authError(error.message || "请先在设置中登录");
+    if (Number(error?.status) === 401 && !error.requestId) {
+      throw Object.assign(authError(error.message || "请先在设置中登录"), { cause: error });
     }
     throw error;
   }
@@ -1522,6 +1520,16 @@
   async function authedBridge(url, options, diagnostics = {}) {
     const client = nameAuthClient();
     try {
+      if (options.ownerId?.startsWith("V2:")) {
+        const api = globalThis.STBuff;
+        const bound = await api.scope();
+        if (bound.version !== "V2" || bound.ownerId !== options.ownerId) throw api.ownerChanged();
+        const body = await api.invoke(bound, url === API_NAME_REFERENCE ? "names/store" : "names/resolve", {
+          body: options.body, sources: url === API_GET ? "mine,community,ai" : "community",
+          operationId: diagnostics.operationId,
+        });
+        return { body, code: 200 };
+      }
       return await client.authedRequest(url, {
         method: options.method,
         body: options.body,
@@ -1540,7 +1548,7 @@
 
   async function bridgeOwnerId() {
     const snap = await getAuthIdentity();
-    if (!cleanAuth(snap?.auth)) {
+    if (!authSession.authKey(snap.auth)) {
       return "";
     }
     return String(snap?.userId || "").trim();
@@ -1648,7 +1656,8 @@
         type: "query-result",
         rid,
         ok: false,
-        code: Number(error?.code) || 0,
+        code: Number(error?.status ?? error?.code) || 0,
+        ...(error?.requestId && { requestId: error.requestId, errorCode: error.code }),
         error: error?.message || String(error),
       });
       log({
@@ -1658,7 +1667,8 @@
         event: "library-custom-name-bridge-query-failed",
         message: "库自定义名称桥接查询异常",
         error,
-        meta: bridgeNameMeta(data, { code: Number(error?.code) || 0 }),
+        meta: bridgeNameMeta(data, { code: Number(error?.status ?? error?.code) || 0,
+          requestId: error?.requestId ?? diagnostics.requestId, errorCode: error?.code }),
       });
     }
   }
@@ -1803,7 +1813,8 @@
         type: "query-result",
         rid: data.rid || "",
         ok: false,
-        code: Number(error?.code) || 0,
+        code: Number(error?.status ?? error?.code) || 0,
+        ...(error?.requestId && { requestId: error.requestId, errorCode: error.code }),
         error: error?.message || String(error),
       });
     });
@@ -1846,6 +1857,11 @@
     }
   }
 
+  function namePermissions(membership) {
+    if (membership?.version !== "V2") return membership?.permissions;
+    return membership.validUntil > Date.now() ? membership.current?.permissions : null;
+  }
+
   function steamSettingsFrom(all = {}, membership = {}) {
     const settings = {};
     for (const id of STEAM_SETTING_IDS) {
@@ -1855,8 +1871,9 @@
     settings[STEAM_PLAYER_STATS_ID] = settings[STEAM_PLAYER_STATS_ID] === true &&
       settings[THIRD_PARTY_SERVICES_ID] === true;
     settings.customNamesAllowed = customNamesAllowedFrom(membership);
-    if (typeof membership.permissions?.cloudNameFetch === "boolean") {
-      settings.cloudNameFetchAllowed = membership.permissions.cloudNameFetch;
+    const permissions = namePermissions(membership);
+    if (typeof permissions?.cloudNameFetch === "boolean") {
+      settings.cloudNameFetchAllowed = permissions.cloudNameFetch;
     }
     return settings;
   }
@@ -2143,12 +2160,19 @@
         revision: snapshot.revision,
         pending: !!snapshot.pending[appid],
         rejection: snapshot.syncErrors[appid]?.message,
+        waitingCatalog: snapshot.syncErrors[appid]?.waitingCatalog,
+        conflict: snapshot.syncErrors[appid]?.conflict,
         saved: !!snapshot.items[appid],
       },
     }));
   }
 
   function postUserNames(data) {
+    // 本地读回的账号槽包含上传请求和任务号，页面桥接只传展示用快照
+    if (data.data?.submission) {
+      data = { ...data, data: { ...data.data } };
+      delete data.data.submission;
+    }
     try {
       const table = data.type === "table-settings-get-result" || data.type === "table-settings-save-result";
       const attribute = table ? globalThis.STNameTable.RESPONSE
@@ -2176,7 +2200,7 @@
     const ownerId = userNamesStore.signedInUserId(rt[MEMBERSHIP_KEY], rt[AUTH_KEY]);
     return {
       ownerId,
-      auth: rt[AUTH_KEY],
+      auth: authSession.businessAuth(rt[MEMBERSHIP_KEY], rt[AUTH_KEY]),
       snapshot: userNamesStore.readUser(rt[USER_NAMES_KEY], ownerId),
     };
   }
@@ -2358,7 +2382,7 @@
     if (expectedAccess !== undefined && expectedAccess !== accessRevision) throw ownerChangedError();
     const ownerId = await independentNameOwner();
     const rt = await storageGet([MEMBERSHIP_KEY, AUTH_KEY]);
-    const boundAuth = rt[AUTH_KEY];
+    const boundAuth = authSession.businessAuth(rt[MEMBERSHIP_KEY], rt[AUTH_KEY]);
     if ((expectedOwner !== undefined && expectedOwner !== ownerId) || accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)
       || !userNamesStore.sameUser(userNamesStore.signedInUserId(rt[MEMBERSHIP_KEY], boundAuth), ownerId)) throw ownerChangedError();
     const saved = await commitNameSnapshot(ownerId, op, diagnostics, { boundAuth, accessRevision });
@@ -2367,13 +2391,13 @@
   }
 
   async function saveIndependentName(item, diagnostics = {}, expectedOwner, expectedAccess) {
-    const saved = await commitIndependentEdit({ op: "apply", item }, diagnostics, expectedOwner, expectedAccess);
+    const saved = await commitIndependentEdit({ op: "apply", item, offline: navigator.onLine === false }, diagnostics, expectedOwner, expectedAccess);
     log({
       level: "info",
       domain: "extension",
       feature: "library-independent-name",
       event: "user-names-local-saved",
-      message: "独立名称已写入本地，等待上传",
+      message: saved.pending[item.appid] ? "独立名称已写入本地，等待上传" : "独立名称已同步",
       operationId: diagnostics.operationId || "",
       meta: { appid: Number(item?.appid) || 0 },
     });
@@ -2600,7 +2624,29 @@
         const ownerId = await independentNameOwner();
         if (root().getAttribute(USER_NAMES_ACCESS_ATTR) !== access || (local.userId && local.userId !== ownerId)) throw ownerChangedError();
         // 名册可保留撤权时的同步暂停状态；当前编辑权限由刚核实的登录账号和会员权益决定。
-        postUserNames({ type: "snapshot-result", rid, ok: true, data: { ...local, userId: ownerId, allowed: true } });
+        const view = { ...local, userId: ownerId, allowed: true };
+        postUserNames({ type: "snapshot-result", rid, ok: true, data: view });
+        return;
+      }
+      if (data.type === "compare-name" || data.type === "resolve-name") {
+        const { ownerId, auth, snapshot } = await readNameState();
+        const { appid, accessRevision, choice } = data;
+        if (ownerId !== data.ownerId || auth?.version !== "V2" || !Number.isSafeInteger(appid)
+          || accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) throw ownerChangedError();
+        const pending = snapshot.pending[appid];
+        if (!pending || !snapshot.syncErrors[appid]?.conflict) throw new Error(globalThis.STI18n.text("buff_recovered", "请刷新核对云端名称"));
+        const fingerprint = userNamesStore.payloadFingerprint(pending);
+        if (data.type === "compare-name") {
+          const reply = await globalThis.STBuff.invoke(auth, "aliases/query", { body: { appid }, operationId: diagnostics.operationId });
+          if (!await namesOwnerStill(ownerId) || accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) throw ownerChangedError();
+          postUserNames({ type: "compare-name-result", rid, ok: true, pending: globalThis.STBuff.namePatch(pending),
+            cloud: reply.data, fingerprint, remote: userNamesStore.payloadFingerprint(reply.data) });
+        } else {
+          if (fingerprint !== data.fingerprint) throw new Error(globalThis.STI18n.text("buff_recovered", "请刷新核对云端名称"));
+          const saved = await commitIndependentEdit({ op: "resolve", item: pending, choice, fingerprint, remote: data.remote },
+            diagnostics, ownerId, accessRevision);
+          postUserNames({ type: "resolve-name-result", rid, ok: true, data: saved });
+        }
         return;
       }
       if (data.type === "retry-sync") {
@@ -2708,7 +2754,8 @@
         rid,
         ok: false,
         error: detail,
-        code: Number(error?.code) || 0,
+        code: Number(error?.status ?? error?.code) || 0,
+        ...(error?.requestId && { requestId: error.requestId, errorCode: error.code }),
         ...(data.type === "ai-generate" && data.accessRevision !== undefined && error?.code === "AI_GAME_NAME_INVALID" ? { invalidName: true } : {}),
       });
     }
@@ -2723,10 +2770,25 @@
       return;
     }
     watchUserNames = true;
+    async function updateEdit() {
+      const value = el.getAttribute(USER_NAMES_EDIT_ATTR);
+      if (!value) return;
+      const change = JSON.parse(value);
+      if (typeof change.editing !== "boolean" || !change.owner || change.owner !== await readSignedOwner()) return;
+      if (value !== el.getAttribute(USER_NAMES_EDIT_ATTR)) return;
+      const draft = authSession.editDraft(change.owner, "library-names");
+      if (change.editing) draft.mark();
+      else draft.clear();
+    }
     try {
       const obs = new MutationObserver((items) => {
         for (const item of items) {
-          if (item.attributeName === USER_NAMES_REQ_ATTR) {
+          if (item.attributeName === USER_NAMES_EDIT_ATTR) {
+            void updateEdit().catch(error => {
+              globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content",
+                event: "name-draft-notice-failed", message: "读取独立名称编辑状态失败" });
+            });
+          } else if (item.attributeName === USER_NAMES_REQ_ATTR) {
             handleUserNames(readUserNamesReq());
           } else if (globalThis.STNameTable && item.attributeName === globalThis.STNameTable.REQUEST) {
             handleUserNames(readUserNamesReq(globalThis.STNameTable.REQUEST));
@@ -2735,7 +2797,7 @@
       });
       obs.observe(el, {
         attributes: true,
-        attributeFilter: [USER_NAMES_REQ_ATTR, ...(globalThis.STNameTable ? [globalThis.STNameTable.REQUEST] : [])],
+        attributeFilter: [USER_NAMES_REQ_ATTR, USER_NAMES_EDIT_ATTR, ...(globalThis.STNameTable ? [globalThis.STNameTable.REQUEST] : [])],
       });
       handleUserNames(readUserNamesReq());
     } catch (error) {

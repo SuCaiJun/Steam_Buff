@@ -7804,6 +7804,18 @@
   "steam_independentName_waitingCloud": {
     "message": "等待云端处理"
   },
+  "steam_independentName_compare": {
+    "message": "核对名称"
+  },
+  "steam_independentName_later": {
+    "message": "稍后处理"
+  },
+  "steam_independentName_useCloud": {
+    "message": "放弃本地修改，使用云端"
+  },
+  "steam_independentName_useLocal": {
+    "message": "用本地修改覆盖云端"
+  },
   "steam_independentName_syncBlocked": {
     "message": "云端拒绝：$message$",
     "placeholders": {
@@ -17905,6 +17917,74 @@
   "buff_manage": {
     "message": "管理监控"
   },
+  "buff_community": {
+    "message": "社区名称"
+  },
+  "buff_alias": {
+    "message": "社区别名"
+  },
+  "buff_catalog": {
+    "message": "上次提交正在等待游戏资料入库"
+  },
+  "buff_confirmed": {
+    "message": "上次提交已确认，已读取云端名称"
+  },
+  "buff_unconfirmed": {
+    "message": "上次提交尚未确认保存，请核对云端名称"
+  },
+  "buff_kind": {
+    "message": "候选类型"
+  },
+  "buff_candidate": {
+    "message": "公开候选名称"
+  },
+  "buff_mine": {
+    "message": "使用我的名称"
+  },
+  "buff_contribute": {
+    "message": "公开提交"
+  },
+  "buff_empty": {
+    "message": "暂无候选"
+  },
+  "buff_withdraw": {
+    "message": "撤销支持"
+  },
+  "buff_vote": {
+    "message": "支持"
+  },
+  "buff_votes": {
+    "message": "$count$ 人支持",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_qualified": {
+    "message": " · 已达标"
+  },
+  "buff_adopt": {
+    "message": "设为我的名称"
+  },
+  "buff_processing": {
+    "message": "正在处理…"
+  },
+  "buff_alreadySupported": {
+    "message": "你已支持该候选"
+  },
+  "buff_noVote": {
+    "message": "已公开提交，尚未投票"
+  },
+  "buff_notUpdated": {
+    "message": "已提交，列表未更新 · "
+  },
+  "buff_refresh": {
+    "message": "刷新列表"
+  },
+  "buff_unchanged": {
+    "message": "没有需要提交的修改"
+  },
   "buff_switched": {
     "message": "账号或接口已切换"
   },
@@ -17922,6 +18002,15 @@
   },
   "buff_quotaChanged": {
     "message": "名称额度已变化，请重新同步"
+  },
+  "buff_cloud": {
+    "message": "云端内容"
+  },
+  "buff_nameConflict": {
+    "message": "云端名称已变化"
+  },
+  "buff_proposed": {
+    "message": "将提交的修改"
   },
   "buff_badUrl": {
     "message": "业务地址不属于素材君"

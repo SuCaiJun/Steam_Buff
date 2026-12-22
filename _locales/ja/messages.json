@@ -7804,6 +7804,18 @@
   "steam_independentName_waitingCloud": {
     "message": "クラウドの処理待ち"
   },
+  "steam_independentName_compare": {
+    "message": "名前を比較"
+  },
+  "steam_independentName_later": {
+    "message": "後で決める"
+  },
+  "steam_independentName_useCloud": {
+    "message": "端末の変更を破棄してクラウドを使用"
+  },
+  "steam_independentName_useLocal": {
+    "message": "端末の変更でクラウドを上書き"
+  },
   "steam_independentName_syncBlocked": {
     "message": "クラウド拒否：$message$",
     "placeholders": {
@@ -17905,6 +17917,74 @@
   "buff_manage": {
     "message": "通知を管理"
   },
+  "buff_community": {
+    "message": "コミュニティ名"
+  },
+  "buff_alias": {
+    "message": "コミュニティ別名"
+  },
+  "buff_catalog": {
+    "message": "前回の送信はゲーム情報の登録待ちです"
+  },
+  "buff_confirmed": {
+    "message": "前回の送信を確認し、クラウドの名前を読み込みました"
+  },
+  "buff_unconfirmed": {
+    "message": "保存を確認できません。クラウドの名前をご確認ください"
+  },
+  "buff_kind": {
+    "message": "候補の種類"
+  },
+  "buff_candidate": {
+    "message": "公開する候補名"
+  },
+  "buff_mine": {
+    "message": "自分の名前を使う"
+  },
+  "buff_contribute": {
+    "message": "公開して送信"
+  },
+  "buff_empty": {
+    "message": "候補はありません"
+  },
+  "buff_withdraw": {
+    "message": "投票を取り消す"
+  },
+  "buff_vote": {
+    "message": "投票"
+  },
+  "buff_votes": {
+    "message": "支持者 $count$ 人",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_qualified": {
+    "message": " · 基準達成"
+  },
+  "buff_adopt": {
+    "message": "自分の名前に設定"
+  },
+  "buff_processing": {
+    "message": "処理中…"
+  },
+  "buff_alreadySupported": {
+    "message": "この候補はすでに支持しています"
+  },
+  "buff_noVote": {
+    "message": "公開しました。まだ投票していません"
+  },
+  "buff_notUpdated": {
+    "message": "送信済み、一覧の更新に失敗 · "
+  },
+  "buff_refresh": {
+    "message": "一覧を更新"
+  },
+  "buff_unchanged": {
+    "message": "送信する変更はありません"
+  },
   "buff_switched": {
     "message": "アカウントまたは API が切り替わりました"
   },
@@ -17922,6 +18002,15 @@
   },
   "buff_quotaChanged": {
     "message": "名前の上限が変わりました。再同期してください"
+  },
+  "buff_cloud": {
+    "message": "クラウドの内容"
+  },
+  "buff_nameConflict": {
+    "message": "クラウドの名前が変更されました"
+  },
+  "buff_proposed": {
+    "message": "送信する変更"
   },
   "buff_badUrl": {
     "message": "素材君のサービス URL が無効です"

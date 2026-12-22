@@ -7804,6 +7804,18 @@
   "steam_independentName_waitingCloud": {
     "message": "Waiting for cloud processing"
   },
+  "steam_independentName_compare": {
+    "message": "Review names"
+  },
+  "steam_independentName_later": {
+    "message": "Decide later"
+  },
+  "steam_independentName_useCloud": {
+    "message": "Discard local changes and use cloud"
+  },
+  "steam_independentName_useLocal": {
+    "message": "Overwrite cloud with local changes"
+  },
   "steam_independentName_syncBlocked": {
     "message": "Cloud rejected: $message$",
     "placeholders": {
@@ -17905,6 +17917,74 @@
   "buff_manage": {
     "message": "Manage alerts"
   },
+  "buff_community": {
+    "message": "Community name"
+  },
+  "buff_alias": {
+    "message": "Community alias"
+  },
+  "buff_catalog": {
+    "message": "Your last submission is waiting for the game to enter the catalog."
+  },
+  "buff_confirmed": {
+    "message": "Last submission confirmed. Cloud name loaded."
+  },
+  "buff_unconfirmed": {
+    "message": "Save not confirmed. Check the cloud name."
+  },
+  "buff_kind": {
+    "message": "Suggestion type"
+  },
+  "buff_candidate": {
+    "message": "Public suggestion"
+  },
+  "buff_mine": {
+    "message": "Use my name"
+  },
+  "buff_contribute": {
+    "message": "Submit publicly"
+  },
+  "buff_empty": {
+    "message": "No suggestions yet"
+  },
+  "buff_withdraw": {
+    "message": "Withdraw vote"
+  },
+  "buff_vote": {
+    "message": "Vote"
+  },
+  "buff_votes": {
+    "message": "Votes · $count$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_qualified": {
+    "message": " · Qualified"
+  },
+  "buff_adopt": {
+    "message": "Use as my name"
+  },
+  "buff_processing": {
+    "message": "Processing…"
+  },
+  "buff_alreadySupported": {
+    "message": "You already support this entry."
+  },
+  "buff_noVote": {
+    "message": "Published. You haven’t voted yet."
+  },
+  "buff_notUpdated": {
+    "message": "Submitted, list not refreshed · "
+  },
+  "buff_refresh": {
+    "message": "Refresh list"
+  },
+  "buff_unchanged": {
+    "message": "No changes to submit"
+  },
   "buff_switched": {
     "message": "Account or API switched"
   },
@@ -17922,6 +18002,15 @@
   },
   "buff_quotaChanged": {
     "message": "Name quota changed. Sync again."
+  },
+  "buff_cloud": {
+    "message": "Cloud version"
+  },
+  "buff_nameConflict": {
+    "message": "Cloud name changed"
+  },
+  "buff_proposed": {
+    "message": "Changes to submit"
   },
   "buff_badUrl": {
     "message": "Invalid Sucaijun service URL"

@@ -26,15 +26,16 @@
     const settings = Object.fromEntries(settingsKeys.map(id => [id, stored[settingKey(id)]]));
     if (settings[names.FEATURE] === false) return { reason: "settings-disabled" };
     const account = membership.normalize(stored[membership.KEY], stored[AUTH_KEY]);
-    const sessionKey = auth.authKey(stored[AUTH_KEY]);
+    const sessionKey = auth.authKey(auth.businessAuth(stored[membership.KEY], stored[AUTH_KEY]));
     if (!sessionKey || !account.userId) return { reason: "signed-out" };
     if (!membership.permission("customNames", account)) return { reason: "entitlement-denied" };
-    return { appid, sessionKey, ownerId: account.userId, sources: names.sources(settings) };
+    return { appid, sessionKey, ownerId: account.userId, sources: names.sources(settings),
+      canNote: membership.permission("gameNotes", account) };
   }
 
   function sameAccount(current, pending) {
     return current.appid === pending.appid && current.ownerId === pending.ownerId
-      && current.sessionKey === pending.sessionKey;
+      && current.sessionKey === pending.sessionKey && current.canNote === pending.canNote;
   }
 
   function sameBinding(current, pending) {
@@ -43,6 +44,11 @@
 
   async function readName(client, bound, beforeSend) {
     const body = { appids: [bound.appid] };
+    if (bound.ownerId.startsWith("V2:")) {
+      const device = { version: "V2", ownerId: bound.ownerId, epoch: bound.sessionKey };
+      const result = await root.STBuff.invoke(device, "names/store", { body, sources: bound.sources, beforeSend });
+      return names.decorateName(result.data[0]);
+    }
     const result = await client.authedPost(names.url(bound.sources), body, {
       ownerId: bound.ownerId,
       sessionKey: bound.sessionKey,
@@ -205,6 +211,11 @@
 
       async function requestEdit(method, url, body, diagnostics, { bound }) {
         const { ownerId, sessionKey } = bound.identity;
+        if (ownerId.startsWith("V2:")) {
+          const action = root.STBuff.actionFor(url);
+          return root.STBuff.invoke({ version: "V2", ownerId, epoch: sessionKey }, action,
+            { method, body, operationId: diagnostics.operationId, beforeSend: () => guardEdit(bound) });
+        }
         const result = await getAuthClient().authedRequest(url, {
           method, body, operationId: diagnostics.operationId, ownerId, sessionKey,
           throwOnMissingAuth: true,
@@ -245,10 +256,10 @@
               const body = await requestEdit("POST", notes.queryUrl, { appids: [appid] }, {}, ctx);
               return notes.read([appid], body).get(appid);
             },
-            saveNote(appid, title, note, diagnostics, ctx) {
+            async saveNote(appid, title, note, diagnostics, ctx) {
               const notes = root.STGameNotesApi;
               const change = notes.change(appid, title, note);
-              return requestEdit(change.method, notes.saveUrl, change.body, diagnostics, ctx);
+              await requestEdit(change.method, notes.saveUrl, change.body, diagnostics, ctx);
             },
             onNameSaved(ctx) {
               if (edit !== ctx.bound || target()?.title !== ctx.bound.page.title) return;
@@ -257,7 +268,8 @@
             },
             onClose() { edit = null; },
           });
-          await editor.open({ appid: bound.identity.appid, steamTitle: steamTitle(bound.page.title), mode: surface, trigger, bound });
+          await editor.open({ appid: bound.identity.appid, ownerId: bound.identity.ownerId,
+            canName: true, canNote: bound.identity.canNote, steamTitle: steamTitle(bound.page.title), mode: surface, trigger, bound });
         } catch (error) {
           if (edit !== bound) return;
           closeEditor();

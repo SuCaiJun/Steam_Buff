@@ -17,7 +17,30 @@
   const LIBRARY_CUSTOM_NAME_MODAL = "__RickyLibraryCustomNameModal";
   const LIBRARY_INDEPENDENT_NAME_BATCH_MODAL = "__RickyLibraryIndependentNameBatchModal";
   const NAME_BATCH_SELECTOR = `:is(#${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}, #${LIBRARY_CUSTOM_NAME_MODAL})`;
+  const LIBRARY_INDEPENDENT_NAME_MODAL = "__RickyLibraryIndependentNameModal";
+  const nameComparisonCss = `
+    :is(#${LIBRARY_INDEPENDENT_NAME_MODAL}, #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}) {
+      & [data-lin-compare][hidden], & [data-lin-comparison][hidden] { display: none; }
+      & [data-lin-comparison] {
+        flex: 0 0 auto;
+        max-height: 36vh;
+        overflow: auto;
+        padding: 12px;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 8px;
+        overflow-wrap: anywhere;
+      }
+      & [data-lin-comparison] > div {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+        gap: 12px;
+        margin: 8px 0;
+      }
+      & [data-lin-comparison] footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+    }
+  `;
   const nameBatchCss = `
+      ${nameComparisonCss}
     ${NAME_BATCH_SELECTOR} [data-lin-colgroup] > col:first-child { width: 40px; }
       ${NAME_BATCH_SELECTOR} .st-lin-filter-shell, ${NAME_BATCH_SELECTOR} .st-lin-toolbar { font-family: var(--st-name-batch-font); }
       ${NAME_BATCH_SELECTOR} .st-lin-filter-shell { font-size: 14px; }
@@ -785,7 +808,6 @@
   const LIBRARY_CUSTOM_NAME_BAR_FIXED = "st-lcn-bar-fixed";
   const LIBRARY_CUSTOM_NAME_ONE = "__RickyLibraryCustomNameOne";
   const LIBRARY_CUSTOM_NAME_PROGRESS = "__RickyLibraryCustomNameProgress";
-  const LIBRARY_INDEPENDENT_NAME_MODAL = "__RickyLibraryIndependentNameModal";
   const DOWNLOAD_SURFACE_ROOT = "__RickyDownloadSurfaceHost";
   const DOWNLOAD_SURFACE_TOAST = "__RickyDownloadSurfaceToast";
   const DOWNLOAD_SHUTDOWN_STATUS = "__RickyDownloadAutoShutdownStatus";
@@ -2086,6 +2108,7 @@
         flex: 1 1 160px;
         width: auto;
       }
+      ${nameComparisonCss}
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-footer,
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-actions {
         display: flex;

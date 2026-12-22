@@ -91,7 +91,7 @@
     return true;
   }
 
-  async function requestSuggestions(keyword, sources, modes) {
+  async function requestSuggestions(keyword, sources, modes, bound, guard) {
     if (!authClient) {
       return [];
     }
@@ -103,6 +103,18 @@
       limit: options.limit,
     });
     try {
+      if (bound.version === "V2") {
+        const api = root.STBuff;
+        const selected = Object.keys(sources).filter(key => sources[key]);
+        const reply = await api.call(bound, "search/query", {
+          keyword, locale: api.locale, sources: selected, limit: options.limit,
+          pinyin: modes.pinyin, mnemonic: modes.mnemonic, request_id: crypto.randomUUID(),
+        }, undefined, guard);
+        api.ensure(typeof reply.query_id === "string" && /^[1-9]\d*$/.test(reply.query_id)
+          && api.rows(reply, "search/query").every(row => selected.includes(row.source)
+            && Number.isSafeInteger(row.appid) && typeof row.label === "string" && typeof row.steam_name === "string"), "search/query");
+        return core.mergeByApp(reply.items, options.limit).map(item => ({ ...item, queryId: reply.query_id, bound }));
+      }
       // URL 查询契约：keyword、sources、modes、limit 放在查询参数中；JSON 请求体保持为空。
       const query = new URLSearchParams({
         keyword: String(keyword || ""),
@@ -135,6 +147,7 @@
       });
       return items;
     } catch (error) {
+      if (bound.version === "V2") throw error;
       log.error("search-suggestions-query-failed", "搜索联想词查询失败", {
         keywordLength: String(keyword || "").length,
         durationMs: Date.now() - startedAt,
@@ -156,11 +169,18 @@
       source: item.source || "",
       keywordLength: String(keyword || "").length,
     });
-    await authClient.authedPost(API_CLICK, {
-      keyword,
-      appid: item.appid,
-      source: item.source,
-    });
+    if (item.bound) {
+      const result = await root.STBuff.call(item.bound, "search/click", {
+        request_id: crypto.randomUUID(), query_id: item.queryId, appid: item.appid, source: item.source,
+      });
+      root.STBuff.ensure(typeof result.counted === "boolean", "search/click");
+    } else {
+      await authClient.authedPost(API_CLICK, {
+        keyword,
+        appid: item.appid,
+        source: item.source,
+      });
+    }
     log.info("search-suggestion-click-success", "搜索联想点击已上报", {
       appid: Number(item.appid) || 0,
       source: item.source || "",
@@ -178,8 +198,8 @@
   }
 
   // 缓存 key 包含来源和匹配模式，避免切换开关后复用旧候选。
-  function cached(keyword, src, mode) {
-    const key = core.cacheKey(keyword, src, mode);
+  function cached(keyword, src, mode, epoch) {
+    const key = epoch + ":" + core.cacheKey(keyword, src, mode);
     const item = cache.get(key);
     if (!item || Date.now() - item.time >= CACHE_MS) {
       cache.delete(key);
@@ -188,8 +208,8 @@
     return item.items;
   }
 
-  function setCache(keyword, src, mode, items) {
-    cache.set(core.cacheKey(keyword, src, mode), {
+  function setCache(keyword, src, mode, items, epoch) {
+    cache.set(epoch + ":" + core.cacheKey(keyword, src, mode), {
       time: Date.now(),
       items,
     });
@@ -498,18 +518,34 @@
     const queryLimit = options.limit;
     const seq = (state.seq || 0) + 1;
     state.seq = seq;
-    const hit = cached(keyword, src, mode);
+    const current = () => ticket === generation && queryLimit === options.limit && state.seq === seq
+      && core.readyKeyword(input.value) === keyword && input.isConnected;
+    const bound = await root.STBuff.scope();
+    if (!current()) return;
+    const hit = cached(keyword, src, mode, bound.epoch);
     if (hit) {
       render(input, keyword, hit);
       return;
     }
 
-    const items = await requestSuggestions(keyword, src, mode).catch((error) => { globalThis.STLoggerFactory.reportError(error, { domain: "store", feature: "search", event: "update-failed", message: "商店功能处理失败", level: "error", phase: "update" }); return []; });
+    let items;
+    try {
+      items = await requestSuggestions(keyword, src, mode, bound, () => {
+        if (!current()) throw Object.assign(new Error("搜索已更新"), { code: "request-obsolete" });
+      });
+    } catch (error) {
+      if (!current()) return;
+      clear(input);
+      if (["cancelled", "request-obsolete", "owner-changed"].includes(error.code)) return;
+      log.error("search-suggestions-query-failed", "搜索联想失败", { error });
+      await root.STFeedback.show(document.body, { message: error.message });
+      return;
+    }
     // 功能代次、输入内容或请求序号变化时，丢弃旧响应。
     if (ticket !== generation || queryLimit !== options.limit || state.seq !== seq || core.readyKeyword(input.value) !== keyword) {
       return;
     }
-    setCache(keyword, src, mode, items);
+    setCache(keyword, src, mode, items, bound.epoch);
     render(input, keyword, items);
   }
 
@@ -650,6 +686,7 @@
   }
 
   function stop() {
+    cache.clear();
     starting = null;
     optionsRead += 1;
     if (!started) {

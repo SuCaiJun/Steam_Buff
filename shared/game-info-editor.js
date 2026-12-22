@@ -391,6 +391,16 @@
           padding: 16px;
         }
       }
+    #st-title-custom-name-modal .st-community-row {
+      display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 0;
+      border-bottom:1px solid var(--st-color-border-normal);
+    }
+    #st-title-custom-name-modal .st-community-row > span { flex:1 1 148px; overflow-wrap:anywhere }
+    #st-title-custom-name-modal .st-community-row input { flex:1 1 160px; min-width:0 }
+    #st-title-custom-name-modal .st-community-row [aria-pressed=true] { color:var(--st-color-steam-blue) }
+    #st-title-custom-name-modal .st-community-row button { min-width:0; padding:4px 12px }
+    #st-title-custom-name-modal .st-community-row select { color:inherit; background:var(--st-color-bg-input); padding:6px }
+    #st-title-custom-name-modal [hidden] { display:none }
   `;
 
   function i18n(key, fallback, params) {
@@ -410,10 +420,30 @@
   }
 
   /** 共用编辑器 UI。请求与保存后的页面更新由各入口按当前会话提供 */
+  // 编辑器随账号切换卸载。同一账号在本页再次打开游戏时取回未提交的输入
   function create({ domain, feature, log, post, loadName, getNote, saveNote, onNameSaved, onClose }) {
     const dom = root.STDomUtils;
     let context = null;
     let modalSeq = 0;
+    function markEdit() {
+      context.edit.mark();
+    }
+
+    function preserveDraft() {
+      const modal = document.getElementById(MODAL_ID);
+      if (modal && context?.edit.dirty) {
+        const draft = {};
+        for (const name of ["input", "alias-input", "note", "alias"]) {
+          const input = modal.querySelector("[data-title-custom-name-" + name + "]");
+          if (input.hasAttribute("data-title-custom-name-user-touched")) {
+            draft[name] = name === "alias" ? aliasList(modal) : input.value;
+          }
+        }
+        if (Object.keys(draft).length) context.edit.keep(draft);
+        else context.edit.clear();
+      }
+      closeModal();
+    }
 
     function setTrustedTemplate(element, html, reason) {
       dom.setTrustedHTML(element, dom.trustedHTML(html, reason));
@@ -437,20 +467,21 @@
         panel.hidden = panel.dataset.titleCustomNamePanel !== tab;
       });
       modal.dataset.activeTab = tab;
-      modal.querySelector("[data-title-custom-name-save]").disabled = modal._stSaving || (tab === "note" && modal.querySelector("[data-title-custom-name-note]").disabled);
+      modal.querySelector("[data-title-custom-name-save]").hidden = tab === "community";
+      modal.querySelector("[data-title-custom-name-save]").disabled = modal._stSaving || (tab === "base" && context.ownerId.startsWith("V2:") && !modal._stAliasesReady) || (tab === "note" && modal.querySelector("[data-title-custom-name-note]").disabled);
       setMsg("");
     }
 
     // 已保存别名按完整字符串保留，不再按空格或逗号重新拆开
     function aliasList(modal) {
-      return keepAliases(modal?._stAliases, [], ALIAS_MAX);
+      return modal._stAliases.slice();
     }
 
     function setAliasList(modal, aliases) {
       if (!modal) {
         return;
       }
-      modal._stAliases = keepAliases(aliases, [], ALIAS_MAX);
+      modal._stAliases = keepAliases(aliases, [], aliases.length);
       renderAliasTags(modal);
     }
 
@@ -576,6 +607,7 @@
             <div class="st-title-custom-name-tabs">
               <button type="button" class="active" data-title-custom-name-tab="base">${esc(i18n("store.titleCustomName.baseTab", "基础"))}</button>
               <button type="button" data-title-custom-name-tab="note">${esc(i18n("store.titleCustomName.noteTab", "备注"))}</button>
+              ${ctx.ownerId.startsWith("V2:") ? '<button type="button" data-title-custom-name-tab="community">' + esc(i18n("buff_community", "社区名称")) + '</button>' : ""}
             </div>
             <button type="button" class="st-title-custom-name-close" data-title-custom-name-close title="${attr(i18n("common.close", "关闭"))}">×</button>
           </div>
@@ -601,6 +633,7 @@
                 </span>
               </label>
             </div>
+            <div class="st-title-custom-name-card" data-title-custom-name-panel="community" hidden></div>
             <div class="st-title-custom-name-msg"></div>
           </div>
           <div class="st-title-custom-name-actions">
@@ -633,7 +666,7 @@
       const errors = new Set();
       let nameReadError = null;
       let item = source.item || null;
-      if (!item) {
+      if (source.canName && !item && !source.ownerId.startsWith("V2:")) {
         try {
           item = await loadName(source.appid, source);
           if (openSeq !== modalSeq) return;
@@ -651,19 +684,23 @@
         modal = document.createElement("dialog");
         modal.id = MODAL_ID;
         modal.hidden = true;
+        modal.setAttribute("role", "dialog");
+        modal.setAttribute("aria-modal", "true");
         modal.setAttribute("aria-labelledby", "st-title-custom-name-dialog-title");
         modal.addEventListener("click", onModalClick);
         modal.addEventListener("input", onModalInput);
         modal.addEventListener("keydown", onModalKey);
         modal.addEventListener("cancel", event => {
           event.preventDefault();
-          closeModal();
+          discardDraft();
         });
         document.body.appendChild(modal);
       }
       const steamTitle = text(item?.steam_name) || source.steamTitle || "";
       const current = text(item?.mine);
-      context = { ...source, steamTitle, trigger: source.trigger || document.activeElement };
+      const edit = root.STAuthSession.editDraft(source.ownerId, ["game", source.appid]);
+      const draft = edit.value;
+      context = { ...source, edit, steamTitle, trigger: source.trigger || document.activeElement };
       modal._stAliasesReady = false;
       modal._stNameReadError = nameReadError;
       modal._stSaving = false;
@@ -676,8 +713,20 @@
       setTrustedTemplate(modal, modalTemplate({ ...source, steamTitle }, current, ""), "title-custom-name-modal-static-template");
       populateModalValues(modal, { ...source, steamTitle }, current, "");
       renderAliasTags(modal);
+      if (draft) {
+        markEdit();
+        for (const name of ["input", "alias-input"]) {
+          if (!Object.hasOwn(draft, name)) continue;
+          const input = modal.querySelector("[data-title-custom-name-" + name + "]");
+          input.value = draft[name];
+          input.setAttribute("data-title-custom-name-user-touched", "1");
+        }
+        setMsg(i18n("settings.account.draft", "已恢复本页草稿，请核对云端记录后再保存。"));
+      }
       modal.hidden = false;
       if (!modal.open) modal.showModal();
+      modal.querySelector('[data-title-custom-name-tab="base"]').hidden = !source.canName;
+      modal.querySelector('[data-title-custom-name-tab="note"]').hidden = !source.canNote;
       setTab(modal, activeTab);
       const focusSelector = activeTab === "note"
         ? "[data-title-custom-name-note]"
@@ -692,23 +741,36 @@
         path: location.pathname,
       });
       // 同次打开的名称、别名和备注读取完成后，只展示一份错误汇总
-      await Promise.all([modalAlias(source.appid, source).then(aliases => {
+      await Promise.all([source.canName && modalAlias(source.appid, source).then(({ aliases, name, previous }) => {
         if (!modalLoadCurrent(modal, source.appid, loadSeq)) return;
+        if (source.ownerId.startsWith("V2:")) {
+          const field = modal.querySelector("[data-title-custom-name-input]");
+          if (!field.hasAttribute("data-title-custom-name-user-touched")) field.value = name;
+          if (previous && modal.dataset.activeTab === "base") {
+            setMsg(previous.status === "waiting_catalog" ? i18n("buff_catalog", "上次提交正在等待游戏资料入库")
+              : ["saved", "unchanged"].includes(previous.status) ? i18n("buff_confirmed", "上次提交已确认，已读取云端名称")
+              : i18n("buff_unconfirmed", "上次提交尚未确认保存，请核对云端名称"));
+          }
+          if (modal.dataset.activeTab === "base" && !modal._stSaving)
+            modal.querySelector("[data-title-custom-name-save]").disabled = false;
+        }
         const input = modal.querySelector("[data-title-custom-name-alias]");
         if (!input || input.hasAttribute("data-title-custom-name-user-touched")) return;
         modal._stAliasesReady = true;
-        setAliasList(modal, aliases);
+        if (draft?.alias) input.setAttribute("data-title-custom-name-user-touched", "1");
+        setAliasList(modal, draft?.alias || aliases);
       }).catch(error => {
         root.STLoggerFactory.reportError(error, { domain, feature, event: "open-modal-failed", message: "打开名称编辑窗口失败", level: "error", phase: "openModal" });
         errors.add(error?.message || String(error));
-      }), getNote(source.appid, source).then(note => {
+      }), source.canNote && getNote(source.appid, source).then(note => {
         if (!modalLoadCurrent(modal, source.appid, loadSeq)) return;
         const textarea = modal.querySelector("[data-title-custom-name-note]");
         textarea.disabled = false;
         modal.querySelector("[data-title-custom-name-clear-note]").disabled = false;
         modal.querySelector("[data-note-load-status]").textContent = "";
         if (modal.dataset.activeTab === "note" && !modal._stSaving) modal.querySelector("[data-title-custom-name-save]").disabled = false;
-        textarea.value = note.note;
+        textarea.value = draft?.note ?? note.note;
+        if (draft?.note !== undefined) textarea.setAttribute("data-title-custom-name-user-touched", "1");
         updateCount(modal);
       }).catch(error => {
         root.STLoggerFactory.reportError(error, { domain, feature, event: "open-modal-failed", message: "打开名称编辑窗口失败", level: "error", phase: "openModal" });
@@ -738,6 +800,129 @@
       onClose?.();
     }
 
+    function discardDraft() {
+      context?.edit.clear();
+      closeModal();
+    }
+    // 候选和投票仅在用户打开社区页签后读取，私人编辑不会触发公开操作
+    function showCommunity(modal) {
+      const ctx = context;
+      const panel = modal.querySelector('[data-title-custom-name-panel="community"]');
+      if (panel.childElementCount) return;
+      const epoch = ctx.sessionKey ?? ctx.bound.identity.sessionKey;
+      const bound = { version: "V2", epoch, ownerId: ctx.ownerId };
+      const app = { appid: ctx.appid, locale: root.STBuff.locale };
+      const live = () => context === ctx && modal.open;
+      const el = (tag, value) => {
+        const node = document.createElement(tag);
+        if (value !== undefined) node.textContent = value;
+        return node;
+      };
+      const button = (label, fn) => {
+        const b = el("button", label);
+        b.type = "button";
+        b.addEventListener("click", fn);
+        return b;
+      };
+      const row = () => {
+        const node = el("div");
+        node.className = "st-community-row";
+        return node;
+      };
+      const list = el("div"), status = el("div");
+      status.setAttribute("role", "status");
+      const form = row(), kind = el("select"), input = el("input");
+      kind.setAttribute("aria-label", i18n("buff_kind", "候选类型"));
+      kind.append(new Option(i18n("buff_community", "社区名称"), "name"), new Option(i18n("buff_alias", "社区别名"), "alias"));
+      input.type = "text";
+      input.placeholder = i18n("buff_candidate", "公开候选名称");
+      input.setAttribute("aria-label", input.placeholder);
+      const own = modal.querySelector("[data-title-custom-name-input]");
+      const copy = button(i18n("buff_mine", "使用我的名称"), () => { input.value = own.value; input.focus(); });
+      copy.hidden = !ctx.canName;
+      const submit = button(i18n("buff_contribute", "公开提交"), () => {
+        if (!input.value.trim()) { input.focus(); return; }
+        void perform("contribute", { ...app, kind: kind.value, name: input.value.trim() });
+      });
+      form.append(kind, input, copy, submit);
+      panel.append(list, form, status);
+      function render(result, focusId) {
+        const items = root.STBuff.rows(result, "community/list");
+        list.replaceChildren();
+        for (const type of ["name", "alias"]) {
+          list.append(el("strong", type === "name" ? i18n("buff_community", "社区名称") : i18n("buff_alias", "社区别名")));
+          const group = items.filter(entry => entry.kind === type);
+          if (!group.length) list.append(el("p", i18n("buff_empty", "暂无候选")));
+          for (const entry of group) {
+            root.STBuff.ensure(typeof entry.name === "string" && typeof entry.id === "string"
+              && Number.isSafeInteger(entry.votes) && typeof entry.supported === "boolean"
+              && typeof entry.qualified === "boolean", "community/list");
+            const line = row();
+            const vote = button(entry.supported ? i18n("buff_withdraw", "撤销支持") : i18n("buff_vote", "支持"), () => {
+              void perform("vote", { name_id: entry.id, support: !entry.supported });
+            });
+            vote.setAttribute("aria-pressed", String(entry.supported));
+            line.append(el("span", entry.name), el("small", i18n("buff_votes", "$count$ 人支持", { count: entry.votes }) + (entry.qualified ? i18n("buff_qualified", " · 已达标") : "")), vote);
+            if (ctx.canName && type === "name") line.append(button(i18n("buff_adopt", "设为我的名称"), () => {
+              setTab(modal, "base");
+              own.value = entry.name;
+              own.dispatchEvent(new Event("input", { bubbles: true }));
+              own.focus();
+            }));
+            list.append(line);
+            if (entry.id === focusId) vote.dataset.refocus = "true";
+          }
+        }
+      }
+      async function perform(op, data) {
+        if (panel.inert) return;
+        status.textContent = i18n("buff_processing", "正在处理…");
+        panel.inert = true;
+        let submitted = false, contribution = "";
+        try {
+          const guard = () => { if (!live()) throw root.STBuff.ownerChanged(); };
+          let result = await root.STBuff.call(bound, "community/" + op, data, undefined, guard);
+          guard();
+          if (op === "contribute") {
+            root.STBuff.ensure(typeof result.id === "string" && typeof result.supported === "boolean", "community/contribute", result);
+            submitted = true;
+            contribution = result.supported ? i18n("buff_alreadySupported", "你已支持该候选") : i18n("buff_noVote", "已公开提交，尚未投票");
+            input.value = "";
+          } else if (op === "vote") {
+            root.STBuff.ensure(result.id === data.name_id && result.supported === data.support, "community/vote", result);
+            submitted = true;
+          }
+          // 投票会同时改变同组其他候选的支持率。按页读取完整结果后再替换列表
+          if (op !== "list") result = await root.STBuff.call(bound, "community/list", app, undefined, guard);
+          for (let page = 2; result.has_more; page++) {
+            const more = await root.STBuff.call(bound, "community/list", { ...app, page }, undefined, guard);
+            root.STBuff.ensure(more.page === page && more.total === result.total, "community/list");
+            result.items.push(...more.items);
+            result.has_more = more.has_more;
+          }
+          guard();
+          root.STBuff.ensure(result.items.length === result.total && new Set(result.items.map(row => row.id)).size === result.total, "community/list");
+          render(result, data.name_id);
+          status.textContent = contribution;
+        } catch (error) {
+          if (!live()) return;
+          // 写入成功后旧列表中的按钮方向和票数可能都已失效，只重读列表，不重复写入
+          if (submitted) list.replaceChildren();
+          status.textContent = (submitted ? i18n("buff_notUpdated", "已提交，列表未更新 · ") : "") + error.message;
+          status.append(button(i18n("buff_refresh", "刷新列表"), () => void perform("list", app)));
+          if (!["cancelled", "owner-changed"].includes(error.code)) log.error("community-name-failed", "社区名称操作失败", { error, phase: op });
+        } finally {
+          panel.inert = false;
+          if (live() && !panel.hidden) {
+            const focus = list.querySelector("[data-refocus]");
+            if (focus) { focus.focus(); delete focus.dataset.refocus; }
+          }
+        }
+      }
+      void perform("list", app);
+    }
+
+
     function onModalClick(event) {
       const modal = document.getElementById(MODAL_ID);
       if (!modal) return;
@@ -748,13 +933,15 @@
           tab: tab.dataset.titleCustomNameTab || "base",
         });
         setTab(modal, tab.dataset.titleCustomNameTab || "base");
+        if (modal.dataset.activeTab === "community") showCommunity(modal);
         return;
       }
       if (event.target.closest("[data-title-custom-name-close]")) {
-        closeModal();
+        discardDraft();
         return;
       }
       if (event.target.closest("[data-title-custom-name-clear-note]")) {
+        markEdit();
         const textarea = modal.querySelector("[data-title-custom-name-note]");
         if (textarea) {
           textarea.value = "";
@@ -769,6 +956,7 @@
       }
       const aliasDel = event.target.closest("[data-title-custom-name-alias-del]");
       if (aliasDel) {
+        markEdit();
         const next = aliasList(modal).filter((item) => item !== aliasDel.dataset.titleCustomNameAliasDel);
         setAliasList(modal, next);
         modal.querySelector("[data-title-custom-name-alias]")?.setAttribute("data-title-custom-name-user-touched", "1");
@@ -787,13 +975,15 @@
           if (!modalLoadCurrent(modal, appid, loadSeq)) return;
           modal._stSaving = false;
           const noteTab = modal.dataset.activeTab === "note";
-          modal.querySelector("[data-title-custom-name-save]").disabled = noteTab && modal.querySelector("[data-title-custom-name-note]").disabled;
+          modal.querySelector("[data-title-custom-name-save]").disabled = !noteTab && context.ownerId.startsWith("V2:") && !modal._stAliasesReady || noteTab && modal.querySelector("[data-title-custom-name-note]").disabled;
         });
       }
     }
 
     function onModalInput(event) {
+      if (event.target.closest('[data-title-custom-name-panel="community"]')) return;
       if (event.target.matches?.("input, textarea")) {
+        markEdit();
         event.target.setAttribute("data-title-custom-name-user-touched", "1");
       }
       if (event.target.matches?.("[data-title-custom-name-note]")) {
@@ -828,6 +1018,13 @@
       setAliasList(modal, next);
     }
 
+    // 只清理提交时的内容，写入期间继续编辑的字段仍留在本页
+    function acceptField(modal, ctx, name) {
+      modal.querySelector("[data-title-custom-name-" + name + "]").removeAttribute("data-title-custom-name-user-touched");
+      if (ctx.edit.value) delete ctx.edit.value[name];
+      if (!modal.querySelector("[data-title-custom-name-user-touched]")) ctx.edit.clear();
+    }
+
     async function saveNoteFromModal(clear) {
       const modal = document.getElementById(MODAL_ID);
       const ctx = currentModalContext(modal);
@@ -855,7 +1052,10 @@
       try {
         await saveNote(ctx.appid, ctx.steamTitle, note, { operationId }, ctx);
         if (!modalLoadCurrent(modal, ctx.appid, loadSeq)) return;
-        if (textarea.value === draft) textarea.value = note;
+        if (textarea.value === draft) {
+          textarea.value = note;
+          acceptField(modal, ctx, "note");
+        }
         updateCount(modal);
         const successMessage = clear
           ? i18n("store.titleCustomName.noteDeleted", "备注已删除")
@@ -879,7 +1079,7 @@
       if (data?.appid !== appid || !Array.isArray(data.aliases) || data.aliases.some(alias => typeof alias !== "string")) {
         throw new TypeError("游戏别名响应格式无效");
       }
-      return data.aliases;
+      return { name: data.custom_name, aliases: data.aliases, previous: body.previous };
     }
 
     async function submitName() {
@@ -892,6 +1092,12 @@
       if (modal._stNameReadError && !custom) throw modal._stNameReadError;
       const aliasesEdited = modal.querySelector("[data-title-custom-name-alias]").hasAttribute("data-title-custom-name-user-touched");
       const aliases = modal._stAliasesReady && aliasesEdited ? aliasList(modal) : undefined;
+      const device = ctx.ownerId.startsWith("V2:");
+      const changedName = input.hasAttribute("data-title-custom-name-user-touched");
+      if (device && !changedName && !aliasesEdited) {
+        setMsg(i18n("buff_unchanged", "没有需要提交的修改"));
+        return;
+      }
       setMsg(i18n("store.titleCustomName.baseSaving", "正在保存基础信息..."));
       const startedAt = Date.now();
       const operationId = root.STLoggerFactory?.createOperationId?.() || "";
@@ -902,15 +1108,24 @@
         steamNameLength: ctx.steamTitle.length,
       });
       try {
-        await post(API_SUBMIT, {
+        const receipt = await post(API_SUBMIT, {
           type: "Game",
           appid: ctx.appid,
           steam_name: ctx.steamTitle,
-          custom_name: custom,
+          // 只改别名时，保留仍在等待游戏入库的名称
+          ...(!device || changedName ? { custom_name: custom } : {}),
           ...(aliases ? { aliases } : {}),
         }, { operationId }, ctx);
-        await onNameSaved(ctx, { custom, aliases });
+        await onNameSaved(ctx, { custom: device ? receipt.confirmedName : custom, aliases: device ? receipt.data.aliases : aliases });
         if (!modalLoadCurrent(modal, ctx.appid, loadSeq)) return;
+        if (device && !input.hasAttribute("data-title-custom-name-user-touched")) {
+          input.value = receipt.confirmedName;
+        }
+        if ((!device || changedName) && input.value.trim() === custom) acceptField(modal, ctx, "input");
+        if (aliases && JSON.stringify(aliases) === JSON.stringify(aliasList(modal))) {
+          acceptField(modal, ctx, "alias");
+          if (!modal.querySelector("[data-title-custom-name-alias-input]").value) acceptField(modal, ctx, "alias-input");
+        }
         const successMessage = i18n("store.titleCustomName.baseSaved", "基础信息已保存");
         toast(successMessage);
         log.info("title-custom-name-submit-success", "游戏自定义名称提交完成", {
@@ -919,6 +1134,10 @@
           durationMs: Date.now() - startedAt,
         });
       } catch (error) {
+        if (["waiting_catalog", "cancelled"].includes(error.code)) {
+          if (modalLoadCurrent(modal, ctx.appid, loadSeq)) setMsg(error.message);
+          return;
+        }
         log.error("title-custom-name-submit-failed", "游戏自定义名称提交失败", {
           operationId,
           appid: ctx.appid,
@@ -929,7 +1148,7 @@
       }
     }
 
-    return Object.freeze({ open: openModal, close: closeModal });
+    return Object.freeze({ open: openModal, close: preserveDraft });
   }
 
   root.STGameInfoEditor = Object.freeze({ create });
