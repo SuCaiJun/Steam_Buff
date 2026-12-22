@@ -7254,208 +7254,6 @@
   "store_priceHistory_minute": {
     "message": "Minute"
   },
-  "store_priceHistory_monitorAmount": {
-    "message": "Target price"
-  },
-  "store_priceHistory_monitorAmountInvalid": {
-    "message": "Target price must be between 1 and $amount$.",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMaximum": {
-    "message": "Target price (maximum $amount$)",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMiddle": {
-    "message": " or lower, notify me at "
-  },
-  "store_priceHistory_monitorAmountPrefix": {
-    "message": " reaches "
-  },
-  "store_priceHistory_monitorAnd": {
-    "message": " and "
-  },
-  "store_priceHistory_monitorAuthErrorTitle": {
-    "message": "Authentication check failed"
-  },
-  "store_priceHistory_monitorAuthFailed": {
-    "message": "Could not verify sign-in status."
-  },
-  "store_priceHistory_monitorAuthUnavailable": {
-    "message": "Price-monitor authentication is unavailable"
-  },
-  "store_priceHistory_monitorCompleteFields": {
-    "message": "Complete "
-  },
-  "store_priceHistory_monitorCondition": {
-    "message": "Monitor condition"
-  },
-  "store_priceHistory_monitorConfirmDelete": {
-    "message": "Confirm delete"
-  },
-  "store_priceHistory_monitorDashboard": {
-    "message": "Monitors"
-  },
-  "store_priceHistory_monitorDashboardTitle": {
-    "message": "View all monitors on Sucaijun"
-  },
-  "store_priceHistory_monitorDelete": {
-    "message": "Delete monitor"
-  },
-  "store_priceHistory_monitorDeleteErrorTitle": {
-    "message": "Delete failed"
-  },
-  "store_priceHistory_monitorDeleteFailed": {
-    "message": "Could not delete the monitor. Try again later."
-  },
-  "store_priceHistory_monitorDeleting": {
-    "message": "Deleting..."
-  },
-  "store_priceHistory_monitorDiscount": {
-    "message": "Target discount"
-  },
-  "store_priceHistory_monitorDiscountInvalid": {
-    "message": "Target discount must be an integer between 1 and 100."
-  },
-  "store_priceHistory_monitorDiscountMiddle": {
-    "message": " or more, notify me at "
-  },
-  "store_priceHistory_monitorDiscountPrefix": {
-    "message": " reaches "
-  },
-  "store_priceHistory_monitorDiscountRange": {
-    "message": "Target discount (1-100%)"
-  },
-  "store_priceHistory_monitorEditTitle": {
-    "message": "Edit price monitor"
-  },
-  "store_priceHistory_monitorEmail": {
-    "message": "Email"
-  },
-  "store_priceHistory_monitorEnable": {
-    "message": " to enable this price monitor."
-  },
-  "store_priceHistory_monitorGamePrefix": {
-    "message": "When \""
-  },
-  "store_priceHistory_monitorGameSuffix": {
-    "message": "\""
-  },
-  "store_priceHistory_monitorInvalidResponse": {
-    "message": "The price-monitor response is invalid"
-  },
-  "store_priceHistory_monitorLabel": {
-    "message": "Price monitor: "
-  },
-  "store_priceHistory_monitorLoginExpired": {
-    "message": "Sign-in has expired. Sign in again."
-  },
-  "store_priceHistory_monitorLoginRequired": {
-    "message": "Sign in from Settings first"
-  },
-  "store_priceHistory_monitorLoginRequiredInSettings": {
-    "message": "Sign in from Steam Buff Settings first."
-  },
-  "store_priceHistory_monitorNotifyMethod": {
-    "message": "Notification method"
-  },
-  "store_priceHistory_monitorNotifyRequired": {
-    "message": "Choose at least one notification method."
-  },
-  "store_priceHistory_monitorNotifySuffix": {
-    "message": "."
-  },
-  "store_priceHistory_monitorNotSet": {
-    "message": "No reminder set"
-  },
-  "store_priceHistory_monitorReading": {
-    "message": "Loading..."
-  },
-  "store_priceHistory_monitorRequestFailed": {
-    "message": "Request failed: $code$",
-    "placeholders": {
-      "code": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorRetry": {
-    "message": "Could not load. Click to retry."
-  },
-  "store_priceHistory_monitorRetryTitle": {
-    "message": "Reload price monitor"
-  },
-  "store_priceHistory_monitorSaveFailed": {
-    "message": "Could not save the monitor. Try again later."
-  },
-  "store_priceHistory_monitorSaveErrorTitle": {
-    "message": "Save failed"
-  },
-  "store_priceHistory_monitorSaveResponseInvalid": {
-    "message": "The saved price-monitor response is incomplete"
-  },
-  "store_priceHistory_monitorSaving": {
-    "message": "Saving..."
-  },
-  "store_priceHistory_monitorSetTitle": {
-    "message": "Set price monitor"
-  },
-  "store_priceHistory_monitorSponsorOnly": {
-    "message": "This feature is available to sponsors only."
-  },
-  "store_priceHistory_monitorSummaryAmount": {
-    "message": "Notify me through $channels$ at $time$ when the price is $amount$ or lower.",
-    "placeholders": {
-      "channels": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "amount": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorSummaryDiscount": {
-    "message": "Notify me through $channels$ at $time$ when the discount reaches $discount$ or more.",
-    "placeholders": {
-      "channels": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "discount": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorTime": {
-    "message": "Notification time"
-  },
-  "store_priceHistory_monitorTimeRequired": {
-    "message": "Set a notification time."
-  },
-  "store_priceHistory_monitorTimezoneRequired": {
-    "message": "Could not read the current time zone, so the monitor cannot be saved."
-  },
-  "store_priceHistory_monitorTitle": {
-    "message": "Price monitor"
-  },
-  "store_priceHistory_monitorValidationErrorTitle": {
-    "message": "Unable to save"
-  },
-  "store_priceHistory_monitorVia": {
-    "message": " through "
-  },
   "store_priceHistory_now": {
     "message": "Now"
   },
@@ -9182,12 +8980,6 @@
   },
   "store_customWalletAmount_submitFailed": {
     "message": "Could not submit the top-up: the Steam form fields are unavailable."
-  },
-  "store_priceHistory_monitorSaved": {
-    "message": "Price alert saved."
-  },
-  "store_priceHistory_monitorDeleted": {
-    "message": "Price alert deleted."
   },
   "onboarding_guideTitle": {
     "message": "Steam Buff setup guide"
@@ -17881,6 +17673,194 @@
   "buff_unsaved": {
     "message": "Edits kept but not saved."
   },
+  "buff_noQuote": {
+    "message": "No quote"
+  },
+  "buff_chart": {
+    "message": "Observed price changes. Amounts are listed below."
+  },
+  "buff_minimum": {
+    "message": "Lowest observed price in period  "
+  },
+  "buff_since": {
+    "message": "Tracking started on "
+  },
+  "buff_marketPaused": {
+    "message": "Price tracking is paused for this market."
+  },
+  "buff_restricted": {
+    "message": "Not available for purchase in this market."
+  },
+  "buff_unreleased": {
+    "message": "Not yet released"
+  },
+  "buff_notCollected": {
+    "message": "Prices have not been collected for this market yet."
+  },
+  "buff_gap": {
+    "message": "Some data is missing. Only recorded changes are shown."
+  },
+  "buff_history": {
+    "message": "Price changes · "
+  },
+  "buff_initial": {
+    "message": "At start "
+  },
+  "buff_dialog": {
+    "message": "Steam Buff price history and alerts"
+  },
+  "buff_close": {
+    "message": "Close"
+  },
+  "buff_priceHistory": {
+    "message": "Steam Buff · Price history"
+  },
+  "buff_market": {
+    "message": "Pricing market"
+  },
+  "buff_edition": {
+    "message": "Edition"
+  },
+  "buff_range": {
+    "message": "Date range"
+  },
+  "buff_days": {
+    "message": "$count$ days",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_all": {
+    "message": "All"
+  },
+  "buff_loadingMarkets": {
+    "message": "Loading markets…"
+  },
+  "buff_loadingHistory": {
+    "message": "Loading price changes…"
+  },
+  "buff_denied": {
+    "message": "Price alerts are unavailable for this account."
+  },
+  "buff_login": {
+    "message": "Sign in to Sucaijun to set price alerts."
+  },
+  "buff_loadingAlerts": {
+    "message": "Loading alerts…"
+  },
+  "buff_existing": {
+    "message": "Select an existing rule"
+  },
+  "buff_rule": {
+    "message": " · Rule "
+  },
+  "buff_enabled": {
+    "message": "Alert enabled"
+  },
+  "buff_disabled": {
+    "message": "Alert paused"
+  },
+  "buff_create": {
+    "message": "New price alert"
+  },
+  "buff_restored": {
+    "message": "Draft restored. Review it before saving."
+  },
+  "buff_deleteRule": {
+    "message": "Delete price alert"
+  },
+  "buff_deleteNotice": {
+    "message": "Deleting this rule will stop its alerts."
+  },
+  "buff_cancel": {
+    "message": "Cancel"
+  },
+  "buff_delete": {
+    "message": "Delete"
+  },
+  "buff_expired": {
+    "message": "The discount ended. Refresh the quote before saving."
+  },
+  "buff_submitting": {
+    "message": "Submitting…"
+  },
+  "buff_reloaded": {
+    "message": "Saved rule reloaded"
+  },
+  "buff_deleted": {
+    "message": "Alert deleted"
+  },
+  "buff_saved": {
+    "message": "Alert saved"
+  },
+  "buff_discard": {
+    "message": "Discard changes"
+  },
+  "buff_save": {
+    "message": "Save alert"
+  },
+  "buff_free": {
+    "message": "Free"
+  },
+  "buff_freeToKeep": {
+    "message": "Free for a limited time"
+  },
+  "buff_current": {
+    "message": "Current price  "
+  },
+  "buff_failed": {
+    "message": "Latest price check failed"
+  },
+  "buff_removed": {
+    "message": "No longer for sale"
+  },
+  "buff_noPrice": {
+    "message": "No price available"
+  },
+  "buff_unverified": {
+    "message": "Price awaiting verification"
+  },
+  "buff_lastChange": {
+    "message": "Last price change "
+  },
+  "buff_regular": {
+    "message": "Regular price "
+  },
+  "buff_lastCheck": {
+    "message": "Last verified "
+  },
+  "buff_pickVerified": {
+    "message": "Choose a verified market."
+  },
+  "buff_loadingEditions": {
+    "message": "Loading editions…"
+  },
+  "buff_failedQuote": {
+    "message": "Latest check failed. No verified price yet."
+  },
+  "buff_upcoming": {
+    "message": "Not released · "
+  },
+  "buff_noEditions": {
+    "message": "No verified editions in this market."
+  },
+  "buff_signIn": {
+    "message": "Sign in to Sucaijun under Settings → Account to view prices and history."
+  },
+  "buff_pickMarket": {
+    "message": "Select market"
+  },
+  "buff_verify": {
+    "message": " · Unverified"
+  },
+  "buff_trigger": {
+    "message": "Steam Buff price history · Alerts"
+  },
+  "buff_triggerHint": {
+    "message": "View prices by market and edition"
+  },
   "buff_nameSync": {
     "message": "Name sync"
   },
@@ -18101,5 +18081,11 @@
   },
   "buff_required": {
     "message": "Sign in or refresh your session under Settings → Account."
+  },
+  "buff_retryStatus": {
+    "message": "Reload API status"
+  },
+  "buff_checkAccount": {
+    "message": "Check the current account and API again"
   }
 }

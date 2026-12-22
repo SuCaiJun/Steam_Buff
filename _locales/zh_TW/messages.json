@@ -7254,208 +7254,6 @@
   "store_priceHistory_minute": {
     "message": "分鐘"
   },
-  "store_priceHistory_monitorAmount": {
-    "message": "期望金額"
-  },
-  "store_priceHistory_monitorAmountInvalid": {
-    "message": "期望金額必須介於 1 到$amount$之間。",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMaximum": {
-    "message": "期望金額（最高$amount$）",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMiddle": {
-    "message": " 以下時，將於當天 "
-  },
-  "store_priceHistory_monitorAmountPrefix": {
-    "message": "降至 "
-  },
-  "store_priceHistory_monitorAnd": {
-    "message": " 和 "
-  },
-  "store_priceHistory_monitorAuthErrorTitle": {
-    "message": "驗證檢查失敗"
-  },
-  "store_priceHistory_monitorAuthFailed": {
-    "message": "驗證檢查失敗。"
-  },
-  "store_priceHistory_monitorAuthUnavailable": {
-    "message": "折扣監控驗證服務未載入"
-  },
-  "store_priceHistory_monitorCompleteFields": {
-    "message": "請完善 "
-  },
-  "store_priceHistory_monitorCondition": {
-    "message": "監控條件"
-  },
-  "store_priceHistory_monitorConfirmDelete": {
-    "message": "確認刪除"
-  },
-  "store_priceHistory_monitorDashboard": {
-    "message": "監控清單"
-  },
-  "store_priceHistory_monitorDashboardTitle": {
-    "message": "在素材君查看所有監控"
-  },
-  "store_priceHistory_monitorDelete": {
-    "message": "刪除監控"
-  },
-  "store_priceHistory_monitorDeleteErrorTitle": {
-    "message": "刪除失敗"
-  },
-  "store_priceHistory_monitorDeleteFailed": {
-    "message": "刪除失敗，請稍後重試。"
-  },
-  "store_priceHistory_monitorDeleting": {
-    "message": "正在刪除..."
-  },
-  "store_priceHistory_monitorDiscount": {
-    "message": "期望折扣"
-  },
-  "store_priceHistory_monitorDiscountInvalid": {
-    "message": "期望折扣必須是 1 到 100 之間的整數。"
-  },
-  "store_priceHistory_monitorDiscountMiddle": {
-    "message": " 以上時，將於當天 "
-  },
-  "store_priceHistory_monitorDiscountPrefix": {
-    "message": "折扣達到 "
-  },
-  "store_priceHistory_monitorDiscountRange": {
-    "message": "期望折扣（1-100%）"
-  },
-  "store_priceHistory_monitorEditTitle": {
-    "message": "修改折扣監控"
-  },
-  "store_priceHistory_monitorEmail": {
-    "message": "電子郵件"
-  },
-  "store_priceHistory_monitorEnable": {
-    "message": "，以啟用此折扣監控。"
-  },
-  "store_priceHistory_monitorGamePrefix": {
-    "message": "當《"
-  },
-  "store_priceHistory_monitorGameSuffix": {
-    "message": "》"
-  },
-  "store_priceHistory_monitorInvalidResponse": {
-    "message": "折扣監控回應格式錯誤"
-  },
-  "store_priceHistory_monitorLabel": {
-    "message": "折扣監控："
-  },
-  "store_priceHistory_monitorLoginExpired": {
-    "message": "登入已過期，請重新登入"
-  },
-  "store_priceHistory_monitorLoginRequired": {
-    "message": "請先在設定中登入"
-  },
-  "store_priceHistory_monitorLoginRequiredInSettings": {
-    "message": "請先在 Steam Buff 設定中登入。"
-  },
-  "store_priceHistory_monitorNotifyMethod": {
-    "message": "提醒方式"
-  },
-  "store_priceHistory_monitorNotifyRequired": {
-    "message": "至少選擇一種提醒方式。"
-  },
-  "store_priceHistory_monitorNotifySuffix": {
-    "message": " 通知你。"
-  },
-  "store_priceHistory_monitorNotSet": {
-    "message": "未設定提醒"
-  },
-  "store_priceHistory_monitorReading": {
-    "message": "正在讀取..."
-  },
-  "store_priceHistory_monitorRequestFailed": {
-    "message": "要求失敗：$code$",
-    "placeholders": {
-      "code": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorRetry": {
-    "message": "讀取失敗，按一下重試"
-  },
-  "store_priceHistory_monitorRetryTitle": {
-    "message": "重新讀取折扣監控"
-  },
-  "store_priceHistory_monitorSaveFailed": {
-    "message": "儲存失敗，請稍後重試。"
-  },
-  "store_priceHistory_monitorSaveErrorTitle": {
-    "message": "儲存失敗"
-  },
-  "store_priceHistory_monitorSaveResponseInvalid": {
-    "message": "折扣監控儲存回應不完整"
-  },
-  "store_priceHistory_monitorSaving": {
-    "message": "正在儲存..."
-  },
-  "store_priceHistory_monitorSetTitle": {
-    "message": "設定折扣監控"
-  },
-  "store_priceHistory_monitorSponsorOnly": {
-    "message": "此功能僅限贊助者使用。"
-  },
-  "store_priceHistory_monitorSummaryAmount": {
-    "message": "當$amount$以下時，將於當天$time$透過$channels$通知你。",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "channels": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorSummaryDiscount": {
-    "message": "當折扣達到$discount$以上時，將於當天$time$透過$channels$通知你。",
-    "placeholders": {
-      "discount": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "channels": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorTime": {
-    "message": "提醒時間"
-  },
-  "store_priceHistory_monitorTimeRequired": {
-    "message": "請設定提醒時間。"
-  },
-  "store_priceHistory_monitorTimezoneRequired": {
-    "message": "無法讀取目前時區，暫時無法儲存。"
-  },
-  "store_priceHistory_monitorTitle": {
-    "message": "折扣監控"
-  },
-  "store_priceHistory_monitorValidationErrorTitle": {
-    "message": "無法儲存"
-  },
-  "store_priceHistory_monitorVia": {
-    "message": " 透過 "
-  },
   "store_priceHistory_now": {
     "message": "此刻"
   },
@@ -9182,12 +8980,6 @@
   },
   "store_customWalletAmount_submitFailed": {
     "message": "儲值提交失敗，Steam 儲值表單欄位無法使用。"
-  },
-  "store_priceHistory_monitorSaved": {
-    "message": "折扣監控已儲存。"
-  },
-  "store_priceHistory_monitorDeleted": {
-    "message": "折扣監控已刪除。"
   },
   "onboarding_guideTitle": {
     "message": "Steam Buff 使用指引"
@@ -17881,6 +17673,194 @@
   "buff_unsaved": {
     "message": "保留目前的編輯，尚未儲存"
   },
+  "buff_noQuote": {
+    "message": "無報價"
+  },
+  "buff_chart": {
+    "message": "已觀測的價格變動，詳細金額請見下方紀錄"
+  },
+  "buff_minimum": {
+    "message": "區間觀測到的最低價  "
+  },
+  "buff_since": {
+    "message": "本站開始觀測於 "
+  },
+  "buff_marketPaused": {
+    "message": "此市場已暫停收集價格"
+  },
+  "buff_restricted": {
+    "message": "此市場無法購買"
+  },
+  "buff_unreleased": {
+    "message": "尚未發售"
+  },
+  "buff_notCollected": {
+    "message": "尚未收集此市場的價格"
+  },
+  "buff_gap": {
+    "message": "收集有缺漏，僅顯示已記錄的變化"
+  },
+  "buff_history": {
+    "message": "變價紀錄 · "
+  },
+  "buff_initial": {
+    "message": "期初 "
+  },
+  "buff_dialog": {
+    "message": "Steam Buff 價格歷史與追蹤"
+  },
+  "buff_close": {
+    "message": "關閉"
+  },
+  "buff_priceHistory": {
+    "message": "Steam Buff · 價格歷史"
+  },
+  "buff_market": {
+    "message": "定價市場"
+  },
+  "buff_edition": {
+    "message": "銷售版本"
+  },
+  "buff_range": {
+    "message": "歷史範圍"
+  },
+  "buff_days": {
+    "message": "$count$ 天",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_all": {
+    "message": "全部"
+  },
+  "buff_loadingMarkets": {
+    "message": "正在讀取定價市場…"
+  },
+  "buff_loadingHistory": {
+    "message": "正在讀取變價紀錄…"
+  },
+  "buff_denied": {
+    "message": "目前帳號未開通價格追蹤"
+  },
+  "buff_login": {
+    "message": "登入素材君後可設定價格提醒"
+  },
+  "buff_loadingAlerts": {
+    "message": "正在讀取價格追蹤…"
+  },
+  "buff_existing": {
+    "message": "選擇現有規則"
+  },
+  "buff_rule": {
+    "message": " · 規則 "
+  },
+  "buff_enabled": {
+    "message": "價格追蹤已啟用"
+  },
+  "buff_disabled": {
+    "message": "價格追蹤已暫停"
+  },
+  "buff_create": {
+    "message": "新增價格追蹤"
+  },
+  "buff_restored": {
+    "message": "已還原草稿，請確認後再儲存。"
+  },
+  "buff_deleteRule": {
+    "message": "刪除價格追蹤"
+  },
+  "buff_deleteNotice": {
+    "message": "刪除後將停止此規則的提醒。"
+  },
+  "buff_cancel": {
+    "message": "取消"
+  },
+  "buff_delete": {
+    "message": "刪除"
+  },
+  "buff_expired": {
+    "message": "折扣已結束，請重新取得報價後儲存"
+  },
+  "buff_submitting": {
+    "message": "正在送出…"
+  },
+  "buff_reloaded": {
+    "message": "已重新讀取雲端規則"
+  },
+  "buff_deleted": {
+    "message": "追蹤已刪除"
+  },
+  "buff_saved": {
+    "message": "追蹤已儲存"
+  },
+  "buff_discard": {
+    "message": "捨棄修改"
+  },
+  "buff_save": {
+    "message": "儲存追蹤"
+  },
+  "buff_free": {
+    "message": "免費"
+  },
+  "buff_freeToKeep": {
+    "message": "限時免費"
+  },
+  "buff_current": {
+    "message": "現價  "
+  },
+  "buff_failed": {
+    "message": "最近一次收集失敗"
+  },
+  "buff_removed": {
+    "message": "已下架或停止銷售"
+  },
+  "buff_noPrice": {
+    "message": "暫無報價"
+  },
+  "buff_unverified": {
+    "message": "目前報價待核實"
+  },
+  "buff_lastChange": {
+    "message": "最近變價 "
+  },
+  "buff_regular": {
+    "message": "原價 "
+  },
+  "buff_lastCheck": {
+    "message": "最近核實 "
+  },
+  "buff_pickVerified": {
+    "message": "請選擇已核實的定價市場"
+  },
+  "buff_loadingEditions": {
+    "message": "正在讀取銷售版本…"
+  },
+  "buff_failedQuote": {
+    "message": "最近一次收集失敗，尚無可核實報價"
+  },
+  "buff_upcoming": {
+    "message": "尚未發售 · "
+  },
+  "buff_noEditions": {
+    "message": "該市場暫無可核實的銷售版本"
+  },
+  "buff_signIn": {
+    "message": "請在設定 → 帳號登入素材君後查看價格和歷史紀錄"
+  },
+  "buff_pickMarket": {
+    "message": "選擇市場"
+  },
+  "buff_verify": {
+    "message": " · 待核實"
+  },
+  "buff_trigger": {
+    "message": "Steam Buff 價格歷史 · 價格追蹤"
+  },
+  "buff_triggerHint": {
+    "message": "依市場與銷售版本查看價格"
+  },
   "buff_nameSync": {
     "message": "名稱同步"
   },
@@ -18101,5 +18081,11 @@
   },
   "buff_required": {
     "message": "請在設定 → 帳號登入素材君或重新整理登入狀態後使用"
+  },
+  "buff_retryStatus": {
+    "message": "重新讀取介面狀態"
+  },
+  "buff_checkAccount": {
+    "message": "重新核對目前帳號和介面"
   }
 }

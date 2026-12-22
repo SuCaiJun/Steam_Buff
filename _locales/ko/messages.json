@@ -7254,208 +7254,6 @@
   "store_priceHistory_minute": {
     "message": "분"
   },
-  "store_priceHistory_monitorAmount": {
-    "message": "목표 가격"
-  },
-  "store_priceHistory_monitorAmountInvalid": {
-    "message": "목표 가격은 1 이상 $amount$ 이하이어야 합니다.",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMaximum": {
-    "message": "목표 가격(최대 $amount$)",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMiddle": {
-    "message": " 이하로 내려가면 다음 주소로 알림: "
-  },
-  "store_priceHistory_monitorAmountPrefix": {
-    "message": " 에 도달하면 "
-  },
-  "store_priceHistory_monitorAnd": {
-    "message": " 및 "
-  },
-  "store_priceHistory_monitorAuthErrorTitle": {
-    "message": "인증 확인 실패"
-  },
-  "store_priceHistory_monitorAuthFailed": {
-    "message": "로그인 상태를 확인할 수 없습니다."
-  },
-  "store_priceHistory_monitorAuthUnavailable": {
-    "message": "가격 모니터 인증을 사용할 수 없습니다"
-  },
-  "store_priceHistory_monitorCompleteFields": {
-    "message": " 입력하세요 "
-  },
-  "store_priceHistory_monitorCondition": {
-    "message": "모니터링 조건"
-  },
-  "store_priceHistory_monitorConfirmDelete": {
-    "message": "삭제 확인"
-  },
-  "store_priceHistory_monitorDashboard": {
-    "message": "모니터링"
-  },
-  "store_priceHistory_monitorDashboardTitle": {
-    "message": "Sucaijun에서 모든 모니터링 보기"
-  },
-  "store_priceHistory_monitorDelete": {
-    "message": "모니터링 삭제"
-  },
-  "store_priceHistory_monitorDeleteErrorTitle": {
-    "message": "삭제 실패"
-  },
-  "store_priceHistory_monitorDeleteFailed": {
-    "message": "모니터링을 삭제할 수 없습니다. 나중에 다시 시도하세요."
-  },
-  "store_priceHistory_monitorDeleting": {
-    "message": "삭제 중..."
-  },
-  "store_priceHistory_monitorDiscount": {
-    "message": "목표 할인율"
-  },
-  "store_priceHistory_monitorDiscountInvalid": {
-    "message": "목표 할인율은 1에서 100 사이의 정수여야 합니다."
-  },
-  "store_priceHistory_monitorDiscountMiddle": {
-    "message": " 이상이면 다음 주소로 알림: "
-  },
-  "store_priceHistory_monitorDiscountPrefix": {
-    "message": " 에 도달하면 "
-  },
-  "store_priceHistory_monitorDiscountRange": {
-    "message": "목표 할인율 (1-100%)"
-  },
-  "store_priceHistory_monitorEditTitle": {
-    "message": "가격 모니터 편집"
-  },
-  "store_priceHistory_monitorEmail": {
-    "message": "이메일"
-  },
-  "store_priceHistory_monitorEnable": {
-    "message": " 이 가격 모니터를 활성화합니다."
-  },
-  "store_priceHistory_monitorGamePrefix": {
-    "message": "“"
-  },
-  "store_priceHistory_monitorGameSuffix": {
-    "message": "”일 때"
-  },
-  "store_priceHistory_monitorInvalidResponse": {
-    "message": "가격 모니터 응답이 올바르지 않습니다"
-  },
-  "store_priceHistory_monitorLabel": {
-    "message": "가격 모니터: "
-  },
-  "store_priceHistory_monitorLoginExpired": {
-    "message": "로그인 세션이 만료되었습니다. 다시 로그인하세요."
-  },
-  "store_priceHistory_monitorLoginRequired": {
-    "message": "먼저 설정에서 로그인하세요"
-  },
-  "store_priceHistory_monitorLoginRequiredInSettings": {
-    "message": "먼저 Steam Buff 설정에서 로그인하세요."
-  },
-  "store_priceHistory_monitorNotifyMethod": {
-    "message": "알림 방법"
-  },
-  "store_priceHistory_monitorNotifyRequired": {
-    "message": "알림 방법을 하나 이상 선택하세요."
-  },
-  "store_priceHistory_monitorNotifySuffix": {
-    "message": "."
-  },
-  "store_priceHistory_monitorNotSet": {
-    "message": "알림 미설정"
-  },
-  "store_priceHistory_monitorReading": {
-    "message": "로드 중..."
-  },
-  "store_priceHistory_monitorRequestFailed": {
-    "message": "요청 실패: $code$",
-    "placeholders": {
-      "code": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorRetry": {
-    "message": "로드하지 못했습니다. 클릭하여 다시 시도하세요."
-  },
-  "store_priceHistory_monitorRetryTitle": {
-    "message": "가격 모니터 다시 로드"
-  },
-  "store_priceHistory_monitorSaveFailed": {
-    "message": "모니터를 저장하지 못했습니다. 나중에 다시 시도하세요."
-  },
-  "store_priceHistory_monitorSaveErrorTitle": {
-    "message": "저장 실패"
-  },
-  "store_priceHistory_monitorSaveResponseInvalid": {
-    "message": "저장된 가격 모니터 응답이 불완전합니다"
-  },
-  "store_priceHistory_monitorSaving": {
-    "message": "저장 중..."
-  },
-  "store_priceHistory_monitorSetTitle": {
-    "message": "가격 모니터 설정"
-  },
-  "store_priceHistory_monitorSponsorOnly": {
-    "message": "이 기능은 스폰서만 사용할 수 있습니다."
-  },
-  "store_priceHistory_monitorSummaryAmount": {
-    "message": "가격이 $amount$ 이하가 되면 $time$에 $channels$을(를) 통해 알려 드립니다.",
-    "placeholders": {
-      "channels": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "amount": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorSummaryDiscount": {
-    "message": "할인율이 $discount$ 이상이 되면 $time$에 $channels$을(를) 통해 알려 드립니다.",
-    "placeholders": {
-      "channels": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "discount": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorTime": {
-    "message": "알림 시간"
-  },
-  "store_priceHistory_monitorTimeRequired": {
-    "message": "알림 시간을 설정하세요."
-  },
-  "store_priceHistory_monitorTimezoneRequired": {
-    "message": "현재 시간대를 읽을 수 없어 모니터를 저장할 수 없습니다."
-  },
-  "store_priceHistory_monitorTitle": {
-    "message": "가격 모니터"
-  },
-  "store_priceHistory_monitorValidationErrorTitle": {
-    "message": "저장할 수 없음"
-  },
-  "store_priceHistory_monitorVia": {
-    "message": " 통해 "
-  },
   "store_priceHistory_now": {
     "message": "지금"
   },
@@ -9182,12 +8980,6 @@
   },
   "store_customWalletAmount_submitFailed": {
     "message": "Steam 충전 양식 필드를 사용할 수 없어 충전을 제출하지 못했습니다."
-  },
-  "store_priceHistory_monitorSaved": {
-    "message": "할인 알림을 저장했습니다."
-  },
-  "store_priceHistory_monitorDeleted": {
-    "message": "할인 알림을 삭제했습니다."
   },
   "onboarding_guideTitle": {
     "message": "Steam Buff 설정 가이드"
@@ -17881,6 +17673,194 @@
   "buff_unsaved": {
     "message": "편집 내용이 아직 저장되지 않았습니다"
   },
+  "buff_noQuote": {
+    "message": "가격 없음"
+  },
+  "buff_chart": {
+    "message": "관측된 가격 변동입니다. 아래 기록에서 금액을 확인하세요"
+  },
+  "buff_minimum": {
+    "message": "기간 내 관측 최저가  "
+  },
+  "buff_since": {
+    "message": "관측 시작일 "
+  },
+  "buff_marketPaused": {
+    "message": "이 마켓의 가격 수집이 일시 중지되었습니다"
+  },
+  "buff_restricted": {
+    "message": "이 마켓에서는 구매할 수 없습니다"
+  },
+  "buff_unreleased": {
+    "message": "출시 예정"
+  },
+  "buff_notCollected": {
+    "message": "아직 이 마켓의 가격을 수집하지 않았습니다"
+  },
+  "buff_gap": {
+    "message": "수집이 누락된 구간이 있어 기록된 변동만 표시합니다"
+  },
+  "buff_history": {
+    "message": "가격 변동 · "
+  },
+  "buff_initial": {
+    "message": "시작 가격 "
+  },
+  "buff_dialog": {
+    "message": "Steam Buff 가격 기록 및 알림"
+  },
+  "buff_close": {
+    "message": "닫기"
+  },
+  "buff_priceHistory": {
+    "message": "Steam Buff · 가격 기록"
+  },
+  "buff_market": {
+    "message": "가격 책정 시장"
+  },
+  "buff_edition": {
+    "message": "에디션"
+  },
+  "buff_range": {
+    "message": "조회 기간"
+  },
+  "buff_days": {
+    "message": "$count$일",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_all": {
+    "message": "전체"
+  },
+  "buff_loadingMarkets": {
+    "message": "시장 불러오는 중…"
+  },
+  "buff_loadingHistory": {
+    "message": "가격 변동 불러오는 중…"
+  },
+  "buff_denied": {
+    "message": "이 계정은 가격 알림을 사용할 수 없습니다"
+  },
+  "buff_login": {
+    "message": "소재군에 로그인하여 가격 알림을 설정하세요"
+  },
+  "buff_loadingAlerts": {
+    "message": "가격 알림 불러오는 중…"
+  },
+  "buff_existing": {
+    "message": "기존 규칙 선택"
+  },
+  "buff_rule": {
+    "message": " · 규칙 "
+  },
+  "buff_enabled": {
+    "message": "가격 알림 켜짐"
+  },
+  "buff_disabled": {
+    "message": "가격 알림 일시 중지"
+  },
+  "buff_create": {
+    "message": "새 가격 알림"
+  },
+  "buff_restored": {
+    "message": "초안을 복원했습니다. 내용을 확인한 후 저장하세요."
+  },
+  "buff_deleteRule": {
+    "message": "가격 알림 삭제"
+  },
+  "buff_deleteNotice": {
+    "message": "삭제하면 이 규칙의 알림이 중지됩니다."
+  },
+  "buff_cancel": {
+    "message": "취소"
+  },
+  "buff_delete": {
+    "message": "삭제"
+  },
+  "buff_expired": {
+    "message": "할인이 종료되었습니다. 가격을 새로고침한 후 저장하세요"
+  },
+  "buff_submitting": {
+    "message": "제출 중…"
+  },
+  "buff_reloaded": {
+    "message": "최신 규칙을 불러왔습니다"
+  },
+  "buff_deleted": {
+    "message": "알림 삭제됨"
+  },
+  "buff_saved": {
+    "message": "알림 저장됨"
+  },
+  "buff_discard": {
+    "message": "변경 사항 취소"
+  },
+  "buff_save": {
+    "message": "알림 저장"
+  },
+  "buff_free": {
+    "message": "무료"
+  },
+  "buff_freeToKeep": {
+    "message": "기간 한정 무료"
+  },
+  "buff_current": {
+    "message": "현재 가격  "
+  },
+  "buff_failed": {
+    "message": "최근 가격 수집 실패"
+  },
+  "buff_removed": {
+    "message": "판매 중단"
+  },
+  "buff_noPrice": {
+    "message": "현재 가격 없음"
+  },
+  "buff_unverified": {
+    "message": "현재 가격 확인 대기 중"
+  },
+  "buff_lastChange": {
+    "message": "최근 가격 변경 "
+  },
+  "buff_regular": {
+    "message": "정가 "
+  },
+  "buff_lastCheck": {
+    "message": "마지막 확인 "
+  },
+  "buff_pickVerified": {
+    "message": "확인된 시장을 선택하세요"
+  },
+  "buff_loadingEditions": {
+    "message": "에디션 불러오는 중…"
+  },
+  "buff_failedQuote": {
+    "message": "최근 수집에 실패하여 확인된 가격이 없습니다"
+  },
+  "buff_upcoming": {
+    "message": "출시 전 · "
+  },
+  "buff_noEditions": {
+    "message": "이 시장에 확인된 에디션이 없습니다"
+  },
+  "buff_signIn": {
+    "message": "설정 → 계정에서 소재군에 로그인하여 가격과 기록을 확인하세요"
+  },
+  "buff_pickMarket": {
+    "message": "시장 선택"
+  },
+  "buff_verify": {
+    "message": " · 미확인"
+  },
+  "buff_trigger": {
+    "message": "Steam Buff 가격 기록 · 알림"
+  },
+  "buff_triggerHint": {
+    "message": "시장 및 에디션별 가격 보기"
+  },
   "buff_nameSync": {
     "message": "이름 동기화"
   },
@@ -18101,5 +18081,11 @@
   },
   "buff_required": {
     "message": "설정 → 계정에서 로그인하거나 로그인 상태를 새로고침하세요"
+  },
+  "buff_retryStatus": {
+    "message": "API 상태 새로고침"
+  },
+  "buff_checkAccount": {
+    "message": "현재 계정과 API 다시 확인"
   }
 }

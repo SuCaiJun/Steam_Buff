@@ -7254,208 +7254,6 @@
   "store_priceHistory_minute": {
     "message": "分钟"
   },
-  "store_priceHistory_monitorAmount": {
-    "message": "期望金额"
-  },
-  "store_priceHistory_monitorAmountInvalid": {
-    "message": "期望金额必须在 1 到$amount$之间。",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMaximum": {
-    "message": "期望金额（最高$amount$）",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMiddle": {
-    "message": " 及以下时，将于当天 "
-  },
-  "store_priceHistory_monitorAmountPrefix": {
-    "message": "降至 "
-  },
-  "store_priceHistory_monitorAnd": {
-    "message": " 和 "
-  },
-  "store_priceHistory_monitorAuthErrorTitle": {
-    "message": "鉴权检查失败"
-  },
-  "store_priceHistory_monitorAuthFailed": {
-    "message": "鉴权检查失败。"
-  },
-  "store_priceHistory_monitorAuthUnavailable": {
-    "message": "打折监控鉴权服务未加载"
-  },
-  "store_priceHistory_monitorCompleteFields": {
-    "message": "请完善 "
-  },
-  "store_priceHistory_monitorCondition": {
-    "message": "监控条件"
-  },
-  "store_priceHistory_monitorConfirmDelete": {
-    "message": "确认删除"
-  },
-  "store_priceHistory_monitorDashboard": {
-    "message": "监控列表"
-  },
-  "store_priceHistory_monitorDashboardTitle": {
-    "message": "在素材君查看全部监控"
-  },
-  "store_priceHistory_monitorDelete": {
-    "message": "删除监控"
-  },
-  "store_priceHistory_monitorDeleteErrorTitle": {
-    "message": "删除失败"
-  },
-  "store_priceHistory_monitorDeleteFailed": {
-    "message": "删除失败，请稍后重试。"
-  },
-  "store_priceHistory_monitorDeleting": {
-    "message": "正在删除..."
-  },
-  "store_priceHistory_monitorDiscount": {
-    "message": "期望折扣"
-  },
-  "store_priceHistory_monitorDiscountInvalid": {
-    "message": "期望折扣必须是 1 到 100 之间的整数。"
-  },
-  "store_priceHistory_monitorDiscountMiddle": {
-    "message": " 及以上时，将于当天 "
-  },
-  "store_priceHistory_monitorDiscountPrefix": {
-    "message": "折扣达到 "
-  },
-  "store_priceHistory_monitorDiscountRange": {
-    "message": "期望折扣（1-100%）"
-  },
-  "store_priceHistory_monitorEditTitle": {
-    "message": "修改打折监控"
-  },
-  "store_priceHistory_monitorEmail": {
-    "message": "邮件"
-  },
-  "store_priceHistory_monitorEnable": {
-    "message": "，以启用本条打折监控。"
-  },
-  "store_priceHistory_monitorGamePrefix": {
-    "message": "当《"
-  },
-  "store_priceHistory_monitorGameSuffix": {
-    "message": "》"
-  },
-  "store_priceHistory_monitorInvalidResponse": {
-    "message": "打折监控响应格式错误"
-  },
-  "store_priceHistory_monitorLabel": {
-    "message": "打折监控："
-  },
-  "store_priceHistory_monitorLoginExpired": {
-    "message": "登录已过期，请重新登录"
-  },
-  "store_priceHistory_monitorLoginRequired": {
-    "message": "请先在设置中登录"
-  },
-  "store_priceHistory_monitorLoginRequiredInSettings": {
-    "message": "请先在 Steam Buff 设置中登录。"
-  },
-  "store_priceHistory_monitorNotifyMethod": {
-    "message": "提醒方式"
-  },
-  "store_priceHistory_monitorNotifyRequired": {
-    "message": "至少选择一种提醒方式。"
-  },
-  "store_priceHistory_monitorNotifySuffix": {
-    "message": " 通知你。"
-  },
-  "store_priceHistory_monitorNotSet": {
-    "message": "未设置提醒"
-  },
-  "store_priceHistory_monitorReading": {
-    "message": "正在读取..."
-  },
-  "store_priceHistory_monitorRequestFailed": {
-    "message": "请求失败：$code$",
-    "placeholders": {
-      "code": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorRetry": {
-    "message": "读取失败，点击重试"
-  },
-  "store_priceHistory_monitorRetryTitle": {
-    "message": "重新读取打折监控"
-  },
-  "store_priceHistory_monitorSaveFailed": {
-    "message": "保存失败，请稍后重试。"
-  },
-  "store_priceHistory_monitorSaveErrorTitle": {
-    "message": "保存失败"
-  },
-  "store_priceHistory_monitorSaveResponseInvalid": {
-    "message": "打折监控保存响应不完整"
-  },
-  "store_priceHistory_monitorSaving": {
-    "message": "正在保存..."
-  },
-  "store_priceHistory_monitorSetTitle": {
-    "message": "设置打折监控"
-  },
-  "store_priceHistory_monitorSponsorOnly": {
-    "message": "该功能仅限赞助者使用。"
-  },
-  "store_priceHistory_monitorSummaryAmount": {
-    "message": "当$amount$ 及以下时，将于当天 $time$ 通过 $channels$ 通知你。",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "channels": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorSummaryDiscount": {
-    "message": "当折扣达到 $discount$ 及以上时，将于当天 $time$ 通过 $channels$ 通知你。",
-    "placeholders": {
-      "discount": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "channels": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorTime": {
-    "message": "提醒时间"
-  },
-  "store_priceHistory_monitorTimeRequired": {
-    "message": "请设置提醒时间。"
-  },
-  "store_priceHistory_monitorTimezoneRequired": {
-    "message": "无法读取当前时区，暂时不能保存。"
-  },
-  "store_priceHistory_monitorTitle": {
-    "message": "打折监控"
-  },
-  "store_priceHistory_monitorValidationErrorTitle": {
-    "message": "无法保存"
-  },
-  "store_priceHistory_monitorVia": {
-    "message": " 通过 "
-  },
   "store_priceHistory_now": {
     "message": "此刻"
   },
@@ -9182,12 +8980,6 @@
   },
   "store_customWalletAmount_submitFailed": {
     "message": "充值提交失败，Steam 充值表单字段不可用。"
-  },
-  "store_priceHistory_monitorSaved": {
-    "message": "打折监控已保存。"
-  },
-  "store_priceHistory_monitorDeleted": {
-    "message": "打折监控已删除。"
   },
   "onboarding_guideTitle": {
     "message": "Steam Buff 使用指引"
@@ -17881,6 +17673,194 @@
   "buff_unsaved": {
     "message": "保留当前编辑，尚未保存"
   },
+  "buff_noQuote": {
+    "message": "无报价"
+  },
+  "buff_chart": {
+    "message": "已观测变价，详细金额见下方记录"
+  },
+  "buff_minimum": {
+    "message": "区间已观测最低价  "
+  },
+  "buff_since": {
+    "message": "本站开始观测于 "
+  },
+  "buff_marketPaused": {
+    "message": "该市场已暂停采集"
+  },
+  "buff_restricted": {
+    "message": "该市场不可购买"
+  },
+  "buff_unreleased": {
+    "message": "尚未发售"
+  },
+  "buff_notCollected": {
+    "message": "尚未采集该市场的价格"
+  },
+  "buff_gap": {
+    "message": "存在采集缺口，仅展示已记录的变化"
+  },
+  "buff_history": {
+    "message": "变价记录 · "
+  },
+  "buff_initial": {
+    "message": "期初 "
+  },
+  "buff_dialog": {
+    "message": "Steam Buff 价格历史与监控"
+  },
+  "buff_close": {
+    "message": "关闭"
+  },
+  "buff_priceHistory": {
+    "message": "Steam Buff · 价格历史"
+  },
+  "buff_market": {
+    "message": "定价市场"
+  },
+  "buff_edition": {
+    "message": "销售版本"
+  },
+  "buff_range": {
+    "message": "历史范围"
+  },
+  "buff_days": {
+    "message": "$count$ 天",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_all": {
+    "message": "全部"
+  },
+  "buff_loadingMarkets": {
+    "message": "正在读取定价市场…"
+  },
+  "buff_loadingHistory": {
+    "message": "正在读取变价记录…"
+  },
+  "buff_denied": {
+    "message": "当前账号未开通价格监控"
+  },
+  "buff_login": {
+    "message": "登录素材君后可设置价格提醒"
+  },
+  "buff_loadingAlerts": {
+    "message": "正在读取价格监控…"
+  },
+  "buff_existing": {
+    "message": "选择已有规则"
+  },
+  "buff_rule": {
+    "message": " · 规则 "
+  },
+  "buff_enabled": {
+    "message": "价格监控已启用"
+  },
+  "buff_disabled": {
+    "message": "价格监控已暂停"
+  },
+  "buff_create": {
+    "message": "新建价格监控"
+  },
+  "buff_restored": {
+    "message": "已恢复草稿，请核对后保存。"
+  },
+  "buff_deleteRule": {
+    "message": "删除价格监控"
+  },
+  "buff_deleteNotice": {
+    "message": "删除后将停止此规则的提醒。"
+  },
+  "buff_cancel": {
+    "message": "取消"
+  },
+  "buff_delete": {
+    "message": "删除"
+  },
+  "buff_expired": {
+    "message": "折扣已结束，请重新获取报价后保存"
+  },
+  "buff_submitting": {
+    "message": "正在提交…"
+  },
+  "buff_reloaded": {
+    "message": "已重新读取云端规则"
+  },
+  "buff_deleted": {
+    "message": "监控已删除"
+  },
+  "buff_saved": {
+    "message": "监控已保存"
+  },
+  "buff_discard": {
+    "message": "放弃修改"
+  },
+  "buff_save": {
+    "message": "保存监控"
+  },
+  "buff_free": {
+    "message": "免费"
+  },
+  "buff_freeToKeep": {
+    "message": "限时免费"
+  },
+  "buff_current": {
+    "message": "现价  "
+  },
+  "buff_failed": {
+    "message": "最近一次采集失败"
+  },
+  "buff_removed": {
+    "message": "已下架或停止销售"
+  },
+  "buff_noPrice": {
+    "message": "暂无报价"
+  },
+  "buff_unverified": {
+    "message": "当前报价待核实"
+  },
+  "buff_lastChange": {
+    "message": "最近变价 "
+  },
+  "buff_regular": {
+    "message": "原价 "
+  },
+  "buff_lastCheck": {
+    "message": "最近核实 "
+  },
+  "buff_pickVerified": {
+    "message": "请选择已核实的定价市场"
+  },
+  "buff_loadingEditions": {
+    "message": "正在读取销售版本…"
+  },
+  "buff_failedQuote": {
+    "message": "最近一次采集失败，尚无可核实报价"
+  },
+  "buff_upcoming": {
+    "message": "尚未发售 · "
+  },
+  "buff_noEditions": {
+    "message": "该市场暂无可核实的销售版本"
+  },
+  "buff_signIn": {
+    "message": "请在设置 → 账号登录素材君后查看价格和历史记录"
+  },
+  "buff_pickMarket": {
+    "message": "选择市场"
+  },
+  "buff_verify": {
+    "message": " · 待核实"
+  },
+  "buff_trigger": {
+    "message": "Steam Buff 价格历史 · 价格监控"
+  },
+  "buff_triggerHint": {
+    "message": "按市场和销售版本查看价格"
+  },
   "buff_nameSync": {
     "message": "名称同步"
   },
@@ -18101,5 +18081,11 @@
   },
   "buff_required": {
     "message": "请在设置 → 账号登录素材君或刷新登录状态后使用"
+  },
+  "buff_retryStatus": {
+    "message": "重新读取接口状态"
+  },
+  "buff_checkAccount": {
+    "message": "重新核对当前账号和接口"
   }
 }

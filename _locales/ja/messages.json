@@ -7254,208 +7254,6 @@
   "store_priceHistory_minute": {
     "message": "分"
   },
-  "store_priceHistory_monitorAmount": {
-    "message": "目標価格"
-  },
-  "store_priceHistory_monitorAmountInvalid": {
-    "message": "目標価格は1～$amount$の範囲で指定してください。",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMaximum": {
-    "message": "目標価格（上限 $amount$）",
-    "placeholders": {
-      "amount": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorAmountMiddle": {
-    "message": " 以下になったら、次の宛先に通知： "
-  },
-  "store_priceHistory_monitorAmountPrefix": {
-    "message": " に達したら "
-  },
-  "store_priceHistory_monitorAnd": {
-    "message": " と "
-  },
-  "store_priceHistory_monitorAuthErrorTitle": {
-    "message": "認証確認に失敗しました"
-  },
-  "store_priceHistory_monitorAuthFailed": {
-    "message": "ログイン状態を確認できませんでした。"
-  },
-  "store_priceHistory_monitorAuthUnavailable": {
-    "message": "価格監視の認証を利用できません"
-  },
-  "store_priceHistory_monitorCompleteFields": {
-    "message": "入力を完了してください "
-  },
-  "store_priceHistory_monitorCondition": {
-    "message": "監視条件"
-  },
-  "store_priceHistory_monitorConfirmDelete": {
-    "message": "削除の確認"
-  },
-  "store_priceHistory_monitorDashboard": {
-    "message": "監視一覧"
-  },
-  "store_priceHistory_monitorDashboardTitle": {
-    "message": "Sucaijunですべての監視を表示"
-  },
-  "store_priceHistory_monitorDelete": {
-    "message": "監視を削除"
-  },
-  "store_priceHistory_monitorDeleteErrorTitle": {
-    "message": "削除に失敗しました"
-  },
-  "store_priceHistory_monitorDeleteFailed": {
-    "message": "監視を削除できませんでした。後でもう一度お試しください。"
-  },
-  "store_priceHistory_monitorDeleting": {
-    "message": "削除中..."
-  },
-  "store_priceHistory_monitorDiscount": {
-    "message": "目標割引率"
-  },
-  "store_priceHistory_monitorDiscountInvalid": {
-    "message": "目標割引率は1～100の整数で指定してください。"
-  },
-  "store_priceHistory_monitorDiscountMiddle": {
-    "message": " 以上になったら、次の宛先に通知： "
-  },
-  "store_priceHistory_monitorDiscountPrefix": {
-    "message": " に達したら "
-  },
-  "store_priceHistory_monitorDiscountRange": {
-    "message": "目標割引率 (1-100%)"
-  },
-  "store_priceHistory_monitorEditTitle": {
-    "message": "価格モニターを編集"
-  },
-  "store_priceHistory_monitorEmail": {
-    "message": "メール"
-  },
-  "store_priceHistory_monitorEnable": {
-    "message": " この価格モニターを有効にします。"
-  },
-  "store_priceHistory_monitorGamePrefix": {
-    "message": "「"
-  },
-  "store_priceHistory_monitorGameSuffix": {
-    "message": "」のとき"
-  },
-  "store_priceHistory_monitorInvalidResponse": {
-    "message": "価格モニターの応答が無効です"
-  },
-  "store_priceHistory_monitorLabel": {
-    "message": "価格モニター: "
-  },
-  "store_priceHistory_monitorLoginExpired": {
-    "message": "サインインの有効期限が切れています。もう一度サインインしてください。"
-  },
-  "store_priceHistory_monitorLoginRequired": {
-    "message": "先に設定からサインインしてください"
-  },
-  "store_priceHistory_monitorLoginRequiredInSettings": {
-    "message": "先にSteam Buffの設定からサインインしてください。"
-  },
-  "store_priceHistory_monitorNotifyMethod": {
-    "message": "通知方法"
-  },
-  "store_priceHistory_monitorNotifyRequired": {
-    "message": "通知方法を1つ以上選択してください。"
-  },
-  "store_priceHistory_monitorNotifySuffix": {
-    "message": "。"
-  },
-  "store_priceHistory_monitorNotSet": {
-    "message": "リマインダー未設定"
-  },
-  "store_priceHistory_monitorReading": {
-    "message": "読み込み中..."
-  },
-  "store_priceHistory_monitorRequestFailed": {
-    "message": "リクエストに失敗しました: $code$",
-    "placeholders": {
-      "code": {
-        "content": "$1"
-      }
-    }
-  },
-  "store_priceHistory_monitorRetry": {
-    "message": "読み込めませんでした。クリックして再試行してください。"
-  },
-  "store_priceHistory_monitorRetryTitle": {
-    "message": "価格モニターを再読み込み"
-  },
-  "store_priceHistory_monitorSaveFailed": {
-    "message": "モニターを保存できませんでした。後でもう一度お試しください。"
-  },
-  "store_priceHistory_monitorSaveErrorTitle": {
-    "message": "保存に失敗しました"
-  },
-  "store_priceHistory_monitorSaveResponseInvalid": {
-    "message": "保存した価格モニターの応答が不完全です"
-  },
-  "store_priceHistory_monitorSaving": {
-    "message": "保存中..."
-  },
-  "store_priceHistory_monitorSetTitle": {
-    "message": "価格モニターを設定"
-  },
-  "store_priceHistory_monitorSponsorOnly": {
-    "message": "この機能はスポンサーのみ利用できます。"
-  },
-  "store_priceHistory_monitorSummaryAmount": {
-    "message": "価格が $amount$ 以下になったら、$time$ に $channels$ 経由で通知します。",
-    "placeholders": {
-      "channels": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "amount": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorSummaryDiscount": {
-    "message": "割引率が $discount$ 以上になったら、$time$ に $channels$ 経由で通知します。",
-    "placeholders": {
-      "channels": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
-      },
-      "discount": {
-        "content": "$3"
-      }
-    }
-  },
-  "store_priceHistory_monitorTime": {
-    "message": "通知時刻"
-  },
-  "store_priceHistory_monitorTimeRequired": {
-    "message": "通知時刻を設定してください。"
-  },
-  "store_priceHistory_monitorTimezoneRequired": {
-    "message": "現在のタイムゾーンを読み取れないため、モニターを保存できません。"
-  },
-  "store_priceHistory_monitorTitle": {
-    "message": "価格モニター"
-  },
-  "store_priceHistory_monitorValidationErrorTitle": {
-    "message": "保存できません"
-  },
-  "store_priceHistory_monitorVia": {
-    "message": " 経由で "
-  },
   "store_priceHistory_now": {
     "message": "現在"
   },
@@ -9182,12 +8980,6 @@
   },
   "store_customWalletAmount_submitFailed": {
     "message": "Steam のチャージフォームの項目が利用できないため、送信できませんでした。"
-  },
-  "store_priceHistory_monitorSaved": {
-    "message": "セール通知を保存しました。"
-  },
-  "store_priceHistory_monitorDeleted": {
-    "message": "セール通知を削除しました。"
   },
   "onboarding_guideTitle": {
     "message": "Steam Buff セットアップガイド"
@@ -17881,6 +17673,194 @@
   "buff_unsaved": {
     "message": "編集内容はまだ保存されていません"
   },
+  "buff_noQuote": {
+    "message": "価格なし"
+  },
+  "buff_chart": {
+    "message": "観測した価格変動。金額は下記の履歴をご覧ください"
+  },
+  "buff_minimum": {
+    "message": "期間中の観測最低価格  "
+  },
+  "buff_since": {
+    "message": "観測開始日 "
+  },
+  "buff_marketPaused": {
+    "message": "この市場の価格収集は一時停止中です"
+  },
+  "buff_restricted": {
+    "message": "この市場では購入できません"
+  },
+  "buff_unreleased": {
+    "message": "未発売"
+  },
+  "buff_notCollected": {
+    "message": "この市場の価格はまだ収集されていません"
+  },
+  "buff_gap": {
+    "message": "欠測期間があります。記録済みの変動のみ表示します"
+  },
+  "buff_history": {
+    "message": "価格変動 · "
+  },
+  "buff_initial": {
+    "message": "開始時点 "
+  },
+  "buff_dialog": {
+    "message": "Steam Buff 価格履歴と通知"
+  },
+  "buff_close": {
+    "message": "閉じる"
+  },
+  "buff_priceHistory": {
+    "message": "Steam Buff · 価格履歴"
+  },
+  "buff_market": {
+    "message": "価格設定地域"
+  },
+  "buff_edition": {
+    "message": "エディション"
+  },
+  "buff_range": {
+    "message": "対象期間"
+  },
+  "buff_days": {
+    "message": "$count$ 日間",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_all": {
+    "message": "すべて"
+  },
+  "buff_loadingMarkets": {
+    "message": "地域を読み込み中…"
+  },
+  "buff_loadingHistory": {
+    "message": "価格履歴を読み込み中…"
+  },
+  "buff_denied": {
+    "message": "このアカウントでは価格通知を利用できません"
+  },
+  "buff_login": {
+    "message": "素材君にログインして価格通知を設定してください"
+  },
+  "buff_loadingAlerts": {
+    "message": "価格通知を読み込み中…"
+  },
+  "buff_existing": {
+    "message": "既存のルールを選択"
+  },
+  "buff_rule": {
+    "message": " · ルール "
+  },
+  "buff_enabled": {
+    "message": "価格通知は有効です"
+  },
+  "buff_disabled": {
+    "message": "価格通知は停止中です"
+  },
+  "buff_create": {
+    "message": "価格通知の作成"
+  },
+  "buff_restored": {
+    "message": "下書きを復元しました。内容を確認してから保存してください。"
+  },
+  "buff_deleteRule": {
+    "message": "価格通知の削除"
+  },
+  "buff_deleteNotice": {
+    "message": "削除すると、このルールの通知は停止します。"
+  },
+  "buff_cancel": {
+    "message": "キャンセル"
+  },
+  "buff_delete": {
+    "message": "削除"
+  },
+  "buff_expired": {
+    "message": "セールが終了しました。価格を更新してから保存してください"
+  },
+  "buff_submitting": {
+    "message": "送信中…"
+  },
+  "buff_reloaded": {
+    "message": "最新ルールを読み込みました"
+  },
+  "buff_deleted": {
+    "message": "通知を削除しました"
+  },
+  "buff_saved": {
+    "message": "通知を保存しました"
+  },
+  "buff_discard": {
+    "message": "変更を破棄"
+  },
+  "buff_save": {
+    "message": "通知を保存"
+  },
+  "buff_free": {
+    "message": "無料"
+  },
+  "buff_freeToKeep": {
+    "message": "期間限定無料"
+  },
+  "buff_current": {
+    "message": "現在価格  "
+  },
+  "buff_failed": {
+    "message": "直近の価格取得に失敗しました"
+  },
+  "buff_removed": {
+    "message": "販売終了"
+  },
+  "buff_noPrice": {
+    "message": "価格情報なし"
+  },
+  "buff_unverified": {
+    "message": "現在価格を確認中"
+  },
+  "buff_lastChange": {
+    "message": "最終価格変更 "
+  },
+  "buff_regular": {
+    "message": "通常価格 "
+  },
+  "buff_lastCheck": {
+    "message": "最終確認 "
+  },
+  "buff_pickVerified": {
+    "message": "確認済みの地域を選択してください"
+  },
+  "buff_loadingEditions": {
+    "message": "エディションを読み込み中…"
+  },
+  "buff_failedQuote": {
+    "message": "直近の取得に失敗し、確認済みの価格がありません"
+  },
+  "buff_upcoming": {
+    "message": "未発売 · "
+  },
+  "buff_noEditions": {
+    "message": "この地域に確認済みのエディションはありません"
+  },
+  "buff_signIn": {
+    "message": "設定 → アカウントで素材君にログインすると価格履歴を確認できます"
+  },
+  "buff_pickMarket": {
+    "message": "地域を選択"
+  },
+  "buff_verify": {
+    "message": " · 未確認"
+  },
+  "buff_trigger": {
+    "message": "Steam Buff 価格履歴 · 通知"
+  },
+  "buff_triggerHint": {
+    "message": "地域とエディション別の価格を表示"
+  },
   "buff_nameSync": {
     "message": "名前の同期"
   },
@@ -18101,5 +18081,11 @@
   },
   "buff_required": {
     "message": "設定 → アカウントでログインするか状態を更新してください"
+  },
+  "buff_retryStatus": {
+    "message": "API の状態を再読み込み"
+  },
+  "buff_checkAccount": {
+    "message": "現在のアカウントと API を再確認"
   }
 }
