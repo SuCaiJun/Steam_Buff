@@ -6334,6 +6334,9 @@
   "settings_account_monitorsV2": {
     "message": "仅 V2 可用"
   },
+  "settings_myData_v2Required": {
+    "message": "请切换至 V2 接口管理价格监控。"
+  },
   "settings_account_switchV2": {
     "message": "切换至 V2接口"
   },
@@ -17590,6 +17593,9 @@
   "settings_account_migrating": {
     "message": "账号正在迁移，请在新站查看进度"
   },
+  "settings_myData_pending": {
+    "message": "待处理监控"
+  },
   "buff_client": {
     "message": "客户端"
   },
@@ -17861,6 +17867,9 @@
   "buff_triggerHint": {
     "message": "按市场和销售版本查看价格"
   },
+  "buff_prefix": {
+    "message": "已暂停 · "
+  },
   "buff_nameSync": {
     "message": "名称同步"
   },
@@ -17961,6 +17970,9 @@
   },
   "buff_refresh": {
     "message": "刷新列表"
+  },
+  "buff_noteInvalid": {
+    "message": "游戏备注响应格式无效"
   },
   "buff_unchanged": {
     "message": "没有需要提交的修改"

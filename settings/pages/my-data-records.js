@@ -20,15 +20,12 @@
   const updated = () => t("updated", "更新时间");
   const channels = () => t("channels", "提醒方式");
   const target = () => t("target", "监控目标");
-  const reminderTime = () => t("reminderTime", "提醒时间");
   const itemId = () => t("itemId", "商品 ID");
   const appid = value => appidLabel + " " + value;
-  const kind = type => ({ app: t("game", "游戏"), sub: t("package", "购买包"), bundle: t("bundle", "捆绑包") })[type];
-  const productId = row => row.item_type === "app" ? appid(row.item_id) : kind(row.item_type) + " #" + row.item_id;
-  const money = (amount, currency) => new Intl.NumberFormat(root.STI18n.intlLocale(), { style: "currency", currency }).format(amount);
+  const productId = row => `${row.item_type} #${row.item_id} · ${row.region} · ${row.product_id}`;
   const monitorTarget = row => row.target_mode === "amount"
-    ? money(row.target_amount, row.currency) : t("discount", "降价 $value$%", { value: row.target_discount });
-  const monitorChannels = row => [row.notify_qq && "QQ", row.notify_email && t("email", "邮件")].filter(Boolean).join(" / ");
+    ? row.target_amount + " " + row.currency : t("discount", "降价 $value$%", { value: row.target_discount });
+  const monitorChannels = row => [row.notify_client && root.STI18n.text("buff_client", "客户端"), row.notify_lightsns && root.STI18n.text("buff_site", "站内信"), row.notify_qq && "QQ", row.notify_email && t("email", "邮件")].filter(Boolean).join(" / ");
   const editLabel = () => t("editColumn", "编辑");
 
   function headers(id) {
@@ -40,7 +37,7 @@
   function display(id, row, time) {
     if (id === "my-names") return [row.appid, row.steam_name, row.custom_name, row.aliases.join("、")];
     if (id === "my-notes") return [row.appid, row.steam_name, row.note, time(row.updated_at)];
-    return [productId(row), row.item_name, monitorTarget(row), monitorChannels(row)];
+    return [productId(row), row.item_name, (row.enabled === false ? root.STI18n.text("buff_prefix", "已暂停 · ") : "") + monitorTarget(row), monitorChannels(row)];
   }
 
   function recordTitle(id, row) {
@@ -56,7 +53,7 @@
     if (id === "my-notes") return [[updated(), time(row.updated_at)]];
     return [
       [appidLabel, row.item_type !== "app" && row.appid ? row.appid : null],
-      [t("regularPrice", "原价"), money(row.regular_amount, row.currency)], [t("currency", "币种"), row.currency],
+      [t("regularPrice", "原价"), row.regular_amount ?? "—"], [t("currency", "币种"), row.currency],
       [t("created", "创建时间"), time(row.created_at)], [updated(), time(row.updated_at)],
     ];
   }
@@ -118,67 +115,6 @@
     };
   }
 
-  function monitorEditor(form, row, signal) {
-    const mode = field(form, target(), "", "select").input;
-    const amountLabel = t("targetPrice", "目标价");
-    const discountLabel = t("targetDiscount", "降价百分比");
-    for (const [value, label] of [["amount", amountLabel], ["discount", discountLabel]]) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      mode.append(option);
-    }
-    mode.value = row.target_mode;
-    const { input: amount, caption } = field(form, "", "");
-    amount.type = "number";
-    amount.min = "0";
-    amount.required = true;
-    let previousMode = mode.value;
-    const values = { amount: row.target_amount ?? "", discount: row.target_discount ?? "" };
-    const update = () => {
-      const byAmount = mode.value === "amount";
-      caption.textContent = byAmount ? amountLabel + " (" + row.currency + ")" : discountLabel;
-      amount.step = byAmount ? "0.01" : "1";
-      amount.max = String(byAmount ? row.regular_amount : 100);
-      amount.value = values[mode.value];
-    };
-    update();
-    mode.addEventListener("change", () => {
-      values[previousMode] = amount.value;
-      previousMode = mode.value;
-      update();
-    }, { signal });
-    const methods = document.createElement("fieldset");
-    const legend = document.createElement("legend");
-    legend.textContent = channels();
-    methods.append(legend);
-    const checkbox = (text, checked) => {
-      const label = document.createElement("label");
-      const control = document.createElement("input");
-      control.type = "checkbox";
-      control.checked = checked;
-      label.append(control, text);
-      methods.append(label);
-      return control;
-    };
-    const qq = checkbox("QQ", row.notify_qq);
-    const email = checkbox(t("email", "邮件"), row.notify_email);
-    form.append(methods);
-    const time = field(form, reminderTime() + " (" + row.timezone + ")", row.notify_time).input;
-    time.type = "time";
-    time.required = true;
-    return () => {
-      if (!amount.reportValidity() || !time.reportValidity()) return null;
-      if (!qq.checked && !email.checked) throw new TypeError(t("selectChannel", "请至少选择一种提醒方式。"));
-      return {
-        item_type: row.item_type, item_id: row.item_id, appid: row.appid, item_name: row.item_name,
-        regular_amount: row.regular_amount, currency: row.currency, target_mode: mode.value,
-        ...(mode.value === "amount" ? { target_amount: amount.valueAsNumber } : { target_discount: amount.valueAsNumber }),
-        notify_qq: qq.checked, notify_email: email.checked, notify_time: time.value, timezone: row.timezone,
-      };
-    };
-  }
-
   function editor(id, row, form, signal, readOnly) {
     const read = buildEditor(id, row, form, signal);
     if (readOnly) {
@@ -192,7 +128,7 @@
 
   function buildEditor(id, row, form, signal) {
     if (id === "my-names") return nameEditor(form, row);
-    if (id === "my-price-monitors") return monitorEditor(form, row, signal);
+    if (id === "my-price-monitors") return root.STBuffPrices.editor(form, row, signal);
     const input = field(form, note(), row.note, "textarea").input;
     return () => ({ appid: row.appid, steam_name: row.steam_name, note: input.value.trim() });
   }

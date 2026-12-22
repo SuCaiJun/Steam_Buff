@@ -137,35 +137,19 @@
   async function authedDelete(url, body, diagnostics = {}) {
     const client = getAuthClient();
     if (!client) throw new Error(i18n("store.gameNotes.loginRequired", "请先在设置中登录"));
-    const operationId = diagnostics.operationId || "";
-    const requestId = root.STLoggerFactory?.createRequestId?.() || "";
-    const auth = await client.readyAuth({ operationId, requestId, ownerId: diagnostics.ownerId, sessionKey: diagnostics.sessionKey });
-    if (!auth?.access_token) throw new Error(i18n("store.gameNotes.loginRequired", "请先在设置中登录"));
-    if (diagnostics.beforeSend) await diagnostics.beforeSend();
-    const response = await client.fetchBg({
-      url,
-      method: "DELETE",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${auth.access_token}`,
-      },
-      data: body || {},
-      allowHttpError: true,
-      operationId,
-      requestId,
+    const { body: data, code } = await client.authedRequest(url, {
+      ...diagnostics, method: "DELETE", body, throwOnMissingAuth: true,
     });
-    const data = client.parseJson(response.data);
-    const code = Number(data?.code) || response.status || 0;
     if (code < 200 || code >= 300) throw new Error(data?.message || i18n("store.gameNotes.requestFailed", "请求失败：$code$", { code }));
     return data || {};
   }
 
-  async function hasAuth() {
+  async function noteIdentity() {
+    const identity = await root.STSettings.storage.getAuthIdentity();
+    if (identity.version === "V2") return identity.auth;
     const client = getAuthClient();
-    if (!client) return false;
-    const auth = await client.readyAuth();
-    return !!auth?.access_token;
+    if (!client || !(await client.readyAuth())?.access_token) return null;
+    return { version: "V1" };
   }
 
   function chunk(values, size) {
@@ -175,11 +159,14 @@
   }
 
   async function loadNotes(ids, ticket) {
-    if (!await hasAuth()) return;
+    const bound = await noteIdentity();
+    if (!bound) return;
     for (const part of chunk(ids, BATCH_SIZE)) {
       if (ticket !== loadSeq) return;
       const startedAt = Date.now();
-      const body = await authedPost(notesApi.queryUrl, { appids: part });
+      const body = bound.version === "V2"
+        ? await root.STBuff.query(bound, "notes/query", { appids: part })
+        : await authedPost(notesApi.queryUrl, { appids: part });
       if (ticket !== loadSeq) return;
       for (const [appid, note] of notesApi.read(part, body)) cache.set(appid, note);
       log.info("game-notes-query-success", "游戏备注查询完成", {
@@ -477,8 +464,14 @@
     const startedAt = Date.now();
     const operationId = String(diagnostics.operationId || "");
     const change = notesApi.change(appid, steamName, noteText);
-    const request = change.method === "POST" ? authedPost : authedDelete;
-    const body = await request(notesApi.saveUrl, change.body, { ...diagnostics, operationId });
+    let body;
+    if (diagnostics.ownerId?.startsWith("V2:")) {
+      const bound = { version: "V2", epoch: diagnostics.sessionKey, ownerId: diagnostics.ownerId };
+      body = await root.STBuff.invoke(bound, "notes/save", { ...change, operationId, beforeSend: diagnostics.beforeSend });
+    } else {
+      const request = change.method === "POST" ? authedPost : authedDelete;
+      body = await request(notesApi.saveUrl, change.body, { ...diagnostics, operationId });
+    }
     const saved = {
       note: String(body.data?.note || ""),
       steamName: String(body.data?.steam_name || steamName || ""),
@@ -503,7 +496,10 @@
     if (!id) throw new TypeError("游戏 ID 无效");
     // 编辑器绑定登录会话，直接读取该账号的备注，避免复用商店列表的展示缓存
     if (diagnostics.beforeSend) {
-      const body = await authedPost(notesApi.queryUrl, { appids: [id] }, diagnostics);
+      const body = diagnostics.ownerId?.startsWith("V2:")
+        ? await root.STBuff.invoke({ version: "V2", epoch: diagnostics.sessionKey, ownerId: diagnostics.ownerId },
+          "notes/query", { ...diagnostics, body: { appids: [id] } })
+        : await authedPost(notesApi.queryUrl, { appids: [id] }, diagnostics);
       return notesApi.read([id], body).get(id);
     }
     const ticket = loadSeq;
@@ -525,6 +521,9 @@
   }
 
   function stop() {
+    // 仅拥有备注权限时，标题功能未启动，备注卸载仍要释放共用编辑器
+    // 搜索和其他商店页面只装载备注读取模块
+    api.features.titleCustomName?.closeEditor();
     loadSeq += 1;
     cache = new Map();
     pending = new Map();

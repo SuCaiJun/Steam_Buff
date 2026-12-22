@@ -17,8 +17,10 @@
     ["my-achievements", null],
     ["my-chats", null],
     ["my-notes", "/wishlist-notes/list"],
-    ["my-price-monitors", "/price-monitors/list"],
+    ["my-price-monitors", null],
   ]);
+  const deviceLists = new Map([["my-names", "names/list"], ["my-notes", "notes/list"], ["my-price-monitors", "monitors/page"]]);
+  const deviceScope = account => ({ version: "V2", epoch: account.sessionKey, ownerId: account.userId });
   const t = (key, fallback, params) => root.STI18n.text("settings.myData." + key, fallback, params);
   const common = (key, fallback) => root.STI18n.text("common." + key, fallback);
   const style = `
@@ -68,6 +70,7 @@
     .my-data-dialog .settings-dialog-title,.my-data-dialog .my-data-fields dd { overflow-wrap:anywhere; }
     .my-data-form { display:grid; gap:12px; }
     .my-data-form > label { display:grid; gap:4px; }
+    .my-data-form > label[hidden] { display:none; }
     .my-data-form .settings-control { width:100%; box-sizing:border-box; }
     .my-data-form textarea { min-height:84px; resize:vertical; }
     .my-data-form fieldset { display:flex; gap:16px; align-items:center; margin:0; padding:8px 12px; border:1px solid var(--st-dialog-border); border-radius:var(--st-control-radius); }
@@ -77,7 +80,7 @@
   `;
 
   function template(ctx, id) {
-    const list = paths.get(id)
+    const list = deviceLists.has(id)
       ? `<div class="my-data-table-wrap"><table class="my-data-table"><thead><tr>${records.headers(id)
         .map(label => `<th scope="col">${ctx.esc(label)}</th>`).join("")}</tr></thead><tbody></tbody></table></div>`
       : '<ul class="my-data-list" role="list"></ul>';
@@ -138,11 +141,12 @@
     return reply.value;
   }
 
-  async function cloudAccount(ctx) {
-    const { userId, auth } = await ctx.storage.getAuthIdentity({ strict: true });
+  async function cloudAccount(ctx, monitors) {
+    const { userId, auth, version, priceMonitor } = await ctx.storage.getAuthIdentity({ strict: true, withPriceMonitor: monitors });
+    if (monitors && version !== "V2") return null;
     const sessionKey = root.STAuthSession.authKey(auth);
     if (!sessionKey || !userId) throw Object.assign(new Error(t("login", "请先登录 Steam Buff。")), { code: 401 });
-    return { userId, sessionKey };
+    return { userId, sessionKey, priceMonitor };
   }
 
   async function checkAccount(ctx, account, signal) {
@@ -172,6 +176,14 @@
 
   async function saveRecord(ctx, id, account, row, values, remove, signal) {
     const operationId = root.STLoggerFactory.createOperationId();
+    const device = account.userId.startsWith("V2:");
+    if (id === "my-price-monitors") {
+      await checkAccount(ctx, account, signal);
+      const saved = await root.STBuffPrices.save({ version: "V2", epoch: account.sessionKey, ownerId: account.userId }, row, remove ? null : values,
+        () => checkAccount(ctx, account, signal));
+      await checkAccount(ctx, account, signal);
+      return saved.useRemote ? "remote" : true;
+    }
     if (id === "my-names") {
       const auth = await checkAccount(ctx, account, signal);
       const session = await root.STAuthSession.fingerprint(auth);
@@ -179,36 +191,35 @@
       const item = remove
         ? { appid: row.appid, custom_name: "", aliases: [], mnemonic: "", pinyin: "", mnemonic_locked: false, pinyin_locked: false }
         : values;
+      // 删除整条记录时用户也确认了清空别名。有别名需显式提交空列表
       const reply = await root.STMessageBus.request({
-        type: "USER_NAMES_COMMIT", ownerId: account.userId, session, operationId, op: { op: "cloud-edit", item },
-      }, { expectSuccess: true });
+        type: "USER_NAMES_COMMIT", ownerId: account.userId, session, operationId,
+        op: { op: "cloud-edit", item, remove: device && remove && !row.aliases.length },
+      }, { expectSuccess: true, logFailures: false });
       await checkAccount(ctx, account, signal);
       if (reply?.success !== true || typeof reply.localSynced !== "boolean") throw new TypeError(t("invalidReceipt", "记录操作回执异常，请刷新核对。"));
       return reply.localSynced;
     }
     if (id === "my-notes") {
-      const reply = await cloudRequest(ctx, account, "/wishlist-notes", signal, {
+      const options = {
         method: remove ? "DELETE" : "POST", body: remove ? { appid: row.appid } : values, operationId,
-      });
+      };
+      const reply = device
+        ? await root.STBuff.invoke(deviceScope(account), "notes/save", { ...options, beforeSend: () => checkAccount(ctx, account, signal) })
+        : await cloudRequest(ctx, account, "/wishlist-notes", signal, options);
       if ((remove ? reply.appid : reply.data?.appid) !== row.appid) throw new TypeError(t("invalidReceipt", "记录操作回执异常，请刷新核对。"));
-    } else {
-      const reply = await cloudRequest(ctx, account, remove ? "/price-monitors/delete" : "/price-monitors", signal, {
-        method: "POST", body: remove ? { item_type: row.item_type, item_id: row.item_id } : values, operationId,
-      });
-      const result = remove ? reply : reply.data;
-      if (result?.item_type !== row.item_type || result.item_id !== row.item_id)
-        throw new TypeError(t("invalidReceipt", "记录操作回执异常，请刷新核对。"));
     }
     return true;
   }
 
   function mount(shadow, id, ctx) {
-    const path = paths.get(id);
+    const cloud = deviceLists.has(id);
+    const monitors = id === "my-price-monitors";
     const section = shadow.querySelector(".my-data");
     const form = section.querySelector("form");
     const searchField = form.querySelector("input");
     const status = section.querySelector("[role=status]");
-    const list = section.querySelector(path ? "tbody" : "ul");
+    const list = section.querySelector(cloud ? "tbody" : "ul");
     const nav = section.querySelector(".my-data-pages");
     const back = form.querySelector("[data-back]");
     const refresh = form.querySelector("[data-refresh]");
@@ -220,6 +231,11 @@
     let request, rowEvents, recordDialog, shownAccount;
     let page = 1, search = "", game, groupPage = 1, groupSearch = "", deleting = false;
     const chats = id === "my-chats";
+    if (id === "my-price-monitors") {
+      const pending = node("a", t("pending", "待处理监控"), "btn btn-secondary");
+      root.STConfig.externalNavigation.applyToLink(pending, root.STConfig.urls.pendingMonitors);
+      form.after(pending);
+    }
     if (chats) {
       const hint = section.querySelector("[data-retention]");
       hint.textContent = t("retention", "超过 7 天没有发送消息或继续生成的会话会永久清理。");
@@ -301,7 +317,7 @@
       const actions = node("td", "", "my-data-actions");
       actions.append(
         iconButton("view", root.STI18n.text("messageCenter.view", "查看")),
-        iconButton("edit", t("modify", "修改")),
+        ...(!monitors || shownAccount.priceMonitor ? [iconButton("edit", t("modify", "修改"))] : []),
         iconButton("delete", common("delete", "删除")),
       );
       tr.append(actions);
@@ -324,19 +340,23 @@
       const { signal } = controller;
       const title = records.recordTitle(id, row);
       const subtitle = records.identity(id, row);
+      // 同一监控可以由其他终端换商品或市场，旧单位的金额不能填回新目标
+      const edit = root.STAuthSession.editDraft(account.userId, monitors
+        ? [id, row.monitor_id, row.product_id, row.market_id] : [id, subtitle]);
       const errorLine = node("p", "", "my-data-record-error");
       errorLine.setAttribute("role", "alert");
       let notice = "";
       async function write(values, remove) {
         errorLine.textContent = "";
+        edit.mark();
         try {
           const synced = await saveRecord(ctx, id, account, row, values, remove, signal);
-          notice = synced ? (remove ? t("recordDeleted", "已删除。") : t("recordSaved", "已保存。"))
+          notice = synced === "remote" ? "已重新读取云端数据。" : synced ? (remove ? t("recordDeleted", "已删除。") : t("recordSaved", "已保存。"))
             : t("savedCloudOnly", "云端记录已更新，本地名称同步失败。");
           return true;
         } catch (error) {
           if (!signal.aborted) {
-            log.error("my-data-record-write-failed", "云端记录操作失败", { error, phase: id });
+            log.error("my-data-record-write-failed", "云端记录操作失败", { error, requestId: error.requestId ?? error.response?.requestId, phase: id });
             errorLine.textContent = error.message;
           }
           return false;
@@ -353,24 +373,47 @@
           });
         } else {
           const readOnly = action === "view";
+          const canPause = readOnly && monitors && row.enabled;
           let read;
           closed = await ctx.dialog(shadow, {
             form: true, signal, title, subtitle, className: "my-data-dialog",
-            actions: readOnly ? [{ id: "close", label: common("close", "关闭"), primary: true }]
+            actions: readOnly ? [
+              ...(canPause ? [{ id: "pause", label: common("pause", "暂停") }] : []),
+              { id: "close", label: common("close", "关闭"), primary: true },
+            ]
               : [{ id: "cancel", label: common("cancel", "取消") }, { id: "save", label: common("save", "保存"), primary: true }],
             initial: readOnly ? body => body.parentElement.querySelector('[data-dialog-action="close"]') : undefined,
             render(host) {
               const form = node("div", "", "my-data-form");
               read = records.editor(id, row, form, signal, readOnly);
               host.append(form, detailFields(records.metadata(id, row, ctx.timeText)));
-              if (!readOnly) host.append(errorLine);
+              host.append(errorLine);
+              if (readOnly) return;
+              const fields = Array.from(form.querySelectorAll("input, textarea, select"));
+              const draft = edit.value?.fields;
+              if (draft) {
+                fields.forEach((input, index) => {
+                  if (monitors && (index >= draft.length || input.disabled)) return;
+                  if (input.type === "checkbox") input.checked = draft[index];
+                  else input.value = draft[index];
+                  if (input.tagName === "SELECT") input.dispatchEvent(new Event("change"));
+                });
+                errorLine.textContent = root.STI18n.text("settings.account.draft", "已恢复本页草稿，请核对云端记录后再保存。");
+              }
+              form.addEventListener("input", edit.mark, { signal });
+              signal.addEventListener("abort", () => {
+                if (edit.dirty) edit.keep({
+                  fields: fields.map(input => input.type === "checkbox" ? input.checked : input.value),
+                });
+              }, { once: true });
             },
             async onAction(selected) {
+              if (canPause && selected === "pause") return write({ pause: true }, false);
               if (readOnly || selected !== "save") return true;
               let values;
               try { values = await read(); }
               catch (error) {
-                if (!(error instanceof TypeError)) log.error("my-data-record-read-failed", "读取记录编辑内容失败", { error, phase: id });
+                if (!(error instanceof TypeError)) log.error("my-data-record-read-failed", "读取记录编辑内容失败", { error, requestId: error.requestId ?? error.response?.requestId, phase: id });
                 errorLine.textContent = error.message;
                 return false;
               }
@@ -382,7 +425,8 @@
             },
           });
         }
-        if ((closed === "save" || closed === "delete") && !signal.aborted) {
+        if (!signal.aborted && action !== "view") edit.clear();
+        if ((closed === "save" || closed === "delete" || closed === "pause") && !signal.aborted) {
           await load({ keepRows: true, notice });
           if (!signal.aborted) {
             const previous = list.querySelector(`tr[data-record-id="${CSS.escape(subtitle)}"] [data-record-action="${action}"]`);
@@ -391,16 +435,17 @@
         }
       } catch (error) {
         if (!signal.aborted) {
-          log.error("my-data-record-dialog-failed", "云端记录对话框失败", { error, phase: id });
+          log.error("my-data-record-dialog-failed", "云端记录对话框失败", { error, requestId: error.requestId ?? error.response?.requestId, phase: id });
           status.textContent = error.message;
         }
       } finally {
+        if (!edit.value || action === "delete" && !signal.aborted) edit.clear();
         if (recordDialog === controller) recordDialog = undefined;
       }
     }
 
     function render(rows) {
-      if (path) {
+      if (cloud) {
         list.replaceChildren(...rows.map(tableRow));
         return;
       }
@@ -443,18 +488,32 @@
       }
       status.textContent = common("loading", "正在加载…");
       try {
-        const account = path ? await cloudAccount(ctx) : null;
-        const query = new URLSearchParams({ page: String(page), ...(search && { search }) });
-        const result = path ? await cloudRequest(ctx, account, path + "?" + query, signal)
-          : await local(chats ? "chat-list" : "achievements", { page, search, ...(game && { appId: game }) });
+        const account = cloud ? await cloudAccount(ctx, monitors) : null;
+        if (signal.aborted) return;
+        if (monitors && !account) {
+          list.replaceChildren();
+          nav.hidden = true;
+          status.textContent = t("v2Required", "请切换至 V2 接口管理价格监控。");
+          return;
+        }
+        let result;
+        if (!cloud) {
+          result = await local(chats ? "chat-list" : "achievements", { page, search, ...(game && { appId: game }) });
+        } else if (account.userId.startsWith("V2:")) {
+          result = await root.STBuff.invoke(deviceScope(account), deviceLists.get(id),
+            { page, search, beforeSend: () => checkAccount(ctx, account, signal) });
+        } else {
+          const query = new URLSearchParams({ page: String(page), ...(search && { search }) });
+          result = await cloudRequest(ctx, account, paths.get(id) + "?" + query, signal);
+        }
         if (signal.aborted) return;
         if (!Array.isArray(result?.data) || result.page !== page ||
             !Number.isSafeInteger(result.total) || result.total < 0 || result.per_page !== 50)
           throw new TypeError(t("invalid", "列表响应格式异常。"));
         const last = Math.max(1, Math.ceil(result.total / result.per_page));
         if (page > last) { page = last; return load({ keepRows, notice }); }
-        render(result.data);
         shownAccount = account;
+        render(result.data);
         const summary = result.total
           ? t("pageCount", "第 $page$ / $last$ 页，共 $total$ 条", { page, last, total: result.total })
           : search ? t("noMatch", "没有符合搜索条件的记录。") : t("empty", "暂无记录。");
@@ -464,8 +523,14 @@
         nav.hidden = last <= 1;
       } catch (error) {
         if (signal.aborted) return;
-        log.error("my-data-list-failed", "读取我的数据失败", { error, phase: id });
-        if (path) {
+        if (error.code === "ACCOUNT_MIGRATING") {
+          list.replaceChildren();
+          nav.hidden = true;
+          status.textContent = error.message;
+          return;
+        }
+        log.error("my-data-list-failed", "读取我的数据失败", { error, requestId: error.requestId ?? error.response?.requestId, phase: id });
+        if (cloud) {
           list.replaceChildren();
           nav.hidden = true;
         }
@@ -479,7 +544,7 @@
     }
 
     const options = { signal: lifetime.signal };
-    if (path) list.addEventListener("click", event => {
+    if (cloud) list.addEventListener("click", event => {
       const button = event.target.closest("[data-record-action]");
       const tr = button?.closest("tr");
       const row = tableRows.get(tr);
@@ -494,8 +559,10 @@
       if (area !== "local") return;
       const auth = changes.steam_buff_auth, membership = changes[root.STSettingsMembership.KEY];
       const key = root.STAuthSession.authKey;
-      if ((auth && key(auth.oldValue) !== key(auth.newValue)) ||
-          (membership && membership.oldValue?.userId !== membership.newValue?.userId)) {
+      const owner = value => value?.version === "V2" ? value.current?.owner : value?.userId;
+      if (changes[root.STConfig.account.stateKey] || (auth && key(auth.oldValue) !== key(auth.newValue)) ||
+          (membership && (owner(membership.oldValue) !== owner(membership.newValue) ||
+            monitors && membership.oldValue?.current?.permissions.priceMonitor !== membership.newValue?.current?.permissions.priceMonitor))) {
         recordDialog?.abort();
         game = undefined;
         page = groupPage = 1;

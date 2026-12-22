@@ -6334,6 +6334,9 @@
   "settings_account_monitorsV2": {
     "message": "V2 only"
   },
+  "settings_myData_v2Required": {
+    "message": "Switch to V2 to manage price alerts."
+  },
   "settings_account_switchV2": {
     "message": "Switch to V2"
   },
@@ -17590,6 +17593,9 @@
   "settings_account_migrating": {
     "message": "Account migration in progress. Check the new site for details."
   },
+  "settings_myData_pending": {
+    "message": "Alerts to review"
+  },
   "buff_client": {
     "message": "Steam client"
   },
@@ -17861,6 +17867,9 @@
   "buff_triggerHint": {
     "message": "View prices by market and edition"
   },
+  "buff_prefix": {
+    "message": "Paused · "
+  },
   "buff_nameSync": {
     "message": "Name sync"
   },
@@ -17961,6 +17970,9 @@
   },
   "buff_refresh": {
     "message": "Refresh list"
+  },
+  "buff_noteInvalid": {
+    "message": "Invalid game note response"
   },
   "buff_unchanged": {
     "message": "No changes to submit"

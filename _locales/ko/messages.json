@@ -6334,6 +6334,9 @@
   "settings_account_monitorsV2": {
     "message": "V2 전용"
   },
+  "settings_myData_v2Required": {
+    "message": "가격 알림을 관리하려면 V2로 전환하세요."
+  },
   "settings_account_switchV2": {
     "message": "V2로 전환"
   },
@@ -17590,6 +17593,9 @@
   "settings_account_migrating": {
     "message": "계정 이전 중입니다. 새 사이트에서 진행 상황을 확인하세요"
   },
+  "settings_myData_pending": {
+    "message": "확인이 필요한 알림"
+  },
   "buff_client": {
     "message": "클라이언트"
   },
@@ -17861,6 +17867,9 @@
   "buff_triggerHint": {
     "message": "시장 및 에디션별 가격 보기"
   },
+  "buff_prefix": {
+    "message": "일시 중지 · "
+  },
   "buff_nameSync": {
     "message": "이름 동기화"
   },
@@ -17961,6 +17970,9 @@
   },
   "buff_refresh": {
     "message": "목록 새로고침"
+  },
+  "buff_noteInvalid": {
+    "message": "잘못된 게임 메모 응답"
   },
   "buff_unchanged": {
     "message": "제출할 변경 사항 없음"

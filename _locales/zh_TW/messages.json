@@ -6334,6 +6334,9 @@
   "settings_account_monitorsV2": {
     "message": "僅 V2 可用"
   },
+  "settings_myData_v2Required": {
+    "message": "請切換至 V2 介面管理價格監控。"
+  },
   "settings_account_switchV2": {
     "message": "切換至 V2介面"
   },
@@ -17590,6 +17593,9 @@
   "settings_account_migrating": {
     "message": "帳號正在移轉，請在新站查看進度"
   },
+  "settings_myData_pending": {
+    "message": "待處理的價格追蹤"
+  },
   "buff_client": {
     "message": "用戶端"
   },
@@ -17861,6 +17867,9 @@
   "buff_triggerHint": {
     "message": "依市場與銷售版本查看價格"
   },
+  "buff_prefix": {
+    "message": "已暫停 · "
+  },
   "buff_nameSync": {
     "message": "名稱同步"
   },
@@ -17961,6 +17970,9 @@
   },
   "buff_refresh": {
     "message": "重新整理清單"
+  },
+  "buff_noteInvalid": {
+    "message": "遊戲備註回應格式無效"
   },
   "buff_unchanged": {
     "message": "沒有需要送出的修改"

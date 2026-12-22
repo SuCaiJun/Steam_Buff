@@ -6334,6 +6334,9 @@
   "settings_account_monitorsV2": {
     "message": "V2 のみ"
   },
+  "settings_myData_v2Required": {
+    "message": "価格アラートを管理するには V2 に切り替えてください。"
+  },
   "settings_account_switchV2": {
     "message": "V2 に切り替える"
   },
@@ -17590,6 +17593,9 @@
   "settings_account_migrating": {
     "message": "アカウントを移行中です。新サイトで進捗をご確認ください"
   },
+  "settings_myData_pending": {
+    "message": "要確認の価格通知"
+  },
   "buff_client": {
     "message": "クライアント"
   },
@@ -17861,6 +17867,9 @@
   "buff_triggerHint": {
     "message": "地域とエディション別の価格を表示"
   },
+  "buff_prefix": {
+    "message": "停止中 · "
+  },
   "buff_nameSync": {
     "message": "名前の同期"
   },
@@ -17961,6 +17970,9 @@
   },
   "buff_refresh": {
     "message": "一覧を更新"
+  },
+  "buff_noteInvalid": {
+    "message": "ゲームメモの応答が無効です"
   },
   "buff_unchanged": {
     "message": "送信する変更はありません"
