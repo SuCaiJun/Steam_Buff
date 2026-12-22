@@ -115,7 +115,7 @@
 
   function festivalTime(value, field) {
     const raw = text(value);
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(raw)) {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{6})?Z$/.test(raw)) {
       throw new TypeError(`${field} 必须是 UTC ISO 8601 时间`);
     }
     const stamp = Date.parse(raw);
@@ -165,11 +165,9 @@
     return Object.freeze(normalized);
   }
 
-  function normalizeFestivalResponse(data, range) {
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-      throw new TypeError("Steam 节日响应格式无效");
-    }
-    if (Number(data.code) !== 200 || text(data.message) !== "ok" || text(data.mode) !== "window" || text(data.timezone) !== "UTC") {
+  // 两版共用时间区间和条目约束。V2 的业务状态已经由后台核验
+  function festivalWindow(data, range, earlier, later) {
+    if (text(data.mode) !== "window" || text(data.timezone) !== "UTC") {
       throw new TypeError("Steam 节日响应状态无效");
     }
     const anchorDate = festivalDate(data.anchor_date, "anchor_date");
@@ -186,8 +184,8 @@
     ) {
       throw new TypeError("Steam 节日响应时间范围与请求不一致");
     }
-    const before = normalizeFestivalItems(data.before, "before");
-    const after = normalizeFestivalItems(data.after, "after");
+    const before = normalizeFestivalItems(earlier, "before");
+    const after = normalizeFestivalItems(later, "after");
     const anchorStamp = Date.parse(`${anchorDate}T00:00:00Z`);
     if (before.some(item => Date.parse(item.startsAt) >= anchorStamp)) {
       throw new TypeError("Steam 节日 before 包含基准日期之后的条目");
@@ -210,6 +208,24 @@
 
   async function getSteamFestivals(options = {}) {
     const range = festivalRange(options);
+    const bound = await globalThis.STBuff.scope();
+    if (bound.version === "V2") {
+      if (!bound.ownerId) throw Object.assign(new Error("请在设置 → 账号登录素材君后查看 Steam 节日"), { code: "login-required" });
+      const query = { anchor_date: range.anchorDate, before_months: range.beforeMonths, after_months: range.afterMonths };
+      // 商店缓存会写入页面的 localStorage，只用换号时更新的随机代次隔离，避免写入素材君 UID
+      const key = JSON.stringify([bound.version, bound.epoch, "festivals", query]);
+      const cached = api.cache?.get?.(key);
+      if (cached) return cached;
+      const data = await globalThis.STBuff.call(bound, "festivals", query);
+      const before = [], after = [];
+      const stamp = Date.parse(range.anchorDate + "T00:00:00Z");
+      for (const row of globalThis.STBuff.rows(data, "festivals")) {
+        (Date.parse(row.starts_at) < stamp ? before : after).push(row);
+      }
+      const normalized = festivalWindow(data, range, before, after);
+      api.cache?.set?.(key, normalized, null, FESTIVAL_CACHE_TTL_MS);
+      return normalized;
+    }
     const endpoint = globalThis.STConfig?.urls?.steamFestivals;
     if (typeof endpoint !== "function") {
       throw new Error("Steam 节日接口配置未初始化");
@@ -240,7 +256,8 @@
       },
       validateMessage: "Steam 节日响应格式无效",
     });
-    const normalized = normalizeFestivalResponse(data, range);
+    if (Number(data.code) !== 200 || text(data.message) !== "ok") throw new TypeError("Steam 节日响应状态无效");
+    const normalized = festivalWindow(data, range, data.before, data.after);
     api.cache?.set?.(requestUrl, normalized, null, FESTIVAL_CACHE_TTL_MS);
     return normalized;
   }

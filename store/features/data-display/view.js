@@ -531,6 +531,8 @@
       );
       if (section.settingId === "price-forecast-seasonal" && result.festivalStatus === "loading") {
         card.querySelector(".st-data-display-forecast-model__body").textContent = i18n("common.loading", "正在加载");
+      } else if (section.settingId === "price-forecast-seasonal" && result.festivalMessage) {
+        card.querySelector(".st-data-display-forecast-model__body").textContent = result.festivalMessage;
       }
       wrap.appendChild(card);
       api.dom.loading.activate(card);
@@ -856,7 +858,7 @@
       host.appendChild(el("p", "", result.festivalStatus === "loading"
         ? i18n("common.loading", "正在加载")
         : result.festivalStatus === "error"
-          ? i18n("store.detail.calendarError", "节日信息暂不可用")
+          ? result.festivalMessage || i18n("store.detail.calendarError", "节日信息暂不可用")
           : i18n("store.detail.calendarEmpty", "暂无已公布的未来节日")));
     }
     for (const item of items) {

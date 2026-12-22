@@ -190,6 +190,7 @@
       ...result,
       ...(controller.festivalData ? { festivalData: controller.festivalData } : {}),
       festivalStatus: controller.festivalStatus,
+      festivalMessage: controller.festivalMessage,
     };
     view?.renderState?.(
       controller.root,
@@ -308,7 +309,7 @@
     const controller = {
       root, info, ticket, options, compact: options.compact, disposed: false,
       subOptions: [], selectedSubId: "", selectedPageInfo: info, products: new Map(),
-      priceData: null, festivalData: null, festivalStatus: "loading", priceRequestSequence: 0,
+      priceData: null, festivalData: null, festivalStatus: "loading", festivalMessage: "", priceRequestSequence: 0,
       isCurrent: () => !controller.disposed && ticket === seq && root === activeRoot,
       dispose() {
         if (controller.disposed) return;
@@ -325,7 +326,7 @@
       },
     };
     root.__stDataDisplayController = controller;
-    const renderResult = () => ({ ...(controller.priceData || {}), festivalData: controller.festivalData, festivalStatus: controller.festivalStatus });
+    const renderResult = () => ({ ...(controller.priceData || {}), festivalData: controller.festivalData, festivalStatus: controller.festivalStatus, festivalMessage: controller.festivalMessage });
     function renderCalendar() {
       if (!controller.isCurrent()) return;
       view.renderUpcoming(root, renderResult());
@@ -390,7 +391,9 @@
         renderCalendar();
       } catch (error) {
         controller.festivalStatus = "error";
-        if (controller.isCurrent()) log?.warn?.("steam-festivals-load-failed", "Steam 节日数据加载失败", pageMeta({
+        if (error.code === "login-required" || error.code === "api_rate_limited" || error.code === "api_disabled") {
+          controller.festivalMessage = error.message;
+        } else if (controller.isCurrent()) log?.warn?.("steam-festivals-load-failed", "Steam 节日数据加载失败", pageMeta({
           pageType: info.type || "", durationMs: Date.now() - startedAt, error,
         }));
       }
