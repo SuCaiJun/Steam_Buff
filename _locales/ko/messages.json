@@ -17671,5 +17671,187 @@
   },
   "workflow_query_client_required": {
     "message": "Steam 클라이언트 필요"
+  },
+  "buff_client": {
+    "message": "클라이언트"
+  },
+  "buff_site": {
+    "message": "사이트 메시지"
+  },
+  "buff_email": {
+    "message": "이메일"
+  },
+  "buff_precision": {
+    "message": "0 이상의 금액을 소수점 이하 $digits$자리까지 입력하세요",
+    "placeholders": {
+      "digits": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_condition": {
+    "message": "알림 조건"
+  },
+  "buff_atMost": {
+    "message": "가격 이하"
+  },
+  "buff_atLeast": {
+    "message": "할인율 이상"
+  },
+  "buff_target": {
+    "message": "목표 가격 · "
+  },
+  "buff_discount": {
+    "message": "할인율 (%)"
+  },
+  "buff_enable": {
+    "message": "알림 켜기"
+  },
+  "buff_soon": {
+    "message": "아직 지원되지 않음"
+  },
+  "buff_paused": {
+    "message": "전송 일시 중지"
+  },
+  "buff_unlinked": {
+    "message": "이메일 미연결"
+  },
+  "buff_time": {
+    "message": "알림 시간"
+  },
+  "buff_zone": {
+    "message": "시간대"
+  },
+  "buff_early": {
+    "message": "할인이 알림 시간 전에 끝나면 미리 알림"
+  },
+  "buff_bind": {
+    "message": "소재군에서 이메일 연결"
+  },
+  "buff_timing": {
+    "message": "이미 조건을 충족했다면 즉시 알림을 예약합니다. 이후에는 지정한 시간대를 사용합니다. 클라이언트 알림은 온라인 상태에서 수신됩니다."
+  },
+  "buff_selectChannel": {
+    "message": "알림 채널을 선택하세요"
+  },
+  "buff_setTime": {
+    "message": "알림 시간과 시간대를 설정하세요"
+  },
+  "buff_percent": {
+    "message": "할인율은 0~100 사이의 정수로 입력하세요"
+  },
+  "buff_changed": {
+    "message": "알림 규칙이 변경됨"
+  },
+  "buff_reloadNotice": {
+    "message": "변경 사항이 제출되지 않았습니다. 새로고침하면 편집 내용을 버리고 최신 규칙을 표시합니다."
+  },
+  "buff_keep": {
+    "message": "계속 편집"
+  },
+  "buff_reload": {
+    "message": "새로고침"
+  },
+  "buff_unsaved": {
+    "message": "편집 내용이 아직 저장되지 않았습니다"
+  },
+  "buff_switched": {
+    "message": "계정 또는 API가 변경됨"
+  },
+  "buff_invalid": {
+    "message": "소재군 응답 형식 오류 · "
+  },
+  "buff_noApi": {
+    "message": "소재군 API가 초기화되지 않았습니다"
+  },
+  "buff_checkRights": {
+    "message": " · 설정 → 계정에서 혜택을 확인하세요"
+  },
+  "buff_partial": {
+    "message": "일부만 완료되었습니다. 결과를 확인하세요"
+  },
+  "buff_quotaChanged": {
+    "message": "이름 한도가 변경되었습니다. 다시 동기화하세요"
+  },
+  "buff_badUrl": {
+    "message": "잘못된 소재군 서비스 주소"
+  },
+  "buff_waiting": {
+    "message": "게임 정보 등록을 기다리는 동안 제출 내역이 보관됩니다"
+  },
+  "buff_unsupported": {
+    "message": "V2에서 지원되지 않는 작업입니다"
+  },
+  "buff_stale": {
+    "message": "데이터가 변경되었습니다. 다시 불러오세요"
+  },
+  "buff_batch": {
+    "message": "불완전한 일괄 응답 · "
+  },
+  "buff_rateDaily": {
+    "message": "오늘의 계정 API 한도에 도달했습니다. $seconds$초 후 다시 시도하세요",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateBoth": {
+    "message": "10분 및 일일 계정 API 한도에 도달했습니다. $seconds$초 후 다시 시도하세요",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateWindow": {
+    "message": "10분 계정 API 한도에 도달했습니다. $seconds$초 후 다시 시도하세요",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_apiDisabled": {
+    "message": "계정 API가 비활성화되었습니다"
+  },
+  "buff_claim": {
+    "message": "로그인 결과를 확인할 수 없습니다. 로그인 기기를 확인한 후 다시 승인하세요"
+  },
+  "buff_invalidReply": {
+    "message": "소재군 API 응답 형식 오류"
+  },
+  "buff_badVersion": {
+    "message": "API 버전 설정 오류"
+  },
+  "buff_moved": {
+    "message": "계정 이전 완료. V2 API로 전환하세요"
+  },
+  "buff_legacyError": {
+    "message": "이전 사이트 인증 실패 · "
+  },
+  "buff_expiredRight": {
+    "message": "혜택이 만료되었습니다. 계정을 새로고침하세요"
+  },
+  "buff_authFailed": {
+    "message": "계정 확인 실패 · "
+  },
+  "buff_inProgress": {
+    "message": "원래 페이지에서 기존 로그인 요청을 먼저 취소하세요"
+  },
+  "buff_revoked": {
+    "message": "로그인 기기에서 취소 결과를 확인하세요"
+  },
+  "buff_saving": {
+    "message": "게임을 저장 중입니다. 잠시 후 확인하세요"
+  },
+  "buff_reconcile": {
+    "message": "제출 번호가 남아 있습니다. 저장 결과를 다시 확인하세요"
+  },
+  "buff_recovered": {
+    "message": "새로고침 후 클라우드 이름을 확인하고 저장하세요"
+  },
+  "buff_required": {
+    "message": "설정 → 계정에서 로그인하거나 로그인 상태를 새로고침하세요"
   }
 }

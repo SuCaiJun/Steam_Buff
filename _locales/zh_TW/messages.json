@@ -17671,5 +17671,187 @@
   },
   "workflow_query_client_required": {
     "message": "需要 Steam 用戶端"
+  },
+  "buff_client": {
+    "message": "用戶端"
+  },
+  "buff_site": {
+    "message": "站內訊息"
+  },
+  "buff_email": {
+    "message": "電子郵件"
+  },
+  "buff_precision": {
+    "message": "請輸入非負金額，小數位數上限為 $digits$",
+    "placeholders": {
+      "digits": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_condition": {
+    "message": "追蹤條件"
+  },
+  "buff_atMost": {
+    "message": "價格不高於"
+  },
+  "buff_atLeast": {
+    "message": "降價幅度至少"
+  },
+  "buff_target": {
+    "message": "目標價格 · "
+  },
+  "buff_discount": {
+    "message": "降價幅度 (%)"
+  },
+  "buff_enable": {
+    "message": "啟用追蹤"
+  },
+  "buff_soon": {
+    "message": "尚未開放"
+  },
+  "buff_paused": {
+    "message": "暫停傳送"
+  },
+  "buff_unlinked": {
+    "message": "未綁定電子郵件"
+  },
+  "buff_time": {
+    "message": "提醒時間"
+  },
+  "buff_zone": {
+    "message": "時區"
+  },
+  "buff_early": {
+    "message": "優惠在提醒前結束時提早通知"
+  },
+  "buff_bind": {
+    "message": "前往素材君綁定電子郵件"
+  },
+  "buff_timing": {
+    "message": "啟用時若已達標會立即排入佇列，之後依選定時區提醒。用戶端上線後接收。"
+  },
+  "buff_selectChannel": {
+    "message": "請選擇提醒管道"
+  },
+  "buff_setTime": {
+    "message": "請設定提醒時間與時區"
+  },
+  "buff_percent": {
+    "message": "請輸入 0 至 100 的整數降幅"
+  },
+  "buff_changed": {
+    "message": "追蹤規則已變更"
+  },
+  "buff_reloadNotice": {
+    "message": "變更尚未送出。重新載入會捨棄目前的編輯，顯示雲端最新規則。"
+  },
+  "buff_keep": {
+    "message": "保留編輯"
+  },
+  "buff_reload": {
+    "message": "重新載入"
+  },
+  "buff_unsaved": {
+    "message": "保留目前的編輯，尚未儲存"
+  },
+  "buff_switched": {
+    "message": "帳號或介面已切換"
+  },
+  "buff_invalid": {
+    "message": "素材君回應格式無效 · "
+  },
+  "buff_noApi": {
+    "message": "素材君介面尚未初始化"
+  },
+  "buff_checkRights": {
+    "message": "，可在設定 → 帳號核對權益"
+  },
+  "buff_partial": {
+    "message": "請求僅部分完成，請重新核對"
+  },
+  "buff_quotaChanged": {
+    "message": "名稱額度已變更，請重新同步"
+  },
+  "buff_badUrl": {
+    "message": "服務網址不屬於素材君"
+  },
+  "buff_waiting": {
+    "message": "等候遊戲資料入庫，已保留送出內容"
+  },
+  "buff_unsupported": {
+    "message": "此操作尚未支援 V2"
+  },
+  "buff_stale": {
+    "message": "資料已更新，請重新讀取"
+  },
+  "buff_batch": {
+    "message": "批次回應不完整 · "
+  },
+  "buff_rateDaily": {
+    "message": "今日的帳號 API 額度已用完，請在 $seconds$ 秒後重試",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateBoth": {
+    "message": "近 10 分鐘與今日的帳號 API 額度已用完，請在 $seconds$ 秒後重試",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateWindow": {
+    "message": "近 10 分鐘的帳號 API 額度已用完，請在 $seconds$ 秒後重試",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_apiDisabled": {
+    "message": "帳號 API 已停用"
+  },
+  "buff_claim": {
+    "message": "無法確認領取結果，請核對登入裝置後重新授權"
+  },
+  "buff_invalidReply": {
+    "message": "素材君介面回應格式有誤"
+  },
+  "buff_badVersion": {
+    "message": "介面版本設定無效"
+  },
+  "buff_moved": {
+    "message": "帳號已移轉，請切換至 V2 介面"
+  },
+  "buff_legacyError": {
+    "message": "舊站授權失敗 · "
+  },
+  "buff_expiredRight": {
+    "message": "權益已到期，請重新整理帳號"
+  },
+  "buff_authFailed": {
+    "message": "帳號核驗失敗 · "
+  },
+  "buff_inProgress": {
+    "message": "已有登入申請，請先在原頁面取消"
+  },
+  "buff_revoked": {
+    "message": "請查看登入裝置並確認撤銷結果"
+  },
+  "buff_saving": {
+    "message": "這款遊戲正在儲存，請稍後核對"
+  },
+  "buff_reconcile": {
+    "message": "送出編號尚未清除，請重新核對儲存結果"
+  },
+  "buff_recovered": {
+    "message": "請重新整理並核對雲端名稱後再儲存"
+  },
+  "buff_required": {
+    "message": "請在設定 → 帳號登入素材君或重新整理登入狀態後使用"
   }
 }

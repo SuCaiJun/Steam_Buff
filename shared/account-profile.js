@@ -282,7 +282,45 @@
     };
   }
 
+  /** Rust 设备概览只接受完整的七项显式权限，不借用旧站赞助等级或昵称推断权益 */
+  function overview(value) {
+    const invalid = () => { throw new TypeError("素材君账号概览格式有误"); };
+    const id = v => typeof v === "string" && /^[1-9]\d*$/.test(v);
+    const account = value?.account, group = value?.entitlement_group;
+    const permission = key => value.permissions[key.replace(/[A-Z]/g, c => "_" + c.toLowerCase())];
+    if (!account || !group || !id(account.user_id) || !(value.profile_id === null || id(value.profile_id))
+      || typeof group.name !== "string" || !group.name.trim()
+      || typeof account.nickname !== "string" || typeof account.avatar_url !== "string"
+      || typeof value.prices_enabled !== "boolean" || typeof group.is_vip !== "boolean"
+      || !(account.vip_expires_at === null || (typeof account.vip_expires_at === "string" && Number.isFinite(Date.parse(account.vip_expires_at))))
+      || !value.permissions || !PERMISSION_KEYS.every(key => typeof permission(key) === "boolean")
+      || !value.usage) invalid();
+    const { custom_names: names, game_notes: notes, search_suggestions: search } = value.usage;
+    if (!names || !notes || !search || usageValue(names, "count") === null || quotaValue(names) === null
+      || usageValue(notes, "used") === null || quotaValue(notes) === null
+      || usageValue(search, "used") === null || usageValue(search, "daily_used") === null
+      || quotaValue(search, "daily_quota") === null || typeof search.usage_date !== "string"
+      || search.enabled !== value.permissions.search_suggestions) invalid();
+    // LightSNS 的 user.get 可返回站内头像路径，不能交给扩展按 chrome-extension 地址解析
+    const avatar = account.avatar_url ? new URL(account.avatar_url, root.STConfig.origin(root.STConfig.hosts.site)) : null;
+    if (avatar && (avatar.protocol !== "https:" || avatar.username || avatar.password)) invalid();
+    return {
+      version: "V2", logged: true, profile: group.name, vip: group.is_vip,
+      expires: account.vip_expires_at === null ? null : Date.parse(account.vip_expires_at) / 1000, pricesEnabled: value.prices_enabled,
+      owner: "V2:" + account.user_id, archive: value.profile_id,
+      user: { id: account.user_id, name: account.nickname, avatar: avatar ? avatar.href : "" },
+      permissions: Object.fromEntries(PERMISSION_KEYS.map(key => [key, permission(key)])),
+      usage: {
+        customNames: { count: names.count, quota: names.quota },
+        gameNotes: { used: notes.used, quota: notes.quota },
+        searchSuggestions: { enabled: search.enabled, used: search.used, date: search.usage_date,
+          dailyUsed: search.daily_used, dailyQuota: search.daily_quota },
+      },
+    };
+  }
+
   const api = Object.freeze({
+    overview,
     first,
     num,
     clamp,

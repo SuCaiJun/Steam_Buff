@@ -17671,5 +17671,187 @@
   },
   "workflow_query_client_required": {
     "message": "Steam クライアントが必要"
+  },
+  "buff_client": {
+    "message": "クライアント"
+  },
+  "buff_site": {
+    "message": "サイト内通知"
+  },
+  "buff_email": {
+    "message": "メール"
+  },
+  "buff_precision": {
+    "message": "0 以上の金額を小数点以下 $digits$ 桁以内で入力してください",
+    "placeholders": {
+      "digits": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_condition": {
+    "message": "通知条件"
+  },
+  "buff_atMost": {
+    "message": "指定価格以下"
+  },
+  "buff_atLeast": {
+    "message": "指定割引率以上"
+  },
+  "buff_target": {
+    "message": "目標価格 · "
+  },
+  "buff_discount": {
+    "message": "割引率 (%)"
+  },
+  "buff_enable": {
+    "message": "通知を有効にする"
+  },
+  "buff_soon": {
+    "message": "未提供"
+  },
+  "buff_paused": {
+    "message": "配信停止中"
+  },
+  "buff_unlinked": {
+    "message": "メールアドレス未登録"
+  },
+  "buff_time": {
+    "message": "通知時刻"
+  },
+  "buff_zone": {
+    "message": "タイムゾーン"
+  },
+  "buff_early": {
+    "message": "通知時刻より前にセールが終了する場合は早めに通知"
+  },
+  "buff_bind": {
+    "message": "素材君でメールアドレスを登録"
+  },
+  "buff_timing": {
+    "message": "有効化時に条件を満たしていれば直ちに通知を予約します。以降は指定の時間帯に通知し、クライアントではオンライン時に受信します。"
+  },
+  "buff_selectChannel": {
+    "message": "通知方法を選択してください"
+  },
+  "buff_setTime": {
+    "message": "通知時刻とタイムゾーンを設定してください"
+  },
+  "buff_percent": {
+    "message": "割引率を 0～100 の整数で入力してください"
+  },
+  "buff_changed": {
+    "message": "通知条件が変更されました"
+  },
+  "buff_reloadNotice": {
+    "message": "変更は未送信です。再読み込みすると編集内容を破棄し、最新のルールを表示します。"
+  },
+  "buff_keep": {
+    "message": "編集を続ける"
+  },
+  "buff_reload": {
+    "message": "再読み込み"
+  },
+  "buff_unsaved": {
+    "message": "編集内容はまだ保存されていません"
+  },
+  "buff_switched": {
+    "message": "アカウントまたは API が切り替わりました"
+  },
+  "buff_invalid": {
+    "message": "素材君の応答形式が無効です · "
+  },
+  "buff_noApi": {
+    "message": "素材君 API が初期化されていません"
+  },
+  "buff_checkRights": {
+    "message": " · 設定 → アカウントで特典を確認してください"
+  },
+  "buff_partial": {
+    "message": "一部のみ完了しました。結果を確認してください"
+  },
+  "buff_quotaChanged": {
+    "message": "名前の上限が変わりました。再同期してください"
+  },
+  "buff_badUrl": {
+    "message": "素材君のサービス URL が無効です"
+  },
+  "buff_waiting": {
+    "message": "ゲームの登録待ちです。送信内容は保持されています"
+  },
+  "buff_unsupported": {
+    "message": "V2 ではこの操作を利用できません"
+  },
+  "buff_stale": {
+    "message": "データが更新されました。再読み込みしてください"
+  },
+  "buff_batch": {
+    "message": "一括応答が不完全です · "
+  },
+  "buff_rateDaily": {
+    "message": "本日の API 上限に達しました。$seconds$ 秒後に再試行してください",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateBoth": {
+    "message": "10 分間と本日の API 上限に達しました。$seconds$ 秒後に再試行してください",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateWindow": {
+    "message": "10 分間の API 上限に達しました。$seconds$ 秒後に再試行してください",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_apiDisabled": {
+    "message": "アカウントの API は停止中です"
+  },
+  "buff_claim": {
+    "message": "受け取りを確認できません。ログイン端末を確認してから再認証してください"
+  },
+  "buff_invalidReply": {
+    "message": "素材君 API の応答形式が無効です"
+  },
+  "buff_badVersion": {
+    "message": "API バージョンの設定が無効です"
+  },
+  "buff_moved": {
+    "message": "移行済みです。V2 API に切り替えてください"
+  },
+  "buff_legacyError": {
+    "message": "旧サイトの認証に失敗しました · "
+  },
+  "buff_expiredRight": {
+    "message": "特典が期限切れです。アカウントを更新してください"
+  },
+  "buff_authFailed": {
+    "message": "アカウント確認に失敗しました · "
+  },
+  "buff_inProgress": {
+    "message": "元の画面で進行中のログインをキャンセルしてください"
+  },
+  "buff_revoked": {
+    "message": "ログイン端末で取り消し結果を確認してください"
+  },
+  "buff_saving": {
+    "message": "保存中です。後で確認してください"
+  },
+  "buff_reconcile": {
+    "message": "送信処理が保留中です。保存結果を確認してください"
+  },
+  "buff_recovered": {
+    "message": "更新してクラウドの名前を確認後に保存してください"
+  },
+  "buff_required": {
+    "message": "設定 → アカウントでログインするか状態を更新してください"
   }
 }

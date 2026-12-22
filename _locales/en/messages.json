@@ -17671,5 +17671,187 @@
   },
   "workflow_query_client_required": {
     "message": "Steam client required"
+  },
+  "buff_client": {
+    "message": "Steam client"
+  },
+  "buff_site": {
+    "message": "Site inbox"
+  },
+  "buff_email": {
+    "message": "Email"
+  },
+  "buff_precision": {
+    "message": "Enter a nonnegative amount with up to $digits$ decimal places.",
+    "placeholders": {
+      "digits": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_condition": {
+    "message": "Alert condition"
+  },
+  "buff_atMost": {
+    "message": "Price at or below"
+  },
+  "buff_atLeast": {
+    "message": "Discount of at least"
+  },
+  "buff_target": {
+    "message": "Target price · "
+  },
+  "buff_discount": {
+    "message": "Discount (%)"
+  },
+  "buff_enable": {
+    "message": "Enable alert"
+  },
+  "buff_soon": {
+    "message": "Not available yet"
+  },
+  "buff_paused": {
+    "message": "Delivery paused"
+  },
+  "buff_unlinked": {
+    "message": "No email linked"
+  },
+  "buff_time": {
+    "message": "Alert time"
+  },
+  "buff_zone": {
+    "message": "Time zone"
+  },
+  "buff_early": {
+    "message": "Notify me early if the offer ends before my alert time"
+  },
+  "buff_bind": {
+    "message": "Link an email on Sucaijun"
+  },
+  "buff_timing": {
+    "message": "If already met, the first alert is queued immediately. Later alerts use your time zone. Client alerts arrive when online."
+  },
+  "buff_selectChannel": {
+    "message": "Choose an alert channel."
+  },
+  "buff_setTime": {
+    "message": "Set the alert time and time zone."
+  },
+  "buff_percent": {
+    "message": "Enter a whole percentage from 0 to 100."
+  },
+  "buff_changed": {
+    "message": "Alert rule changed"
+  },
+  "buff_reloadNotice": {
+    "message": "Changes were not submitted. Reloading discards your edits and shows the latest saved rule."
+  },
+  "buff_keep": {
+    "message": "Keep editing"
+  },
+  "buff_reload": {
+    "message": "Reload"
+  },
+  "buff_unsaved": {
+    "message": "Edits kept but not saved."
+  },
+  "buff_switched": {
+    "message": "Account or API switched"
+  },
+  "buff_invalid": {
+    "message": "Invalid Sucaijun response · "
+  },
+  "buff_noApi": {
+    "message": "Sucaijun API is not initialized"
+  },
+  "buff_checkRights": {
+    "message": " · Check benefits under Settings → Account"
+  },
+  "buff_partial": {
+    "message": "Request partially completed. Check the results."
+  },
+  "buff_quotaChanged": {
+    "message": "Name quota changed. Sync again."
+  },
+  "buff_badUrl": {
+    "message": "Invalid Sucaijun service URL"
+  },
+  "buff_waiting": {
+    "message": "Submission kept until the game enters the catalog."
+  },
+  "buff_unsupported": {
+    "message": "This operation is unavailable in V2."
+  },
+  "buff_stale": {
+    "message": "Data changed. Reload it."
+  },
+  "buff_batch": {
+    "message": "Incomplete batch response · "
+  },
+  "buff_rateDaily": {
+    "message": "Daily account API limit reached. Retry in $seconds$ s.",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateBoth": {
+    "message": "10-minute and daily account API limits reached. Retry in $seconds$ s.",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateWindow": {
+    "message": "10-minute account API limit reached. Retry in $seconds$ s.",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_apiDisabled": {
+    "message": "Account API access disabled"
+  },
+  "buff_claim": {
+    "message": "Could not confirm sign-in. Check your devices before authorizing again."
+  },
+  "buff_invalidReply": {
+    "message": "Invalid Sucaijun API response"
+  },
+  "buff_badVersion": {
+    "message": "Invalid API version setting"
+  },
+  "buff_moved": {
+    "message": "Account migrated. Switch to the V2 API."
+  },
+  "buff_legacyError": {
+    "message": "Legacy site sign-in failed · "
+  },
+  "buff_expiredRight": {
+    "message": "Benefits expired. Refresh your account."
+  },
+  "buff_authFailed": {
+    "message": "Account verification failed · "
+  },
+  "buff_inProgress": {
+    "message": "Cancel the pending sign-in on the original page first."
+  },
+  "buff_revoked": {
+    "message": "Check your devices to confirm revocation."
+  },
+  "buff_saving": {
+    "message": "Saving this game. Check again later."
+  },
+  "buff_reconcile": {
+    "message": "Submission still pending. Check the save result."
+  },
+  "buff_recovered": {
+    "message": "Refresh and review the cloud name before saving."
+  },
+  "buff_required": {
+    "message": "Sign in or refresh your session under Settings → Account."
   }
 }

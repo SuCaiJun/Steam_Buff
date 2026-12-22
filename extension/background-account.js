@@ -1,0 +1,930 @@
+/*
+ * @Author        : 顾青离
+ * @Url           : sucaijun.com
+ * @Email         : Ricky@LiHai.La
+ * @Project       : Steam Buff
+ * @Description   : Steam 客户端增强小工具
+ * @File          : 素材君双接口切换、设备登录与权益核验
+ * @Read me       : 感谢使用Steam Buff，源码注释齐全，支持二次开发。
+ * @Remind        : 二次开发请保留原版权信息，谢谢。
+ */
+((root) => {
+  "use strict";
+
+  const config = root.STConfig;
+  const { urls, account } = config;
+  const { stateKey: STATE, versionKey: VERSION } = account;
+  const storage = root.STSettings.storage;
+  const AUTH = storage.AUTH_KEY;
+  const MEMBER = root.STSettingsMembership.KEY;
+  const CLOUD = storage.CLOUD_CHANNEL_KEYS;
+  const { CHANNEL_KEY, META_KEY } = root.STSettingsCloud;
+  const V1 = "st.account.v1";
+  const V2 = "st.account.v2";
+  const DEVICE = "st.account.installation";
+  const PENDING = "st.account.authorization";
+  const SNAPSHOT = "st.userNames.snapshot";
+  const EXPIRY = "buff-account-expiry";
+  const auth = root.STAuthSession;
+  const client = root.STAuthClient;
+  const profile = root.STAccountProfile;
+  const log = root.STLoggerFactory.createLogger("extension", "buff-account");
+  const flights = new Map();
+  const edits = new Set();
+  const claims = new Set();
+  const unknownClaim = cause => failure("claim-unknown", label("buff_claim", "未能确认领取结果，请核对登录设备后重新授权"), cause);
+
+  function watchEdit(port) {
+    if (!/^buff-edit:(?:V1:[1-9]\d*|V2:[1-9]\d*:(?:new|[1-9]\d*))$/.test(port.name) || port.sender?.id !== chrome.runtime.id) return;
+    edits.add(port);
+    port.onDisconnect.addListener(() => edits.delete(port));
+  }
+  const read = keys => root.STSettingsBus.rawGet(keys, { strict: true, owner: "account" });
+  async function write(patch) {
+    const result = await root.STSettingsBus.rawSet(patch, { strict: true, owner: "account", reason: "account" });
+    if (patch[STATE] || (patch[MEMBER] && !patch[MEMBER].current)) root.STBuffRequests.reset();
+    return result;
+  }
+  const uuid = () => crypto.randomUUID();
+  const label = (key, caption, params, suffix = "") => ({
+    caption: root.STI18n.text(key, caption, params), key, params, suffix,
+  });
+  const failure = (code, message, cause) => {
+    if (typeof message === "string") return Object.assign(new Error(message), { code });
+    const { caption, ...buffLabel } = message;
+    return Object.assign(new Error(caption + message.suffix, { cause }), { code, buffLabel });
+  };
+  const changed = () => failure("owner-changed", label("buff_switched", "账号或接口已切换"));
+  const invalid = requestId => Object.assign(failure("invalid-response", label("buff_invalidReply", "素材君接口响应格式有误")), { requestId });
+  const denied = new Set(["account_banned", "blocked", "app_disabled"]);
+  const credential = x => typeof x === "string" && /^[a-f0-9]{64}$/.test(x);
+  const integer = x => Number.isSafeInteger(x) && x > 0;
+  const state = (reason = "") => ({ epoch: uuid(), reason });
+  const emptyCloud = () => Object.fromEntries(CLOUD.map(k => [k, null]));
+  // 临时核验失败不改本机译文归属。尚未取得 UID 的登录按本次会话隔离，不能落入游客库
+  const idle = session => ({ version: "V2", current: null, localOwner: session
+    ? session.owner ? session.owner + ":" + (session.archive ?? "unlinked") : "V2:session:" + session.session_id
+    : "V2:guest" });
+  let transport;
+
+  // 一次原子写入切换当前视图。旧扩展各处只知道原登录键，绝不会从该键读到应用凭据
+  async function initialize(reason) {
+    await client.exclusive(async () => {
+      const keys = [VERSION, STATE, DEVICE, AUTH, MEMBER, storage.SETUP_KEY, SNAPSHOT, V2,
+        root.STLifecyclePromptContract.installedVersionKey, ...CLOUD];
+      const local = await read(keys);
+      if (local[VERSION] && !["V1", "V2"].includes(local[VERSION])) throw failure("invalid-version", label("buff_badVersion", "接口版本设置无效"));
+      const old = reason !== "install" || keys.slice(3).some(k => Object.hasOwn(local, k));
+      const version = local[VERSION] || (old ? "V1" : "V2");
+      const patch = {};
+      if (!local[VERSION]) patch[VERSION] = version;
+      if (!local[STATE]) patch[STATE] = state();
+      if (!local[DEVICE]) patch[DEVICE] = uuid();
+      if (version === "V1" && !account.legacyEnabled) {
+        Object.assign(patch, archive(local), { [VERSION]: "V2", [STATE]: state("retired") });
+      } else if (!local[VERSION] && version === "V2") patch[MEMBER] = idle();
+      if (Object.keys(patch).length) await write(patch);
+    });
+  }
+
+  function archive(local) {
+    return {
+      [V1]: { auth: local[AUTH] || null, userId: local[MEMBER]?.userId || "",
+        cloud: Object.fromEntries(CLOUD.filter(k => Object.hasOwn(local, k)).map(k => [k, local[k]])) },
+      [AUTH]: null, [MEMBER]: idle(local[V2]), ...emptyCloud(),
+    };
+  }
+
+  async function current(expected, extra = []) {
+    const local = await read([VERSION, STATE, AUTH, MEMBER, V2, ...extra]);
+    const version = local[VERSION];
+    if (!["V1", "V2"].includes(version) || !local[STATE]?.epoch) throw failure("not-initialized", label("buff_noApi", "素材君接口尚未初始化"));
+    const { epoch, reason } = local[STATE];
+    const session = version === "V1" ? local[AUTH] : local[V2];
+    if (expected && (epoch !== expected.epoch || version !== expected.version)) throw changed();
+    return { local, version, epoch, reason, session };
+  }
+
+  function view({ version, epoch, session, reason, local }) {
+    const card = version === "V2" && session && local[MEMBER]?.validUntil > Date.now()
+      && local[MEMBER].current?.owner === session.owner ? local[MEMBER].current : null;
+    return { version, epoch, reason, logged: !!session, card: card || null };
+  }
+
+  // 固定业务入口由后台附加设备令牌，禁止重定向及站点 Cookie
+  async function request(url, method, body, bearer, operationId, timeout = client.DEFAULT_TIMEOUT_MS, archive, key) {
+    const headers = { Accept: "application/json" };
+    if (bearer) headers.Authorization = "Bearer " + bearer;
+    if (key !== undefined) headers["Idempotency-Key"] = key;
+    if (archive != null) headers["X-Buff-Profile"] = archive;
+    if (body !== undefined) headers["Content-Type"] = typeof body === "string"
+      ? "application/x-www-form-urlencoded;charset=UTF-8" : "application/json";
+    const init = { method, headers: config.client.versionedHeaders(url, headers), cache: "no-store",
+      credentials: "omit", redirect: "error", body: typeof body === "string" ? body : JSON.stringify(body) };
+    const { response, data } = await transport(url, init, timeout);
+    const result = client.parseJson(data);
+    if (!result || typeof result !== "object" || Array.isArray(result)) throw invalid();
+    if (operationId) log.network("account-response-read", "素材君账号请求已读取", {
+      operationId, response: { status: response.status }, request: { method, url: url.split("?")[0] },
+    });
+    return { status: response.status, ok: response.ok, body: result };
+  }
+
+  async function device(operation, input, operationId) {
+    const reply = await request(urls.deviceAction(operation), "POST", { app_code: account.appCode, ...input }, null, operationId);
+    const { data } = unpack(standard(reply));
+    if (data.partial) throw invalid(reply.body.request_id);
+    return data;
+  }
+
+  async function legacy(path, payload, operationId, timeout, bearer) {
+    return request(config.loginAuth("/auth/" + path), "POST", payload, bearer, operationId, timeout);
+  }
+
+  function checkedV1(reply) {
+    if (reply.status === 409 && reply.body.error_code === "ACCOUNT_MIGRATING")
+      throw failure("ACCOUNT_MIGRATING", label("settings_account_migrating", "账号正在迁移，请在新站查看进度"));
+    if (reply.status === 403 && reply.body.error_code === "ACCOUNT_MIGRATED")
+      throw failure("ACCOUNT_MIGRATED", label("buff_moved", "账号已迁移，请切换至 V2接口"));
+    if (!profile.okCode(reply)) throw failure("legacy-" + reply.status, label("buff_legacyError", "旧站授权失败 · ", undefined, reply.status));
+    return reply.body;
+  }
+
+  function credentials(data, previous) {
+    if (data.status !== "authorized" || typeof data.session_id !== "string" || !/^[1-9]\d*$/.test(data.session_id)
+      || !credential(data.access_token) || !credential(data.refresh_token)
+      || typeof data.expires_at !== "string" || typeof data.access_expires_at !== "string"
+      || !Number.isFinite(Date.parse(data.expires_at)) || !Number.isFinite(Date.parse(data.access_expires_at))
+      || (previous && (data.session_id !== previous.session_id || data.expires_at !== previous.expires_at
+        || data.refresh_token === previous.refresh_token || data.access_token === previous.access_token))) throw invalid();
+    return { session_id: data.session_id, access_token: data.access_token, refresh_token: data.refresh_token,
+      access_expires_at: data.access_expires_at, expires_at: data.expires_at, owner: previous ? previous.owner : null,
+      archive: previous ? previous.archive : null };
+  }
+
+  // 单次换发只在工作线程中执行。先记录在途状态，断线或工作线程被回收后不重放可能已消费的刷新令牌
+  async function renew(bound) {
+    return client.exclusive(async () => {
+      const { session } = await current(bound);
+      if (!session || session.session_id !== bound.session.session_id) throw changed();
+      if (session.access_token !== bound.session.access_token) return session;
+      if (session.renewing) throw failure("renew-unknown", label("settings_account_renewUnknown", "续期结果待核对，请查看登录设备后重新登录"));
+      await write({ [V2]: { ...session, renewing: true } });
+      try {
+        const data = await device("token/refresh", { refresh_token: session.refresh_token });
+        const next = credentials(data, session);
+        await write({ [V2]: next });
+        return next;
+      } catch (cause) {
+        if ((cause.status === 401 && cause.code === "invalid_credential") || (cause.status === 403 && denied.has(cause.code))) {
+          await write({ [V2]: null, [STATE]: state(cause.code), [MEMBER]: idle() });
+          throw cause;
+        }
+        await write({ [MEMBER]: idle(session) });
+        throw failure("renew-unknown", label("settings_account_renewUnknown", "续期结果待核对，请查看登录设备后重新登录"), cause);
+      }
+    });
+  }
+
+  async function scheduleExpiry(card, session) {
+    const end = Date.parse(session.expires_at);
+    const when = card.vip && card.expires !== null ? Math.min(end, card.expires * 1000) : end;
+    if (when <= Date.now()) throw failure("expired", label("buff_expiredRight", "权益已到期，请刷新账号"));
+    await chrome.alarms.create(EXPIRY, { when });
+    return when;
+  }
+
+  async function overview(bound, operationId) {
+    let session = bound.session;
+    if (session.renewing) throw failure("renew-unknown", label("settings_account_renewUnknown", "续期结果待核对，请查看登录设备后重新登录"));
+    const query = async () => standard(await request(urls.overview, "GET", undefined, session.access_token, operationId));
+    let reply = await query();
+    if (reply.status === 401 && reply.body.error_code === "access_expired") {
+      session = await renew(bound);
+      await current(bound);
+      reply = await query();
+    }
+    return client.exclusive(async () => {
+      const active = await current(bound);
+      if (active.session?.access_token !== session.access_token) throw changed();
+      if (!reply.ok) {
+        const code = reply.body.error_code;
+        if ((reply.status === 429 && code === "api_rate_limited") || (reply.status === 403 && code === "api_disabled")) {
+          return unpack(reply);
+        }
+        const expired = reply.status === 401 && code === "invalid_credential";
+        const blocked = reply.status === 403 && denied.has(code);
+        if (expired || blocked) {
+          await write({ [V2]: null, [MEMBER]: idle(), [STATE]: state(code) });
+        }
+        throw Object.assign(failure(code, expired ? label("settings_account_loginExpired", "登录已过期，请重新登录")
+          : reply.status === 500 ? label("settings_account_unavailable", "会员服务暂不可用") : label("buff_authFailed", "账号核验失败 · ", undefined, reply.status)),
+          { status: reply.status, requestId: reply.body.request_id });
+      }
+      if (reply.body.data.partial) throw invalid(reply.body.request_id);
+      const card = profile.overview(reply.body.data);
+      if (session.owner && session.owner !== card.owner) throw changed();
+      const validUntil = await scheduleExpiry(card, session);
+      const patch = { [MEMBER]: { version: "V2", current: card, validUntil, updatedAt: Date.now() } };
+      const changedArchive = session.archive !== card.archive;
+      // 首次建档不改变本地归属，已有档案发生变化时让在途视图过期
+      if (session.owner && changedArchive && session.archive !== null) patch[STATE] = state();
+      patch[MEMBER].epoch = patch[STATE]?.epoch ?? active.epoch;
+      if (!session.owner || changedArchive) {
+        session = { ...session, owner: card.owner, archive: card.archive };
+        patch[V2] = session;
+      }
+      await write(patch);
+      const old = active.local[MEMBER]?.current;
+      if (changedArchive || !old || old.profile !== card.profile || old.expires !== card.expires
+          || JSON.stringify(old.permissions) !== JSON.stringify(card.permissions)) root.STBuffRequests.reset();
+      // 首次核验补齐归属后，返回值必须与此刻再次读取同一会话得到的资料一致
+      return view({ ...active, session, local: patch, ...patch[STATE] });
+    });
+  }
+
+  async function legacyCenter(bound, operationId) {
+    const sessionKey = auth.authKey(bound.session);
+    const ownerId = bound.local[MEMBER]?.userId || "";
+    const api = client.createClient({ storage, refreshUrl: config.loginAuth("/auth/refresh") });
+    const result = await api.authedRequest(config.steamBuff("/user/center"), {
+      method: "GET", sessionKey, ownerId, operationId, touchAuth: false,
+    });
+    // 续期被拒或新令牌仍被明确拒绝时，向导需要恢复登录入口。迟到的拒绝不能清除之后的会话
+    const reply = { ...result.response, body: result.body };
+    if (!result.auth || profile.centerExpired(reply)) {
+      if (result.auth) {
+        const decision = await client.commitStored(storage, { kind: "reject", sent: result.auth, ownerId, operationId });
+        if (decision.action !== "clear") throw changed();
+      }
+      throw failure("unauthorized", label("settings_account_loginExpired", "登录已过期，请重新登录"));
+    }
+    const card = profile.centerData(reply, result.auth, ownerId);
+    // 旧站可能仅返回其他权限。展示用的默认关闭值不能充当名称权益已核验的证据
+    const namesVerified = typeof reply.body.permissions?.customNames === "boolean" || card.usage.customNames.quota !== null;
+    return client.exclusive(async () => {
+      const active = await current(bound);
+      if (auth.authKey(active.session) !== sessionKey) throw changed();
+      const membership = profile.membershipSnapshot(card);
+      if (!await storage.setMembership(membership, { sessionKey, ownerId, operationId })) throw changed();
+      return { ...view(active), card, namesVerified };
+    });
+  }
+
+  async function inspect(bound, operationId) {
+    if (!bound.session) return view(bound);
+    const key = bound.epoch;
+    if (flights.has(key)) return flights.get(key);
+    const task = bound.version === "V2" ? overview(bound, operationId) : legacyCenter(bound, operationId);
+    flights.set(key, task);
+    try {
+      return await task;
+    } catch (error) {
+      // 暂时失败保留登录与个人数据，但不能把已过期或核验失败的权益当成有效
+      await client.exclusive(async () => {
+        const active = await current();
+        if (active.epoch !== key || !active.session) return;
+        if (bound.version === "V2") await write({ [MEMBER]: idle(active.session) });
+      });
+      throw error;
+    } finally {
+      flights.delete(key);
+    }
+  }
+
+  async function refreshLegacy(input) {
+    const active = await current();
+    if (active.version !== "V1" || !active.session || auth.authKey(input.sent) !== auth.authKey(active.session))
+      throw changed();
+    if (active.session.access_seq > input.sent.access_seq) return { action: "keep", auth: active.session };
+    return client.refreshStored(storage, {
+      sent: input.sent, ownerId: input.ownerId, operationId: input.operationId, requestId: input.requestId,
+      refreshUrl: config.loginAuth("/auth/refresh"), timeoutMs: input.timeoutMs,
+    }, sent => legacy("refresh", { refresh_token: sent.refresh_token }, input.operationId, input.timeoutMs));
+  }
+
+  async function migrated(sent) {
+    await client.exclusive(async () => {
+      const active = await current();
+      if (active.version !== "V1" || !active.session || auth.authKey(active.session) !== auth.authKey(sent)) return;
+      await write({ [AUTH]: null, [MEMBER]: null, [STATE]: state("ACCOUNT_MIGRATED"), ...emptyCloud() });
+    });
+  }
+
+  async function pending() {
+    return (await chrome.storage.session.get(PENDING))[PENDING];
+  }
+
+  // 长码仅保存在本次浏览器会话。页面只拿短码、可公开的确认链接及本机申请编号
+  async function take(id) {
+    const task = await pending();
+    if (!task || (id && task.id !== id)) return null;
+    await chrome.storage.session.remove(PENDING);
+    return task;
+  }
+
+  async function cancelRemote(task) {
+    if (task?.version !== "V2" || !task.code || task.expires <= Date.now()) return;
+    const data = await device("device/cancel", { device_code: task.code });
+    if (data.status === "consumed") throw failure("consumed", label("settings_account_claimed", "请到登录设备核对领取结果"));
+    if (!["cancelled", "denied", "expired"].includes(data.status)) throw invalid();
+  }
+
+  function publicDevice(task, data) {
+    const url = new URL(data.verify_url_complete);
+    const base = new URL(data.verify_url);
+    const code = data.user_code;
+    const v2 = task.version === "V2";
+    if (typeof code !== "string" || !code || !integer(data.expires_in) || !integer(data.interval)
+      || typeof data.device_code !== "string" || !data.device_code
+      || (v2 && (!credential(data.device_code) || !/^[A-F0-9]{4}(-[A-F0-9]{4}){2}$/.test(code)))
+      || url.protocol !== "https:" || url.username || url.password || url.hash || url.port
+      || url.searchParams.size !== 1 || url.searchParams.get("code") !== code
+      || base.href !== url.origin + url.pathname
+      || (v2 ? base.href !== urls.authorize : ![config.hosts.site, config.hosts.legacySite].includes(url.hostname)
+        || base.pathname !== "/login-auth/device")) throw invalid();
+    return { id: task.id, user_code: code, verify_url: base.href, verify_url_complete: url.href,
+      interval: data.interval, expires_at: Date.now() + data.expires_in * 1000 };
+  }
+
+  async function start(input) {
+    if (typeof input.id !== "string" || !input.id || typeof input.name !== "string" || !input.name
+      || !["steam", "browser"].includes(input.client)) throw invalid();
+    const task = await client.exclusive(async () => {
+      const { session, version, epoch, local } = await current(input, [DEVICE]);
+      if (session) throw changed();
+      const active = await pending();
+      if (active && active.expires > Date.now()) throw failure("in-progress", label("buff_inProgress", "已有登录申请，请先在原页面取消"));
+      const task = { version, epoch, id: input.id, installation: local[DEVICE],
+        expires: Date.now() + client.DEFAULT_TIMEOUT_MS };
+      await chrome.storage.session.set({ [PENDING]: task });
+      return task;
+    });
+    log.info("device-login-received", "已收到设备登录申请", { operationId: input.operationId });
+    let data;
+    try {
+      data = task.version === "V2"
+        ? await device("device/start", { device_id: task.installation, device_name: input.name, client_type: input.client }, input.operationId)
+        : checkedV1(await legacy("device/start", { device_name: input.name }, input.operationId));
+      const result = publicDevice(task, data);
+      const accepted = await client.exclusive(async () => {
+        if ((await pending())?.id !== task.id) return false;
+        await current(task);
+        await chrome.storage.session.set({ [PENDING]: { ...task, code: data.device_code, expires: result.expires_at,
+          interval: result.interval, next: Date.now() + result.interval * 1000 } });
+        return true;
+      });
+      if (!accepted) {
+        await cancelRemote({ ...task, code: data.device_code, expires: result.expires_at });
+        throw changed();
+      }
+      return result;
+    } catch (error) {
+      await client.exclusive(() => take(task.id));
+      throw error;
+    }
+  }
+
+  async function signOut(version, session) {
+    if (version === "V2") {
+      const data = await device("session/logout", { refresh_token: session.refresh_token });
+      // 续期丢包时旧刷新令牌可能已失效，只有明确的退出回执才能证明站点设备已撤销
+      if (data.status !== "logged_out") throw failure(data.status, label("buff_revoked", "请查看登录设备并确认撤销结果"));
+    } else {
+      checkedV1(await legacy("logout", {}, "", client.DEFAULT_TIMEOUT_MS, session.access_token));
+    }
+  }
+
+  async function poll(input) {
+    if (!input.id) throw invalid();
+    if (claims.has(input.id)) return { status: "pending" };
+    claims.add(input.id);
+    try {
+      return await claim(input);
+    } finally {
+      claims.delete(input.id);
+    }
+  }
+
+  async function claim(input) {
+    const task = await client.exclusive(async () => {
+      await current(input);
+      const saved = await pending();
+      if (!saved || saved.id !== input.id || !saved.code || saved.epoch !== input.epoch) throw changed();
+      if (saved.expires <= Date.now()) {
+        await take(saved.id);
+        throw failure("expired", label("settings_account_codeExpired", "验证码已过期"));
+      }
+      // 同一工作线程的并发领取已合并。剩余在途标记表示上次线程退出前没有得到可信回执
+      if (saved.claiming) {
+        await take(saved.id);
+        throw unknownClaim();
+      }
+      if (saved.next > Date.now()) return null;
+      await chrome.storage.session.set({ [PENDING]: { ...saved, claiming: true } });
+      return saved;
+    });
+    if (!task) return { status: "pending" };
+    let data;
+    try {
+      if (task.version === "V2") {
+        data = await device("device/token", { device_code: task.code });
+      } else {
+        const reply = await legacy("device/token", { device_code: task.code });
+        if (reply.status === 410 || reply.status === 400) {
+          data = { status: "expired" };
+        } else data = profile.okCode(reply, 202) && reply.body.status === "authorization_pending"
+          ? { status: "pending" } : { ...checkedV1(reply), status: "authorized" };
+      }
+    } catch (cause) {
+      await client.exclusive(async () => {
+        if (!await take(task.id) || cause.code !== "ACCOUNT_MIGRATED") return;
+        await current(task);
+        await write({ [STATE]: state("ACCOUNT_MIGRATED") });
+      });
+      if (cause.code === "ACCOUNT_MIGRATED" || cause.code === "ACCOUNT_MIGRATING" || cause.requestId && cause.status < 500) throw cause;
+      throw unknownClaim(cause);
+    }
+    try {
+      return await finishClaim(task, data);
+    } catch (cause) {
+      if (data.status === "authorized") throw unknownClaim(cause);
+      throw cause;
+    }
+  }
+
+  async function finishClaim(task, data) {
+    const result = await client.exclusive(async () => {
+      const saved = await pending();
+      if (saved?.id !== task.id) return null;
+      if (data.status === "pending") {
+        await chrome.storage.session.set({ [PENDING]: { ...task, next: Date.now() + task.interval * 1000 } });
+        return { status: "pending" };
+      }
+      await take(task.id);
+      if (data.status !== "authorized") {
+        if (!denied.has(data.status) && !["expired", "denied", "cancelled", "consumed"].includes(data.status)) throw invalid();
+        return { status: data.status };
+      }
+      const active = await current(task);
+      if (active.session) throw changed();
+      const next = state();
+      if (task.version === "V2") {
+        const session = credentials(data);
+        await write({ [V2]: session, [STATE]: next, [MEMBER]: idle(session) });
+      } else {
+        if (!profile.deviceAuthorized({ ok: true, status: 200, body: data })) throw invalid();
+        await write({ [AUTH]: auth.nextAuth(data), [MEMBER]: null, [STATE]: next });
+      }
+      return { status: "authorized", epoch: next.epoch, version: task.version };
+    });
+    if (result) return result;
+    // 领取与取消交错时，撤销已签发的那台设备，不能让取消后抵达的凭据写入当前登录
+    if (data.status === "authorized") await signOut(task.version, data);
+    return { status: "cancelled" };
+  }
+
+  async function logout(input) {
+    const { version, session } = await client.exclusive(async () => {
+      const active = await current(input);
+      if (!active.session) throw changed();
+      const reset = active.version === "V1" ? { [AUTH]: null, [MEMBER]: null, ...emptyCloud() }
+        : { [V2]: null, [MEMBER]: idle() };
+      await write({ ...reset, [STATE]: state() });
+      return active;
+    });
+    try {
+      await signOut(version, session);
+      return { remoteLogoutSucceeded: true };
+    } catch (error) {
+      log.warn("account-logout-partial", "本地登录已清除，远端退出未确认", { error });
+      return { remoteLogoutSucceeded: false };
+    }
+  }
+
+  function pendingNames(local, id) {
+    const snapshot = id && local[SNAPSHOT]?.byUser?.[id];
+    return snapshot ? root.STUserNamesSnapshot.normalize(snapshot) : null;
+  }
+
+  async function switchVersion(input) {
+    const target = input.target;
+    if (target !== "V2" && !(target === "V1" && account.legacyEnabled)) throw invalid();
+    const result = await client.exclusive(async () => {
+      const active = await current(input, [V1, SNAPSHOT, ...CLOUD]);
+      if (active.version === target) return { active };
+      const local = active.local;
+      const next = state();
+      const patch = { [VERSION]: target, [STATE]: next };
+      if (target === "V2") {
+        Object.assign(patch, archive(local));
+        // 已发送的批次可能在切换期间收到回执。沿用名称同步的先读后写流程，不覆盖人工处理中的失败
+        const id = patch[V1].userId;
+        const snapshot = pendingNames(local, id);
+        if (snapshot && !snapshot.syncHold && Object.keys(snapshot.pending).length) {
+          const book = local[SNAPSHOT];
+          patch[SNAPSHOT] = { ...book, byUser: { ...book.byUser, [id]: { ...book.byUser[id], syncHold: "read-pending" } } };
+        }
+      } else {
+        const saved = local[V1];
+        // 恢复账号时先隔离旧权益，通过本人核验后再放开旧版任务
+        patch[AUTH] = saved?.auth ? { ...saved.auth, activation: next.epoch } : null;
+        patch[MEMBER] = patch[AUTH] ? { userId: saved.userId, verifying: true } : null;
+        if (saved) {
+          Object.assign(patch, saved.cloud);
+          // V2 期间仍可修改通用设置，切回时必须拿本机现值重新比较，不能复用之前的待确认决定
+          const channel = saved.cloud[CHANNEL_KEY], meta = saved.cloud[META_KEY];
+          if (channel?.enabled && channel.id === meta?.id) {
+            patch[META_KEY] = { ...meta, dirty: true, editSeq: meta.editSeq + 1, pending: null };
+          }
+        }
+        patch[V1] = null;
+      }
+      await write(patch);
+      const task = await take();
+      return { task, active: await current({ version: target, epoch: next.epoch }) };
+    });
+    let cancelFailed = false;
+    try {
+      await cancelRemote(result.task);
+    } catch (error) {
+      cancelFailed = true;
+      log.warn("device-cancel-failed", "已切换接口，未确认原设备申请已取消", { error });
+    }
+    log.info("account-switch-success", "已切换素材君接口", { operationId: input.operationId, version: target });
+    return { ...await inspect(result.active, input.operationId), cancelFailed };
+  }
+
+  async function onExpiry() {
+    const active = await current();
+    if (active.version === "V2" && active.session) await inspect(active);
+  }
+
+  // 浏览器重启后恢复一个到期提醒，过期快照只用于确定核验时间
+  async function resume() {
+    const active = await current();
+    if (active.version !== "V2" || !active.session) return;
+    const end = active.local[MEMBER]?.validUntil;
+    if (end > Date.now()) await chrome.alarms.create(EXPIRY, { when: end });
+    else await inspect(active);
+  }
+
+  async function dispatch(input) {
+    if (input.action === "read") return view(await current());
+    if (!input.epoch || !["V1", "V2"].includes(input.version)) throw changed();
+    switch (input.action) {
+      case "start": return start(input);
+      case "poll": return poll(input);
+      case "cancel": {
+        if (!input.id) throw invalid();
+        const task = await client.exclusive(() => take(input.id));
+        await cancelRemote(task);
+        return { status: "cancelled" };
+      }
+      case "overview": return inspect(await current(input), input.operationId);
+      case "membership": return client.exclusive(async () => {
+        const active = await current(input);
+        if (active.version !== "V1" || !active.session || auth.authKey(active.session) !== input.sessionKey) throw changed();
+        return storage.setMembership(input.snapshot, {
+          sessionKey: input.sessionKey, ownerId: input.ownerId, operationId: input.operationId,
+        });
+      });
+      case "logout": return logout(input);
+      case "switch": return switchVersion(input);
+      case "use-migrated": {
+        const active = await current(input);
+        if (active.version !== "V1" || active.session || active.reason !== "ACCOUNT_MIGRATED") throw changed();
+        return switchVersion({ ...input, target: "V2" });
+      }
+      case "pending": {
+        const { local, version } = await current(input, [V1, SNAPSHOT, CHANNEL_KEY, META_KEY]);
+        const id = version === "V1" ? local[MEMBER]?.userId : auth.businessAuth(local[MEMBER], null)?.ownerId;
+        const snapshot = pendingNames(local, id);
+        const editing = Array.from(edits).some(port => port.name === "buff-edit:" + (version === "V1" ? "V1:" + id : id));
+        const cloud = version === "V1" ? local : {};
+        const channel = cloud?.[CHANNEL_KEY], meta = cloud?.[META_KEY];
+        const pendingCloud = channel?.enabled && channel.id === meta?.id && (meta.dirty || meta.conflict || meta.pending);
+        return { unsynced: editing || !!pendingCloud || !!(snapshot && (snapshot.syncHold || Object.keys(snapshot.pending).length)) };
+      }
+      default: throw invalid();
+    }
+  }
+
+  const publicReads = new Set(["markets", "prices/current", "prices/history", "festivals"]);
+  const operations = new Set([
+    "names/resolve", "names/store", "names/query", "names/sync", "names/get", "names/save", "names/delete", "names/list", "notes/list", "notes/query",
+    "notes/save", "community/list", "community/contribute", "community/vote", "search/query", "search/click",
+    "monitors/query", "monitors/page", "monitors/save", "monitors/delete", "submissions/submit", "submissions/status",
+    "messages/inbox", "messages/ack",
+  ]);
+  // 先核对开放接口信封，再依据错误码换发或清理会话，避免异常响应触发账号副作用
+  function standard(reply) {
+    const body = reply.body;
+    const http = [0, 1, 401, 429].includes(body.code) ? 200 : body.code;
+    if (!config.isApiEnvelope(body) || reply.status !== http || (body.code === 1 && (!body.data || Array.isArray(body.data)))) {
+      throw invalid(typeof body.request_id === "string" ? body.request_id : undefined);
+    }
+    // 内部状态用于授权、计量和冲突处理。网络日志仍记录传输状态
+    return { body, ok: body.code === 1, status: body.code };
+  }
+
+  function unpack(reply) {
+    const result = reply.body;
+    if (reply.ok) return result;
+    if (reply.status === 429 && result.error_code === "api_rate_limited") {
+      const { retry_after, limit_type } = result.data || {};
+      if (!integer(retry_after) || !["rolling_10m", "daily", "both"].includes(limit_type)) throw invalid(result.request_id);
+      const wait = { seconds: retry_after };
+      const message = limit_type === "daily" ? label("buff_rateDaily", "今日的账号 API 额度已用完，请在 $seconds$ 秒后重试", wait)
+        : limit_type === "both" ? label("buff_rateBoth", "近 10 分钟和今日的账号 API 额度已用完，请在 $seconds$ 秒后重试", wait)
+        : label("buff_rateWindow", "近 10 分钟的账号 API 额度已用完，请在 $seconds$ 秒后重试", wait);
+      throw Object.assign(failure(result.error_code, message),
+        { status: 429, requestId: result.request_id, retryAfter: retry_after, limitType: limit_type });
+    }
+    throw Object.assign(failure(result.error_code, result.error_code === "invalid_credential"
+      ? label("settings_account_loginExpired", "登录已过期，请重新登录") : result.error_code === "api_disabled" ? label("buff_apiDisabled", "账号 API 已停用") : result.msg),
+      { status: result.code, requestId: result.request_id });
+  }
+
+  // 单条写入没有可重放的提交号。结果未知只回读该游戏，待入库时保留服务器返回的任务号
+  const editing = new Set();
+  async function single(input, send, guard) {
+    const { action, data, ownerId } = input;
+    const { appid, locale } = data;
+    if (!integer(appid) || locale !== root.STBuff.locale) throw invalid();
+    const key = "st.buff.single." + ownerId + "." + appid;
+    if (editing.has(key)) throw failure("pending", label("buff_saving", "这款游戏正在保存，请稍后核对"));
+    editing.add(key);
+    const clear = async () => {
+      if (!await root.STSettingsBus.rawRemove([key], { owner: "account", reason: "name-receipt" }))
+        throw failure("reconcile", label("buff_reconcile", "提交编号尚未清除，请重新核对保存结果"));
+    };
+    try {
+      const prior = (await read([key]))[key];
+      if (action === "names/get" || prior?.unknown) {
+        let previous;
+        if (prior?.operation_id) {
+          const result = await business({ ...input, action: "submissions/status", data: { operation_id: prior.operation_id } });
+          if (result.data.operation_id !== prior.operation_id || result.data.items?.length !== 1 ||
+              result.data.items[0].appid !== appid) throw invalid(result.request_id);
+          previous = result.data.items[0];
+        }
+        let reply;
+        try {
+          reply = await send("names/get", { appid, locale });
+          if (reply.data.appid !== appid || reply.data.locale !== locale) throw invalid(reply.request_id);
+        } catch (error) {
+          if (error.status !== 404 || error.code !== "not_found") throw error;
+          reply = { data: { appid, missing: true }, request_id: error.requestId };
+        }
+        await guard();
+        if (prior && !["waiting_catalog", "pending"].includes(previous?.status) && previous?.index_status !== "pending") await clear();
+        if (prior?.unknown && action !== "names/get") {
+          throw Object.assign(failure("reconcile", label("buff_recovered", "已读取云端名称，请刷新核对后再保存")),
+            { requestId: reply.request_id });
+        }
+        if (previous) reply.data.previous_submission = previous;
+        return reply;
+      }
+      await write({ [key]: { unknown: true, ...(prior?.operation_id && { operation_id: prior.operation_id }) } });
+      let reply;
+      try {
+        reply = await send(action, data);
+      } catch (error) {
+        // 仅明确未执行的业务拒绝可以还原原待办。断网、服务端失败或回执不明保留待核标记
+        if (error.status === 0 && error.requestId || [403, 422].includes(error.status) || root.STBuff.apiLimited(error)) {
+          if (prior) await write({ [key]: prior });
+          else await clear();
+        }
+        throw error;
+      }
+      await guard();
+      if (reply.data.appid !== appid) throw invalid(reply.request_id);
+      if (reply.data.status === "waiting_catalog") {
+        if (typeof reply.data.operation_id !== "string" || !reply.data.operation_id) throw invalid(reply.request_id);
+        await write({ [key]: { operation_id: reply.data.operation_id } });
+      } else {
+        if (action === "names/delete" ? reply.data.deleted !== true : reply.data.locale !== locale) throw invalid(reply.request_id);
+        await clear();
+      }
+      return reply;
+    } finally {
+      editing.delete(key);
+    }
+  }
+
+  /** 业务端只接受固定动作及本次归属。站点 UID、设备令牌和目标地址均从后台取得 */
+  async function business(input) {
+    const { action, data, epoch, ownerId, operationId } = input;
+    if (!epoch || !data || typeof data !== "object" || Array.isArray(data)) throw invalid();
+    const bound = await current({ version: "V2", epoch });
+    const card = view(bound).card;
+    if (publicReads.has(action) && !card) {
+      throw failure("login-required", label("buff_required", "请在设置 → 账号登录素材君或刷新登录状态后使用"));
+    }
+    if (!card || auth.deviceOwner(card) !== ownerId) throw changed();
+    if (!publicReads.has(action) && !operations.has(action)) throw invalid();
+    const guard = async () => {
+      const live = view(await current(bound)).card;
+      if (!live || auth.deviceOwner(live) !== ownerId) throw changed();
+    };
+    const send = (op, values) => root.STBuffRequests.run({ ...input, action: op, data: values }, card.archive,
+      payload => deviceRequest(bound, op, payload, operationId), guard);
+    if (["names/get", "names/save", "names/delete"].includes(action)) return single(input, send, guard);
+    const result = await send(action, data);
+    if (action === "submissions/status" || action === "submissions/submit") {
+      const jobs = Array.isArray(data.operation_ids) ? result.data.jobs : [result.data];
+      for (const job of jobs) {
+        if (job.error_code === "index_failed") {
+          await guard();
+          await root.STBuffInbox.indexFailure(ownerId, job);
+        }
+      }
+    }
+    return result;
+  }
+
+  const monitorChannels = ["client", "lightsns", "email", "qq"];
+  // 内容脚本只能提交业务动作。路径参数、请求方法和幂等键在后台一次确定，续期后仍使用同一次操作
+  function resource(action, data) {
+    const id = value => {
+      if (!/^[1-9]\d*$/.test(String(value))) throw invalid();
+      return String(value);
+    };
+    const route = (method, path, fields, key) => {
+      const url = new URL(urls.resource(path));
+      const query = method === "GET" || method === "DELETE";
+      if (query && fields) {
+        for (const [name, value] of Object.entries(fields)) {
+          if (value !== undefined) url.searchParams.set(name, value);
+        }
+      }
+      return { url: url.href, method, body: query ? undefined : fields, key };
+    };
+    const batch = (path, input) => {
+      const { after, page_size, ...body } = input;
+      if (after !== undefined) body.cursor = after;
+      if (page_size !== undefined) body.limit = page_size;
+      return route("POST", path, body);
+    };
+    switch (action) {
+      case "markets": case "festivals": case "prices/history": return route("GET", action, data);
+      case "prices/current": return route("POST", action, data);
+      case "names/store": case "names/resolve": return route("POST", "names/resolve", { ...data, purpose: action === "names/store" ? "store" : "cloud" });
+      case "names/get": case "names/save": case "names/delete": {
+        const { appid, ...fields } = data;
+        return route(action === "names/get" ? "GET" : action === "names/save" ? "PUT" : "DELETE",
+          "me/names/" + id(appid), fields);
+      }
+      case "names/sync":
+        return route("GET", "me/names/sync", { locale: data.locale, since: data.since, cursor: data.after, limit: data.page_size });
+      case "names/query": return batch("me/names/batch", data);
+      case "notes/query": return batch("me/notes/batch", data);
+      case "names/list": case "notes/list": case "monitors/page": {
+        const target = action === "names/list" ? "names" : action === "notes/list" ? "notes" : "price-monitors";
+        return route("GET", "me/" + target, { page: data.page, limit: data.limit, keyword: data.search, include: action === "monitors/page" ? "channels" : undefined });
+      }
+      case "submissions/submit": {
+        const { operation_id, ...body } = data;
+        return route("POST", "me/names/jobs", body, operation_id);
+      }
+      case "submissions/status":
+        if (Array.isArray(data.operation_ids)) return batch("me/names/jobs/batch", data);
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(data.operation_id)) throw invalid();
+        return route("GET", "me/names/jobs/" + data.operation_id);
+      case "notes/save": {
+        const path = "me/notes/" + id(data.appid);
+        if (typeof data.note !== "string") throw invalid();
+        return data.note ? route("PUT", path, { note: data.note }) : route("DELETE", path);
+      }
+      case "community/list": case "community/contribute": {
+        const { appid, ...params } = data;
+        const path = "apps/" + id(appid) + "/community/candidates";
+        return action === "community/list" ? route("GET", path, params) : route("POST", path, params, uuid());
+      }
+      case "community/vote":
+        return route(data.support ? "PUT" : "DELETE", "community/candidates/" + id(data.name_id) + "/vote");
+      case "search/query": case "search/click": {
+        const { request_id, ...body } = data;
+        return route("POST", action === "search/query" ? "me/search" : "me/search/clicks", body, request_id);
+      }
+      case "monitors/query":
+        return route("POST", "me/price-monitors/batch", { items: data.items ?? [data], include: "channels" });
+      case "monitors/save": {
+        if (data.pause) return route("PATCH", "me/price-monitors/" + id(data.monitor_id),
+          { enabled: false }, uuid());
+        const fields = { ...data.rule, channels: [] };
+        for (const channel of monitorChannels) {
+          const key = "notify_" + channel;
+          if (fields[key]) fields.channels.push(channel);
+          delete fields[key];
+        }
+        if (fields.target_mode === "amount") delete fields.target_discount;
+        if (fields.target_mode === "discount") delete fields.target_amount;
+        return data.monitor_id ? route("PATCH", "me/price-monitors/" + id(data.monitor_id), fields, uuid())
+          : route("POST", "me/price-monitors", fields, uuid());
+      }
+      case "monitors/delete": return route("DELETE", "me/price-monitors/" + id(data.monitor_id));
+      case "messages/inbox": return route("POST", "me/notifications/claim", data.after ? { cursor: data.after } : {}, uuid());
+      case "messages/ack": return route("POST", "me/notifications/ack", data);
+      default: throw invalid();
+    }
+  }
+
+  // 网络列表集中转为扩展内部消息。任务内的逐项回执不受分页字段影响
+  const numbered = new Set(["names/list", "notes/list", "monitors/page", "community/list"]);
+  const cursored = new Set(["names/query", "names/sync", "notes/query", "messages/inbox", "prices/history"]);
+  function present(action, result, input) {
+    const { data, request_id: id } = result;
+    const jobs = action === "submissions/status" && Array.isArray(input.operation_ids);
+    if (Object.hasOwn(data, "list")) {
+      if (!Array.isArray(data.list)) throw invalid(id);
+      data[jobs ? "jobs" : action === "markets" ? "markets" : "items"] = data.list;
+      delete data.list;
+    }
+    if (numbered.has(action)) {
+      if (data.page !== (input.page ?? 1) || !integer(data.limit) || !Number.isSafeInteger(data.total)
+          || data.total < 0 || data.has_more !== (data.page * data.limit < data.total)) throw invalid(id);
+    } else if (cursored.has(action) || jobs) {
+      if (!integer(data.limit) || typeof data.has_more !== "boolean" || (data.has_more
+          ? typeof data.next_cursor !== "string" || !data.next_cursor : Object.hasOwn(data, "next_cursor"))) throw invalid(id);
+      data[action === "prices/history" ? "cursor" : "next"] = data.has_more ? data.next_cursor : null;
+    }
+    if (action === "monitors/query" || action === "monitors/page" || action === "monitors/save") {
+      const rules = action === "monitors/save" ? [data] : data.items;
+      if (!Array.isArray(rules)) throw invalid(id);
+      for (const row of rules) {
+        const selected = row?.rule?.channels;
+        // 读取和保存使用相同的监控对象，缺测时不能以规则快照或已下架报价代替现价
+        const quote = row?.current_price;
+        if (!Array.isArray(selected) || !selected.every(k => monitorChannels.includes(k))
+            || typeof row.region !== "string" || !row.region || !Number.isInteger(row.amount_scale) || row.amount_scale < 0
+            || typeof row.created_at !== "string" || !row.created_at
+            || !(row.snapshot_regular_amount === null || root.STBuff.validRevision(row.snapshot_regular_amount))
+            || (quote === null ? row.matched !== null
+              : !quote || quote.currency !== row.rule.currency || quote.amount_scale !== row.amount_scale
+                || !(quote.original_price === null || root.STBuff.validRevision(quote.original_price))
+                || !(quote.final_price === null || root.STBuff.validRevision(quote.final_price)))) throw invalid(id);
+        for (const channel of monitorChannels) row.rule["notify_" + channel] = selected.includes(channel);
+      }
+      if (action !== "monitors/save") {
+        if (!Array.isArray(data.channels)) throw invalid(id);
+        const states = {};
+        for (const row of data.channels) {
+          if (!monitorChannels.includes(row?.channel) || Object.hasOwn(states, row.channel)
+              || typeof row.enabled !== "boolean" || (row.channel === "email" && typeof row.bound !== "boolean")) throw invalid(id);
+          states[row.channel] = row.enabled;
+          if (row.channel === "email") states.has_email = row.bound;
+        }
+        data.channels = states;
+      }
+    }
+    return result;
+  }
+
+  async function deviceRequest(bound, action, data, operationId) {
+    let session = bound.session;
+    const endpoint = resource(action, data);
+    const send = async () => {
+      await current(bound);
+      return standard(await request(endpoint.url, endpoint.method, endpoint.body, session.access_token, operationId,
+        client.DEFAULT_TIMEOUT_MS, publicReads.has(action) ? undefined : session.archive, endpoint.key));
+    };
+    let reply = await send();
+    // 只有鉴权阶段明确未进入业务的拒绝能重放一次，未知结果沿用原操作编号查账
+    if (reply.status === 401 && reply.body.error_code === "access_expired") {
+      session = await renew(bound);
+      reply = await send();
+    }
+    const latest = await current(bound);
+    const code = reply.body.error_code;
+    if ((reply.status === 401 && code === "invalid_credential") || (reply.status === 403 && denied.has(code))) {
+      await client.exclusive(async () => {
+        const active = await current(bound);
+        if (active.session?.access_token === session.access_token)
+          await write({ [V2]: null, [MEMBER]: idle(), [STATE]: state(code) });
+      });
+    } else if ((reply.status === 0 && code === "profile_changed" || reply.status === 403 && (code === "entitlement_denied"
+        || (code === "forbidden" && (action === "messages/inbox" || action === "messages/ack"))))
+        && latest.local[MEMBER]?.updatedAt === bound.local[MEMBER]?.updatedAt) {
+      // 档案冲突或本机仍显示已收回的权益时只刷新一次，不重放业务。额度用尽不触发刷新
+      const permission = action === "names/resolve" ? "cloudNameFetch"
+        : (action.startsWith("names/") || action === "submissions/submit") ? "customNames"
+        : action.startsWith("monitors/") || action.startsWith("messages/") ? "priceMonitor" : action.startsWith("search/") ? "searchSuggestions"
+        : action === "notes/save" ? "gameNotes" : null;
+      if (code === "profile_changed" || permission && view(latest).card?.permissions[permission]) {
+        try { await inspect(latest, operationId); }
+        catch (error) {
+          log.warn("account-rights-refresh-failed", "权益变化后未能核实账号", { error, operationId, requestId: error.requestId });
+        }
+      }
+    }
+    return present(action, unpack(reply), data);
+  }
+
+  /** 仅由后台路由接入，设备操作不接收自定义 URL、站点身份或服务密钥 */
+  root.STBackgroundAccount = Object.freeze({
+    bind(request) { transport = request; },
+    initialize, dispatch, business, migrated, refreshLegacy, onExpiry, resume, watchEdit, EXPIRY,
+  });
+})(globalThis);

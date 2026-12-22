@@ -17671,5 +17671,187 @@
   },
   "workflow_query_client_required": {
     "message": "需 Steam 客户端"
+  },
+  "buff_client": {
+    "message": "客户端"
+  },
+  "buff_site": {
+    "message": "站内信"
+  },
+  "buff_email": {
+    "message": "邮件"
+  },
+  "buff_precision": {
+    "message": "请输入非负金额，最多 $digits$ 位小数",
+    "placeholders": {
+      "digits": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_condition": {
+    "message": "监控条件"
+  },
+  "buff_atMost": {
+    "message": "价格不高于"
+  },
+  "buff_atLeast": {
+    "message": "降价幅度至少"
+  },
+  "buff_target": {
+    "message": "目标价 · "
+  },
+  "buff_discount": {
+    "message": "降价幅度 (%)"
+  },
+  "buff_enable": {
+    "message": "启用监控"
+  },
+  "buff_soon": {
+    "message": "暂缓开放"
+  },
+  "buff_paused": {
+    "message": "暂停投递"
+  },
+  "buff_unlinked": {
+    "message": "未绑定邮箱"
+  },
+  "buff_time": {
+    "message": "提醒时间"
+  },
+  "buff_zone": {
+    "message": "时区"
+  },
+  "buff_early": {
+    "message": "优惠会在提醒前结束时提前通知"
+  },
+  "buff_bind": {
+    "message": "前往素材君绑定邮箱"
+  },
+  "buff_timing": {
+    "message": "生效时已达标会立即排队，之后按所选时区提醒。客户端上线后接收。"
+  },
+  "buff_selectChannel": {
+    "message": "请选择提醒渠道"
+  },
+  "buff_setTime": {
+    "message": "请设置提醒时间和时区"
+  },
+  "buff_percent": {
+    "message": "请输入 0 至 100 的整数降幅"
+  },
+  "buff_changed": {
+    "message": "监控规则已变化"
+  },
+  "buff_reloadNotice": {
+    "message": "本次更改未提交。重新加载会放弃当前编辑，显示云端的最新规则。"
+  },
+  "buff_keep": {
+    "message": "保留编辑"
+  },
+  "buff_reload": {
+    "message": "重新加载"
+  },
+  "buff_unsaved": {
+    "message": "保留当前编辑，尚未保存"
+  },
+  "buff_switched": {
+    "message": "账号或接口已切换"
+  },
+  "buff_invalid": {
+    "message": "素材君响应格式无效 · "
+  },
+  "buff_noApi": {
+    "message": "素材君接口尚未初始化"
+  },
+  "buff_checkRights": {
+    "message": "，可在设置 → 账号核对权益"
+  },
+  "buff_partial": {
+    "message": "请求仅完成一部分，请重新核对"
+  },
+  "buff_quotaChanged": {
+    "message": "名称额度已变化，请重新同步"
+  },
+  "buff_badUrl": {
+    "message": "业务地址不属于素材君"
+  },
+  "buff_waiting": {
+    "message": "等待游戏资料入库，已保留提交"
+  },
+  "buff_unsupported": {
+    "message": "此操作未接入 V2"
+  },
+  "buff_stale": {
+    "message": "数据已更新，请重新读取"
+  },
+  "buff_batch": {
+    "message": "批量响应不完整 · "
+  },
+  "buff_rateDaily": {
+    "message": "今日的账号 API 额度已用完，请在 $seconds$ 秒后重试",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateBoth": {
+    "message": "近 10 分钟和今日的账号 API 额度已用完，请在 $seconds$ 秒后重试",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_rateWindow": {
+    "message": "近 10 分钟的账号 API 额度已用完，请在 $seconds$ 秒后重试",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "buff_apiDisabled": {
+    "message": "账号 API 已停用"
+  },
+  "buff_claim": {
+    "message": "未能确认领取结果，请核对登录设备后重新授权"
+  },
+  "buff_invalidReply": {
+    "message": "素材君接口响应格式有误"
+  },
+  "buff_badVersion": {
+    "message": "接口版本设置无效"
+  },
+  "buff_moved": {
+    "message": "账号已迁移，请切换至 V2接口"
+  },
+  "buff_legacyError": {
+    "message": "旧站授权失败 · "
+  },
+  "buff_expiredRight": {
+    "message": "权益已到期，请刷新账号"
+  },
+  "buff_authFailed": {
+    "message": "账号核验失败 · "
+  },
+  "buff_inProgress": {
+    "message": "已有登录申请，请先在原页面取消"
+  },
+  "buff_revoked": {
+    "message": "请查看登录设备并确认撤销结果"
+  },
+  "buff_saving": {
+    "message": "这款游戏正在保存，请稍后核对"
+  },
+  "buff_reconcile": {
+    "message": "提交编号尚未清除，请重新核对保存结果"
+  },
+  "buff_recovered": {
+    "message": "请刷新核对云端名称后再保存"
+  },
+  "buff_required": {
+    "message": "请在设置 → 账号登录素材君或刷新登录状态后使用"
   }
 }
