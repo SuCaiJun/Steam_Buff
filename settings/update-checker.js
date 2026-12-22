@@ -19,6 +19,7 @@
   const PORT = "steam-buff-update-prompt";
   const UPDATE_PAGE = CFG.urls.updatePage;
   const detailCache = new Map();
+  const loading = new Map();
   const log = root.STLoggerFactory.createLogger("settings", "update-reminder");
   function text(key, fallback, params) { return root.STI18n.text(key, fallback, params); }
   function verText(value) { return CFG.versions.text(value); }
@@ -43,7 +44,7 @@
   async function cached() {
     const data = await storageGet([CACHE_KEY]); const box = data[CACHE_KEY];
     if (!box || box.installedVersion !== version() || box.channel !== CFG.distribution.channel()) return null;
-    return box.result ? { ...box.result, fromCache: true } : null;
+    return box.result && Object.hasOwn(box.result, "currentLog") ? { ...box.result, fromCache: true } : null;
   }
 
   async function mute(info, kind) {
@@ -115,107 +116,78 @@
       .trim();
   }
 
-  function apiData(payload) {
-    return payload && typeof payload === "object" ? payload.data : null;
+  function latestHtml(item) {
+    if (item?.content) return root.STUpdateLogRenderer.markdown(item.content);
+    return esc(cleanText(item?.summary || item?.title || item?.desc || text("about.update.noLog", "无更新日志")));
   }
 
-  function updateDetailUrl(versionValue) {
-    const value = verText(versionValue) || String(versionValue || "").trim();
-    if (!value) {
-      return "";
+  function normalizeDetail(row, version, ref) {
+    if (row.software !== "steam-buff" || CFG.versions.compare(CFG.versions.release(row.version), version) !== 0 ||
+        !Number.isSafeInteger(row.id) || row.id <= 0 || (ref && ref.id !== row.id) ||
+        !Number.isSafeInteger(row.revision) || row.revision <= 0 || (ref && row.revision < ref.revision) ||
+        ![row.content, row.summary, row.title, row.release_date].every(field => typeof field === "string")) {
+      throw new TypeError("官网更新日志与请求的正式版本不匹配");
     }
-    return CFG.urls.updateLog(value);
+    return { ...row, version, desc: cleanText(row.summary || row.title || row.content), releaseDate: row.release_date };
   }
 
-  function htmlFromContent(value) {
-    const raw = String(value || "").trim();
-    if (!raw) {
-      return "";
-    }
-    const html = root.STUpdateLogRenderer?.contentHtml?.(raw);
-    return html || esc(cleanText(raw));
+  // 只有检查摘要给出了修订号才复用已读正文。单独按版本打开时向服务器核实当前正式记录
+  function cachedDetail(value, ref) {
+    const entry = detailCache.get(value);
+    return ref && entry && entry.id === ref.id && entry.revision === ref.revision ? entry : null;
   }
 
-  function latestHtml(latest) {
-    const html = htmlFromContent(latest?.content || latest?.html || "");
-    if (html) {
-      return html;
-    }
-    const empty = text("about.update.noLog", "无更新日志");
-    const contentText = cleanText(latest?.desc || latest?.summary || latest?.title || empty);
-    return esc(contentText || empty);
-  }
-
-  function normalizeDetail(payload) {
-    const row = apiData(payload);
-    if (!row || typeof row !== "object") {
-      throw new Error("官网更新日志详情格式异常");
-    }
-    const versionText = verText(row.version) || String(row.version || "").trim();
-    const content = String(row.content || "");
-    const contentText = root.STUpdateLogRenderer?.contentText?.(content) || content.replace(/<[^>]+>/g, " ");
-    return {
-      version: versionText,
-      title: cleanText(row.title || ""),
-      summary: cleanText(row.summary || ""),
-      content,
-      html: htmlFromContent(content),
-      desc: cleanText(row.summary || row.title || contentText),
-      releaseDate: cleanText(row.release_date || ""),
-      publishedAt: cleanText(row.published_at || ""),
-      updatedAt: cleanText(row.updated_at || ""),
-    };
-  }
-
-  function fetchJson(url, label) {
-    return root.STSettingsApiRequest.getJson(url, { label });
-  }
-
-  async function detail(versionValue) {
-    const versionText = verText(versionValue);
-    if (!versionText) {
-      return null;
-    }
-    if (detailCache.has(versionText)) {
-      return detailCache.get(versionText);
-    }
-    const url = updateDetailUrl(versionText);
-    if (!url) {
-      return null;
-    }
-    const startedAt = Date.now();
-    try {
-      const item = normalizeDetail(await fetchJson(url, "官网更新日志详情"));
-      detailCache.set(versionText, item);
-      log.info("update-log-detail-success", "更新日志详情读取成功", {
-        version: versionText,
-        durationMs: Date.now() - startedAt,
-      });
+  /** 同一正式记录共享在途请求。失败不写入缓存，由打开详情的界面提供重试 */
+  function detail(value, ref) {
+    const version = CFG.versions.release(value);
+    const hit = cachedDetail(version, ref);
+    if (hit) return Promise.resolve(hit);
+    const key = JSON.stringify([version, ref?.id, ref?.revision]);
+    if (loading.has(key)) return loading.get(key);
+    const task = root.STSettingsApiRequest.getJson(CFG.urls.updateLog(version, ref?.id), {
+      label: "官网更新日志详情", allowHttpError: false, endpointKey: "changelog-detail",
+      parseSiteContent: row => normalizeDetail(row, version, ref),
+    }).then(item => {
+      if (ref && item.revision === ref.revision) detailCache.set(version, item);
       return item;
+    }).finally(() => loading.delete(key));
+    loading.set(key, task);
+    return task;
+  }
+
+  /** 三个弹窗先显示摘要。用户关闭后丢弃迟到的结果，失败保留下载和手动重试入口 */
+  async function showDetail(body, version, ref, onRendered) {
+    body.setAttribute("aria-busy", "true");
+    let item;
+    try {
+      item = await detail(version, ref);
+      if (!body.isConnected) return;
+      const dom = root.STDomUtils;
+      dom.setTrustedHTML(body, dom.trustedHTML(latestHtml(item), "update-log-sanitized-markdown"));
     } catch (error) {
-      log.warn("update-log-detail-failed", "更新日志详情读取失败", {
-        version: versionText,
-        error,
-        durationMs: Date.now() - startedAt,
-      });
-      return null;
+      // 读取错误已由请求层记录，渲染错误只在弹窗边界记录
+      if (item) log.error("update-log-render-failed", "更新日志渲染失败", { version, error });
+      if (!body.isConnected) return;
+      const retry = body.ownerDocument.createElement("button");
+      retry.type = "button";
+      retry.className = "action";
+      retry.textContent = text("about.update.logLoadFailed", "日志详情加载失败") + " · " + text("common.retry", "重试");
+      retry.addEventListener("click", () => {
+        retry.remove();
+        if (!ref) body.textContent = text("common.loading", "正在加载");
+        void showDetail(body, version, ref, onRendered);
+      }, { once: true });
+      if (ref) body.append(retry);
+      else body.replaceChildren(retry);
+    } finally {
+      body.removeAttribute("aria-busy");
     }
+    if (body.isConnected && onRendered) onRendered();
   }
-
-  async function withDetail(latest) {
-    const versionText = verText(latest?.version);
-    if (!versionText) {
-      return latest || {};
-    }
-    const item = await detail(versionText);
-    return item ? { ...(latest || {}), ...item } : (latest || {});
-  }
-
   root.STUpdateChecker = Object.freeze({
     CACHE_KEY, MUTE_KEY, PLAN_KEY, UPDATE_PAGE,
     verText, verLabel, cmpVer, version, check, checkStatus, isStoreVersion,
     cached, mute, claim, updateAction, openUpdate, openDownload,
-    cachedDetail: value => detailCache.get(verText(value)) || null,
-    latestHtml, detail, withDetail, esc, cleanText,
+    cachedDetail, latestHtml, detail, showDetail, esc, cleanText,
   });
 })(globalThis);

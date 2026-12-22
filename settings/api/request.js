@@ -221,6 +221,8 @@
           }
           phase = "http";
           if (response.ok === false && allowHttpError === false) {
+            // 主站非 200 响应同样携带业务错误码和报障编号
+            if (options.parseSiteContent) root.STConfig.contentData(parseJson(response.data, options.parseMessage));
             const error = new Error(translate("settings.api.statusCode", "$label$返回状态码 $status$", {
               label,
               status: response.status || 0,
@@ -324,14 +326,16 @@
       phase = "parse";
       payload = parseJson(response.data, options.parseMessage || text("settings.api.parseFailed", "官网接口返回解析失败"));
       phase = "validate";
-      if (options.validate && !options.validate(payload, response)) {
+      // 站点内容先解包并校验业务字段，全部成功后才记成功日志
+      const result = options.parseSiteContent ? options.parseSiteContent(root.STConfig.contentData(payload)) : payload;
+      if (options.validate && !options.validate(result, response)) {
         const error = new Error(options.validateMessage || text("settings.api.responseInvalid", "$label$返回格式异常", { label }));
         error.name = "ValidationError";
         error.status = Number(response?.status) || 0;
         throw error;
       }
       phase = "business";
-      if (payload?.code && Number(payload.code) !== 200) {
+      if (!options.parseSiteContent && payload?.code && Number(payload.code) !== 200) {
         const error = new Error(payload.message || text("settings.api.requestFailed", "$label$请求失败", { label }));
         error.name = "BusinessError";
         error.status = Number(response?.status) || 0;
@@ -343,7 +347,7 @@
         retry: successAttempt > 1 ? { attempt: successAttempt, maxAttempts: normalizeRetries(options) + 1 } : undefined,
         durationMs: Date.now() - startedAt,
       });
-      return payload;
+      return result;
     } catch (error) {
       if (!requestFailureLogged) {
         log.error("settings-api-request-failed", "设置中心接口请求失败", {

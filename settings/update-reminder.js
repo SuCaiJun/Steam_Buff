@@ -332,11 +332,7 @@ ${api.esc(text("updateReminder.latestVersion", "最新版本：$version$", { ver
         host.shadowRoot.querySelector(".close").focus();
       });
       // 摘要先展示，完整日志只补充当前弹窗，不阻塞界面创建
-      const detail = await api.withDetail(owner.info.latest || {});
-      if (current === owner && host.isConnected) {
-        const dom = globalThis.STDomUtils;
-        dom.setTrustedHTML(host.shadowRoot.querySelector(".body"), dom.trustedHTML(api.latestHtml(detail), "update-reminder-log-sanitized-renderer"));
-      }
+      await api.showDetail(host.shadowRoot.querySelector(".body"), owner.info.remote, owner.info.latest);
     } finally {
       busy = false;
       if (rerun) { rerun = false; kick(); }

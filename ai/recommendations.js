@@ -24,7 +24,7 @@
     const { id, label, action } = value;
     if (action === "open_url") {
       const url = new URL(value.url);
-      if (url.protocol !== "https:" || url.origin !== new URL(root.STConfig.site("/")).origin || url.username || url.password) {
+      if (url.origin + url.pathname !== root.STConfig.urls.recommendationPage || url.username || url.password) {
         throw new TypeError("推荐网页地址无效");
       }
       return { id, label, action, url: url.href };

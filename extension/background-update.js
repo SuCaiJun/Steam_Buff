@@ -141,6 +141,8 @@
   function cached(data) {
     const box = data[CACHE_KEY];
     if (!box || box.installedVersion !== version() || box.channel !== channel()) return null;
+    // 同版切换到素材君后不能再用旧站的日志编号和下载地址
+    if (box.result && !Object.hasOwn(box.result, "currentLog")) return null;
     return box.result ? { ...box.result, fromCache: true } : {
       current: version(), remote: "", latest: null, link: "", channel: box.channel,
       status: "unavailable", hasNew: false, checkedAt: box.checkedAt, error: box.error,
@@ -156,16 +158,29 @@
   }
 
   function normalize(payload, cycleId) {
-    const row = payload?.data;
+    const row = CFG.contentData(payload);
     const expected = channel();
-    if (!row || row.channel !== expected || !["ready", "pending", "unconfigured", "unavailable"].includes(row.status)
+    if (row.software !== "steam-buff" || row.current_version !== version() || row.channel !== expected ||
+        !["ready", "pending", "unconfigured", "unavailable"].includes(row.status)
         || typeof row.target_version !== "string" || typeof row.page_url !== "string") {
       throw new TypeError("扩展更新接口格式异常");
     }
-    const remote = row.target_version;
-    if (row.status !== "unconfigured" || remote) CFG.versions.parts(remote);
+    const remote = row.target_version === "" && row.status === "unconfigured" ? "" : CFG.versions.release(row.target_version);
+    // 新站正式日志由软件、版本、记录编号和修订号共同定位
+    for (const [log, target] of [[row.current_log, version()], [row.latest_log, remote]]) {
+      if (log === null) continue;
+      if (!log || log.software !== row.software || !Number.isSafeInteger(log.id) || log.id <= 0 ||
+          !Number.isSafeInteger(log.revision) || log.revision <= 0 || typeof log.title !== "string" ||
+          typeof log.summary !== "string" || CFG.versions.compare(CFG.versions.release(log.version), target) !== 0) {
+        throw new TypeError("更新日志摘要与版本不匹配");
+      }
+    }
+    const hasNew = row.status === "ready" && CFG.versions.compare(remote, version()) > 0;
+    if (row.has_update !== hasNew || Boolean(remote) !== Boolean(row.latest_log)) {
+      throw new TypeError("更新检查结果与目标版本不匹配");
+    }
     if (row.status === "ready" || row.status === "pending") {
-      if (!row.latest || row.latest.version !== remote || new URL(row.page_url).protocol !== "https:") {
+      if (!row.latest_log || new URL(row.page_url).protocol !== "https:") {
         throw new TypeError("扩展更新版本或页面地址无效");
       }
     }
@@ -174,9 +189,9 @@
       if (available !== (row.status === "ready")) throw new TypeError("商店同步状态与版本不一致");
     }
     return {
-      current: version(), remote, latest: row.latest, link: row.page_url, channel: expected,
+      current: version(), remote, latest: row.latest_log, currentLog: row.current_log, link: row.page_url, channel: expected,
       status: row.status, storeVersion: row.store_version, sourceCheckedAt: row.source_checked_at,
-      hasNew: row.status === "ready" && CFG.versions.compare(remote, version()) > 0,
+      hasNew,
       checkedAt: Date.now(), cycleId, fromCache: false,
     };
   }
@@ -187,7 +202,7 @@
       if (manual) pending.manual = true;
       return pending.task;
     }
-    const current = version(); const source = channel(); const url = CFG.urls.extensionUpdate(source);
+    const current = version(); const source = channel(); const url = CFG.urls.extensionUpdate(source, current);
     const operation = { manual, task: null, eventId: "extension-update-check:" + crypto.randomUUID() };
     pending = operation;
     operation.task = (async () => {
@@ -196,14 +211,17 @@
         const result = await root.STNetworkRequest.run(10_000, async (signal, check) => {
           const response = await fetch(url, {
             method: "GET", headers: CFG.client.versionedHeaders(url, { Accept: "application/json" }),
-            cache: "no-cache", credentials: "omit", signal,
+            cache: "no-cache", credentials: "omit", redirect: "error", signal,
           });
-          phase = "http";
-          if (!response.ok) throw new Error(`更新检查 HTTP 状态异常: ${response.status}`);
           phase = "response-read";
           const payload = await response.json();
           check();
           phase = "validate";
+          if (!response.ok) {
+            phase = "http";
+            CFG.contentData(payload);
+            throw new Error("更新检查 HTTP " + response.status);
+          }
           return normalize(payload, cycleId);
         });
         phase = "persist";

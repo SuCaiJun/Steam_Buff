@@ -1289,6 +1289,11 @@
       cache: "no-cache",
       credentials: "omit",
     };
+    // 官网公开内容直接返回 JSON，禁止被登录页或跳转地址替换
+    if (url.href.startsWith(CFG.urls.siteApiBase + "/")) {
+      init.redirect = "error";
+      init.cache = "no-store";
+    }
 
     const body = reqBody(request);
     if (body !== undefined && method !== "GET" && method !== "HEAD") {

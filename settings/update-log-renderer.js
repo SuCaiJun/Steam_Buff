@@ -15,20 +15,6 @@
     return;
   }
 
-  function cleanText(text) {
-    return String(text || "")
-      .replace(/\r\n?/g, "\n")
-      .replace(/\u00a0/g, " ")
-      .split("\n")
-      .map(line => line.replace(/[ \t\f\v]+/g, " ").trim())
-      .filter(Boolean)
-      .join("\n");
-  }
-
-  function textOf(el) {
-    return (el?.innerText || el?.textContent || "").trim();
-  }
-
   function escHtml(text) {
     return String(text || "")
       .replace(/&/g, "&amp;")
@@ -38,179 +24,50 @@
       .replace(/'/g, "&#39;");
   }
 
-  function safeColor(el) {
-    const color = String(el?.style?.color || "").trim();
-    if (!color || color.length > 80 || /url|expression|var\s*\(/i.test(color)) {
-      return "";
-    }
-    const probe = document.createElement("span");
-    probe.style.color = "";
-    probe.style.color = color;
-    return probe.style.color ? color : "";
-  }
-
-  function copyColor(src, dst) {
-    if (dst?.nodeType !== Node.ELEMENT_NODE) {
-      return;
-    }
-    const color = safeColor(src);
-    if (color) {
-      dst.style.color = color;
-    }
-  }
-
-  function copyInline(src, dst) {
-    if (src.nodeType === Node.TEXT_NODE) {
-      dst.appendChild(document.createTextNode(src.nodeValue || ""));
-      return;
-    }
-    if (src.nodeType !== Node.ELEMENT_NODE) {
-      return;
-    }
-    if (src.tagName === "BR") {
-      dst.appendChild(document.createTextNode("\n"));
-      return;
-    }
-
-    const tag = src.tagName.toLowerCase();
-    const safeTag = tag === "b" ? "strong" : tag === "i" ? "em" : tag;
-    const allow = safeTag === "strong" || safeTag === "em" || safeTag === "code";
-    const out = allow
-      ? document.createElement(safeTag)
-      : (safeColor(src) ? document.createElement("span") : document.createDocumentFragment());
-    copyColor(src, out);
-    src.childNodes.forEach(child => copyInline(child, out));
-    dst.appendChild(out);
-  }
-
-  function hasBlock(el) {
-    return !!el?.querySelector?.("h1,h2,h3,h4,h5,h6,p,ul,ol,li");
-  }
-
-  function copyListItem(src, dst) {
-    src.childNodes.forEach((child) => {
-      if (child.nodeType === Node.ELEMENT_NODE) {
-        const tag = child.tagName.toLowerCase();
-        if (tag === "ul" || tag === "ol") {
-          copyBlock(child, dst);
-          return;
+  // LightSNS 正文为 Markdown。扩展多个运行域共用轻量渲染器，不再解析 WordPress HTML
+  // 先识别标记，再转义所有文本和属性。原始 HTML、图片与非网页协议不能成为活动内容
+  function markdown(source) {
+    function inline(line) {
+      const tokens = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~/g;
+      let result = "", cursor = 0;
+      for (const match of line.matchAll(tokens)) {
+        const [raw, label, href, bold, code, removed] = match;
+        result += escHtml(line.slice(cursor, match.index));
+        if (href) {
+          result += URL.canParse(href)
+            ? `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">${escHtml(label)}</a>`
+            : escHtml(raw);
+        } else {
+          const tag = bold ? "strong" : code ? "code" : "s";
+          result += `<${tag}>${escHtml(bold || code || removed)}</${tag}>`;
         }
+        cursor = match.index + raw.length;
       }
-      copyInline(child, dst);
-    });
-  }
-
-  function appendBlock(out, dst) {
-    if (!textOf(out) && !out.querySelector?.("ul,ol")) {
-      return;
+      return result + escHtml(line.slice(cursor));
     }
-    dst.appendChild(out);
-  }
-
-  /* 更新日志块级重建 */
-  function copyBlock(src, dst) {
-    if (src.nodeType === Node.TEXT_NODE) {
-      const text = cleanText(src.nodeValue || "");
-      if (text) {
-        const out = document.createElement("p");
-        out.textContent = text;
-        dst.appendChild(out);
+    const rows = [];
+    let list = "", fenced = false;
+    for (const line of source.split(/\r?\n/)) {
+      const item = !fenced && /^\s*([-*+]|\d+\.)\s+(.+)$/.exec(line);
+      const next = item ? (item[1].endsWith(".") ? "ol" : "ul") : "";
+      if (list !== next) {
+        if (list) rows.push(`</${list}>`);
+        if (next) rows.push(`<${next}>`);
+        list = next;
       }
-      return;
+      if (line.startsWith("```")) {
+        rows.push(fenced ? "</code></pre>" : "<pre><code>");
+        fenced = !fenced;
+      } else if (fenced) rows.push(escHtml(line) + "\n");
+      else if (item) rows.push(`<li>${inline(item[2])}</li>`);
+      else if (/^#{1,6} /.test(line)) rows.push(`<h4>${inline(line.replace(/^#+ /, ""))}</h4>`);
+      else if (line.startsWith("> ")) rows.push(`<blockquote>${inline(line.slice(2))}</blockquote>`);
+      else if (line.trim()) rows.push(`<p>${inline(line)}</p>`);
     }
-    if (src.nodeType !== Node.ELEMENT_NODE) {
-      return;
-    }
-
-    const tag = src.tagName.toLowerCase();
-    if (/^h[1-6]$/.test(tag) || tag === "p") {
-      const out = document.createElement(tag);
-      copyColor(src, out);
-      src.childNodes.forEach(child => copyInline(child, out));
-      appendBlock(out, dst);
-      return;
-    }
-    if (tag === "ul" || tag === "ol") {
-      const out = document.createElement(tag);
-      copyColor(src, out);
-      Array.from(src.children)
-        .filter(child => child.tagName?.toLowerCase() === "li")
-        .forEach(child => copyBlock(child, out));
-      appendBlock(out, dst);
-      return;
-    }
-    if (tag === "li") {
-      const out = document.createElement("li");
-      copyColor(src, out);
-      copyListItem(src, out);
-      appendBlock(out, dst);
-      return;
-    }
-
-    src.childNodes.forEach(child => copyBlock(child, dst));
+    if (list) rows.push(`</${list}>`);
+    if (fenced) rows.push("</code></pre>");
+    return rows.join("");
   }
 
-  function blockHtml(el) {
-    const box = document.createElement("div");
-    el.childNodes.forEach(node => copyBlock(node, box));
-    return box.innerHTML.trim();
-  }
-
-  function bodyText(el) {
-    if (!el) {
-      return "";
-    }
-    const clone = el.cloneNode(true);
-    clone.querySelectorAll("script,style,button").forEach(node => node.remove());
-    clone.querySelectorAll("br").forEach(node => node.replaceWith("\n"));
-    const blocks = Array.from(clone.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li"))
-      .map(textOf)
-      .filter(Boolean);
-    return cleanText(blocks.length ? blocks.join("\n") : textOf(clone));
-  }
-
-  function bodyHtml(el) {
-    if (!el) {
-      return "";
-    }
-    const clone = el.cloneNode(true);
-    clone.querySelectorAll("script,style,button").forEach(node => node.remove());
-    clone.querySelectorAll("br").forEach(node => node.replaceWith("\n"));
-    if (hasBlock(clone)) {
-      return blockHtml(clone);
-    }
-    return escHtml(bodyText(clone));
-  }
-
-  function contentHtml(text) {
-    const raw = String(text || "").trim();
-    if (!raw) {
-      return "";
-    }
-    try {
-      const dom = new DOMParser().parseFromString(raw, "text/html");
-      return bodyHtml(dom.body);
-    } catch {
-      return escHtml(cleanText(raw));
-    }
-  }
-
-  function contentText(text) {
-    const raw = String(text || "").trim();
-    if (!raw) {
-      return "";
-    }
-    try {
-      const dom = new DOMParser().parseFromString(raw, "text/html");
-      return bodyText(dom.body);
-    } catch {
-      return cleanText(raw.replace(/<[^>]+>/g, " "));
-    }
-  }
-
-  root.STUpdateLogRenderer = Object.freeze({
-    cleanText,
-    contentHtml,
-    contentText,
-  });
+  root.STUpdateLogRenderer = Object.freeze({ markdown });
 })(typeof globalThis !== "undefined" ? globalThis : window);

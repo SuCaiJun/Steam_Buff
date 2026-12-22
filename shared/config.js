@@ -18,6 +18,7 @@
   const PROTOCOL = "https:";
   const HOSTS = Object.freeze({
     site: "www.sucaijun.com",
+    legacySite: "old.sucaijun.com",
     siteMedia: "img.sucaijun.com",
     api: "api.sucaijun.com",
     subscriptionInfo: "aligueler.com",
@@ -64,6 +65,7 @@
 
   const ORIGINS = Object.freeze({
     site: origin(HOSTS.site),
+    legacy: origin(HOSTS.legacySite),
     siteMedia: origin(HOSTS.siteMedia),
     api: origin(HOSTS.api),
     subscriptionInfo: origin(HOSTS.subscriptionInfo),
@@ -84,9 +86,14 @@
     gmCharts: origin(HOSTS.gmCharts),
   });
   const STEAM_BUFF_BASE = join(ORIGINS.site, "/wp-json/steam-buff/v1");
+  const STEAM_BUFF_V2 = join(ORIGINS.api, "/steam/v1");
   const STEAM_BUFF_SETTINGS_BASE = join(ORIGINS.site, "/wp-json/steam-buff/v3/user/settings");
   const STEAM_FESTIVALS_BASE = join(ORIGINS.site, "/wp-json/steam-festivals/v1");
-  const SUPPORTER_BASE = join(ORIGINS.site, "/wp-json/supporter/v1");
+  // 素材君全站公开内容不随 Steam 业务接口版本切换
+  const SCJ_API = join(ORIGINS.site, "/scj-api");
+  const CHANGELOG = join(SCJ_API, "/changelog/v1");
+  const SUPPORTER_BASE = join(SCJ_API, "/supporter/v1");
+  const BUFF_PAGE = join(ORIGINS.site, "/software/steam-buff");
   const LOGIN_AUTH_BASE = join(ORIGINS.site, "/wp-json/login-auth/v1");
   const CLIENT_VERSION_HEADER = "X-Steam-Buff-Version";
   const LIBRARY_NAME_MODE_KEY = "library-name-mode";
@@ -97,10 +104,35 @@
   const OWNED_WORDPRESS_API_PATHS = Object.freeze([
     "/wp-json/steam-buff/v1",
     "/wp-json/steam-buff/v2/user/settings",
+    "/wp-json/steam-buff/v3/user/settings",
     "/wp-json/steam-festivals/v1",
-    "/wp-json/supporter/v1",
     "/wp-json/login-auth/v1",
   ]);
+
+  /** 站点与 Steam API 共用的信封。业务失败可能使用 HTTP 200，调用方先解析正文 */
+  function isApiEnvelope(reply) {
+    if (!reply || !Number.isInteger(reply.code) || typeof reply.msg !== "string"
+        || !Number.isSafeInteger(reply.timestamp) || typeof reply.request_id !== "string"
+        || !reply.request_id || !Object.hasOwn(reply, "data")) return false;
+    if (reply.code !== 1) {
+      if (![0, 401, 403, 404, 422, 429, 500].includes(reply.code) || typeof reply.error_code !== "string" || !reply.error_code) return false;
+      if (reply.error_code === "api_rate_limited")
+        return reply.code === 429 && !!reply.data && typeof reply.data === "object" && !Array.isArray(reply.data);
+      return reply.data === null;
+    }
+    return !Object.hasOwn(reply, "error_code") && (reply.data === null || typeof reply.data === "object");
+  }
+
+  /** 公开内容接口只接受完整的对象，保留主站错误码和请求号 */
+  function contentData(reply) {
+    if (!isApiEnvelope(reply)) throw new TypeError("素材君内容接口返回格式异常");
+    if (reply.code !== 1) {
+      throw Object.assign(new Error(reply.msg), { name: "BusinessError", code: reply.error_code,
+        status: reply.code, requestId: reply.request_id });
+    }
+    if (!reply.data || Array.isArray(reply.data) || reply.data.partial) throw new TypeError("素材君内容接口返回格式异常");
+    return reply.data;
+  }
 
   function nexusSearch(keyword) {
     return `${join(ORIGINS.api, "/nexus/")}?keyword=${encodeURIComponent(String(keyword || ""))}`;
@@ -222,6 +254,9 @@
 
   // 库名称只有一个有效来源；素材君方案必须同时满足独立模式和 customNames 权益。
   function customNamesAllowed(value) {
+    if (value?.version === "V2" && "current" in value) {
+      return value.validUntil > Date.now() && value.current?.permissions.customNames === true;
+    }
     const source = value && typeof value === "object" ? value : {};
     return source.customNamesAllowed === true
       || source.permissions?.customNames === true
@@ -402,6 +437,12 @@
   const versions = Object.freeze({
     text: versionText,
     parts: versionParts,
+    // LightSNS 正式日志允许带 v 前缀，Manifest 与商店版本仍按原规则校验
+    release(value) {
+      const number = typeof value === "string" ? value.replace(/^v/i, "") : value;
+      versionParts(number);
+      return number;
+    },
     compare(left, right) {
       const a = versionParts(left); const b = versionParts(right);
       for (let i = 0; i < 4; i += 1) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
@@ -425,6 +466,8 @@
   const onboardingWizard = join(ORIGINS.onboarding, onboardingPath);
   const urls = Object.freeze({
     siteOrigin: ORIGINS.site,
+    legacySiteOrigin: ORIGINS.legacy,
+    siteApiBase: SCJ_API,
     siteMediaOrigin: ORIGINS.siteMedia,
     apiOrigin: ORIGINS.api,
     steamStoreOrigin: ORIGINS.steamStore,
@@ -435,26 +478,35 @@
     steamFestivalsBase: STEAM_FESTIVALS_BASE,
     supporterBase: SUPPORTER_BASE,
     loginAuthBase: LOGIN_AUTH_BASE,
-    // 待移除: 仅供旧客户端契约说明，新版检查只使用 extensionUpdate
-    updateLatest: join(STEAM_BUFF_BASE, "/update-logs/latest"),
-    extensionUpdate: (channel) => `${join(STEAM_BUFF_BASE, "/extension-updates/latest")}?channel=${encoded(channel)}`,
-    // 待移除: 旧最新日志地址别名，新代码不得引用
-    updateLogs: join(STEAM_BUFF_BASE, "/update-logs/latest"),
-    updateLog: (version) => join(STEAM_BUFF_BASE, `/update-logs/${encoded(version)}`),
+    // V1 沿用过渡代理。V2 数据请求统一走网关，浏览器授权和个人管理仍打开主站
+    deviceAction: operation => join(STEAM_BUFF_V2, "/auth/" + operation),
+    overview: join(STEAM_BUFF_V2, "/me/entitlements"),
+    resource: path => join(STEAM_BUFF_V2, "/" + path),
+    authorize: join(ORIGINS.site, "/app-auth/authorize"),
+    devices: join(ORIGINS.site, "/app-auth/devices?app=steam-buff"),
+    grants: join(ORIGINS.site, "/app-auth"),
+    authEvents: join(ORIGINS.site, "/app-auth/events"),
+    buffAccount: join(ORIGINS.site, "/steam-buff"),
+    pendingMonitors: join(ORIGINS.site, "/steam-buff/pending-monitors"),
+    migration: join(ORIGINS.site, "/migration"),
+    extensionUpdate: (channel, current) => `${CHANGELOG}/check?software=steam-buff&current=${encoded(current)}&channel=${encoded(channel)}&view=summary`,
+    updateLog: (version, id) => `${CHANGELOG}/detail?software=steam-buff&scope=release&version=${encoded(version)}${id === undefined ? "" : "&id=" + encoded(id)}`,
+    recommendations: (surface, placement, locale) => `${SCJ_API}/steam-buff/v1/recommendations?surface=${encoded(surface)}&placement=${encoded(placement)}&locale=${encoded(locale)}`,
+    recommendationPage: join(ORIGINS.site, "/steam-buff/recommendation"),
     userSettings: STEAM_BUFF_SETTINGS_BASE,
     userSettingsMeta: join(STEAM_BUFF_SETTINGS_BASE, "/meta"),
     userSettingsAccess: join(STEAM_BUFF_SETTINGS_BASE, "/access"),
     userSettingsObject: digest => join(STEAM_BUFF_SETTINGS_BASE, "/objects/" + encoded(digest)),
     steamFestivals: (anchorDate, beforeMonths = 36, afterMonths = 12) => `${join(STEAM_FESTIVALS_BASE, "/festivals")}?anchor_date=${encoded(anchorDate)}&before_months=${encoded(beforeMonths)}&after_months=${encoded(afterMonths)}`,
-    homepage: join(ORIGINS.site, "/25.html"),
-    updatePage: join(ORIGINS.site, "/25.html"),
-    updateChangelog: join(ORIGINS.site, "/25.html#changelog"),
-    device: join(ORIGINS.site, "/login-auth/device"),
-    account: join(ORIGINS.site, "/user/data"),
+    homepage: BUFF_PAGE,
+    updatePage: BUFF_PAGE,
+    updateChangelog: join(ORIGINS.site, "/changelog/steam-buff"),
+    device: join(ORIGINS.legacy, "/login-auth/device"),
+    account: join(ORIGINS.legacy, "/user/data"),
     donate: join(ORIGINS.site, "/supporter/golink/"),
     feedback: join(ORIGINS.site, "/forum/468.html"),
     onboardingTutorial: join(ORIGINS.site, "/guide/steam-buff-guide"),
-    vip: join(ORIGINS.site, "/user/vip/"),
+    vip: join(ORIGINS.legacy, "/user/vip/"),
     helpSearch,
     aiTranslateProxy: join(ORIGINS.aiProxy, "/"),
     microsoftTranslate: "https://edge.microsoft.com/translate/translatetext",
@@ -523,6 +575,7 @@
         add: "/um/AccountCart/AddItemsToCart/",
       }),
       app: (appId) => join(ORIGINS.steamStore, `/app/${encoded(appId)}/`),
+      sub: (subId) => join(ORIGINS.steamStore, `/sub/${encoded(subId)}/`),
       bundle: (bundleId) => join(ORIGINS.steamStore, `/bundle/${encoded(bundleId)}/`),
       search: join(ORIGINS.steamStore, "/search"),
       searchResults: join(ORIGINS.steamStore, "/search/results"),
@@ -743,6 +796,8 @@
     aiChatPromptKey: "st.settings.ai-chat-prompt.value",
     hosts,
     urls,
+    isApiEnvelope,
+    contentData,
     vendors,
     pages,
     matchers,
@@ -768,6 +823,12 @@
       "steam-guides": "https://steamcommunity.com/app/{APPID}/guides/",
       protondb: "https://www.protondb.com/app/{APPID}",
       youtube: "https://www.youtube.com/results?search_query={GAME_NAME}",
+    }),
+    account: Object.freeze({
+      versionKey: "st.account.version",
+      stateKey: "st.account.state",
+      legacyEnabled: true,
+      appCode: "steam-buff",
     }),
     libraryNameMode: Object.freeze({
       key: LIBRARY_NAME_MODE_KEY,

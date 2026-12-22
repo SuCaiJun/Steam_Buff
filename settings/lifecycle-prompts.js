@@ -577,10 +577,7 @@
 
   async function showUpdatePrompt(pending) {
     const currentVersion = checker.verText(checker.version());
-    const item = await checker.detail(currentVersion);
-    const logHtml = checker.latestHtml(item || {
-      desc: text("lifecycle_update_log_unavailable", "更新日志暂时无法加载，请稍后在关于页查看。"),
-    });
+    const logHtml = checker.esc(text("common.loading", "正在加载"));
     await ready();
     if (document.getElementById(ROOT_ID)) {
       return false;
@@ -635,7 +632,7 @@
     });
     dom.setTrustedHTML(host.shadowRoot.querySelector(".body"), dom.trustedHTML(logHtml, "lifecycle-update-log-sanitized-renderer"));
     showLayer(host);
-    window.requestAnimationFrame(() => syncUpdateLogPreview(host));
+    checker.showDetail(host.shadowRoot.querySelector(".body"), currentVersion, null, () => syncUpdateLogPreview(host));
     log.info("post-update-prompt-shown", "扩展升级完成提示已展示", {
       version: currentVersion,
       previousVersion: String(pending?.previousVersion || ""),

@@ -22,7 +22,7 @@
   const DONATE_URL = CFG.urls.donate;
   const FEEDBACK_URL = CFG.urls.feedback;
   const DONATIONS_API = CFG.supporter("/donations?limit=100");
-  const DONATION_CACHE_MS = 60 * 60 * 1000;
+  const DONATION_CACHE_MS = 5 * 60 * 1000;
   const ABOUT_DONOR_MARQUEE_SPEED_PX_PER_SECOND = 25;
   const ABOUT_DONOR_MARQUEE_DURATION_VAR = "--about-donors-marquee-duration";
   const ABOUT_DONOR_MARQUEE_ENTRY_OFFSET_VAR = "--about-donors-marquee-entry-offset";
@@ -900,9 +900,9 @@
   let busy = false;
   let logStats = null;
   let donors = null;
-  let donorsLoadedAt = 0;
+  let donorsExpireAt = 0;
   let donorsLoading = false;
-  let donorsFailed = false;
+  let donorsFailure = "";
   const log = globalThis.STLoggerFactory.createLogger("settings", "about");
   let debugReady = false;
   let debugReadFailed = false;
@@ -992,50 +992,12 @@
     return globalThis.STI18n.text(key, fallback, params);
   }
 
-  function cleanLogText(text) {
-    const renderer = globalThis.STUpdateLogRenderer;
-    if (typeof renderer?.cleanText === "function") {
-      return renderer.cleanText(text);
-    }
-    return String(text || "")
-      .replace(/\r\n?/g, "\n")
-      .replace(/\u00a0/g, " ")
-      .split("\n")
-      .map(line => line.replace(/[ \t\f\v]+/g, " ").trim())
-      .filter(Boolean)
-      .join("\n");
-  }
-
-  function verText(value) { return globalThis.STUpdateChecker.verText(value); }
   function verLabel(value, fallback = null) { return globalThis.STUpdateChecker.verLabel(value, fallback); }
 
   function currentLog() {
     const current = globalThis.STUpdateChecker.version();
-    return globalThis.STUpdateChecker.cachedDetail(current)
-      || { version: current, desc: text("about.update.loadingCurrentLog", "正在读取当前版本日志...") };
-  }
-
-  function logDesc(item) {
-    const empty = text("about.update.noLogShort", "暂无日志");
-    return cleanLogText(item?.desc || empty) || empty;
-  }
-
-  function logDialogHtml(ctx, item) {
-    const html = String(item?.html || "").trim();
-    return html || ctx.esc(logDesc(item));
-  }
-
-  function logLines(text) {
-    const value = cleanLogText(text);
-    return value ? value.split("\n") : [];
-  }
-
-  async function loadLogDetail(item, ctx) {
-    const version = verText(item?.version);
-    if (!version) return item;
-    const detail = await globalThis.STUpdateChecker.detail(version);
-    if (detail) { ctx.refresh("about"); return detail; }
-    return { version, html: item?.summary ? globalThis.STUpdateChecker.latestHtml(item) : "", desc: text("about.update.logLoadFailed", "日志详情加载失败") };
+    return globalThis.STUpdateChecker.cachedDetail(current, info?.currentLog)
+      || info?.currentLog || { version: current, desc: text("common.loading", "正在加载") };
   }
 
   function request() {
@@ -1046,11 +1008,10 @@
     return globalThis.STUpdateChecker.checkStatus();
   }
 
-  async function showCurrentLog(shadow, ctx) {
-    const item = await loadLogDetail(currentLog(), ctx);
-    showLogDialog(shadow, ctx, {
+  function showCurrentLog(shadow, ctx) {
+    return showLogDialog(shadow, ctx, {
       title: text("about.update.currentLogTitle", "当前版本日志"),
-      item,
+      item: currentLog(),
     });
   }
 
@@ -1417,15 +1378,12 @@
     if (!item || typeof item !== "object" || Array.isArray(item)) {
       throw new TypeError("支持者列表条目必须是对象");
     }
-    for (const key of ["name", "avatar", "currency", "message", "created_at", "source"]) {
+    for (const key of ["name", "avatar", "currency", "message", "created_at"]) {
       if (typeof item[key] !== "string") {
         throw new TypeError(`支持者列表条目字段 ${key} 必须是字符串`);
       }
     }
-    if (typeof item.redeemed !== "boolean") {
-      throw new TypeError("支持者列表条目字段 redeemed 必须是布尔值");
-    }
-    const amount = Number(item.amount);
+    const amount = item.amount;
     if (!Number.isFinite(amount) || amount < 0) {
       throw new TypeError("支持者列表条目字段 amount 必须是非负数");
     }
@@ -1441,7 +1399,6 @@
       avatar: cleanDonationText(item.avatar),
       message: cleanDonationText(item.message),
       createdAt: cleanDonationText(item.created_at),
-      source: cleanDonationText(item.source),
     };
   }
 
@@ -1454,8 +1411,13 @@
       endpointKey: "supporter-donations",
       requestUrlPolicy: { allowPath: true, allowedQueryKeys: ["limit"] },
       parseMessage: "支持者列表返回解析失败",
-      validate: Array.isArray,
-      validateMessage: "支持者列表返回结构异常：顶层必须是数组",
+      parseSiteContent(value) {
+        if (!Array.isArray(value.list) || typeof value.fetched_at !== "string" || !Number.isFinite(Date.parse(value.fetched_at))
+            || !Number.isSafeInteger(value.ttl_seconds) || value.ttl_seconds < 0) {
+          throw new TypeError("支持者列表数据格式异常");
+        }
+        return { items: value.list.map(normalizeDonation), ttl_seconds: value.ttl_seconds };
+      },
     });
   }
 
@@ -1493,17 +1455,25 @@
     raf(() => applyDonorMarqueeSpeed(shadow));
   }
 
+  // getJson 已记录原始异常，页面只展示公开请求号，不回显接口正文
+  function failStatus(error) {
+    const message = text("about.support.failed", "支持者列表加载失败");
+    return typeof error.requestId === "string" && /^[a-f0-9]{32}$/i.test(error.requestId)
+      ? message + " · " + error.requestId : message;
+  }
+
   async function loadDonors(shadow, ctx) {
-    if (donorsLoading || (donors && Date.now() - donorsLoadedAt < DONATION_CACHE_MS)) return;
+    if (donorsLoading || (donors && Date.now() < donorsExpireAt)) return;
+    // 超过公开快照的有效期就不再展示，避免刷新失败后仍展示已隐藏的用户
+    donors = null;
     donorsLoading = true;
-    donorsFailed = false;
+    donorsFailure = "";
     try {
       const data = await fetchDonations(DONATIONS_API);
-      donors = data.map(normalizeDonation);
-      donorsLoadedAt = Date.now();
+      donors = data.items;
+      donorsExpireAt = Date.now() + Math.min(DONATION_CACHE_MS, data.ttl_seconds * 1000);
     } catch (error) {
-      donorsFailed = true;
-      globalThis.STLoggerFactory.reportError(error, { domain: "settings", feature: "pages-about", event: "load-donors-failed", message: "加载支持者列表失败", level: "warn", phase: "loadDonors" });
+      donorsFailure = failStatus(error);
     } finally {
       donorsLoading = false;
     }
@@ -1655,12 +1625,10 @@
     closeBtn.textContent = "×";
     content.className = "about-log-content";
     logBox.className = "about-log-dialog-body";
-    const logHtml = logDialogHtml(ctx, options.item || {
-      desc: options.log,
-      html: options.logHtml,
-    });
+    const checker = globalThis.STUpdateChecker;
+    const item = options.item;
     const dom = globalThis.STDomUtils;
-    dom.setTrustedHTML(logBox, dom.trustedHTML(logHtml, "about-update-log-sanitized-renderer"));
+    dom.setTrustedHTML(logBox, dom.trustedHTML(checker.latestHtml(item), "about-update-log-sanitized-renderer"));
 
     head.append(title, closeBtn);
     if (options.meta) {
@@ -1694,6 +1662,7 @@
     box.append(head, content);
     layer.appendChild(box);
     panel.appendChild(layer);
+    checker.showDetail(logBox, item.version, item.id ? item : null);
 
     return new Promise((resolve) => {
       let done = false;
@@ -1738,7 +1707,7 @@
 
   async function show(shadow, ctx, next) {
     if (next.hasNew) {
-      const latest = await loadLogDetail(next.latest, ctx);
+      const latest = next.latest;
       const target = globalThis.STUpdateChecker.updateAction(next);
       const action = await showLogDialog(shadow, ctx, {
         title: text("updateReminder.title", "Steam Buff 发现新版本"),
@@ -1840,29 +1809,6 @@
     return busy ? { text: text("about.update.checking", "检查中"), cls: "" } : updateStatus(info);
   }
 
-  function logText() {
-    if (busy && !info) {
-      return text("about.update.fetchingLog", "正在获取官网日志");
-    }
-    if (!info) {
-      return text("about.update.autoFetchLog", "打开设置页后自动获取");
-    }
-    return logDesc(currentLog());
-  }
-
-  function logHtml(ctx) {
-    const full = logText();
-    const lines = logLines(full);
-    const preview = lines.slice(0, 5).join("\n").trim() || text("about.update.noLogShort", "暂无日志");
-    const more = lines.length > 5 || full.length > 180;
-    return `
-      <span class="about-log-block">
-        <span class="about-text about-log-text about-log-preview">${ctx.esc(preview)}</span>
-        ${more ? `<button class="about-log-more" type="button" data-about-log="current">${ctx.esc(text("about.update.viewMore", "查看更多"))}</button>` : ""}
-      </span>
-    `;
-  }
-
   function updateLink(ctx) {
     if (info?.status !== "ready") return "";
     const action = globalThis.STUpdateChecker.updateAction(info);
@@ -1902,7 +1848,7 @@
   function donorChip(ctx, item) {
     const amount = donorAmount(item);
     const message = String(item.message || "").trim();
-    const title = [text("about.support.thankYou", "感谢支持 Steam Buff"), item.createdAt || ""].filter(Boolean).join(" · ");
+    const title = [text("about.support.thankYou", "感谢支持素材君"), item.createdAt || ""].filter(Boolean).join(" · ");
     return `
       <span class="about-donor-chip" title="${ctx.esc(title)}">
         ${item.avatar ? `<img alt="" src="${ctx.esc(item.avatar)}" loading="lazy">` : "<span>❤</span>"}
@@ -1915,9 +1861,12 @@
 
   function donorsHtml(ctx) {
     let status = "";
-    if (donorsFailed) {
-      const message = donors?.length ? text("about.support.stale", "刷新失败，显示上次的列表") : text("about.support.failed", "支持者列表加载失败");
-      status = `<div class="about-donors-empty" role="status"><span>${ctx.esc(message)}</span>
+    // 过期时明确提供刷新入口，其他卡片引起的重绘不会触发回源
+    if (donors && Date.now() >= donorsExpireAt) {
+      return `<div class="about-donors-empty"><button type="button" class="btn btn-secondary about-donors-retry">${ctx.esc(text("common.refresh", "刷新"))}</button></div>`;
+    }
+    if (donorsFailure) {
+      status = `<div class="about-donors-empty" role="status"><span>${ctx.esc(donorsFailure)}</span>
         <button type="button" class="btn btn-secondary about-donors-retry">${ctx.esc(text("common.retry", "重试"))}</button></div>`;
     } else if (donorsLoading || !donors) {
       status = `<div class="about-donors-empty" role="status">${ctx.esc(text("common.loading", "正在加载"))}</div>`;

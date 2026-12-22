@@ -26,10 +26,9 @@
     const existing = cache.get(key);
     if (existing?.expires > Date.now()) return existing;
     if (inFlight.has(key)) return inFlight.get(key);
-    const url = new URL(root.STConfig.steamBuff("/ai-chat/suggestions/" + surface));
-    url.searchParams.set("locale", locale);
-    if (placement !== "hover") url.searchParams.set("placement", placement);
-    const task = read(url.href, surface, locale, placement, fetchText).then(data => {
+    const tag = locale.replace("_", "-");
+    const url = root.STConfig.urls.recommendations(surface, placement, tag);
+    const task = read(url, surface, tag, placement, fetchText).then(data => {
       const record = { ...data, expires: Date.now() + TTL };
       cache.set(key, record);
       return record;
@@ -40,18 +39,13 @@
 
   async function read(url, surface, locale, placement, fetchText) {
     const { response, data } = await fetchText(url, { credentials: "omit", redirect: "error", cache: "no-store" }, 15_000);
-    if (response.status === 404 && response.headers.get("content-type")?.includes("application/json")) {
-      const failure = JSON.parse(data);
-      if (failure?.code === 404 && (placement === "hover" ||
-          (failure.surface === surface && failure.locale === locale && failure.placement === placement))) return { items: [] };
-    }
+    const value = root.STConfig.contentData(JSON.parse(data));
     if (!response.ok) throw new Error("推荐接口返回 HTTP " + response.status);
-    const value = JSON.parse(data);
-    if (value?.code !== 200 || value.surface !== surface || value.locale !== locale ||
-        (value.placement ?? "hover") !== placement || !Array.isArray(value.items)) {
+    if (value.surface !== surface || value.locale !== locale || value.placement !== placement ||
+        !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(value.list)) {
       throw new Error("推荐响应与当前入口、位置或语言不匹配");
     }
-    const items = value.items.map(root.STAIRecommendations.item);
+    const items = value.list.map(root.STAIRecommendations.item);
     if (new Set(items.map(entry => entry.id)).size !== items.length) throw new TypeError("推荐响应包含重复条目");
     return { items };
   }

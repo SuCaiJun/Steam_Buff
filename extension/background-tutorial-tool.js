@@ -82,7 +82,7 @@
     if (!object(value) || !positive(value.post_id) || typeof value.title !== "string" || !value.title.trim()) {
       throw badResponse();
     }
-    return { postId: value.post_id, title: value.title, url: urlAt(value.url, [root.STConfig.urls.siteOrigin]).href };
+    return { postId: value.post_id, title: value.title, url: urlAt(value.url, [root.STConfig.urls.siteOrigin, root.STConfig.urls.legacySiteOrigin]).href };
   }
 
   function validate(value, input) {
@@ -109,7 +109,7 @@
       const { id, alt, caption } = block;
       if (block.type !== "image" || typeof id !== "string" || !/^[1-9]\d*-[1-9]\d*$/.test(id) ||
           !id.startsWith(input.postId + "-") || seen.has(id) || typeof alt !== "string" || typeof caption !== "string") throw badResponse();
-      const url = urlAt(block.url, [root.STConfig.urls.siteOrigin, root.STConfig.urls.siteMediaOrigin]);
+      const url = urlAt(block.url, [root.STConfig.urls.siteOrigin, root.STConfig.urls.legacySiteOrigin, root.STConfig.urls.siteMediaOrigin]);
       if (!/\.(?:png|jpe?g|webp|gif|avif)$/i.test(url.pathname)) throw badResponse();
       seen.add(id);
       return { type: "image", id, url: url.href, alt, caption };
