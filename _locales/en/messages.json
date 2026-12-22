@@ -17755,6 +17755,42 @@
   "buff_unsaved": {
     "message": "Edits kept but not saved."
   },
+  "buff_nameSync": {
+    "message": "Name sync"
+  },
+  "buff_indexTitle": {
+    "message": "Search index update failed"
+  },
+  "buff_indexBody": {
+    "message": "Saved names are intact. Some search results may be out of date. No need to resubmit."
+  },
+  "buff_indexJob": {
+    "message": "Submission ID"
+  },
+  "buff_noNotification": {
+    "message": "Alert not found"
+  },
+  "buff_ackConflict": {
+    "message": "Confirmation status changed"
+  },
+  "buff_notDelivered": {
+    "message": "Not delivered yet. Check your monitor."
+  },
+  "buff_partialInbox": {
+    "message": "Some alerts are unconfirmed"
+  },
+  "buff_checkInbox": {
+    "message": "Check the status of the alerts below. Messages already received have been kept."
+  },
+  "buff_alerts": {
+    "message": "Price alerts"
+  },
+  "buff_store": {
+    "message": "View store"
+  },
+  "buff_manage": {
+    "message": "Manage alerts"
+  },
   "buff_switched": {
     "message": "Account or API switched"
   },

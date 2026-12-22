@@ -92,7 +92,7 @@
 
   function publicMessage(record) {
     if (!record) return null;
-    const { unread, visibility, searchText, retained, ...message } = record;
+    const { unread, visibility, searchText, retained, buffOwner, ...message } = record;
     return { ...message, content: model.content(message), preview: model.preview(message), ...(message.kind === "interactive" ? { actions: publicActions(message) } : {}) };
   }
 
@@ -113,8 +113,16 @@
     }));
   }
 
-  const visibility = message => message.scope === "steam-account" ? "steam:" + message.steamAccountId : "device";
-  const scopes = owner => owner ? ["device", "steam:" + owner] : ["device"];
+  const visibility = message => message.scope === "steam-account" ? "steam:" + message.steamAccountId
+    : message.scope === "buff-account" ? "buff:" + message.buffOwner : "device";
+  const steamOf = owner => owner && typeof owner === "object" ? owner.steam : owner;
+  function scopes(owner) {
+    const keys = ["device"];
+    const steam = steamOf(owner);
+    if (steam) keys.push("steam:" + steam);
+    if (owner?.buff) keys.push("buff:" + owner.buff);
+    return keys;
+  }
   const permitted = (message, owner) => !!message && scopes(owner).includes(message.visibility);
 
   async function state(transaction, owner = null) {
@@ -267,8 +275,8 @@
    * 未发生变化时不写 revision、不广播。批量已读与删除沿当前可见范围的索引游标处理，不载入整份历史列表。
    */
   async function mutate(action, input, owner = null) {
-    const message = action === "send" ? input : null;
-    const key = action === "read-all" ? null : model.id(message ? message.id : input);
+    const batch = action === "send" ? input : null;
+    const key = batch ? (batch.length === 1 ? batch[0].id : null) : action === "read-all" ? null : model.id(input);
     return operate(action, key, async (transaction, now) => {
       const messages = transaction.objectStore("messages");
       let changed = false, readAt = null;
@@ -284,14 +292,27 @@
             cursor.continue();
           };
         });
+      } else if (batch) {
+        for (const message of batch) {
+          const previous = await result(messages.get(message.id));
+          // 重领同一通知保留已读状态，跨模块或跨账号重号不能被确认成已入箱
+          if (previous) {
+            if (previous.moduleId !== message.moduleId || previous.visibility !== visibility(message))
+              throw new Error("消息编号归属冲突");
+            continue;
+          }
+          const value = stored({ ...message, unread: 1, readAt: null });
+          if (value.retained !== 1 && message.createdAt <= now - model.RETENTION_MS) {
+            if (batch.length > 1 || message.scope === "buff-account") throw new Error("消息已超过保留期限");
+            continue;
+          }
+          messages.add(value);
+          transaction.objectStore("search").add(searchRecord(value));
+          changed = true;
+        }
       } else {
         const previous = await result(messages.get(key));
-        if (action === "send" && !previous) {
-          const value = stored({ ...message, unread: 1, readAt: null });
-          if (value.retained === 1 || message.createdAt > now - model.RETENTION_MS) {
-            messages.add(value); transaction.objectStore("search").add(searchRecord(value)); changed = true;
-          }
-        } else if (action === "read" && permitted(previous,owner) && previous.unread === 1) {
+        if (action === "read" && permitted(previous,owner) && previous.unread === 1) {
           messages.put({ ...previous, unread: 0, readAt: now }); changed = true; readAt = now;
         } else if (action === "read" && permitted(previous,owner)) {
           readAt = previous.readAt;
@@ -306,8 +327,9 @@
    * @returns {Promise<Object>} 摘要、当前页、详情或提交结果；get 未命中时 message 为 null。
    * 写入在事务提交后才成功，失败抛出原始异常；此入口没有发布能力。
    */
-  async function execute(request, owner = null) {
+  async function execute(request, owner = null, buff = null) {
     if (owner !== null && (typeof owner !== "string" || !/^\d{17}$/.test(owner))) throw new TypeError("当前 Steam 账号无效");
+    if (buff) owner = { steam: owner, buff };
     switch (request.action) {
       case "summary": return { state: await summary(owner) };
       case "list": return list(request, owner);
@@ -321,8 +343,8 @@
     }
   }
 
-  async function send(module, input) {
-    const allowed = ["id", "eventId", "createdAt", "title", "body", "kind", "level", "scope", "steamAccountId", "context", "details", "group", "actions", "interaction"];
+  function prepare(module, input) {
+    const allowed = ["id", "eventId", "createdAt", "title", "body", "kind", "level", "scope", "steamAccountId", "buffOwner", "context", "details", "group", "actions", "interaction"];
     if (!input || Object.keys(input).some(key => !allowed.includes(key))) throw new TypeError("消息包含未允许的字段");
     const message = model.message({ ...input,
       id: input.id ?? input.eventId ?? "notification:" + crypto.randomUUID(), createdAt: input.createdAt ?? Date.now(),
@@ -332,7 +354,19 @@
     for (const action of message.actions || [])
       if (!(action.kind === "command" ? module.commands : module.links).has(action.target)) throw new TypeError("消息按钮处理器未注册");
     if (message.interaction?.waiting && !module.onDelete) throw new TypeError("等待交互必须注册终止处理器");
-    const value = await mutate("send", message);
+    return message;
+  }
+
+  /** 同批消息先全部校验，再共用一次事务、一次修订和一次变更通知 */
+  async function sendMany(module, inputs) {
+    if (!Array.isArray(inputs) || !inputs.length) throw new TypeError("缺少入箱消息");
+    const batch = inputs.map(input => prepare(module, input));
+    return mutate("send", batch);
+  }
+
+  async function send(module, input) {
+    const message = prepare(module, input);
+    const value = await mutate("send", [message]);
     if (value.changed) log.info("message-published", "功能消息已保存", { moduleId: module.id, id: message.id });
     return { ...value, id: message.id };
   }
@@ -388,7 +422,8 @@
     for (const [name, url] of module.links) { model.id(name); module.links.set(name, model.link(url)); }
     if (module.onDelete !== undefined && typeof module.onDelete !== "function") throw new TypeError("消息终止处理器无效");
     modules.set(key, module);
-    return Object.freeze({ send: input => send(module, input), update: (id, patch) => update(module, id, patch),
+    return Object.freeze({ send: input => send(module, input), sendMany: inputs => sendMany(module, inputs),
+      update: (id, patch) => update(module, id, patch),
       readMatching: (query, matches) => readMatching(module, query, matches) });
   }
   /** 先由业务事实源领取终止结果，再删除展示；两个数据库不承诺整体回滚 */
@@ -410,7 +445,7 @@
       try {
         const handler = modules.get(item.moduleId)?.onDelete;
         if (!handler) throw new Error("交互所属模块尚未就绪");
-        const stopped = await handler(await get(item.id, owner), { owner, requestId });
+        const stopped = await handler(await get(item.id, owner), { owner: steamOf(owner), requestId });
         if (stopped?.terminated !== true) throw new Error("尚未确认终止任务，消息未删除");
       } catch (error) {
         if (ids) throw error;
@@ -442,7 +477,7 @@
     running.add(key);
     try {
       let value;
-      if (action.kind === "command") value = await module.commands.get(action.target)(message, { requestId, owner, actionId: action.id });
+      if (action.kind === "command") value = await module.commands.get(action.target)(message, { requestId, owner: steamOf(owner), actionId: action.id });
       else value = { navigation: { url: module.links.get(action.target) } };
       if (value?.navigation) model.link(value.navigation.url);
       log.info("message-action-complete", "消息操作已完成", { moduleId: message.moduleId, action: action.id, requestId });

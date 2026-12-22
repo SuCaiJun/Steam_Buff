@@ -210,6 +210,10 @@
       const group = element("div", compact ? "st-mc-inline-actions" : "st-mc-actions");
       for (const raw of message.actions || []) {
         let action = raw;
+        if (message.moduleId === "buff-prices") {
+          if (raw.id === "store") action = { ...raw, label: () => text("buff_store", "查看商店") };
+          if (raw.id === "manage") action = { ...raw, label: () => text("buff_manage", "管理监控") };
+        }
         if (message.moduleId === "update") {
           if (raw.id === "go-update") action = { ...raw, label: () => text("messageCenter.goUpdate", "去更新") };
           if (raw.id === "ignore-version") action = { ...raw, label: () => text("messageCenter.ignoreVersion", "不再提醒") };
@@ -640,7 +644,7 @@
     status(popList, () => text("messageCenter.loading", "正在加载"), () => text("messageCenter.reading", "正在读取消息…"));
 
     function displayCounts(value) {
-      const matching = unreadSnapshot && unreadSnapshot.state.revision === value.revision && unreadSnapshot.state.steamAccountId === value.steamAccountId;
+      const matching = unreadSnapshot && unreadSnapshot.state.revision === value.revision && sameIdentity(unreadSnapshot.state, value);
       const waiting = matching ? unreadSnapshot.rows.filter(row => pendingReads.has(row.id)).length : 0;
       const unreadCount = pendingReadAll ? 0 : value.unread - waiting;
       badge.textContent = String(unreadCount); badge.hidden = unreadCount === 0;
@@ -657,11 +661,14 @@
       if (kindFilter || levelFilter || originFilter || searchQuery) fullCount.textContent = next || fullLoading ? text("messageCenter.found", "已找到 $value$ 条", fullRows.length) : text("messageCenter.total", "共 $value$ 条", fullRows.length);
       else fullCount.textContent = text("messageCenter.total", "共 $value$ 条", filter === "unread" ? current.unread : filter === "read" ? current.total - current.unread : current.total);
     }
+    function sameIdentity(left, right) {
+      return left.steamAccountId === right.steamAccountId && left.buffEpoch === right.buffEpoch;
+    }
     function applyState(value, rows) {
       if (!value || !Number.isSafeInteger(value.revision) || !Number.isSafeInteger(value.total) || !Number.isSafeInteger(value.unread)) throw invalidReply("消息状态格式无效");
       if (value.revision < 0 || value.unread < 0 || value.total < value.unread) throw invalidReply("消息数量无效");
       if (current && current.revision > value.revision) return false;
-      const changedAccount = current && current.steamAccountId !== value.steamAccountId;
+      const changedAccount = current && !sameIdentity(current, value);
       const closeAccountDetail = changedAccount && isDetailOpen();
       if (changedAccount) {
         operationEpoch++;  actionBusy.clear(); actionVersions.clear(); dismissOperation(false);
@@ -714,7 +721,7 @@
         const timeout = (action === "act" ? 120000 : 12000) + BRIDGE_REPLY_GRACE_MS;
         const timer = window.setTimeout(() => finish(rid, { success: false, errorCode: "MESSAGE_CENTER_TIMEOUT" }), timeout);
         pending.set(rid, { resolve, reject, timer });
-        const expected = current && Object.hasOwn(current, "steamAccountId") && ["read", "read-all", "delete", "delete-all", "act"].includes(action) ? { expectedSteamAccountId: current.steamAccountId } : {};
+        const expected = current && Object.hasOwn(current, "steamAccountId") && ["read", "read-all", "delete", "delete-all", "act"].includes(action) ? { expectedSteamAccountId: current.steamAccountId, expectedBuffEpoch: current.buffEpoch } : {};
         window.postMessage({ source: model.BRIDGE, side: "page", protocol: model.PROTOCOL, action, rid, ...payload, ...expected }, window.location.origin);
       });
     }
@@ -899,7 +906,7 @@
         const page = await request("summary", { withUnread: true });
         receivedReply = true;
         if (stopped) return;
-        if (token !== previewGeneration && page.state.steamAccountId !== current.steamAccountId) return;
+        if (token !== previewGeneration && !sameIdentity(page.state, current)) return;
         if (!acceptPreview(page)) popDirty = !unreadSnapshot || unreadSnapshot.state.revision !== current.revision;
       } catch (error) {
         // 已被新快照取代的读取失败无需再显示。当前回复的处理异常仍要报告。
@@ -1208,7 +1215,7 @@
         return;
       }
       if (data.action !== "changed") { finish(data.rid, data); return; }
-      const changed = !current || data.state?.revision > current.revision || data.state?.steamAccountId !== current.steamAccountId;
+      const changed = !current || data.state?.revision > current.revision || !data.state || !sameIdentity(data.state, current);
       if (!changed && !Object.hasOwn(data, "unreadRows")) return;
       try {
         if (!acceptPreview({ state: data.state, unreadRows: data.unreadRows })) return;
@@ -1270,7 +1277,7 @@
           const operation = action === "confirm-delete-all" ? (deleteSelection ? "delete" : "delete-all") : action;
           const changed = await request(operation, { id: deleteSelection, withUnread: true });
           if (stopped) return;
-          if (viewAtStart !== previewGeneration && changed.state.steamAccountId !== current.steamAccountId) return;
+          if (viewAtStart !== previewGeneration && !sameIdentity(changed.state, current)) return;
           endReadFeedback(feedback);
           acceptPreview(changed);
           if (changed.failed?.length) {
@@ -1308,7 +1315,7 @@
       try {
         const value = await request("act", { id, actionId });
         if (stopped || epoch !== operationEpoch) return;
-        if (viewAtStart !== previewGeneration && value.state.steamAccountId !== current.steamAccountId) return;
+        if (viewAtStart !== previewGeneration && !sameIdentity(value.state, current)) return;
         if (value.navigation && !window.STConfig.externalNavigation.open(model.link(value.navigation.url))) throw new Error(text("messageCenter.openFailed", "未能打开外部浏览器，请重试。"));
         applyState(value.state); if (isPopOpen()) void loadPopover();
         finishBusy();

@@ -69,7 +69,9 @@
   function message(input) {
     if (!input || !Object.hasOwn(TYPES, input.kind) || !Object.hasOwn(LEVELS, input.level)) throw new TypeError("消息类型或级别无效");
     if (!Number.isSafeInteger(input.createdAt) || input.createdAt <= 0) throw new TypeError("消息时间无效");
-    if (!["device", "steam-account"].includes(input.scope)) throw new TypeError("消息范围无效");
+    if (!["device", "steam-account", "buff-account"].includes(input.scope)) throw new TypeError("消息范围无效");
+    if (input.scope === "buff-account" && (typeof input.buffOwner !== "string" || !/^V2:\d+:(new|\d+)$/.test(input.buffOwner)))
+      throw new TypeError("消息素材君账号无效");
     if (input.scope === "steam-account" && (typeof input.steamAccountId !== "string" || !/^\d{17}$/.test(input.steamAccountId))) throw new TypeError("消息 Steam 账号无效");
     const value = {
       version: 3, id: id(input.id), moduleId: id(input.moduleId), moduleTitle: text(input.moduleTitle, "模块名称", 100),
@@ -77,6 +79,7 @@
       title: text(input.title, "标题", 603), body: text(input.body, "正文", 20000),
       kind: input.kind, level: input.level, scope: input.scope, createdAt: input.createdAt,
       ...(input.scope === "steam-account" ? { steamAccountId: input.steamAccountId } : {}),
+      ...(input.scope === "buff-account" ? { buffOwner: input.buffOwner } : {}),
       context: context(input.context), ...(input.group === undefined ? {} : { group: id(input.group) }),
       details: input.details === undefined ? [] : input.details.map(row => ({
         ...(row.labelId === undefined ? {} : { labelId: id(row.labelId) }),
@@ -115,6 +118,8 @@
     return translated || fallback.replace(/\$value\$/g, String(value));
   }
   function sourceTitle(id, original) {
+    if (id === "buff-names") return t("buff_nameSync", "名称同步");
+    if (id === "buff-prices") return t("buff_alerts", "价格提醒");
     if (id === "update") return t("messageCenter.sourceUpdate", "更新提醒");
     if (id === "automation") return t("messageCenter.sourceAutomation", "自动化");
     return original;

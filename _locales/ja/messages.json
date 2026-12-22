@@ -17755,6 +17755,42 @@
   "buff_unsaved": {
     "message": "編集内容はまだ保存されていません"
   },
+  "buff_nameSync": {
+    "message": "名前の同期"
+  },
+  "buff_indexTitle": {
+    "message": "検索インデックスの更新に失敗しました"
+  },
+  "buff_indexBody": {
+    "message": "保存済みの名前は有効です。検索結果にまだ反映されていない場合があります。再送信は不要です。"
+  },
+  "buff_indexJob": {
+    "message": "送信 ID"
+  },
+  "buff_noNotification": {
+    "message": "通知が見つかりません"
+  },
+  "buff_ackConflict": {
+    "message": "確認状態が変わりました"
+  },
+  "buff_notDelivered": {
+    "message": "未受信です。監視ルールをご確認ください"
+  },
+  "buff_partialInbox": {
+    "message": "一部の通知が未確認です"
+  },
+  "buff_checkInbox": {
+    "message": "以下の通知の受信状況をご確認ください。受信済みのメッセージは保持されます。"
+  },
+  "buff_alerts": {
+    "message": "価格通知"
+  },
+  "buff_store": {
+    "message": "ストアを表示"
+  },
+  "buff_manage": {
+    "message": "通知を管理"
+  },
   "buff_switched": {
     "message": "アカウントまたは API が切り替わりました"
   },

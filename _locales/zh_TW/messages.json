@@ -17755,6 +17755,42 @@
   "buff_unsaved": {
     "message": "保留目前的編輯，尚未儲存"
   },
+  "buff_nameSync": {
+    "message": "名稱同步"
+  },
+  "buff_indexTitle": {
+    "message": "搜尋索引尚未更新"
+  },
+  "buff_indexBody": {
+    "message": "已儲存的名稱仍然有效，部分搜尋結果可能暫時未更新。無須重新提交。"
+  },
+  "buff_indexJob": {
+    "message": "提交編號"
+  },
+  "buff_noNotification": {
+    "message": "提醒不存在"
+  },
+  "buff_ackConflict": {
+    "message": "確認狀態已變更"
+  },
+  "buff_notDelivered": {
+    "message": "尚未收到，請檢查監控規則"
+  },
+  "buff_partialInbox": {
+    "message": "部分提醒尚未確認"
+  },
+  "buff_checkInbox": {
+    "message": "請查看下列提醒的接收狀態，已收到的訊息會保留。"
+  },
+  "buff_alerts": {
+    "message": "價格提醒"
+  },
+  "buff_store": {
+    "message": "查看商店"
+  },
+  "buff_manage": {
+    "message": "管理追蹤"
+  },
   "buff_switched": {
     "message": "帳號或介面已切換"
   },

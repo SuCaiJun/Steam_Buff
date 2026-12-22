@@ -17755,6 +17755,42 @@
   "buff_unsaved": {
     "message": "편집 내용이 아직 저장되지 않았습니다"
   },
+  "buff_nameSync": {
+    "message": "이름 동기화"
+  },
+  "buff_indexTitle": {
+    "message": "검색 색인 업데이트 실패"
+  },
+  "buff_indexBody": {
+    "message": "저장된 이름은 유지됩니다. 일부 검색 결과에 아직 반영되지 않았을 수 있습니다. 다시 제출할 필요가 없습니다."
+  },
+  "buff_indexJob": {
+    "message": "제출 ID"
+  },
+  "buff_noNotification": {
+    "message": "알림을 찾을 수 없음"
+  },
+  "buff_ackConflict": {
+    "message": "확인 상태 변경됨"
+  },
+  "buff_notDelivered": {
+    "message": "아직 받지 못했습니다. 모니터링 규칙을 확인하세요."
+  },
+  "buff_partialInbox": {
+    "message": "일부 알림이 확인되지 않았습니다"
+  },
+  "buff_checkInbox": {
+    "message": "아래 알림의 수신 상태를 확인하세요. 이미 받은 메시지는 유지됩니다."
+  },
+  "buff_alerts": {
+    "message": "가격 알림"
+  },
+  "buff_store": {
+    "message": "상점 보기"
+  },
+  "buff_manage": {
+    "message": "알림 관리"
+  },
   "buff_switched": {
     "message": "계정 또는 API가 변경됨"
   },

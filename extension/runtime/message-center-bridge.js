@@ -50,10 +50,14 @@
     if (snapshot) snapshots++;
     try {
       const response = await root.STMessageBus.send({
-        type: model.ROUTE, protocol: model.PROTOCOL, action: data.action, id: data.id, actionId: data.actionId, filter: data.filter, before: data.before, kind: data.kind, level: data.level, origin: data.origin, query: data.query, displayLocale: data.displayLocale, requestId: data.rid, withUnread: data.withUnread, expectedSteamAccountId: data.expectedSteamAccountId,
+        type: model.ROUTE, protocol: model.PROTOCOL, action: data.action, id: data.id, actionId: data.actionId, filter: data.filter, before: data.before, kind: data.kind, level: data.level, origin: data.origin, query: data.query, displayLocale: data.displayLocale, requestId: data.rid, withUnread: data.withUnread, expectedSteamAccountId: data.expectedSteamAccountId, expectedBuffEpoch: data.expectedBuffEpoch,
       }, { timeoutMs: data.action === "act" ? 120000 : 12000, logFailures: false });
       if (!active || lifecycle !== generation) return;
       validateReply(response);
+      if (identityAtStart !== identityRevision) {
+        post({ rid: data.rid, success: false, error: "账号已变化，请重新打开消息中心" });
+        return;
+      }
       if (snapshot) covered(response, identityAtStart);
       if (active) post({ ...response, rid: data.rid, reported: response.success === false });
     } catch (error) {
@@ -67,7 +71,11 @@
   }
 
   function onChanged(changes, area) {
-    if (!active || area !== "local" || (!Object.hasOwn(changes, model.STATE_KEY) && !Object.hasOwn(changes, model.IDENTITY_KEY))) return;
+    if (!active || area !== "local") return;
+    const member = changes.steam_buff_membership;
+    const identity = Object.hasOwn(changes, model.IDENTITY_KEY) || Object.hasOwn(changes, root.STConfig.account.stateKey)
+      || member?.oldValue?.current?.owner !== member?.newValue?.current?.owner;
+    if (!Object.hasOwn(changes, model.STATE_KEY) && !identity) return;
     if (Object.hasOwn(changes, model.STATE_KEY)) {
       const change = changes[model.STATE_KEY], state = change.newValue;
       // 原生 StorageChange 删除项只有 oldValue；重新读数据库，不把删除信号当成空消息状态。
@@ -79,7 +87,7 @@
       lastChange = removed ? null : state.change || null;
       if (!removed) pendingRevision = pendingRevision === null ? state.revision : Math.max(pendingRevision, state.revision);
     }
-    if (Object.hasOwn(changes, model.IDENTITY_KEY)) { identityRevision++; identityDirty = true; }
+    if (identity) { identityRevision++; identityDirty = true; }
     dirty = true; signals++;
     refresh();
   }

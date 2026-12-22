@@ -17755,6 +17755,42 @@
   "buff_unsaved": {
     "message": "保留当前编辑，尚未保存"
   },
+  "buff_nameSync": {
+    "message": "名称同步"
+  },
+  "buff_indexTitle": {
+    "message": "搜索索引未更新"
+  },
+  "buff_indexBody": {
+    "message": "已保存的名称仍然有效，部分搜索结果可能暂时未更新。无需重新提交。"
+  },
+  "buff_indexJob": {
+    "message": "提交编号"
+  },
+  "buff_noNotification": {
+    "message": "提醒不存在"
+  },
+  "buff_ackConflict": {
+    "message": "确认状态已变化"
+  },
+  "buff_notDelivered": {
+    "message": "暂未入箱，请核对监控规则"
+  },
+  "buff_partialInbox": {
+    "message": "部分提醒未确认"
+  },
+  "buff_checkInbox": {
+    "message": "请查看以下提醒的接收状态，已收到的消息会保留。"
+  },
+  "buff_alerts": {
+    "message": "价格提醒"
+  },
+  "buff_store": {
+    "message": "查看商店"
+  },
+  "buff_manage": {
+    "message": "管理监控"
+  },
   "buff_switched": {
     "message": "账号或接口已切换"
   },
