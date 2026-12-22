@@ -6296,7 +6296,124 @@
     "message": "サインインリクエストを処理中"
   },
   "settings_account_loginBind": {
-    "message": "サインイン / アカウントをリンク"
+    "message": "素材君にログイン"
+  },
+  "settings_account_api": {
+    "message": "素材君 API"
+  },
+  "settings_account_version": {
+    "message": "API バージョン"
+  },
+  "settings_account_v1": {
+    "message": "V1 API"
+  },
+  "settings_account_v2": {
+    "message": "V2 API"
+  },
+  "settings_account_switching": {
+    "message": "API を切り替えています…"
+  },
+  "settings_account_unsynced": {
+    "message": "未同期の変更があります"
+  },
+  "settings_account_switchWarning": {
+    "message": "元のアカウントの処理を一時停止し、戻ったときに結果を確認します。変更は別のアカウントに移りません。"
+  },
+  "settings_account_continueSwitch": {
+    "message": "切り替える"
+  },
+  "settings_account_cancelPending": {
+    "message": "キャンセルを確認できません。ログイン端末を確認してください"
+  },
+  "settings_account_migrationDone": {
+    "message": "旧サイトからのログインは停止されました。新サイトのアカウントでログインしてください。"
+  },
+  "settings_account_migration": {
+    "message": "旧アカウントの移行"
+  },
+  "settings_account_monitorsV2": {
+    "message": "V2 のみ"
+  },
+  "settings_account_switchV2": {
+    "message": "V2 に切り替える"
+  },
+  "settings_account_newAccount": {
+    "message": "新サイトのアカウントで認証します。"
+  },
+  "settings_account_register": {
+    "message": "アカウント登録"
+  },
+  "settings_account_devices": {
+    "message": "ログイン端末"
+  },
+  "settings_account_events": {
+    "message": "認証履歴"
+  },
+  "settings_account_grants": {
+    "message": "アプリの認証"
+  },
+  "settings_account_cloud": {
+    "message": "設定の同期"
+  },
+  "settings_account_fetchNames": {
+    "message": "クラウド名を取得"
+  },
+  "settings_account_advanced": {
+    "message": "高度なワークフロー"
+  },
+  "settings_account_permanentVip": {
+    "message": "無期限"
+  },
+  "settings_account_dailySearch": {
+    "message": "今日の検索候補"
+  },
+  "settings_account_pendingApi": {
+    "message": "この機能はまだ V2 に対応していません"
+  },
+  "settings_account_scan": {
+    "message": "スキャンしてログインを承認"
+  },
+  "settings_account_copied": {
+    "message": "コピーしました"
+  },
+  "settings_account_denied": {
+    "message": "ログインが拒否されました"
+  },
+  "settings_account_claimed": {
+    "message": "ログイン端末で認証結果を確認してください"
+  },
+  "settings_account_renewUnknown": {
+    "message": "更新を確認できません。端末を確認して再ログインしてください"
+  },
+  "settings_account_banned": {
+    "message": "アカウントは無効です"
+  },
+  "settings_account_blocked": {
+    "message": "このアカウントは Steam Buff を利用できません"
+  },
+  "settings_account_disabled": {
+    "message": "Steam Buff は無効です"
+  },
+  "settings_account_migrated": {
+    "message": "アカウント移行済み"
+  },
+  "settings_account_deniedRight": {
+    "message": "このアカウントでは利用できません"
+  },
+  "settings_account_unavailable": {
+    "message": "会員サービスを一時的に利用できません"
+  },
+  "settings_account_retired": {
+    "message": "V1 は終了しました。V2 にログインしてください"
+  },
+  "settings_account_draft": {
+    "message": "下書きを復元しました。保存前にクラウドの記録を確認してください。"
+  },
+  "settings_account_vipWays": {
+    "message": "新サイトの VIP 状態と成長値で特典が決まります。変更後はここで更新してください。"
+  },
+  "settings_account_openSite": {
+    "message": "素材君を開く"
   },
   "settings_account_roadmap": {
     "message": "アカウント機能とロードマップ"
@@ -6315,9 +6432,6 @@
   },
   "settings_account_feature_priceAlerts_name": {
     "message": "価格アラート"
-  },
-  "settings_account_feature_priceAlerts_desc": {
-    "message": "毎日価格を確認し、設定した目標価格になるとQQまたはメールで通知します。"
   },
   "settings_account_feature_searchSuggestions_name": {
     "message": "検索候補"
@@ -6511,9 +6625,6 @@
   },
   "settings_account_available": {
     "message": "利用可能"
-  },
-  "settings_account_targetPriceAlert": {
-    "message": "目標価格アラート"
   },
   "settings_account_qqEmail": {
     "message": "QQ / メール"
@@ -17672,6 +17783,9 @@
   "workflow_query_client_required": {
     "message": "Steam クライアントが必要"
   },
+  "settings_account_migrating": {
+    "message": "アカウントを移行中です。新サイトで進捗をご確認ください"
+  },
   "buff_client": {
     "message": "クライアント"
   },
@@ -17860,11 +17974,20 @@
   "buff_badVersion": {
     "message": "API バージョンの設定が無効です"
   },
+  "buff_deviceFailed": {
+    "message": "端末認証の要求に失敗しました · "
+  },
+  "buff_deviceError": {
+    "message": "認証に失敗しました。サイトで認証状況を確認してください"
+  },
   "buff_moved": {
     "message": "移行済みです。V2 API に切り替えてください"
   },
   "buff_legacyError": {
     "message": "旧サイトの認証に失敗しました · "
+  },
+  "buff_expiredSession": {
+    "message": "アプリのセッションが失効または停止しました"
   },
   "buff_expiredRight": {
     "message": "特典が期限切れです。アカウントを更新してください"

@@ -181,7 +181,8 @@
     function categoryBodyHtml(cat, page) {
       const block = (item) => blockHtml(cat, item);
       if (cat.id === "general") {
-        return themeHtml() + uiLocaleHtml() + updateCheckHtml() + cat.blocks.map(block).join("");
+        return themeHtml() + uiLocaleHtml() + updateCheckHtml() + cat.blocks.map(block).join("")
+          + pageById("account").versionHtml(esc);
       }
       if (cat.id === "sync-backup") return root.STSettingsCloudUi.htmlSync() + page.html(pageCtx(null));
       if (page) return page.html(pageCtx(null));

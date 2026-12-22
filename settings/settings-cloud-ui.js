@@ -80,6 +80,7 @@
 
   function status(state) {
     if (state.failed) return state.error || tr("settings.cloud.readFailed", "无法读取云同步设置，请重新打开设置重试。");
+    if (state.version === "V2") return tr("settings.account.pendingApi", "此功能暂未接入 V2接口");
     if (state.logged === false) return tr("settings.cloud.needLogin", "请先登录 Steam Buff 账号。");
     if (state.logged !== true) return "";
     if (!state.allowed) return tr("settings.cloud.needPermission", "当前权益不包含设置云同步。");
@@ -184,7 +185,7 @@
     const webdav = provider === "webdav";
     const available = state.logged && state.allowed && !state.failed;
     card.setAttribute("aria-busy", String(busy));
-    card.querySelector("[data-cloud-login]").hidden = state.logged !== false;
+    card.querySelector("[data-cloud-login]").hidden = state.version === "V2" || state.logged !== false;
     const enabled = state.channel?.enabled === true;
     const configured = provider === "official" || !!state.channel?.dav;
     const select = card.querySelector("[data-cloud-provider]");
@@ -234,9 +235,9 @@
       const actual = root.STAuthSession.authKey(identity.auth);
       const logged = !!root.STAuthSession.authKey(override ? auth : identity.auth);
       const sameSession = !override || root.STAuthSession.authKey(auth) === actual;
-      const session = logged && sameSession ? await root.STAuthSession.fingerprint(identity.auth) : "";
+      const session = logged && sameSession ? await root.STAuthSession.cloudFingerprint(identity.auth) : "";
       const channel = session && local.channel?.userId === identity.userId && local.channel.session === session ? local.channel : null;
-      view.commitUpdate(ticket, { channel, session, logged, allowed: logged && sameSession && identity.settingsCloud,
+      view.commitUpdate(ticket, { channel, session, version: identity.version, logged, allowed: logged && sameSession && identity.settingsCloud,
         meta: channel ? local.meta : cloud.emptyMeta(), failed: false }, source);
     } catch (error) {
       view.commitUpdate(ticket, { failed: true, allowed: false, error: error.message }, source);

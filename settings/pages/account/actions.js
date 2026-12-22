@@ -79,11 +79,11 @@
         return true;
       }
       if (action === "vip") {
-        openUrl(api.urls.vip);
+        openUrl(rt.scope.version === "V2" ? root.STConfig.urls.buffAccount : api.urls.vip);
         return true;
       }
       if (action === "profile") {
-        openUrl(api.urls.account);
+        openUrl(rt.scope.version === "V2" ? root.STConfig.urls.buffAccount : api.urls.account);
         return true;
       }
       if (action === "view-entitlements") {
@@ -116,6 +116,28 @@
       });
     }
 
+    let returnListener;
+    function dispose() {
+      returnListener?.abort();
+      returnListener = null;
+    }
+
+    // 授权管理与迁移只在站点执行。返回时重新读取概览，不信任页面参数或链接提供的迁移结果
+    function visitAccount(target, shadow, ctx) {
+      const bound = rt.scope;
+      dispose();
+      if (bound.logged) {
+        returnListener = new AbortController();
+        window.addEventListener("focus", () => {
+          if (rt.scope.epoch !== bound.epoch) return;
+          void center.syncCenter(shadow, ctx, { force: true }).catch(error => {
+            log.warn("account-return-failed", "返回扩展后核验账号失败", { error });
+          });
+        }, { once: true, signal: returnListener.signal });
+      }
+      openUrl(target);
+    }
+
     function handle(event, shadow, ctx) {
       const userCopy = event.target.closest("[data-user-copy]");
       if (userCopy) {
@@ -124,12 +146,6 @@
             ? t("settings.account.userIdCopied", "用户 ID 已复制")
             : t("common.copyFailedManual", "复制失败，请手动复制"));
         });
-        return true;
-      }
-
-      const authCopy = event.target.closest("[data-copy-auth]")?.dataset?.copyAuth;
-      if (authCopy) {
-        deviceLogin.copy(shadow, authCopy, event.target.closest("[data-copy-auth]"));
         return true;
       }
 
@@ -149,21 +165,31 @@
         deviceLogin.start(shadow, ctx);
         return true;
       }
-      if (action === "open") {
-        closeMenus(shadow);
-        const authUrl = deviceLogin.fullUrl();
-        openUrl(authUrl);
+      if (action === "switch-v2") {
+        void root.STSettingsPages.get("account").switchVersion(shadow, ctx, "V2");
         return true;
       }
-      if (action === "cancel") {
-        closeMenus(shadow);
-        deviceLogin.stopPoll();
-        rt.busy = false;
-        rt.device = null;
-        rt.msg = t("settings.account.loginCancelled", "已取消登录");
-        rt.copyMsg = "";
-        deviceLogin.clearCopyTimer();
-        refresh(ctx);
+      if (action === "register") {
+        openUrl(root.STConfig.urls.grants);
+        return true;
+      }
+      if (action === "current-ways") {
+        const bound = rt.scope;
+        void ctx.dialog(shadow, {
+          native: true, title: t("settings.account.benefits.ways", "了解获取方式"),
+          message: t("settings.account.vipWays", "新站按 VIP 状态和成长值分配权益。会员状态变化后，请返回这里刷新。"),
+          actions: [{ id: "close", label: t("common.close", "关闭") },
+            { id: "open", label: t("settings.account.openSite", "前往素材君"), primary: true }],
+        }).then(selected => {
+          if (selected === "open" && bound.epoch === rt.scope.epoch) visitAccount(root.STConfig.urls.buffAccount, shadow, ctx);
+        }).catch(error => {
+          log.error("account-ways-failed", "无法打开会员权益说明", { error });
+          void root.STSettingsDialogs.notice(shadow, { message: error.message });
+        });
+        return true;
+      }
+      if (["devices", "authEvents", "grants", "migration"].includes(action)) {
+        visitAccount(root.STConfig.urls[action], shadow, ctx);
         return true;
       }
       if (action === "logout") {
@@ -188,7 +214,7 @@
       return false;
     }
 
-    return Object.freeze({ handle, handleCenter, closeMenus });
+    return Object.freeze({ handle, handleCenter, closeMenus, dispose });
   }
 
   const api = Object.freeze({ create });

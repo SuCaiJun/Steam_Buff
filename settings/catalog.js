@@ -789,7 +789,9 @@
               desc: "在商店详情页和愿望单显示并编辑当前账号的私有游戏备注。",
               area: "store",
               enabled: true,
-              deps: depAll(["store-title-custom-name"]),
+              member: true,
+              memberFeature: "gameNotes",
+              deps: depAll(["store-enhancements"]),
             },
           ]),
         },
@@ -1363,6 +1365,8 @@
   }
 
   api.catalog = Object.freeze({
+    // 安装级选项由账号后台原子写入，不能放进参与导入及云同步的 featureItems
+    accountVersions: Object.freeze(globalThis.STConfig.account.legacyEnabled ? ["V1", "V2"] : ["V2"]),
     UI_LOCALE_KEY,
     panelSections: PANEL_SECTIONS,
     panelSectionDefaults,

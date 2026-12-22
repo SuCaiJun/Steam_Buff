@@ -6296,7 +6296,124 @@
     "message": "로그인 요청 처리 중"
   },
   "settings_account_loginBind": {
-    "message": "로그인 / 계정 연결"
+    "message": "소재군 로그인"
+  },
+  "settings_account_api": {
+    "message": "소재군 API"
+  },
+  "settings_account_version": {
+    "message": "API 버전"
+  },
+  "settings_account_v1": {
+    "message": "V1 API"
+  },
+  "settings_account_v2": {
+    "message": "V2 API"
+  },
+  "settings_account_switching": {
+    "message": "API 전환 중…"
+  },
+  "settings_account_unsynced": {
+    "message": "동기화되지 않은 변경 사항"
+  },
+  "settings_account_switchWarning": {
+    "message": "기존 계정의 작업은 전환 시 일시 중지되고 복귀 후 상태를 확인합니다. 변경 사항은 다른 계정에 전달되지 않습니다."
+  },
+  "settings_account_continueSwitch": {
+    "message": "계속 전환"
+  },
+  "settings_account_cancelPending": {
+    "message": "취소 여부를 확인할 수 없습니다. 로그인 기기를 확인하세요."
+  },
+  "settings_account_migrationDone": {
+    "message": "이전 로그인이 중지되었습니다. 새 사이트 계정으로 로그인하세요."
+  },
+  "settings_account_migration": {
+    "message": "이전 계정 이전"
+  },
+  "settings_account_monitorsV2": {
+    "message": "V2 전용"
+  },
+  "settings_account_switchV2": {
+    "message": "V2로 전환"
+  },
+  "settings_account_newAccount": {
+    "message": "새 사이트 계정으로 로그인하세요."
+  },
+  "settings_account_register": {
+    "message": "회원 가입"
+  },
+  "settings_account_devices": {
+    "message": "로그인 기기"
+  },
+  "settings_account_events": {
+    "message": "승인 기록"
+  },
+  "settings_account_grants": {
+    "message": "앱 권한"
+  },
+  "settings_account_cloud": {
+    "message": "설정 동기화"
+  },
+  "settings_account_fetchNames": {
+    "message": "클라우드 이름 가져오기"
+  },
+  "settings_account_advanced": {
+    "message": "고급 워크플로"
+  },
+  "settings_account_permanentVip": {
+    "message": "무기한"
+  },
+  "settings_account_dailySearch": {
+    "message": "오늘의 검색 제안"
+  },
+  "settings_account_pendingApi": {
+    "message": "이 기능은 아직 V2에서 사용할 수 없습니다"
+  },
+  "settings_account_scan": {
+    "message": "스캔하여 로그인 승인"
+  },
+  "settings_account_copied": {
+    "message": "복사됨"
+  },
+  "settings_account_denied": {
+    "message": "로그인이 거부되었습니다"
+  },
+  "settings_account_claimed": {
+    "message": "로그인 기기에서 승인 결과를 확인하세요"
+  },
+  "settings_account_renewUnknown": {
+    "message": "세션 갱신이 확인되지 않았습니다. 기기를 확인한 후 다시 로그인하세요"
+  },
+  "settings_account_banned": {
+    "message": "계정이 정지되었습니다"
+  },
+  "settings_account_blocked": {
+    "message": "이 계정의 Steam Buff 사용이 차단되었습니다"
+  },
+  "settings_account_disabled": {
+    "message": "Steam Buff 앱이 비활성화되었습니다"
+  },
+  "settings_account_migrated": {
+    "message": "계정 이전 완료"
+  },
+  "settings_account_deniedRight": {
+    "message": "현재 계정에 이 혜택이 없습니다"
+  },
+  "settings_account_unavailable": {
+    "message": "멤버십 서비스를 일시적으로 사용할 수 없습니다"
+  },
+  "settings_account_retired": {
+    "message": "V1이 종료되었습니다. V2로 로그인하세요"
+  },
+  "settings_account_draft": {
+    "message": "이 페이지에서 초안을 복원했습니다. 저장 전 클라우드 기록을 확인하세요."
+  },
+  "settings_account_vipWays": {
+    "message": "새 사이트의 VIP 상태와 성장 포인트에 따라 혜택이 결정됩니다. 변경 후 여기에서 새로 고침하세요."
+  },
+  "settings_account_openSite": {
+    "message": "소재군 열기"
   },
   "settings_account_roadmap": {
     "message": "계정 기능 및 로드맵"
@@ -6315,9 +6432,6 @@
   },
   "settings_account_feature_priceAlerts_name": {
     "message": "가격 알림"
-  },
-  "settings_account_feature_priceAlerts_desc": {
-    "message": "매일 가격을 확인하고 목표 가격에 도달하면 QQ 또는 이메일로 알려 드립니다."
   },
   "settings_account_feature_searchSuggestions_name": {
     "message": "검색 제안"
@@ -6511,9 +6625,6 @@
   },
   "settings_account_available": {
     "message": "사용 가능"
-  },
-  "settings_account_targetPriceAlert": {
-    "message": "목표 가격 알림"
   },
   "settings_account_qqEmail": {
     "message": "QQ / 이메일"
@@ -17672,6 +17783,9 @@
   "workflow_query_client_required": {
     "message": "Steam 클라이언트 필요"
   },
+  "settings_account_migrating": {
+    "message": "계정 이전 중입니다. 새 사이트에서 진행 상황을 확인하세요"
+  },
   "buff_client": {
     "message": "클라이언트"
   },
@@ -17860,11 +17974,20 @@
   "buff_badVersion": {
     "message": "API 버전 설정 오류"
   },
+  "buff_deviceFailed": {
+    "message": "기기 인증 요청 실패 · "
+  },
+  "buff_deviceError": {
+    "message": "인증에 실패했습니다. 사이트에서 인증 상태를 확인하세요"
+  },
   "buff_moved": {
     "message": "계정 이전 완료. V2 API로 전환하세요"
   },
   "buff_legacyError": {
     "message": "이전 사이트 인증 실패 · "
+  },
+  "buff_expiredSession": {
+    "message": "앱 세션이 만료되었거나 비활성화됨"
   },
   "buff_expiredRight": {
     "message": "혜택이 만료되었습니다. 계정을 새로고침하세요"

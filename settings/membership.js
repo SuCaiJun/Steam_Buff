@@ -102,6 +102,15 @@
 
   function normalize(value = {}, auth = {}) {
     const src = value && typeof value === "object" ? value : {};
+    if (src.version === "V2") {
+      // V2 公开快照和独立凭据同时切换。旧站的身份、赞助者等级和额度推断不参与判断
+      const card = src.current;
+      if (!card || !(src.validUntil > Date.now())) return { ...empty(), version: "V2" };
+      const permissions = normalizePermissions(card.permissions);
+      return { version: "V2", active: card.vip, badge: card.profile, identity: card.profile,
+        level: card.profile, expire: card.expires, userId: root.STAuthSession.deviceOwner(card), archive: card.archive,
+        permissions, features: permissions, updatedAt: src.updatedAt };
+    }
     const sponsor = src.sponsor && typeof src.sponsor === "object" ? src.sponsor : src;
     const usage = src.usage && typeof src.usage === "object" ? src.usage : {};
     const expire = String(sponsor.expire ?? src.expire ?? "");
@@ -136,12 +145,16 @@
       return true;
     }
     const value = membership || empty();
+    if (value.version === "V2" && feature === "settingsCloud") return false;
     return feature ? permission(feature, value) : value.active === true;
   }
 
   function lockText(item, membership) {
     if (item?.disabled === true) {
       return item.lock || root.STI18n.text("settings.membership.unavailable", "暂不可用");
+    }
+    if (membership?.version === "V2" && item.memberFeature === "settingsCloud") {
+      return root.STI18n.text("settings.account.pendingApi", "此功能暂未接入 V2接口");
     }
     if (!canUse(item, membership)) {
       const identity = membership?.identity || root.STI18n.text("settings.membership.sponsorIdentity", "赞助者身份");

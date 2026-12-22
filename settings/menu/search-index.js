@@ -107,6 +107,11 @@
   // 自绘表单沿用实际字段定义和 DOM 锚点；选择方式等条件不满足时定位到对应控件
   const custom = {
     general(add) {
+      if (root.STConfig.account.legacyEnabled) {
+        section(add, "settings.account.api", "素材君 API", ".account-api-card")(
+          tr("settings.account.version", "接口版本"), "[data-account-version]", { row: true, aliases: ["API V1 V2"] },
+        );
+      }
       section(add, "settings.uiLocale.title", "界面语言", ".ui-locale-card")(
         tr("settings.uiLocale.label", "显示语言"), "[data-ui-locale]", { row: true, aliases: ["语言 Language"] },
       );

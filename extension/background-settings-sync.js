@@ -51,7 +51,8 @@
   }
 
   function serialMeta(task) {
-    const next = metaWrites.then(task, task);
+    // 云通道核对与元数据落盘之间不能插入接口切换，网络传输仍在锁外
+    const next = root.STAuthClient.exclusive(task);
     metaWrites = next;
     return next;
   }
@@ -68,7 +69,7 @@
       throw cloud.error("login-required", "请先在设置中登录");
     }
     const stored = await cloud.readChannel({ credentials: true });
-    const session = await root.STAuthSession.fingerprint(who.auth);
+    const session = await root.STAuthSession.cloudFingerprint(who.auth);
     const channel = stored.channel?.userId === who.userId && stored.channel.session === session ? stored.channel : null;
     const expectedId = stored.channel?.id ?? null;
     if (Object.hasOwn(input, "expectedSession") && input.expectedSession !== session) {
@@ -513,7 +514,7 @@
   async function restoreArchive(input) {
     const started = await identity();
     if (Object.hasOwn(input, "expectedSession")) {
-      const session = started.sessionKey ? await root.STAuthSession.fingerprint(started.auth) : "";
+      const session = started.sessionKey ? await root.STAuthSession.cloudFingerprint(started.auth) : "";
       if (session !== input.expectedSession) throw cloud.error("owner-changed", "登录状态已变化，请重新打开恢复备份");
     }
     const reader = data.archiveReader(input.archive);

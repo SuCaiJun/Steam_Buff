@@ -448,6 +448,11 @@
     }
 
     listen(shadow, "change", (event) => {
+      const version = event.target.closest("[data-account-version]");
+      if (version) {
+        void root.STSettingsPages.get("account").switchVersion(shadow, shell.pageCtx(shadow), version.value);
+        return;
+      }
       root.STSettingsFields.recordEdit(event.target);
       const frequency = event.target.closest("[data-update-hours]");
       if (frequency) { void saveUpdateCheck(frequency); return; }

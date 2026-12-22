@@ -12,6 +12,40 @@
   "use strict";
 
   const STYLE = `
+    .account-api-card .setting-mode-option:focus-within {
+      box-shadow: var(--st-control-focus-shadow);
+    }
+    .account-api-card [data-account-status]:empty { display: none; }
+    .account-api-card [data-account-status]:not(:empty) { padding: 0 16px 12px; }
+    .account-device-login .settings-dialog-message {
+      display: grid;
+      justify-items: center;
+      gap: 12px;
+      overflow-wrap: anywhere;
+    }
+    .account-device-login img { max-width: 100%; height: auto; }
+    .account-device-login .login-copy-field {
+      width: 100%;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      height: auto;
+    }
+    .account-device-login .login-copy-field:first-of-type {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: .08em;
+    }
+    .v2-account .usage-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+    .v2-account .usage-cell { cursor: default; }
+    .v2-account .account-rights { padding: 12px 16px; }
+    .v2-account summary { cursor: pointer; font-weight: 600; }
+    .v2-account .uc-user-actions { align-items: center; }
+    .uc-root .welcome-actions { flex-wrap: wrap; }
+    @media (max-width: 600px) {
+      .account-api-card .settings-row, .v2-account .hero-content { flex-wrap: wrap; }
+      .account-api-card .setting-mode { width: 100%; min-width: 0; }
+    }
     .uc-btn:focus-visible,
     .uc-link:focus-visible,
     .uc-tile:focus-visible,

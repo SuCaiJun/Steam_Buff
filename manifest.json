@@ -121,6 +121,7 @@
         "shared/settings-bus.js",
         "shared/auth-session.js",
         "shared/auth-client.js",
+        "shared/buff-business.js",
         "shared/user-names-snapshot.js",
         "extension/content.js"
       ],
@@ -160,6 +161,7 @@
         "shared/runtime/message-bus.js",
         "shared/auth-session.js",
         "shared/auth-client.js",
+        "shared/buff-business.js",
         "shared/user-names-snapshot.js",
         "extension/content.js"
       ],

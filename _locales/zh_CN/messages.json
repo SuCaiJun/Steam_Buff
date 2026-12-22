@@ -6296,7 +6296,124 @@
     "message": "正在处理登录请求"
   },
   "settings_account_loginBind": {
-    "message": "登录 / 绑定账号"
+    "message": "登录素材君"
+  },
+  "settings_account_api": {
+    "message": "素材君 API"
+  },
+  "settings_account_version": {
+    "message": "接口版本"
+  },
+  "settings_account_v1": {
+    "message": "V1接口"
+  },
+  "settings_account_v2": {
+    "message": "V2接口"
+  },
+  "settings_account_switching": {
+    "message": "正在切换接口…"
+  },
+  "settings_account_unsynced": {
+    "message": "有尚未同步的更改"
+  },
+  "settings_account_switchWarning": {
+    "message": "切换后暂停原账号任务，切回原接口后再核对。更改不会转交其他账号。"
+  },
+  "settings_account_continueSwitch": {
+    "message": "继续切换"
+  },
+  "settings_account_cancelPending": {
+    "message": "原授权取消未确认，请检查登录设备"
+  },
+  "settings_account_migrationDone": {
+    "message": "旧版登录已停用，请使用新站账号登录。"
+  },
+  "settings_account_migration": {
+    "message": "旧账号迁移"
+  },
+  "settings_account_monitorsV2": {
+    "message": "仅 V2 可用"
+  },
+  "settings_account_switchV2": {
+    "message": "切换至 V2接口"
+  },
+  "settings_account_newAccount": {
+    "message": "使用新站账号授权登录。"
+  },
+  "settings_account_register": {
+    "message": "注册账号"
+  },
+  "settings_account_devices": {
+    "message": "登录设备"
+  },
+  "settings_account_events": {
+    "message": "授权记录"
+  },
+  "settings_account_grants": {
+    "message": "应用授权"
+  },
+  "settings_account_cloud": {
+    "message": "设置云同步"
+  },
+  "settings_account_fetchNames": {
+    "message": "获取云端名称"
+  },
+  "settings_account_advanced": {
+    "message": "高级工作流"
+  },
+  "settings_account_permanentVip": {
+    "message": "长期有效"
+  },
+  "settings_account_dailySearch": {
+    "message": "今日搜索联想"
+  },
+  "settings_account_pendingApi": {
+    "message": "此功能暂未接入 V2接口"
+  },
+  "settings_account_scan": {
+    "message": "扫码授权登录"
+  },
+  "settings_account_copied": {
+    "message": "已复制"
+  },
+  "settings_account_denied": {
+    "message": "已拒绝登录"
+  },
+  "settings_account_claimed": {
+    "message": "请到登录设备核对领取结果"
+  },
+  "settings_account_renewUnknown": {
+    "message": "续期结果待核对，请查看登录设备后重新登录"
+  },
+  "settings_account_banned": {
+    "message": "账号已停用"
+  },
+  "settings_account_blocked": {
+    "message": "当前账号已被禁止使用 Steam Buff"
+  },
+  "settings_account_disabled": {
+    "message": "Steam Buff 应用已停用"
+  },
+  "settings_account_migrated": {
+    "message": "账号已迁移"
+  },
+  "settings_account_deniedRight": {
+    "message": "当前账号暂无此权益"
+  },
+  "settings_account_unavailable": {
+    "message": "会员服务暂不可用"
+  },
+  "settings_account_retired": {
+    "message": "V1接口已停用，请登录 V2接口"
+  },
+  "settings_account_draft": {
+    "message": "已恢复本页草稿，请核对云端记录后再保存。"
+  },
+  "settings_account_vipWays": {
+    "message": "新站按 VIP 状态和成长值分配权益。会员状态变化后，请返回这里刷新。"
+  },
+  "settings_account_openSite": {
+    "message": "前往素材君"
   },
   "settings_account_roadmap": {
     "message": "账号功能与后续规划"
@@ -6315,9 +6432,6 @@
   },
   "settings_account_feature_priceAlerts_name": {
     "message": "打折监控"
-  },
-  "settings_account_feature_priceAlerts_desc": {
-    "message": "每日检查价格，到达目标价后通过 QQ 或邮件提醒"
   },
   "settings_account_feature_searchSuggestions_name": {
     "message": "搜索联想词"
@@ -6511,9 +6625,6 @@
   },
   "settings_account_available": {
     "message": "已支持"
-  },
-  "settings_account_targetPriceAlert": {
-    "message": "目标价提醒"
   },
   "settings_account_qqEmail": {
     "message": "QQ / 邮件"
@@ -17672,6 +17783,9 @@
   "workflow_query_client_required": {
     "message": "需 Steam 客户端"
   },
+  "settings_account_migrating": {
+    "message": "账号正在迁移，请在新站查看进度"
+  },
   "buff_client": {
     "message": "客户端"
   },
@@ -17860,11 +17974,20 @@
   "buff_badVersion": {
     "message": "接口版本设置无效"
   },
+  "buff_deviceFailed": {
+    "message": "应用授权服务请求失败 · "
+  },
+  "buff_deviceError": {
+    "message": "应用授权操作失败，请检查站点授权状态"
+  },
   "buff_moved": {
     "message": "账号已迁移，请切换至 V2接口"
   },
   "buff_legacyError": {
     "message": "旧站授权失败 · "
+  },
+  "buff_expiredSession": {
+    "message": "应用会话已失效或已停用"
   },
   "buff_expiredRight": {
     "message": "权益已到期，请刷新账号"

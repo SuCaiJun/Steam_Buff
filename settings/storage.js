@@ -595,13 +595,31 @@
     const auth = rt[AUTH_KEY] && typeof rt[AUTH_KEY] === "object" ? rt[AUTH_KEY] : null;
     const membership = rt[MEMBERSHIP_KEY] && typeof rt[MEMBERSHIP_KEY] === "object" ? rt[MEMBERSHIP_KEY] : null;
     return {
-      auth,
-      userId: String(membership?.userId || membership?.user?.id || "").trim(),
+      auth: options.withSettingsCloud ? auth : globalThis.STAuthSession.businessAuth(membership, auth),
+      ...(membership?.version === "V2" && { version: "V2",
+        localOwner: membership.current ? membership.current.owner + ":" + (membership.current.archive ?? "unlinked") : membership.localOwner }),
+      userId: membership?.version === "V2" ? normalizeMembership(membership, auth).userId : String(membership?.userId || membership?.user?.id || "").trim(),
+      ...(options.withEditor === true && { permissions: normalizeMembership(membership, auth).permissions }),
       ...(options.withPriceMonitor === true && { priceMonitor: normalizeMembership(membership, auth).permissions.priceMonitor }),
       ...(options.withSettingsCloud === true && {
         settingsCloud: normalizeMembership(membership, auth).permissions.settingsCloud === true,
       }),
     };
+  }
+
+  /** 后台与设置页核对同一账号操作，V2 以本机代次识别会话，不向页面返回凭据 */
+  async function accountIdentity() {
+    const { stateKey, versionKey } = globalThis.STConfig.account;
+    const local = await get([versionKey, stateKey, MEMBERSHIP_KEY, AUTH_KEY], { strict: true });
+    const member = local[MEMBERSHIP_KEY];
+    if (local[versionKey] === "V2") {
+      const view = await (globalThis.STBackgroundAccount
+        ? globalThis.STBackgroundAccount.dispatch({ action: "read" }) : globalThis.STAccountSession.call("read"));
+      if (view.epoch !== local[stateKey].epoch) throw new Error("账号已切换");
+      return { userId: view.card?.owner || "", session: view.logged ? view.epoch : "", version: view.version };
+    }
+    return { userId: String(member?.userId || member?.user?.id || "").trim(),
+      session: await globalThis.STAuthSession.fingerprint(local[AUTH_KEY]), version: "V1" };
   }
 
   async function setAuth(value, diagnostics = {}) {
@@ -664,6 +682,12 @@
   }
 
   async function setMembership(value, diagnostics = {}) {
+    // 页面提交 V1 会员状态与接口切换共用后台写入队列，避免最后一次身份读取后又换号
+    if (globalThis.STAccountSession && diagnostics.sessionKey) {
+      return globalThis.STAccountSession.call("membership", diagnostics.scope, {
+        snapshot: value, sessionKey: diagnostics.sessionKey, ownerId: diagnostics.ownerId, operationId: diagnostics.operationId,
+      });
+    }
     const expectedOwner = String(diagnostics?.ownerId || "").trim();
     const expectedSession = String(diagnostics?.sessionKey || "").trim();
     const rt = await get([AUTH_KEY, MEMBERSHIP_KEY], { strict: true });
@@ -1431,7 +1455,9 @@
     setUpdateCheck,
     getAuth,
     getAuthIdentity,
+    accountIdentity,
     AUTH_KEY,
+    CLOUD_CHANNEL_KEYS,
     setAuth,
     clearAuth,
     MEMBERSHIP_KEY,

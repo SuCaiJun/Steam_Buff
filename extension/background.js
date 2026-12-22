@@ -92,10 +92,19 @@
   importScripts(chrome.runtime.getURL("extension/settings-cloud-vault.js"));
   importScripts(chrome.runtime.getURL("extension/settings-cloud-data.js"));
   importScripts(chrome.runtime.getURL("shared/auth-client.js"));
+  importScripts(chrome.runtime.getURL("shared/buff-business.js"));
+  importScripts(chrome.runtime.getURL("shared/buff-prices.js"));
+  importScripts(chrome.runtime.getURL("shared/account-profile.js"));
+  importScripts(chrome.runtime.getURL("extension/background-buff-requests.js"));
+  importScripts(chrome.runtime.getURL("extension/background-account.js"));
+  const accounts = globalThis.STBackgroundAccount;
+  accounts.bind(fetchDiagnosticText);
   importScripts(chrome.runtime.getURL("shared/user-names-snapshot.js"));
   importScripts(chrome.runtime.getURL("extension/settings-cloud-remotes.js"));
   importScripts(chrome.runtime.getURL("extension/background-settings-sync.js"));
   importScripts(chrome.runtime.getURL("extension/background-user-names-sync.js"));
+  importScripts(chrome.runtime.getURL("extension/background-buff-inbox.js"));
+  globalThis.STBuffInbox.bind(() => openSettingsTab(null, "my-price-monitors"));
   importScripts(chrome.runtime.getURL("shared/styles/theme.js"));
   importScripts(chrome.runtime.getURL("settings/menu/navigation.js"));
   importScripts(chrome.runtime.getURL("settings/directory.js"));
@@ -118,12 +127,6 @@
     CFG.vendors.steampy.host,
     ...CFG.hosts.storeProxy,
   ]));
-  const ONBOARDING_ACCOUNT_METHODS = new Map([
-    [CFG.loginAuth("/auth/device/start"), "POST"],
-    [CFG.loginAuth("/auth/device/token"), "POST"],
-    [CFG.loginAuth("/auth/refresh"), "POST"],
-    [CFG.steamBuff("/user/center"), "GET"],
-  ]);
   const SAFE_HEADERS = Object.freeze(new Set([
     "accept",
     "content-type",
@@ -151,6 +154,7 @@
     "shared/settings-bus.js",
     "shared/auth-session.js",
     "shared/auth-client.js",
+    "shared/buff-business.js",
     "shared/user-names-snapshot.js",
     "shared/user-names-table.js",
     "shared/message-center.js",
@@ -211,7 +215,9 @@
     "shared/settings-bus.js",
     "shared/auth-session.js",
     "shared/auth-client.js",
-    "shared/account-profile.js",
+    "shared/buff-business.js",
+    "shared/buff-prices.js",
+  "shared/account-profile.js",
     "shared/price-comparison-catalog.js",
     "shared/game-links.js",
     "settings/catalog.js",
@@ -284,6 +290,7 @@
     "shared/i18n.js",
     "shared/auth-session.js",
     "shared/auth-client.js",
+    "shared/buff-business.js",
     "shared/game-links.js",
     "settings/catalog.js",
     "settings/membership.js",
@@ -411,6 +418,7 @@
     "shared/settings-bus.js": ["shared/logger-factory.js"],
     "shared/i18n.js": ["shared/logger-factory.js"],
     "shared/auth-client.js": ["shared/auth-session.js", "shared/logger-factory.js"],
+    "shared/buff-business.js": ["shared/auth-client.js", "shared/runtime/message-bus.js", "shared/settings-bus.js"],
     "store/runtime/context.js": ["store/runtime/config.js"],
     "store/runtime/cache.js": ["shared/scheduler.js", "shared/runtime/kernel.js", "store/runtime/context.js"],
     "store/runtime/family-library-cache.js": ["shared/logger-factory.js", "shared/family-library.js"],
@@ -3285,11 +3293,8 @@
 
   function isStoreFetchSender(request, sender) {
     if (isStoreSender(sender) || isSettingsSender(sender) || isWebSettingsUrl(senderUrlObject(sender))) return true;
-    if (!isOnboardingSender(sender)) return isSteamRuntimeSender(sender);
-
-    // 引导页的账号请求只允许已登记的方法和完整地址
-    const method = ONBOARDING_ACCOUNT_METHODS.get(request.url);
-    return method !== undefined && request.method === method && isTopOnboardingSender(sender);
+    // 向导的账号读写统一经 BUFF_ACCOUNT，页面不再直接请求令牌
+    return !isOnboardingSender(sender) && isSteamRuntimeSender(sender);
   }
 
   function isStoreSender(sender) {
@@ -3526,8 +3531,13 @@
     const binding = await globalThis.STBackgroundSteamAccount.identity({ host: true });
     if (request.expectedSteamAccountId !== undefined && request.expectedSteamAccountId !== binding.steamAccountId) throw new Error("Steam 账号已变化，请重新打开消息中心");
     if (!globalThis.STBackgroundSteamAccount.current(binding)) throw new Error("Steam 账号已变化，请重新打开消息中心");
+  const { ownerId, buffEpoch } = await globalThis.STBuffInbox.scope();
+  // 账号切换前打开的旧窗口不能对新账号执行批量写入
+  const changesMessages = ["read", "read-all", "delete", "delete-all", "act"].includes(request.action);
+  if ((request.expectedBuffEpoch !== undefined || (ownerId && changesMessages)) && request.expectedBuffEpoch !== buffEpoch)
+    throw new Error("素材君账号已变化，请重新打开消息中心");
     const previewOnly = request.action === "summary" && request.withUnread === true;
-    let value = await globalThis.STBackgroundMessages.execute(previewOnly ? { action: "list", filter: "unread" } : request, binding.steamAccountId);
+    let value = await globalThis.STBackgroundMessages.execute(previewOnly ? { action: "list", filter: "unread" } : request, binding.steamAccountId, ownerId);
     // 业务动作或终止等待可能跨越异步执行；向原窗口返回前复核账号
     if (["act", "delete", "delete-all"].includes(request.action)) {
       const latest = await globalThis.STBackgroundSteamAccount.identity({ host: true });
@@ -3536,11 +3546,12 @@
     }
     // 状态与未读页来自同一事务；处理后的列表复用本次会话绑定，不再发起第二次登录核验。
     if (request.withUnread === true) {
-      const snapshot = previewOnly ? value : await globalThis.STBackgroundMessages.execute({ action: "list", filter: "unread" }, binding.steamAccountId);
+      const snapshot = previewOnly ? value : await globalThis.STBackgroundMessages.execute({ action: "list", filter: "unread" }, binding.steamAccountId, ownerId);
       value = { ...(previewOnly ? {} : value), state: snapshot.state, unreadRows: snapshot.rows };
     }
+  if ((await globalThis.STBuffInbox.scope()).buffEpoch !== buffEpoch) throw new Error("素材君账号已变化，请重新打开消息中心");
     if (!globalThis.STBackgroundSteamAccount.current(binding)) throw new Error("Steam 账号已变化，请重新打开消息中心");
-    value.state = { ...value.state, steamAccountId: binding.steamAccountId, ...(binding.accountError ? { accountError: binding.accountError } : {}) };
+    value.state = { ...value.state, buffEpoch, steamAccountId: binding.steamAccountId, ...(binding.accountError ? { accountError: binding.accountError } : {}) };
     sendResponse({ success: true, value });
   }
 
@@ -4041,7 +4052,7 @@
 
   // 商店页、设置页和客户端运行时共用这一条写入。读、判断和写都在服务工作线程的队列里完成
   function commitAuthMessage(request, sender, sendResponse) {
-    if (!authCommitSender(sender)) {
+    if (request.kind === "replace" || !authCommitSender(sender)) {
       backgroundLogger("auth-commit").warn(
         "auth-commit-rejected",
         "登录状态写入入口拒绝该页面",
@@ -4369,6 +4380,34 @@
     SETTINGS_CLOUD_SYNC: settingsCloudMessage,
     USER_NAMES_COMMIT: commitUserNames,
     AUTH_COMMIT: commitAuthMessage,
+    async AUTH_REFRESH(request, sender, sendResponse) {
+      if (!authCommitSender(sender)) throw new Error("登录刷新来源无效");
+      sendResponse({ success: true, decision: await accounts.refreshLegacy(request) });
+    },
+    async AUTH_MIGRATED(request, sender, sendResponse) {
+      if (!authCommitSender(sender)) throw new Error("账号回执来源无效");
+      await accounts.migrated(request.sent);
+      sendResponse({ success: true });
+    },
+    async BUFF_BUSINESS(request, sender, sendResponse) {
+      if (sender?.id !== chrome.runtime.id || !isStoreFetchSender(request, sender)) throw new Error("业务操作来源无效");
+      if (["messages/inbox", "messages/ack"].includes(request.action)) throw new Error("价格提醒由后台接收");
+      const settings = isSettingsSender(sender);
+      if (["names/list", "notes/list", "monitors/page"].includes(request.action) && !settings)
+        throw new Error("请在设置中心查看个人数据");
+      const value = await accounts.business(request);
+      sendResponse({ success: true, value });
+      if (request.action === "monitors/save" || request.action === "monitors/delete")
+        void globalThis.STBuffInbox.receive(true);
+    },
+    async BUFF_ACCOUNT(request, sender, sendResponse) {
+      const settings = isSettingsSender(sender);
+      if (!settings && (!isTopOnboardingSender(sender) || ["switch", "logout", "membership"].includes(request.action))) {
+        throw new Error("账号操作来源无效");
+      }
+      sendResponse({ success: true, value: await accounts.dispatch(request) });
+      if (request.version === "V2" && request.action === "overview") void globalThis.STBuffInbox.receive(true);
+    },
     LOG_APPEND(request, sender, sendResponse) {
       globalThis.STBackgroundDebug.initialize().then(() => globalThis.STBackgroundLogger.append(request, sender))
         .then((stats) => sendResponse({ success: true, stats }))
@@ -4403,9 +4442,15 @@
       const fail = (error) => {
         // LOG_* 的存储故障不能递归写入同一日志链；回复由前台责任层处理。
         if (!String(request.type).startsWith("LOG_")) globalThis.STLoggerFactory.reportError(error, {
-          domain: "extension", feature: "message-router", event: "message-route-failed", message: "后台消息操作失败", operationId: request.operationId, requestId: request.requestId, phase: request.type,
+          domain: "extension", feature: "message-router", event: "message-route-failed", message: "后台消息操作失败", operationId: request.operationId, requestId: error?.requestId ?? request.requestId, phase: request.type,
         });
-        sendResponse({ success: false, error: error?.message || "后台操作失败" });
+        const response = { success: false, error: error?.message || "后台操作失败", code: error?.code,
+          status: error?.status, requestId: error?.requestId };
+        if (request.type === "BUFF_BUSINESS" || request.type === "BUFF_ACCOUNT") {
+          if (error?.buffLabel) response.buffLabel = error.buffLabel;
+          if (error?.code === "api_rate_limited") Object.assign(response, { retryAfter: error.retryAfter, limitType: error.limitType });
+        }
+        sendResponse(response);
       };
       try {
         const task = route(request, sender, sendResponse);
@@ -4415,6 +4460,7 @@
     }
     return false;
   });
+  chrome.runtime.onConnect.addListener(accounts.watchEdit);
   chrome.runtime.onConnect.addListener(automationPreviewConnect);
   globalThis.STStore = { net: { async sendRequest(request) {
     const url = new URL(request.url);
@@ -4621,7 +4667,12 @@
   }));
 
   chrome.runtime.onInstalled.addListener((details) => {
-    const lifecycleReady = globalThis.STBackgroundLifecycle.initialize(details)
+    // 初始化需要在生命周期写入安装标记之前读取原存储，避免将全新安装误判为升级
+    const lifecycleReady = accounts.initialize(details.reason)
+      .catch(error => {
+        backgroundLogger("buff-account").error("account-initialize-failed", "初始化本机账号失败", { error });
+      })
+      .then(() => globalThis.STBackgroundLifecycle.initialize(details))
       .then(() => null)
       .catch((error) => error);
     // 日志状态或存储失败不阻断安装后的业务启动
@@ -4646,12 +4697,19 @@
       });
   });
   chrome.runtime.onStartup.addListener(() => {
+    void accounts.resume().catch(error => {
+      backgroundLogger("buff-account").error("account-resume-failed", "恢复账号到期核验失败", { error });
+    });
     injectSoon();
     void cleanChatHistory();
   });
   chrome.alarms?.onAlarm?.addListener(handleAiForecastSessionCleanupAlarm);
   chrome.alarms?.onAlarm?.addListener(alarm => {
+    if (alarm.name === accounts.EXPIRY) accounts.onExpiry().catch(error => {
+      backgroundLogger("buff-account").error("account-expiry-failed", "到期后核验权益失败", { error });
+    });
     if (alarm.name === CHAT_HISTORY_ALARM) void cleanChatHistory();
+  if (alarm.name === globalThis.STBackgroundUserNamesSync.ALARM) void globalThis.STBuffInbox.receive();
   });
   chrome.tabs?.onCreated?.addListener(injectTabSoon);
   chrome.tabs?.onUpdated?.addListener((_tabId, _changeInfo, tab) => injectTabSoon(tab));

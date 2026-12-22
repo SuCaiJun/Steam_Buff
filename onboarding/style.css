@@ -516,6 +516,14 @@ a.step-tutorial:focus-visible {
   gap: 16px;
 }
 
+.auth-qr {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--ob-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .auth-box-header {
   display: flex;
   align-items: center;
@@ -670,6 +678,7 @@ a.step-tutorial:focus-visible {
 
 .auth-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;

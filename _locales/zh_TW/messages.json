@@ -6296,7 +6296,124 @@
     "message": "正在處理登入請求"
   },
   "settings_account_loginBind": {
-    "message": "登入 / 綁定帳號"
+    "message": "登入素材君"
+  },
+  "settings_account_api": {
+    "message": "素材君 API"
+  },
+  "settings_account_version": {
+    "message": "介面版本"
+  },
+  "settings_account_v1": {
+    "message": "V1介面"
+  },
+  "settings_account_v2": {
+    "message": "V2介面"
+  },
+  "settings_account_switching": {
+    "message": "正在切換介面…"
+  },
+  "settings_account_unsynced": {
+    "message": "有尚未同步的變更"
+  },
+  "settings_account_switchWarning": {
+    "message": "切換後會暫停原帳號的工作，切回原介面後再核對。變更不會轉交其他帳號。"
+  },
+  "settings_account_continueSwitch": {
+    "message": "繼續切換"
+  },
+  "settings_account_cancelPending": {
+    "message": "原授權取消未確認，請檢查登入裝置"
+  },
+  "settings_account_migrationDone": {
+    "message": "舊版登入已停用，請使用新站帳號登入。"
+  },
+  "settings_account_migration": {
+    "message": "舊帳號遷移"
+  },
+  "settings_account_monitorsV2": {
+    "message": "僅 V2 可用"
+  },
+  "settings_account_switchV2": {
+    "message": "切換至 V2介面"
+  },
+  "settings_account_newAccount": {
+    "message": "使用新站帳號授權登入。"
+  },
+  "settings_account_register": {
+    "message": "註冊帳號"
+  },
+  "settings_account_devices": {
+    "message": "登入裝置"
+  },
+  "settings_account_events": {
+    "message": "授權紀錄"
+  },
+  "settings_account_grants": {
+    "message": "應用程式授權"
+  },
+  "settings_account_cloud": {
+    "message": "設定雲端同步"
+  },
+  "settings_account_fetchNames": {
+    "message": "取得雲端名稱"
+  },
+  "settings_account_advanced": {
+    "message": "進階工作流程"
+  },
+  "settings_account_permanentVip": {
+    "message": "長期有效"
+  },
+  "settings_account_dailySearch": {
+    "message": "今日搜尋建議"
+  },
+  "settings_account_pendingApi": {
+    "message": "此功能尚未接入 V2介面"
+  },
+  "settings_account_scan": {
+    "message": "掃碼授權登入"
+  },
+  "settings_account_copied": {
+    "message": "已複製"
+  },
+  "settings_account_denied": {
+    "message": "已拒絕登入"
+  },
+  "settings_account_claimed": {
+    "message": "請到登入裝置核對登入結果"
+  },
+  "settings_account_renewUnknown": {
+    "message": "續期結果待核對，請查看登入裝置後重新登入"
+  },
+  "settings_account_banned": {
+    "message": "帳號已停用"
+  },
+  "settings_account_blocked": {
+    "message": "目前帳號已被禁止使用 Steam Buff"
+  },
+  "settings_account_disabled": {
+    "message": "Steam Buff 應用程式已停用"
+  },
+  "settings_account_migrated": {
+    "message": "帳號已移轉"
+  },
+  "settings_account_deniedRight": {
+    "message": "目前帳號暫無此權益"
+  },
+  "settings_account_unavailable": {
+    "message": "會員服務暫時無法使用"
+  },
+  "settings_account_retired": {
+    "message": "V1介面已停用，請登入 V2介面"
+  },
+  "settings_account_draft": {
+    "message": "已還原本頁草稿，請核對雲端紀錄後再儲存。"
+  },
+  "settings_account_vipWays": {
+    "message": "新站依 VIP 狀態和成長值分配權益。會員狀態變更後，請返回此處重新整理。"
+  },
+  "settings_account_openSite": {
+    "message": "前往素材君"
   },
   "settings_account_roadmap": {
     "message": "帳號功能與後續規劃"
@@ -6315,9 +6432,6 @@
   },
   "settings_account_feature_priceAlerts_name": {
     "message": "折扣監控"
-  },
-  "settings_account_feature_priceAlerts_desc": {
-    "message": "每日檢查價格，到達目標價後透過 QQ 或電子郵件提醒"
   },
   "settings_account_feature_searchSuggestions_name": {
     "message": "搜尋聯想詞"
@@ -6511,9 +6625,6 @@
   },
   "settings_account_available": {
     "message": "已支援"
-  },
-  "settings_account_targetPriceAlert": {
-    "message": "目標價提醒"
   },
   "settings_account_qqEmail": {
     "message": "QQ / 電子郵件"
@@ -17672,6 +17783,9 @@
   "workflow_query_client_required": {
     "message": "需要 Steam 用戶端"
   },
+  "settings_account_migrating": {
+    "message": "帳號正在移轉，請在新站查看進度"
+  },
   "buff_client": {
     "message": "用戶端"
   },
@@ -17860,11 +17974,20 @@
   "buff_badVersion": {
     "message": "介面版本設定無效"
   },
+  "buff_deviceFailed": {
+    "message": "應用程式授權服務請求失敗 · "
+  },
+  "buff_deviceError": {
+    "message": "應用程式授權失敗，請檢查網站授權狀態"
+  },
   "buff_moved": {
     "message": "帳號已移轉，請切換至 V2 介面"
   },
   "buff_legacyError": {
     "message": "舊站授權失敗 · "
+  },
+  "buff_expiredSession": {
+    "message": "應用程式工作階段已失效或停用"
   },
   "buff_expiredRight": {
     "message": "權益已到期，請重新整理帳號"

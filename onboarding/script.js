@@ -23,11 +23,8 @@
     }
   }
   document.body.hidden = false;
-  const authSession = globalThis.STAuthSession;
-  if (!authSession) {
-    throw new Error("shared/auth-session.js must load before onboarding/script.js");
-  }
-  const { cleanAuth, nextAuth } = authSession;
+  const account = globalThis.STAccountSession;
+  let scope, loginRequest, stopCountdown;
 
   const CONTRACT = globalThis.STOnboardingContract;
   if (!CONTRACT) {
@@ -49,8 +46,6 @@
   const NAME_MODE_INDEPENDENT = globalThis.STConfig.libraryNameMode.values.INDEPENDENT;
   const CLIENT_RESTART_NOTE = t("onboarding_restartRequiredNote", "部分功能需重启 Steam");
   const THIRD_PARTY_PREFIX = `${SETTINGS_PREFIX}thirdPartyServices.`;
-  const AUTH_KEY = "steam_buff_auth";
-  const MEMBERSHIP_KEY = "steam_buff_membership";
   const SETTINGS_CATALOG_PATH = "settings/catalog.js";
   const FLOW_TIMEOUT_MS = 10_000;
   const ITAD_TEST_TIMEOUT_MS = 12_000;
@@ -305,7 +300,7 @@
     if (state.clientNameMode === NAME_MODE_STEAM) return true;
     return state.clientNameMode === NAME_MODE_INDEPENDENT
       && state.nameModeVerifiedSession !== null
-      && state.nameModeVerifiedSession === authSession.authKey(state.loginAuth)
+      && state.nameModeVerifiedSession === state.loginAuth?.epoch
       && customNamesAllowed();
   }
 
@@ -351,7 +346,7 @@
         ...options,
         translate: t,
         retries: 0,
-        // 授权等待轮询只记录异常和状态变化，不新增逐次成功日志
+        // 第三方连接测试在解析响应后统一记录结果
         deferSuccessLog: true,
         validateResponse(response) {
           return response.success === true && typeof response.status === "number" && Number.isFinite(response.status)
@@ -373,45 +368,9 @@
     }
   }
 
-  async function storeFetch(url, data, token = "", method = "POST", base = "", diagnostics = {}) {
-    const headers = {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    };
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const requestId = createRequestId();
-    const operationId = diagnostics.operationId || state.loginOperationId || createOperationId();
-    const options = {
-      url: `${base}${url}`, method, headers, data: data || {},
-      label: "引导页用户中心接口",
-      allowHttpError: true, timeoutMs: 12_000, operationId, requestId,
-      endpointKey: `onboarding:${url}`, service: "sucaijun-api", traceRequest: diagnostics.traceRequest === true,
-    };
-    const details = { operationId, requestId, request: globalThis.STLoggerSchema.requestFacts(options) };
-    const startedAt = Date.now();
-    const response = await onboardingApiRequest(options);
-    let body;
-    try {
-      body = globalThis.STSettingsApiRequest.parseJson(response.data, t("onboarding_responseParseFailed", "接口返回解析失败，请稍后重试。"));
-    } catch (error) {
-      log.error("onboarding-api-request-failed", "安装引导 API 响应解析失败", {
-        ...details, phase: "parse", response: globalThis.STLoggerSchema.responseFacts(response),
-        durationMs: Date.now() - startedAt, error,
-      });
-      throw error;
-    }
-    const summary = { ...globalThis.STLoggerSchema.responseFacts(response), ...globalThis.STLoggerSchema.resultFacts(body, ["code", "device_code", "user_code", "interval", "expires_in"]), businessCode: body?.code, message: body?.message };
-    if (options.traceRequest) log.info("api-response-parsed", "设备登录接口回复已解析", { ...details, response: summary, durationMs: Date.now() - startedAt });
-    return { status: response.status, ok: response.ok, body, diagnostics: summary, requestId, operationId };
-  }
-
   async function storageGet(key) {
     const data = await storageGetMany([key]);
     return data[key] ?? null;
-  }
-
-  function storageSet(key, value, diagnostics = {}) {
-    return storageSetMany({ [key]: value }, diagnostics);
   }
 
   function storageApi() {
@@ -1018,39 +977,17 @@
     }
   }
 
-  function accountProfile() {
-    const api = window.STAccountProfile;
-    if (!api?.normalizeData || !api?.membershipSnapshot) {
-      throw new Error(t("settings_account_profileModuleUnavailable", "账号资料模块未加载"));
-    }
-    return api;
-  }
-
-  function normalizeAccount(center = {}, auth = {}) {
-    return accountProfile().normalizeData(center, auth);
-  }
-
   function accountMeta(data) {
+    if (data.version === "V2") return account.label("V2") + " · " + data.profile + " · UID " + data.user.id;
     const id = String(data?.user?.id || t("settings_account_userIdUnavailable", "用户 ID 暂无")).trim() || t("settings_account_userIdUnavailable", "用户 ID 暂无");
     const badge = String(data?.sponsor?.badge || t("settings_account_normalUser", "普通用户")).trim() || t("settings_account_normalUser", "普通用户");
-    return `${badge} · ${data?.user?.id ? `ID: ${id}` : id}`;
+    return `${account.label("V1")} · ${badge} · ${data?.user?.id ? `ID: ${id}` : id}`;
   }
 
   async function assertLoginSession(sent) {
-    const session = window.STAuthSession.authKey(sent);
-    const current = cleanAuth(await storageGet(AUTH_KEY));
-    if (!session || session !== window.STAuthSession.authKey(current)) throw new Error(t("onboarding_accountChanged", "登录账号已变化，请重新获取用户信息"));
+    const current = await account.call("read");
+    if (!current.logged || sent.epoch !== current.epoch || sent.version !== current.version) throw expiredSignIn();
     return current;
-  }
-
-  async function storeMembership(data, auth, operationId = "") {
-    const snapshot = accountProfile().membershipSnapshot(data);
-    if (typeof snapshot.permissions.workflowAdvanced === "boolean") snapshot.workflowSession = await window.STAuthSession.fingerprint(auth);
-    await assertLoginSession(auth);
-    const saved = await storageSet(MEMBERSHIP_KEY, snapshot, { operationId });
-    if (!saved) {
-      throw new Error(t("settings_account_membershipSaveFailed", "会员状态保存失败"));
-    }
   }
 
   function stopLoginPoll() {
@@ -1073,33 +1010,11 @@
   }
 
   function loginFullUrl() {
-    const target = String(state.loginDevice?.verify_url || window.STConfig?.urls?.device || "");
-    const code = formatUserCode(state.loginDevice?.user_code);
-    if (!target || !code) return target;
-    try {
-      const next = new URL(target);
-      const host = window.STConfig?.hosts?.site || "";
-      const apex = window.STConfig?.hosts?.siteApex || "";
-      if (apex && next.hostname === apex && host) next.hostname = host;
-      next.searchParams.set("code", code);
-      return next.toString();
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "onboarding", feature: "script", event: "login-full-url-failed", message: "安装引导处理失败", level: "warn", phase: "loginFullUrl" });
-      const sep = target.includes("?") ? "&" : "?";
-      return `${target}${sep}code=${encodeURIComponent(code)}`;
-    }
+    return state.loginDevice.verify_url_complete;
   }
 
   function loginDisplayUrl() {
-    try {
-      const next = new URL(loginFullUrl());
-      next.search = "";
-      next.hash = "";
-      return next.toString().replace(/\/$/, "");
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "onboarding", feature: "script", event: "login-display-url-failed", message: "安装引导处理失败", level: "warn", phase: "loginDisplayUrl" });
-      return window.STConfig?.urls?.device || "";
-    }
+    return state.loginDevice.verify_url;
   }
 
   function copyText(value, success, trigger) {
@@ -1144,7 +1059,7 @@
   function scheduleLoginPoll() {
     stopLoginPoll();
     if (!state.loginDevice) return;
-    const delay = Math.max(1, Number(state.loginDevice.interval) || 3) * 1000;
+    const delay = Math.min(state.loginDevice.interval * 1000, state.loginDevice.expires_at - Date.now());
     loginPollTimer = window.setTimeout(() => {
       loginPollTimer = 0;
       void pollLogin(false);
@@ -1152,67 +1067,28 @@
   }
 
   function expiredSignIn() {
-    return Object.assign(new Error(t("store_priceHistory_monitorLoginExpired", "登录已过期，请重新登录")), {
+    return Object.assign(new Error(t("common_loginExpired", "登录已过期，请重新登录")), {
       code: "ONBOARDING_SIGN_IN_EXPIRED",
     });
   }
 
-  async function refreshStoredAuth(auth, cfg, operationId = "") {
-    const stored = await assertLoginSession(auth);
-    if (!auth?.refresh_token) throw expiredSignIn();
-    const newer = authSession.commitAuth({ kind: "reject", sent: auth, stored });
-    if (newer.action === "keep") return newer.auth;
-    const res = await storeFetch("/auth/refresh", { refresh_token: auth.refresh_token }, "", "POST", cfg.urls.loginAuthBase, { operationId });
-    if (accountProfile().centerExpired(res)) {
-      const latest = await assertLoginSession(auth);
-      const decision = authSession.commitAuth({ kind: "reject", sent: auth, stored: latest });
-      if (decision.action === "keep") return decision.auth;
-      throw expiredSignIn();
-    }
-    if (!accountProfile().okCode(res) || !res.body?.access_token) throw new Error(res.body?.message || t("onboarding_refreshSignInFailed", "登录刷新失败，请重新登录"));
-    const decision = await globalThis.STAuthClient.commitStored(null, {
-      kind: "refresh", sent: auth, incoming: nextAuth(res.body, auth), operationId, requestId: res.requestId,
-    });
-    if (!["write", "keep"].includes(decision.action)) {
-      await assertLoginSession(auth);
-      throw new Error(t("onboarding_tokenSaveFailed", "登录令牌保存失败"));
-    }
-    return assertLoginSession(auth);
-  }
-
-  async function fetchUserCenter(auth, cfg, operationId) {
-    return storeFetch("/user/center", null, auth.access_token, "GET", cfg.urls.steamBuffBase, { operationId });
-  }
-
   async function refreshAccountData(auth, operationId, { verifyNameMode = false } = {}) {
-    const cfg = await sharedConfig();
-    const saved = await storageGetMany([AUTH_KEY, MEMBERSHIP_KEY]);
-    if (authSession.authKey(saved[AUTH_KEY]) !== authSession.authKey(auth)) {
-      throw new Error(t("onboarding_accountChanged", "登录账号已变化，请重新获取用户信息"));
-    }
-    const ownerId = String(saved[MEMBERSHIP_KEY]?.userId || saved[MEMBERSHIP_KEY]?.user?.id || "");
-    let current = auth;
-    let res = await fetchUserCenter(current, cfg, operationId);
-    if (accountProfile().centerExpired(res)) {
-      current = await refreshStoredAuth(current, cfg, operationId);
-      res = await fetchUserCenter(current, cfg, operationId);
-    }
-    if (accountProfile().centerExpired(res)) throw expiredSignIn();
-    const profile = accountProfile().centerData(res, current, ownerId);
-    const namesVerified = typeof res.body?.permissions?.customNames === "boolean"
-      || profile.usage.customNames.quota !== null;
-    if (verifyNameMode && !namesVerified) {
-      throw new Error(t("onboarding_namePermissionCheckFailed", "暂时无法核验捐赠版权益，请重试。"));
-    }
-    await storeMembership(profile, current, operationId);
-    state.loginAuth = current;
+    const attempt = loginAttempt;
+    const current = await account.call("overview", auth, { operationId });
+    await assertLoginSession(current);
+    if (attempt !== loginAttempt) throw expiredSignIn();
+    const profile = current.card;
+    const namesVerified = current.version === "V2" || current.namesVerified;
+    if (verifyNameMode && !namesVerified) throw new Error(t("onboarding_namePermissionCheckFailed", "暂时无法核验捐赠版权益，请重试。"));
+    scope = state.loginAuth = current;
     state.accountData = profile;
-    state.nameModeVerifiedSession = namesVerified && customNamesAllowed() ? authSession.authKey(current) : null;
+    state.nameModeVerifiedSession = namesVerified && customNamesAllowed() ? current.epoch : null;
     return profile;
   }
 
   async function syncAccountData(auth, operationId = "") {
     const profile = await refreshAccountData(auth, operationId);
+    if (auth.version === "V2") return profile;
     try {
       chrome.runtime.sendMessage({
         type: "SETTINGS_CLOUD_SYNC",
@@ -1254,25 +1130,18 @@
     });
     render();
     try {
-      const cfg = await sharedConfig();
-      const res = await storeFetch("/auth/device/start", { device_name: "Steam Buff 引导页" }, "", "POST", cfg.urls.loginAuthBase, { traceRequest: true });
+      const active = await account.call("read");
       if (loginAttempt !== attempt) return;
-      if (!accountProfile().okCode(res) || !res.body?.device_code) {
-        const error = new Error(res.body?.message || t("onboarding_deviceCodeFailed", "获取授权码失败"));
-        log.error("onboarding-api-response-invalid", "设备登录接口返回未通过校验", {
-          operationId: res.operationId, requestId: res.requestId, phase: "validate",
-          request: { method: "POST", endpointKey: "onboarding:/auth/device/start", url: `${cfg.urls.loginAuthBase}/auth/device/start` },
-          response: res.diagnostics, error,
-        });
-        throw error;
+      scope = active;
+      if (scope.logged) {
+        state.loginMode = "idle";
+        state.loginBusy = false;
+        return await ensureLoginState();
       }
-      state.loginDevice = {
-        device_code: res.body.device_code,
-        user_code: res.body.user_code || "",
-        verify_url: res.body.verify_url_complete || res.body.verify_url || cfg.urls.device,
-        interval: res.body.interval,
-        expires_at: Date.now() + Math.max(1, Number(res.body.expires_in) || 600) * 1000,
-      };
+      loginRequest = account.attempt(scope, "Steam Buff " + chrome.runtime.getManifest().version, state.loginOperationId);
+      const device = await loginRequest.start();
+      if (loginAttempt !== attempt) return;
+      state.loginDevice = device;
       state.loginMode = "device";
       state.loginBusy = false;
       state.loginMessage = t("onboarding_waitingForAuthorization", "等待完成授权");
@@ -1317,39 +1186,35 @@
     if (manual) clearLoginCopy();
     state.loginBusy = manual === true;
     state.loginMessage = manual ? t("onboarding_checkingDeviceAuthorization", "正在检查授权状态...") : t("onboarding_waitingForAuthorization", "等待完成授权");
-    render();
+    if (manual) render();
     try {
-      const cfg = await sharedConfig();
-      const res = await storeFetch("/auth/device/token", { device_code: device.device_code }, "", "POST", cfg.urls.loginAuthBase);
-      // 取消、跳过或换一组授权码之后，旧响应不得再写入账号或启动轮询。
+      const auth = await loginRequest.poll();
       if (state.loginDevice !== device) return;
-      if (accountProfile().okCode(res, 202)) {
+      if (!auth) {
         state.loginBusy = false;
         state.loginMessage = t("onboarding_waitingForAuthorization", "等待完成授权");
-        render();
+        if (manual) render();
         scheduleLoginPoll();
         return;
       }
-      if (!accountProfile().deviceAuthorized(res)) {
-        throw new Error(res.body?.message || t("onboarding_signInFailed", "登录失败，请重新获取授权码。"));
-      }
+      await assertLoginSession(auth);
+      if (state.loginDevice !== device) return;
+      loginRequest = null;
       state.loginBusy = true;
       state.loginMode = "syncing";
       render();
-      const decision = await globalThis.STAuthClient.commitStored(null, {
-        kind: "replace", incoming: nextAuth(res.body), operationId: state.loginOperationId, requestId: res.requestId,
-      });
-      if (decision.action !== "write") throw new Error(t("onboarding_tokenSaveFailed", "登录令牌保存失败"));
-      const auth = decision.auth;
-      state.loginAuth = auth;
+      scope = state.loginAuth = auth;
       state.loginDevice = null;
       state.loginMessage = "";
       let accountSyncSucceeded = true;
       try {
         await syncAccountData(auth, state.loginOperationId);
       } catch (error) {
+        if (attempt !== loginAttempt) return;
         accountSyncSucceeded = false;
-        state.accountData = normalizeAccount({}, auth);
+        await assertLoginSession(auth);
+        if (attempt !== loginAttempt) return;
+        state.accountData = null;
         log.warn("onboarding-account-sync-failed", "安装引导登录成功，但账号资料同步失败", {
           operationId: state.loginOperationId || "",
           error,
@@ -1373,11 +1238,12 @@
       render();
     } catch (error) {
       if (attempt !== loginAttempt) return;
-      if (state.loginDevice !== device) throw error;
+      state.loginAuth = null;
+      state.accountData = null;
       state.loginBusy = false;
       state.loginMode = "error";
       state.loginDevice = null;
-      state.loginMessage = error?.message || String(error);
+      state.loginMessage = account.reason(error.code) || error.message;
       log.error("onboarding-device-login-poll-failed", "安装引导设备登录失败，已停止轮询", {
         operationId: state.loginOperationId, manual, error,
       });
@@ -1389,6 +1255,14 @@
 
   function cancelLogin(renderPage = true) {
     loginAttempt++;
+    if (loginRequest) {
+      loginRequest.cancel().catch(error => {
+        log.warn("onboarding-device-cancel-failed", "取消设备授权未确认", { error });
+        if (renderPage) resultNotice(error.message, "login");
+      });
+      loginRequest = null;
+    }
+    stopCountdown?.();
     stopLoginPoll();
     clearLoginCopy();
     state.loginMode = "idle";
@@ -1401,8 +1275,13 @@
 
   async function ensureLoginState() {
     if (state.loginMode !== "idle" || state.loginAuth) return;
-    const auth = cleanAuth(await storageGet(AUTH_KEY));
-    if (!auth) return;
+    if (!chromeApi()?.runtime?.sendMessage) return;
+    // 切换时 cancelLogin 会推进本页代次，旧任务成功和失败都不得覆盖随后登录的账号
+    const attempt = loginAttempt;
+    const auth = await account.call("read");
+    if (attempt !== loginAttempt) return;
+    scope = auth;
+    if (!auth.logged) return;
     state.loginOperationId = createOperationId();
     state.loginAuth = auth;
     state.loginMode = "syncing";
@@ -1414,13 +1293,25 @@
     render();
     try {
       await syncAccountData(auth, state.loginOperationId);
+      if (attempt !== loginAttempt) return;
       state.loginMode = "success";
       state.loginMessage = t("onboarding_signedIn", "已登录");
       log.info("onboarding-account-sync-success", "安装引导账号资料同步成功", {
         operationId: state.loginOperationId,
       });
     } catch (error) {
-      state.accountData = normalizeAccount({}, state.loginAuth || auth);
+      if (attempt !== loginAttempt) return;
+      const active = await account.call("read");
+      if (attempt !== loginAttempt) return;
+      scope = active;
+      state.accountData = null;
+      if (!scope.logged || scope.epoch !== auth.epoch) {
+        state.loginAuth = null;
+        state.loginMode = "idle";
+        state.loginMessage = account.reason(scope.reason) || error.message;
+        render();
+        return;
+      }
       state.loginMode = "success";
       state.loginMessage = error?.message ? t("onboarding_signedInSyncPending", "已登录，用户信息暂未同步。") : t("onboarding_signedIn", "已登录");
       log.warn("onboarding-account-sync-failed", "安装引导账号资料同步失败，保留本地登录状态", {
@@ -2142,6 +2033,11 @@
   function renderDeviceLogin(root) {
     const box = el("div", "auth-box");
     const head = el("div", "auth-box-header");
+    const clock = el("span", "auth-clock");
+    const qr = root.ownerDocument.createElement("div");
+    qr.className = "auth-qr";
+    qr.append(window.STQRCode.image(loginFullUrl(), { size: 144, margin: 16, alt: t("settings_account_scan", "扫码授权登录") }), clock);
+    stopCountdown = account.countdown(state.loginDevice, value => { clock.textContent = value; });
     const status = el("span", "auth-status", deviceStatus());
     status.classList.toggle("is-success", Boolean(state.loginCopy));
     head.append(el("strong", "", t("onboarding_authorizeYourDevice", "完成设备授权")), status);
@@ -2165,12 +2061,18 @@
       cancel,
       button(t("onboarding_authorizationComplete", "我已完成授权"), "login-check", "primary", "login")
     );
-    box.append(head, fields, guide, actions);
+    const open = button(t("settings_account_openAuthorizationPage", "打开授权页"), "login-open");
+    actions.insertBefore(open, actions.lastElementChild);
+    box.append(head, qr, fields, guide, actions);
     root.append(box);
   }
 
   function renderAccountSuccess(root) {
-    const profile = state.accountData || normalizeAccount({}, state.loginAuth || {});
+    const profile = state.accountData;
+    if (!profile) {
+      root.append(el("p", "account-message", t("onboarding_signedInSyncPending", "已登录，用户信息暂未同步。")));
+      return;
+    }
     const panel = el("div", "account-state account-state-success");
     const row = el("div", "account-profile");
     const avatar = el("span", "account-avatar");
@@ -2204,15 +2106,17 @@
           : mode === "error"
             ? t("onboarding_signInUnavailable", "登录暂不可用")
             : t("onboarding_currentlySignedOut", "当前未登录");
-    const detail = state.loginMessage || t("onboarding_signInBenefits", "登录账号后可同步个人信息和账号相关能力。");
+    const detail = state.loginMessage || account.reason(scope?.reason) || t("onboarding_signInBenefits", "登录账号后可同步个人信息和账号相关能力。");
     const panel = el("div", "account-state");
     const line = el("div", "account-state-line");
     const copy = el("div", "state-copy");
-    copy.append(el("strong", "", title));
+    copy.append(el("strong", "", scope ? account.label(scope.version) + " · " + title : title));
     if (mode !== "error" || !state.loginMessage) copy.append(el("span", "", detail));
     line.append(copy);
-    if (mode === "idle" || mode === "error") {
-      line.append(button(mode === "error" ? t("onboarding_getANewCode", "重新获取") : t("onboarding_signIn", "登录账号"), "login-start", "primary", "login"));
+    if (scope?.reason === "ACCOUNT_MIGRATED") {
+      line.append(button(t("settings_account_switchV2", "切换至 V2接口"), "login-settings", "primary"));
+    } else if (mode === "idle" || mode === "error") {
+      line.append(button(mode === "error" ? t("onboarding_getANewCode", "重新获取") : t("settings_account_loginBind", "登录素材君"), "login-start", "primary", "login"));
     }
     panel.append(line);
     if (mode === "error" && state.loginMessage) {
@@ -2224,6 +2128,7 @@
   }
 
   function renderAccount() {
+    stopCountdown?.();
     const root = $("#account-content");
     root.textContent = "";
     if (state.loginMode === "device") {
@@ -2288,8 +2193,8 @@
     let verified = false;
     let failed = false;
     try {
-      const auth = cleanAuth(await storageGet(AUTH_KEY));
-      if (!auth) {
+      const auth = await account.call("read");
+      if (!auth.logged) {
         prompt = "login";
       } else {
         await refreshAccountData(auth, operationId, { verifyNameMode: true });
@@ -2300,7 +2205,7 @@
         log.info("onboarding-name-mode-permission-checked", "安装引导已核验捐赠版权限", { operationId, allowed: verified });
       }
     } catch (error) {
-      if (error?.code === "ONBOARDING_SIGN_IN_EXPIRED") {
+      if (error?.code === "ONBOARDING_SIGN_IN_EXPIRED" || error?.code === "unauthorized") {
         prompt = "login";
       } else {
         log.error("onboarding-name-mode-permission-failed", "安装引导核验捐赠版权限失败", { operationId, error });
@@ -2884,7 +2789,19 @@
       state.clientFeatureEdits.add(featureId);
       setNote(t("onboarding_saveClientOnNext", "客户端增强设置将在进入下一步时保存。"), false);
     }
+    if (action === "login-settings") {
+      state.loginBusy = true;
+      renderAccount();
+      void account.call("use-migrated", scope).catch(error => {
+        log.error("onboarding-migrated-switch-failed", "迁移后切换接口失败", { error });
+        resultNotice(account.reason(error.code) || error.message, "login");
+      }).finally(() => {
+        state.loginBusy = false;
+        renderAccount();
+      });
+    }
     if (action === "login-start") startLogin();
+    if (action === "login-open" && state.loginDevice) window.STConfig.externalNavigation.open(loginFullUrl());
     if (action === "login-check") pollLogin(true);
     if (action === "login-cancel") cancelLogin();
     if (action === "login-copy-code") copyText(formatUserCode(state.loginDevice?.user_code), t("onboarding_authorizationCodeCopied", "授权码已复制。"), control);
@@ -2925,7 +2842,25 @@
     }
   });
 
+  function accountChanged(changes, area) {
+    if (area !== "local") return;
+    const incoming = changes[window.STConfig.account.stateKey]?.newValue;
+    const cleared = changes.steam_buff_auth?.oldValue && !changes.steam_buff_auth.newValue;
+    if (!incoming && !cleared) return;
+    // 本页领取成功由 pollLogin 接管，其他页面的切换只刷新账号区，不替换向导设置
+    if (pollingDevice && !changes[window.STConfig.account.versionKey] && !incoming?.reason) return;
+    if (incoming && incoming.epoch === scope?.epoch) return;
+    cancelLogin(false);
+    state.loginAuth = state.accountData = state.nameModeVerifiedSession = null;
+    void ensureLoginState().then(render).catch(error => {
+      log.error("onboarding-account-change-failed", "读取变更后的登录状态失败", { error });
+      resultNotice(error.message, "login");
+    });
+  }
+  if (chromeApi()?.storage) chrome.storage.onChanged.addListener(accountChanged);
+
   window.addEventListener("pagehide", event => {
+    if (!event.persisted && chromeApi()?.storage) chrome.storage.onChanged.removeListener(accountChanged);
     closeStepPrompts();
     aiEditor?.cancelCatalog();
     aiTest?.abort();

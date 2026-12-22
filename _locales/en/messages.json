@@ -6296,7 +6296,124 @@
     "message": "Processing sign-in request"
   },
   "settings_account_loginBind": {
-    "message": "Sign in / Link account"
+    "message": "Sign in to Sucaijun"
+  },
+  "settings_account_api": {
+    "message": "Sucaijun API"
+  },
+  "settings_account_version": {
+    "message": "API version"
+  },
+  "settings_account_v1": {
+    "message": "V1 API"
+  },
+  "settings_account_v2": {
+    "message": "V2 API"
+  },
+  "settings_account_switching": {
+    "message": "Switching API…"
+  },
+  "settings_account_unsynced": {
+    "message": "Unsynced changes"
+  },
+  "settings_account_switchWarning": {
+    "message": "Tasks will pause until you switch back and check their status. Changes stay with the original account."
+  },
+  "settings_account_continueSwitch": {
+    "message": "Switch API"
+  },
+  "settings_account_cancelPending": {
+    "message": "Cancellation was not confirmed. Check your signed-in devices."
+  },
+  "settings_account_migrationDone": {
+    "message": "Legacy sign-in is disabled. Sign in with your new site account."
+  },
+  "settings_account_migration": {
+    "message": "Migrate old account"
+  },
+  "settings_account_monitorsV2": {
+    "message": "V2 only"
+  },
+  "settings_account_switchV2": {
+    "message": "Switch to V2"
+  },
+  "settings_account_newAccount": {
+    "message": "Authorize with your new site account."
+  },
+  "settings_account_register": {
+    "message": "Create account"
+  },
+  "settings_account_devices": {
+    "message": "Signed-in devices"
+  },
+  "settings_account_events": {
+    "message": "Authorization history"
+  },
+  "settings_account_grants": {
+    "message": "App access"
+  },
+  "settings_account_cloud": {
+    "message": "Settings sync"
+  },
+  "settings_account_fetchNames": {
+    "message": "Fetch cloud names"
+  },
+  "settings_account_advanced": {
+    "message": "Advanced workflows"
+  },
+  "settings_account_permanentVip": {
+    "message": "No expiry"
+  },
+  "settings_account_dailySearch": {
+    "message": "Search suggestions today"
+  },
+  "settings_account_pendingApi": {
+    "message": "This feature is not available on V2 yet."
+  },
+  "settings_account_scan": {
+    "message": "Scan to authorize sign-in"
+  },
+  "settings_account_copied": {
+    "message": "Copied"
+  },
+  "settings_account_denied": {
+    "message": "Sign-in denied"
+  },
+  "settings_account_claimed": {
+    "message": "Check your signed-in devices to confirm the result."
+  },
+  "settings_account_renewUnknown": {
+    "message": "Session renewal is unconfirmed. Check your devices and sign in again."
+  },
+  "settings_account_banned": {
+    "message": "Account disabled"
+  },
+  "settings_account_blocked": {
+    "message": "This account is blocked from Steam Buff."
+  },
+  "settings_account_disabled": {
+    "message": "Steam Buff has been disabled."
+  },
+  "settings_account_migrated": {
+    "message": "Account transferred"
+  },
+  "settings_account_deniedRight": {
+    "message": "This benefit is unavailable for your account."
+  },
+  "settings_account_unavailable": {
+    "message": "Membership service temporarily unavailable"
+  },
+  "settings_account_retired": {
+    "message": "V1 has been retired. Sign in on V2."
+  },
+  "settings_account_draft": {
+    "message": "Draft restored on this page. Check the cloud record before saving."
+  },
+  "settings_account_vipWays": {
+    "message": "Benefits depend on VIP status and growth points on the new site. Refresh here after changes."
+  },
+  "settings_account_openSite": {
+    "message": "Open Sucaijun"
   },
   "settings_account_roadmap": {
     "message": "Account features and roadmap"
@@ -6315,9 +6432,6 @@
   },
   "settings_account_feature_priceAlerts_name": {
     "message": "Price alerts"
-  },
-  "settings_account_feature_priceAlerts_desc": {
-    "message": "Check prices daily and notify you by QQ or email at your target price."
   },
   "settings_account_feature_searchSuggestions_name": {
     "message": "Search suggestions"
@@ -6511,9 +6625,6 @@
   },
   "settings_account_available": {
     "message": "Available"
-  },
-  "settings_account_targetPriceAlert": {
-    "message": "Target price alert"
   },
   "settings_account_qqEmail": {
     "message": "QQ / Email"
@@ -17672,6 +17783,9 @@
   "workflow_query_client_required": {
     "message": "Steam client required"
   },
+  "settings_account_migrating": {
+    "message": "Account migration in progress. Check the new site for details."
+  },
   "buff_client": {
     "message": "Steam client"
   },
@@ -17860,11 +17974,20 @@
   "buff_badVersion": {
     "message": "Invalid API version setting"
   },
+  "buff_deviceFailed": {
+    "message": "Device authorization request failed · "
+  },
+  "buff_deviceError": {
+    "message": "Authorization failed. Check access on the site."
+  },
   "buff_moved": {
     "message": "Account migrated. Switch to the V2 API."
   },
   "buff_legacyError": {
     "message": "Legacy site sign-in failed · "
+  },
+  "buff_expiredSession": {
+    "message": "App session expired or disabled"
   },
   "buff_expiredRight": {
     "message": "Benefits expired. Refresh your account."

@@ -240,6 +240,16 @@
     }
 
     async function load(ctx) {
+      const scope = await root.STAccountSession.call("read");
+      rt.scope = scope;
+      if (scope.version === "V2") {
+        rt.auth = null;
+        rt.center = scope.card;
+        center.clearCenterCache();
+        rt.loadError = "";
+        rt.centerError = "";
+        return;
+      }
       const raw = await ctx.storage?.getAuth?.() || null;
       rt.auth = cleanAuth(raw);
       rt.center = rt.auth ? center?.cachedCenter?.(rt.auth) || null : null;
@@ -263,6 +273,15 @@
       log.info("account-logout-start", "开始退出登录", { operationId, hasToken: !!rt.auth?.access_token });
       helpers.refresh?.(ctx);
       try {
+        if (rt.scope?.version === "V2") {
+          const result = await root.STAccountSession.call("logout", rt.scope, { operationId });
+          await load(ctx);
+          rt.msg = "";
+          void root.STSettingsDialogs.notice(shadow, { message: result.remoteLogoutSucceeded
+            ? t("settings.account.loggedOut", "已退出登录")
+            : t("settings.account.localLogoutOnly", "已退出本机登录，但远端退出失败。") });
+          return result;
+        }
         const bound = await captureIdentity(ctx);
         if (helpers.expectedAccount &&
             (helpers.expectedAccount.userId !== bound.ownerId ||

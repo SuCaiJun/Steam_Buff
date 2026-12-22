@@ -299,6 +299,11 @@
     }
     if (status === "setup" && changes[storage.SETUP_KEY]?.newValue) void start();
     if (status) return;
+    const account = root.STConfig.account;
+    if (changes[account.stateKey] || changes[account.versionKey]
+        || changes[storage.AUTH_KEY] || (active === "account" && changes[root.STSettingsMembership.KEY])) {
+      root.STSettingsPages.get("account").changed(shadow, shell.pageCtx(shadow), changes, active);
+    }
     if (featureKeys.some(key => Object.hasOwn(changes, key))) {
       void refreshConfig("features", () => storage.getAll({ strict: true }), next => {
         events.syncSavedFeatures(next);
@@ -339,7 +344,7 @@
     membership = next;
     if (status) return;
     for (const item of api.catalog.featureItems()) {
-      if (!item.member && !item.options?.some(option => option.member)) continue;
+      if (!item.member && !item.memberFeature && !item.options?.some(option => option.member || option.memberFeature)) continue;
       deps.updateFeature(shadow, item.id);
       deps.dependentIds(item.id).forEach(id => deps.updateFeature(shadow, id));
     }
@@ -355,6 +360,7 @@
     probe.dispose();
     events.dispose();
     shell.callPanelClose();
+    root.STSettingsPages.get("account").dispose();
     root.STSettingsPages.get("about").dispose();
     root.STSettingsDialogs.cancel();
     root.STSettingsCloudUi.dispose(shadow);

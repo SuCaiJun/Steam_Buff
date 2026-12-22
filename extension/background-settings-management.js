@@ -25,8 +25,7 @@
   }
 
   async function accountIdentity() {
-    const { userId, auth } = await authIdentity();
-    return { userId, session: await root.STAuthSession.fingerprint(auth) };
+    return storage().accountIdentity();
   }
 
   async function accountState() {
@@ -128,7 +127,7 @@
     const [{ channel, meta }, { auth, userId }] = await Promise.all([
       cloud().readChannel({ includePasswordLength: true }), authIdentity(),
     ]);
-    const session = auth && await root.STAuthSession.fingerprint(auth);
+    const session = auth && await root.STAuthSession.cloudFingerprint(auth);
     const current = channel?.userId === userId && channel?.session === session ? channel : null;
     return { current, session, meta: current ? meta : cloud().emptyMeta() };
   };

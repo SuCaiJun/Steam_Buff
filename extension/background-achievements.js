@@ -18,7 +18,8 @@
   const CLOUD_PENDING = "cloud_pending";
   const openings = new Map();
   let boundOwner;
-  const account = identity => root.STAuthSession.authKey(identity.auth) && /^[1-9]\d{0,19}$/.test(identity.userId) ? identity.userId : "";
+  const account = identity => identity.version === "V2" ? identity.localOwner
+    : root.STAuthSession.authKey(identity.auth) && /^[1-9]\d{0,19}$/.test(identity.userId) ? identity.userId : "";
 
   const databaseOwner = meta => cloudRequest(meta.get("owner"));
   function groupItems(rows) {
@@ -57,8 +58,11 @@
   }
 
   async function localDatabase(ownList = false) {
-    const [db, identity] = await Promise.all([database(), root.STSettings.storage.getAuthIdentity({ strict: true })]);
+    const identity = await root.STSettings.storage.getAuthIdentity({ strict: true });
     const owner = account(identity);
+    // V2 的本地译文不进入已被旧账号认领、可上传 V1 云端的默认库
+    if (identity.version === "V2") return { db: await database(DATABASE + "-" + owner), owner };
+    const db = await database();
     if (!owner && !ownList) return { db, owner };
     boundOwner ??= cloudTransaction([CLOUD_META], "readonly", tx => databaseOwner(tx.objectStore(CLOUD_META)))
       .catch(error => { boundOwner = undefined; throw error; });

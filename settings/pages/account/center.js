@@ -105,7 +105,32 @@
       ctx.refresh("account");
     }
 
+    async function syncOverview(shadow, ctx, opts) {
+      const bound = rt.scope;
+      if (!bound.logged || rt.centerBusy) return;
+      rt.centerBusy = true;
+      rt.centerError = "";
+      refresh(ctx);
+      try {
+        const next = await root.STAccountSession.call("overview", bound, { operationId: opts.operationId });
+        if (rt.scope.epoch !== bound.epoch) return;
+        rt.scope = next;
+        rt.center = next.card;
+      } catch (error) {
+        if (rt.scope.epoch !== bound.epoch) return;
+        rt.center = null;
+        rt.centerError = root.STAccountSession.reason(error.code) || error.message;
+        log.warn("account-overview-failed", "账号概览核验失败", { error });
+      } finally {
+        if (rt.scope.epoch === bound.epoch) {
+          rt.centerBusy = false;
+          refresh(ctx);
+        }
+      }
+    }
+
     async function syncCenter(shadow, ctx, opts = {}) {
+      if (rt.scope?.version === "V2") return syncOverview(shadow, ctx, opts);
       if (rt.centerBusy) {
         return rt.center;
       }
@@ -117,6 +142,7 @@
         return null;
       }
 
+      const epoch = rt.scope?.epoch;
       const cached = opts.force ? null : cachedCenter(rt.auth);
       if (cached) {
         rt.center = cached;
@@ -153,6 +179,7 @@
           res = await api.request("/user/center", null, current.access_token, ctx, "GET", api.urls.steamBuffBase, { operationId });
           await assertIdentity(ctx, bound, current);
         }
+        await root.STAuthClient.checkMigration(res, res.body, current);
         if (profile().centerExpired(res)) {
           await auth.clearAuthState(ctx, {
             operationId,
@@ -172,7 +199,7 @@
           {
             operationId,
             ownerId: bound.userId,
-            sessionKey: bound.session,
+            sessionKey: bound.session, scope: rt.scope,
           }
         );
         if (!membership) {
@@ -210,6 +237,7 @@
         refreshed = opts.force === true;
         return rt.center;
       } catch (error) {
+        if (rt.scope?.epoch !== epoch) return null;
         rt.centerError = error.message;
         if (opts.force) void root.STSettingsDialogs.notice(shadow, { message: error?.message || String(error) });
         if (error?.code === "owner-changed") {
@@ -227,9 +255,11 @@
         });
         return null;
       } finally {
-        rt.centerBusy = false;
-        refresh(ctx);
-        if (refreshed) {
+        if (rt.scope?.epoch === epoch) {
+          rt.centerBusy = false;
+          refresh(ctx);
+        }
+        if (refreshed && rt.scope?.epoch === epoch) {
           const status = shadow.querySelector("[data-account-refresh-status]");
           root.STSettingsToast.setStatus(status, t("settings.account.refreshed", "用户中心已刷新。"), "success", signal);
           if (restoreFocus && !shadow.activeElement && root.STSettingsToast.isCurrent(status, signal)) {
@@ -240,6 +270,7 @@
     }
 
     function normalize() {
+      if (rt.scope?.version === "V2" && rt.center) return rt.center;
       return profile().normalizeData(rt.center || {}, rt.auth || {});
     }
 

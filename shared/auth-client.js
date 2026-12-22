@@ -18,7 +18,7 @@
   }
   const { cleanAuth, expired, nextAuth, refreshRejected, commitAuth } = authSession;
   const AUTH_COMMIT_TIMEOUT_MS = 8 * 1000;
-  // 当前上下文内的刷新任务由 refreshStored 按端点、账号、会话和序号合并
+  // refreshStored 逐一核对调用方账号，同端点、会话和序号只发起一次刷新
   // 写存储统一排队：服务工作线程在同一条链里读、判断、写；其他上下文把 AUTH_COMMIT 交给它
   const refreshInflight = new Map();
   let commitChain = Promise.resolve();
@@ -183,7 +183,12 @@
     if (shouldCommitRemote()) {
       return commitRemote(input);
     }
-    const run = commitChain.then(() => applyCommit(storage, input));
+    return exclusive(() => applyCommit(storage, input));
+  }
+
+  /** 登录、切换与旧接口的令牌写回共享服务工作线程中的提交顺序 */
+  function exclusive(task) {
+    const run = commitChain.then(task);
     commitChain = run.then(() => undefined, () => undefined);
     return run;
   }
@@ -195,7 +200,6 @@
   }
 
   async function refreshOwnerMatches(storage, input) {
-    if (!input.ownerId) return true;
     const view = await readCommitView(storage, input);
     return view.storedUserId === input.ownerId
       && authSession.authKey(view.stored) === authSession.authKey(input.sent);
@@ -225,6 +229,11 @@
     return { ...decision, auth: view.stored };
   }
 
+  // V1 仅在 HTTP 200 时使用数值业务码，错误页面的正文不能覆盖实际 HTTP 状态而误清当前登录
+  function responseCode(response, body) {
+    return response.status === 200 && typeof body?.code === "number" ? body.code : response.status;
+  }
+
   // 刷新决策只有这一处：requestRefresh 返回既有 {status, body} 契约，凭据仍由 commitStored 提交
   // 同一端点、账号、会话和 access_seq 共用进行中的任务；不同身份不能共享刷新结果
   // 返回提交决策及真实响应状态，不把换号后的凭据交给原请求；失败保留原始异常
@@ -234,12 +243,30 @@
       throw new TypeError("刷新登录状态需要已捕获的 refresh token、已配置的端点和请求适配器");
     }
     const bound = { ...input, sent, ownerId: String(input.ownerId || "").trim() };
-    const key = JSON.stringify([input.refreshUrl, bound.ownerId, sent.refresh_token, sent.access_seq]);
+    if (shouldCommitRemote() && input.refreshUrl === root.STConfig?.loginAuth?.("/auth/refresh")) {
+      const reply = await root.STMessageBus.request({
+        type: "AUTH_REFRESH", sent, ownerId: bound.ownerId,
+        operationId: input.operationId, requestId: input.requestId, timeoutMs: input.timeoutMs,
+      }, { timeoutMs: (input.timeoutMs || DEFAULT_TIMEOUT_MS) + AUTH_COMMIT_TIMEOUT_MS, expectSuccess: false });
+      if (!reply.success) {
+        const message = reply.code === "ACCOUNT_MIGRATING" ? text("settings.account.migrating", "账号正在迁移，请在新站查看进度")
+          : reply.code === "ACCOUNT_MIGRATED" ? text("settings.account.migrationDone", "旧版登录已停用，请使用新站账号登录。")
+          : reply.error;
+        throw Object.assign(commitFailure(message, reply.code), { status: reply.status });
+      }
+      return confirmRefreshResult(storage, bound, reply.decision);
+    }
+    // 每个调用方先核对各自的账号约束。未显式传账号和已绑定账号的同一会话仍只刷新一次
+    const live = await readCommitView(storage, bound);
+    if (live.storedUserId !== bound.ownerId || authSession.authKey(live.stored) !== authSession.authKey(sent)) {
+      throw ownerChangedError();
+    }
+    const key = JSON.stringify([input.refreshUrl, authSession.authKey(sent), sent.access_seq]);
     if (refreshInflight.has(key)) {
       const decision = await refreshInflight.get(key);
       return { ...await confirmRefreshResult(storage, bound, decision), joined: true };
     }
-    const job = refreshStoredOnce(storage, bound, requestRefresh);
+    const job = refreshStoredOnce(storage, bound, requestRefresh, live.stored);
     refreshInflight.set(key, job);
     try {
       const decision = await job;
@@ -249,12 +276,12 @@
     }
   }
 
-  async function refreshStoredOnce(storage, input, requestRefresh) {
+  async function refreshStoredOnce(storage, input, requestRefresh, stored) {
     if (input.logFailures !== false && typeof root.STLoggerFactory?.createLogger !== "function") {
       throw new Error("共享认证刷新缺少日志依赖");
     }
     const refreshLog = input.logFailures === false ? null : root.STLoggerFactory.createLogger("shared", "auth-client");
-    if (!(await refreshOwnerMatches(storage, input))) throw ownerChangedError();
+    if (stored.access_seq > input.sent.access_seq) return { action: "keep", auth: stored };
     const startedAt = Date.now();
     let response;
     let phase = "request";
@@ -278,7 +305,8 @@
     try {
       response = await requestRefresh(input.sent, input);
       phase = "business";
-      const code = Number(response?.body?.code) || Number(response?.status) || 0;
+      await checkMigration(response, response.body, input.sent);
+      const code = responseCode(response, response.body);
       const rejected = refreshRejected(code);
       if (!rejected && (code < 200 || code >= 300 || !response?.body?.access_token)) {
         const error = new Error(input.failureMessage
@@ -306,7 +334,7 @@
       }
       return { ...decision, status: code, message: String(response?.body?.message || "") };
     } catch (error) {
-      if (error?.code === "owner-changed") throw error;
+      if (error?.code === "owner-changed" || error?.code === "ACCOUNT_MIGRATED") throw error;
       if (!(await refreshOwnerMatches(storage, input))) throw ownerChangedError();
       if (input.logFailures !== false) refreshLog.error("auth-client-refresh-failed", "鉴权令牌刷新失败", details(error));
       throw error;
@@ -482,6 +510,19 @@
     });
   }
 
+  /** 只有原账号的明确迁移回执可以使 V1 退出，不能清除后来登录的会话 */
+  async function checkMigration(response, body, auth) {
+    // 冻结和监控暂停都不使凭证失效。先区分冻结，避免云设置将其解释为版本冲突
+    if (response.status === 409 && body?.error_code === "ACCOUNT_MIGRATING")
+      throw Object.assign(commitFailure(text("settings.account.migrating", "账号正在迁移，请在新站查看进度"), body.error_code), { status: 409 });
+    if (response.status !== 403 || body?.error_code !== "ACCOUNT_MIGRATED") return;
+    if (auth) {
+      if (inServiceWorker()) await root.STBackgroundAccount.migrated(auth);
+      else await root.STMessageBus.request({ type: "AUTH_MIGRATED", sent: auth }, { expectSuccess: true });
+    }
+    throw Object.assign(commitFailure(text("settings.account.migrationDone", "旧版登录已停用，请使用新站账号登录。"), "ACCOUNT_MIGRATED"), { status: 403 });
+  }
+
   function createClient(options = {}) {
     const storage = options.storage || null;
     const refreshUrl = String(options.refreshUrl || "");
@@ -516,7 +557,7 @@
     }
 
     function sessionKey(auth) {
-      return String(auth?.refresh_token || auth?.access_token || "");
+      return authSession.authKey(auth);
     }
 
     // ownerId 存在时，userId 和令牌必须来自同一次存储读取
@@ -698,6 +739,16 @@
       const ownerId = String(options.ownerId || "").trim();
       const timeoutMs = Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS;
       const diagnostics = { operationId, requestId, ownerId, timeoutMs, sessionKey: options.sessionKey };
+      // 只接管素材君个人业务，V1 云备份和其他来源继续使用各自的认证契约
+      if (root.STBuff && url.startsWith(root.STConfig.urls.steamBuffBase + "/") && (!ownerId || ownerId.startsWith("V2:"))) {
+        const bound = await root.STBuff.scope();
+        if (bound.version === "V2") {
+          if (!bound.ownerId) throw authFailure(loginMessage());
+          if ((ownerId && ownerId !== bound.ownerId) || (options.sessionKey && options.sessionKey !== bound.epoch)) throw ownerChangedError();
+          return root.STBuff.adapt(url, options, bound);
+        }
+        if (ownerId) throw ownerChangedError();
+      }
       let auth = await readyAuth(diagnostics);
       if (!auth?.access_token) {
         if (options.throwOnMissingAuth) {
@@ -707,8 +758,12 @@
       }
       if (options.sessionKey && sessionKey(auth) !== options.sessionKey) throw ownerChangedError();
 
+      const checkSession = async () => {
+        if (!sameSession(await getAuth(), auth)) throw ownerChangedError();
+      };
       const send = async (token) => {
         if (options.beforeSend) await options.beforeSend();
+        await checkSession();
         const headers = {
           Accept: "application/json",
           Authorization: `Bearer ${token}`,
@@ -732,8 +787,10 @@
       let response = await send(auth.access_token);
       const privateRequest = options.privateRequest === true;
       const parse = value => readBody(value, privateRequest ? !value.ok : options.lenientJson);
-      const resultCode = (reply, body) => privateRequest ? reply.status : Number(body?.code) || reply.status || 0;
+      const resultCode = (reply, body) => privateRequest ? reply.status : responseCode(reply, body);
+      await checkSession();
       let data = parse(response);
+      await checkMigration(response, data, auth);
       let code = resultCode(response, data);
       if (code === 401 && auth.refresh_token) {
         const sentSession = sessionKey(auth);
@@ -748,12 +805,15 @@
           throw ownerChangedError();
         }
         response = await send(auth.access_token);
+        await checkSession();
         data = parse(response);
+        await checkMigration(response, data, auth);
         code = resultCode(response, data);
       }
       if (options.touchAuth !== false && code >= 200 && code < 300 && auth?.access_token) {
         await touchUsed(auth, diagnostics);
       }
+      await checkSession();
       return { auth, response, body: data, code };
     }
 
@@ -783,12 +843,15 @@
   }
 
   root.STAuthClient = Object.freeze({
+    DEFAULT_TIMEOUT_MS,
     parseJson,
     cleanAuth,
     expired,
     nextAuth,
     validateResponse,
     fetchBg,
+    exclusive,
+    checkMigration,
     commitStored,
     refreshStored,
     createClient,

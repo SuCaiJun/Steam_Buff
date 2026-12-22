@@ -17,7 +17,7 @@
     const rt = options.state;
     const api = options.api;
     const center = options.center;
-    const deviceLogin = options.deviceLogin;
+    const session = root.STAccountSession;
     const t = root.STI18n.text;
 
     function clamp(value, min, max) {
@@ -86,7 +86,7 @@
   }
 
   function heroAvatar(data, ctx) {
-    const cls = `avatar${data.sponsor.active ? " sponsor" : ""}`;
+    const cls = `avatar${(data.version === "V2" ? data.vip : data.sponsor.active) ? " sponsor" : ""}`;
     if (data.user.avatar) {
       return `<div class="${cls}"><img alt="" src="${ctx.esc(data.user.avatar)}"></div>`;
     }
@@ -252,21 +252,19 @@
   }
 
   function userCard(data, ctx) {
-    if (rt.device) {
-      return deviceCard(ctx);
-    }
+    if (rt.scope?.version === "V2" && rt.scope.logged) return currentCard(rt.center, ctx);
     if (!data.logged) {
       return `
         <div class="welcome-view">
           <div class="welcome-hero">
             <div class="welcome-text">
-              <div class="welcome-eyebrow">${t("settings.account.welcome.eyebrow", "Steam Buff 用户中心")}</div>
+              <div class="welcome-eyebrow">${t("settings.account.welcome.eyebrow", "Steam Buff 用户中心")} · ${ctx.esc(session.label(rt.scope.version))}</div>
               <div class="welcome-title">
                 ${t("settings.account.welcome.back", "欢迎回来，")}<br>
                 ${t("settings.account.welcome.unlock", "开启你的")} <span class="accent">${t("settings.account.welcome.experience", "专属体验")}</span>
               </div>
               <div class="welcome-desc">
-                ${rt.busy ? ctx.esc(rt.msg || t("settings.account.processingLogin", "正在处理登录请求")) : t("settings.account.welcome.description", "登录后查看你的账号信息、功能用量与赞助者权益。所有数据安全保存，随时同步。")}
+                ${rt.busy ? ctx.esc(rt.msg || t("settings.account.processingLogin", "正在处理登录请求")) : rt.scope.version === "V2" ? t("settings.account.newAccount", "使用新站账号授权登录。") : t("settings.account.welcome.description", "登录后查看你的账号信息、功能用量与赞助者权益。所有数据安全保存，随时同步。")}
               </div>
               <div class="welcome-actions">
                 <button class="btn-login" type="button" data-auth-action="login" ${rt.busy ? "disabled" : ""}>
@@ -275,8 +273,9 @@
                     <polyline points="10 17 15 12 10 7"/>
                     <line x1="15" y1="12" x2="3" y2="12"/>
                   </svg>
-                  <span>${rt.busy ? t("common.processing", "处理中") : t("settings.account.loginBind", "登录 / 绑定账号")}</span>
+                  <span>${rt.busy ? t("common.processing", "处理中") : t("settings.account.loginBind", "登录素材君")}</span>
                 </button>
+                ${rt.scope.version === "V2" ? action("register", t("settings.account.register", "注册账号"), ctx) : ""}
               </div>
               ${rt.busy ? '<span class="uc-skeleton"></span>' : ""}
             </div>
@@ -294,7 +293,6 @@
           <div class="feature-grid">
             ${featureCard(t("settings.account.feature.customNames.name", "自定义名称"), t("settings.account.feature.customNames.desc", "为游戏起个专属称呼，列表里一眼识别"), "tag")}
             ${featureCard(t("settings.account.feature.gameNotes.name", "游戏备注"), t("settings.account.feature.gameNotes.desc", "记录你的购买理由、心得，永不忘记"), "note")}
-            ${featureCard(t("settings.account.feature.priceAlerts.name", "打折监控"), t("settings.account.feature.priceAlerts.desc", "每日检查价格，到达目标价后通过 QQ 或邮件提醒"), "message", true)}
             ${featureCard(t("settings.account.feature.searchSuggestions.name", "搜索联想词"), t("settings.account.feature.searchSuggestions.desc", "智能补全游戏名，快速找到目标"), "search", true)}
           </div>
         </div>
@@ -320,7 +318,7 @@
                   ${userLevelBadge(data, ctx)}
                 </div>
               <button class="profile-id-copy profile-meta-line" type="button" data-user-copy="${ctx.esc(userId(data))}" title="${ctx.esc(t("settings.account.copyUserId", "复制用户 ID"))}" aria-label="${ctx.esc(t("settings.account.copyUserId", "复制用户 ID"))}">ID：${ctx.esc(userId(data))}</button>
-              <div class="profile-joined">${ctx.esc(joinedText(data))}</div>
+              <div class="profile-joined">${ctx.esc(session.label("V1"))} · ${ctx.esc(joinedText(data))}</div>
               <div class="auth-msg" data-auth-note role="status" ${rt.copyMsg ? "" : "hidden"}>${ctx.esc(rt.copyMsg || "")}</div>
             </div>
             <div class="hero-actions">
@@ -351,33 +349,61 @@
     `;
   }
 
-  function deviceCard(ctx) {
-    const authUrl = deviceLogin.fullUrl();
-    const display = deviceLogin.displayUrl();
-    return `
-      <section class="uc-card uc-user-card device">
-        <div class="uc-device-box">
-          <div class="uc-device-title">${t("settings.account.loginBind", "登录 / 绑定账号")}</div>
-          <div class="auth-status">
-            <span>${t("settings.account.status", "状态")}</span>
-            <strong>${ctx.esc(rt.msg || t("settings.account.waitingAuthorization", "等待浏览器授权"))}</strong>
-          </div>
-          <label class="auth-block auth-field">
-            <span>${t("settings.account.authorizationCode", "授权码")}</span>
-            <input class="auth-code" type="text" readonly value="${ctx.esc(deviceLogin.userCode())}" data-copy-auth="user_code" title="${t("settings.account.copyAuthorizationCode", "点击复制授权码")}" aria-label="${t("settings.account.authorizationCode", "授权码")}">
-          </label>
-          <label class="auth-block auth-field">
-            <span>${t("settings.account.authorizationPage", "授权页")}</span>
-            <input class="auth-copy" type="text" readonly value="${ctx.esc(display)}" data-copy-auth="verify_url" data-full-url="${ctx.esc(authUrl)}" title="${t("settings.account.copyAuthorizationPage", "点击复制完整授权页")}" aria-label="${t("settings.account.authorizationPage", "授权页")}">
-          </label>
-          <div class="auth-msg" data-auth-note role="status" ${rt.copyMsg ? "" : "hidden"}>${ctx.esc(rt.copyMsg || "")}</div>
-          <div class="uc-user-actions">
-            <button class="uc-btn primary" type="button" data-auth-action="open">${t("settings.account.openAuthorizationPage", "打开授权页")}</button>
-            <button class="uc-btn" type="button" data-auth-action="cancel">${t("common.cancel", "取消")}</button>
-          </div>
+  function action(id, label, ctx) {
+    return `<button class="uc-btn" type="button" data-auth-action="${id}">${ctx.esc(label)}</button>`;
+  }
+
+  function currentCard(data, ctx) {
+    const esc = ctx.esc;
+    const controls = `<div class="uc-user-actions">
+      <button class="uc-btn" type="button" data-center-action="refresh-center" ${rt.centerBusy ? "disabled" : ""}>
+        ${t("settings.account.refresh", "刷新数据")}</button>
+      ${action("logout", t("settings.account.logout", "退出登录"), ctx)}
+    </div>`;
+    const devices = action("devices", t("settings.account.devices", "登录设备"), ctx);
+    if (!data) return `<section class="uc-card uc-user-actions">${devices}${controls}</section>`;
+    const names = {
+      customNames: t("settings.account.feature.customNames.name", "自定义名称"),
+      gameNotes: t("settings.account.feature.gameNotes.name", "游戏备注"),
+      priceMonitor: t("settings.account.feature.priceAlerts.name", "打折监控"),
+      searchSuggestions: t("settings.account.feature.searchSuggestions.name", "搜索联想词"),
+      settingsCloud: t("settings.account.cloud", "设置云同步"),
+      cloudNameFetch: t("settings.account.fetchNames", "获取云端名称"),
+      workflowAdvanced: t("settings.account.advanced", "高级工作流"),
+    };
+    const usage = data.usage;
+    const quota = (name, used, limit) => `<div class="usage-cell">
+      <div class="cell-header">${esc(name)}</div><div class="main-value">${quotaMain(used, limit)}</div>
+      ${quotaProgress(used, limit)}</div>`;
+    const vip = data.vip ? "VIP · " + (data.expires === null ? t("settings.account.permanentVip", "长期有效")
+      : ctx.timeText(data.expires * 1000)) : t("settings.account.normalUser", "普通用户");
+    return `<div class="logged-view v2-account">
+      <div class="hero"><div class="hero-content">
+        <div class="avatar-wrap">${heroAvatar(data, ctx)}</div>
+        <div class="user-info">
+          <div class="name-row"><span class="nickname">${esc(data.user.name)}</span></div>
+          <button class="profile-id-copy profile-meta-line" type="button" data-user-copy="${esc(data.user.id)}">${esc(session.label("V2"))} · UID ${esc(data.user.id)}</button>
+          <div class="profile-joined">${esc(data.profile)} · ${esc(vip)}</div>
+        </div>${controls}
+      </div></div>
+      <section class="usage-card">
+        <div class="usage-header"><div class="usage-title">${t("settings.account.usageTitle", "功能用量")}</div>
+          ${action("current-ways", t("settings.account.benefits.ways", "了解获取方式"), ctx)}</div>
+        <div class="usage-grid">
+          ${quota(names.customNames, usage.customNames.count, usage.customNames.quota)}
+          ${quota(names.gameNotes, usage.gameNotes.used, usage.gameNotes.quota)}
+          ${quota(t("settings.account.dailySearch", "今日搜索联想"), usage.searchSuggestions.dailyUsed, usage.searchSuggestions.dailyQuota)}
         </div>
+        <details class="account-rights"><summary>${t("settings.account.viewEntitlements", "查看权益")}</summary>
+          ${Object.entries(names).map(([key, name]) => `<div class="settings-row"><span>${esc(name)}</span>
+            <span>${data.permissions[key] ? t("settings.account.available", "已支持") : t("settings.account.notEnabled", "未开通")}</span></div>`).join("")}
+        </details>
       </section>
-    `;
+      <div class="uc-user-actions">
+        ${devices}${action("authEvents", t("settings.account.events", "授权记录"), ctx)}
+        ${action("grants", t("settings.account.grants", "应用授权"), ctx)}
+      </div>
+    </div>`;
   }
 
   function percent(used, quota) {
@@ -399,7 +425,7 @@
         <div class="uc-preview">${inner}</div>
         <div class="uc-lock">
           <strong>${t("settings.account.loginToView", "登录后查看")}</strong>
-          <button class="uc-btn primary" type="button" data-auth-action="login">${t("settings.account.loginBind", "登录 / 绑定账号")}</button>
+          <button class="uc-btn primary" type="button" data-auth-action="login">${t("settings.account.loginBind", "登录素材君")}</button>
         </div>
       </section>
     `;
@@ -487,14 +513,6 @@
           ${quotaProgress(usage.gameNotes.used, usage.gameNotes.quota)}
           <div class="cell-footer"><span>${ctx.esc(usageFooter(usage.gameNotes.used, usage.gameNotes.quota))}</span><span class="arrow">→</span></div>
         </a>
-        <a class="usage-cell" ${usageCategoryLink("my-price-monitors")}>
-          <div class="cell-header">${icon("tag")}<span>${t("settings.account.feature.priceAlerts.name", "打折监控")}</span></div>
-          <div class="main-value-area">
-            <div class="status-wrap"><span class="status-pill enabled">${t("settings.account.available", "已支持")}</span></div>
-            <div class="stat-bar dashed"><div class="stat-bar-fill"></div></div>
-          </div>
-          <div class="cell-footer"><span>${t("settings.account.targetPriceAlert", "目标价提醒")}</span><span class="arrow">${t("settings.account.qqEmail", "QQ / 邮件")} →</span></div>
-        </a>
         <button class="usage-cell${usage.searchSuggestions.enabled ? "" : " locked"}${searchWarn ? " warn" : ""}" type="button" data-center-action="${usage.searchSuggestions.enabled ? "soon" : "donate"}">
           <div class="cell-header">${icon("search")}<span>${t("settings.account.feature.searchSuggestions.name", "搜索联想词")}</span></div>
           ${usage.searchSuggestions.enabled ? `
@@ -529,11 +547,16 @@
   }
 
   function html(ctx) {
+    if (!rt.scope) return `<div class="uc-alert" role="status">${ctx.esc(rt.loadError || t("settings.account.syncing", "正在同步用户信息"))}</div>`;
     const data = center.normalize();
+    const reason = session.reason(rt.scope.reason);
     return `
       <div class="uc-root">
+        ${reason ? `<div class="uc-alert" role="status">${ctx.esc(reason)}
+          ${rt.scope.reason === "ACCOUNT_MIGRATED" ? action("switch-v2", t("settings.account.switchV2", "切换至 V2接口"), ctx) : ""}</div>` : ""}
         ${alertHtml(ctx)}
         ${userCard(data, ctx)}
+        <div class="uc-service-attribution">${action("migration", t("settings.account.migration", "旧账号迁移"), ctx)}</div>
         ${serviceAttribution(ctx)}
       </div>
     `;

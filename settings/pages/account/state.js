@@ -15,6 +15,7 @@
 
   function create() {
     return {
+      scope: null,
       auth: null,
       center: null,
       centerCache: null,
@@ -27,7 +28,7 @@
       busy: false,
       centerBusy: false,
       entitlementsOpen: false,
-      pollTimer: 0,
+      switching: false,
     };
   }
 

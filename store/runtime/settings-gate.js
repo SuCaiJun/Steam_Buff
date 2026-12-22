@@ -97,7 +97,7 @@
 
 
   /** 设置层只定位受影响 ID，启停方法和实例状态统一归注册器所有。 */
-  function planChange(keys) {
+  function planChange(keys, previousMember) {
     const ids = new Set();
     const restart = new Set();
     const current = api.reg.pageIds();
@@ -106,7 +106,14 @@
     for (const key of keys) {
       if (key === membershipStorageKey()) {
         shouldLoad = true;
-        for (const id of current) ids.add(id);
+        // 只有这三个商店功能持有素材君个人数据。身份变化时卸载原视图，额度刷新不清空编辑器
+        const switched = previousMember && (previousMember.version !== membership.version
+          || previousMember.userId !== membership.userId);
+        for (const id of ["store-title-custom-name", "game-notes", "search-suggestions"]) {
+          if (!current.has(id)) continue;
+          ids.add(id);
+          if (switched) restart.add(id);
+        }
         continue;
       }
       if (key.startsWith(FAMILY_LIBRARY_PREFIX)) {
@@ -162,12 +169,13 @@
       }
       if (!planChange(keys).load) return;
       const previous = settings;
+      const previousMember = membership;
       await load();
       const actualKeys = new Set(keys);
       for (const id of new Set([...Object.keys(previous), ...Object.keys(settings)])) {
         if (previous[id] !== settings[id]) actualKeys.add(SETTINGS_PREFIX + id + SETTINGS_SUFFIX);
       }
-      const plan = planChange(actualKeys);
+      const plan = planChange(actualKeys, previousMember);
       const current = api.reg.pageIds();
       for (const id of api.reg.state.dirty) {
         if (current.has(id)) plan.ids.add(id);
