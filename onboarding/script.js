@@ -33,6 +33,7 @@
   if (!globalThis.STConfig?.urls || !globalThis.STConfig.libraryNameMode) {
     throw new Error("安装引导缺少配置依赖，请先加载 shared/config.js");
   }
+  for (const link of document.querySelectorAll(".step-sponsor")) link.href = globalThis.STConfig.urls.donate;
   document.getElementById("itad-apps-link").href = globalThis.STConfig.vendors.isthereanydeal.apps;
   const localOnly = new URLSearchParams(window.location.search).get("local") === "1";
   const LOCAL_STEPS = CONTRACT.localizedSteps(t);

@@ -3508,26 +3508,114 @@
   "about_support_anonymous": {
     "message": "Anonymous supporter"
   },
-  "about_support_thankYou": {
-    "message": "Thank you for supporting Sucaijun"
-  },
   "store_titleCustomName_readRetry": {
     "message": "Name unavailable · Retry"
+  },
+  "about_support_renderFailed": {
+    "message": "Could not display the list"
   },
   "about_support_failed": {
     "message": "Couldn’t load supporters"
   },
-  "about_support_stale": {
-    "message": "Couldn’t refresh. Showing the previous list."
-  },
-  "about_support_beFirst": {
-    "message": "Become the first supporter ❤"
-  },
   "about_support_action": {
     "message": "Support"
   },
+  "about_support_recent": {
+    "message": "Recent donations"
+  },
   "about_support_listTitle": {
-    "message": "Thank you to the following supporters, listed in no particular order."
+    "message": "Donations"
+  },
+  "about_support_profile": {
+    "message": "View $name$’s profile",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_noDate": {
+    "message": "Date unavailable"
+  },
+  "about_support_total": {
+    "message": "Public donations"
+  },
+  "about_support_month": {
+    "message": "This month"
+  },
+  "about_support_empty": {
+    "message": "No public donations yet"
+  },
+  "about_support_expired": {
+    "message": "Refresh to see the latest donations"
+  },
+  "about_support_period": {
+    "message": "Donation date"
+  },
+  "about_support_any": {
+    "message": "All dates"
+  },
+  "about_support_thisMonth": {
+    "message": "This month"
+  },
+  "about_support_quarter": {
+    "message": "Last 3 months"
+  },
+  "about_support_year": {
+    "message": "This year"
+  },
+  "about_support_custom": {
+    "message": "Custom dates"
+  },
+  "about_support_sort": {
+    "message": "Sort"
+  },
+  "about_support_new": {
+    "message": "Newest first"
+  },
+  "about_support_old": {
+    "message": "Oldest first"
+  },
+  "about_support_reset": {
+    "message": "Reset"
+  },
+  "about_support_start": {
+    "message": "Start date"
+  },
+  "about_support_end": {
+    "message": "End date"
+  },
+  "about_support_apply": {
+    "message": "Apply"
+  },
+  "about_support_prev": {
+    "message": "Previous"
+  },
+  "about_support_next": {
+    "message": "Next"
+  },
+  "about_support_web": {
+    "message": "View on website"
+  },
+  "about_support_range": {
+    "message": "End date must be on or after the start date"
+  },
+  "about_support_filtered": {
+    "message": "Results · $count$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_none": {
+    "message": "No matching donations"
+  },
+  "about_support_mine": {
+    "message": "My donations"
+  },
+  "about_support_all": {
+    "message": "View all"
   },
   "about_openSource_title": {
     "message": "Open-source libraries"

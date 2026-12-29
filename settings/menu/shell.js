@@ -310,6 +310,7 @@
         panels.thirdPartyServices().bind(shadow);
       }
       if (active === "general") void refreshUpdateCheck(shadow);
+      if (active === "about") pageById(active).renderDonors(shadow);
       if (active === "review-filter") panels.review().renderDynamicLists(shadow);
       if (active === "sync-backup") cloudReady = root.STSettingsCloudUi.refresh(shadow);
     }

@@ -134,6 +134,12 @@
     return reply.data;
   }
 
+  /** 文档截图和捐赠头像仅加载新站上传目录或本站图床，包括从聊天历史恢复的图片 */
+  function isSiteMedia(url) {
+    return url.protocol === "https:" && !url.username && !url.password && (url.origin === ORIGINS.siteMedia
+      || (url.origin === ORIGINS.site && url.pathname.startsWith("/uploads/")));
+  }
+
   function nexusSearch(keyword) {
     return `${join(ORIGINS.api, "/nexus/")}?keyword=${encodeURIComponent(String(keyword || ""))}`;
   }
@@ -504,7 +510,7 @@
     updateChangelog: join(ORIGINS.site, "/changelog/steam-buff"),
     device: join(ORIGINS.legacy, "/login-auth/device"),
     account: join(ORIGINS.legacy, "/user/data"),
-    donate: join(ORIGINS.site, "/supporter/golink/"),
+    donate: join(ORIGINS.site, "/supporters"),
     feedback: join(ORIGINS.site, "/forum/468.html"),
     onboardingTutorial: join(ORIGINS.site, "/guide/steam-buff-guide"),
     vip: join(ORIGINS.legacy, "/user/vip/"),
@@ -807,6 +813,7 @@
     hosts,
     urls,
     isApiEnvelope,
+    isSiteMedia,
     contentData,
     vendors,
     pages,

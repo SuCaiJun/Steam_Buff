@@ -3508,26 +3508,114 @@
   "about_support_anonymous": {
     "message": "익명의 후원자"
   },
-  "about_support_thankYou": {
-    "message": "소재군을 후원해 주셔서 감사합니다"
-  },
   "store_titleCustomName_readRetry": {
     "message": "이름을 불러오지 못함 · 다시 시도"
+  },
+  "about_support_renderFailed": {
+    "message": "목록을 표시할 수 없습니다"
   },
   "about_support_failed": {
     "message": "후원자 목록을 불러오지 못했습니다"
   },
-  "about_support_stale": {
-    "message": "새로 고치지 못해 이전 목록을 표시합니다"
-  },
-  "about_support_beFirst": {
-    "message": "첫 번째 후원자가 되어 보세요 ❤"
-  },
   "about_support_action": {
     "message": "후원"
   },
+  "about_support_recent": {
+    "message": "최근 후원"
+  },
   "about_support_listTitle": {
-    "message": "다음 후원자 여러분께 감사드립니다. 표시는 특정 순서와 관계없습니다."
+    "message": "후원 목록"
+  },
+  "about_support_profile": {
+    "message": "$name$ 프로필 보기",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_noDate": {
+    "message": "날짜 미상"
+  },
+  "about_support_total": {
+    "message": "전체 공개"
+  },
+  "about_support_month": {
+    "message": "이번 달 공개"
+  },
+  "about_support_empty": {
+    "message": "공개된 후원 내역이 없습니다"
+  },
+  "about_support_expired": {
+    "message": "새로고침하여 최신 목록을 확인하세요"
+  },
+  "about_support_period": {
+    "message": "후원 날짜"
+  },
+  "about_support_any": {
+    "message": "전체 기간"
+  },
+  "about_support_thisMonth": {
+    "message": "이번 달"
+  },
+  "about_support_quarter": {
+    "message": "최근 3개월"
+  },
+  "about_support_year": {
+    "message": "올해"
+  },
+  "about_support_custom": {
+    "message": "기간 지정"
+  },
+  "about_support_sort": {
+    "message": "정렬"
+  },
+  "about_support_new": {
+    "message": "최신순"
+  },
+  "about_support_old": {
+    "message": "오래된순"
+  },
+  "about_support_reset": {
+    "message": "초기화"
+  },
+  "about_support_start": {
+    "message": "시작일"
+  },
+  "about_support_end": {
+    "message": "종료일"
+  },
+  "about_support_apply": {
+    "message": "조회"
+  },
+  "about_support_prev": {
+    "message": "이전"
+  },
+  "about_support_next": {
+    "message": "다음"
+  },
+  "about_support_web": {
+    "message": "웹에서 보기"
+  },
+  "about_support_range": {
+    "message": "종료일은 시작일보다 빠를 수 없습니다"
+  },
+  "about_support_filtered": {
+    "message": "총 $count$건",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_none": {
+    "message": "조건에 맞는 후원이 없습니다"
+  },
+  "about_support_mine": {
+    "message": "내 후원"
+  },
+  "about_support_all": {
+    "message": "전체 보기"
   },
   "about_openSource_title": {
     "message": "오픈 소스 라이브러리"

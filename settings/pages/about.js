@@ -21,12 +21,8 @@
   const UPDATE_PAGE = CFG.urls.updatePage;
   const DONATE_URL = CFG.urls.donate;
   const FEEDBACK_URL = CFG.urls.feedback;
-  const DONATIONS_API = CFG.supporter("/donations?limit=100");
+  const DONATION_PAGE_SIZE = 20;
   const DONATION_CACHE_MS = 5 * 60 * 1000;
-  const ABOUT_DONOR_MARQUEE_SPEED_PX_PER_SECOND = 25;
-  const ABOUT_DONOR_MARQUEE_DURATION_VAR = "--about-donors-marquee-duration";
-  const ABOUT_DONOR_MARQUEE_ENTRY_OFFSET_VAR = "--about-donors-marquee-entry-offset";
-  const ABOUT_DONOR_MARQUEE_ENTRY_DURATION_VAR = "--about-donors-marquee-entry-duration";
   const vendorCatalog = globalThis.STVendorCatalog;
   if (!Array.isArray(vendorCatalog?.openSourceLibs)) {
     throw new Error("[Steam Buff] 关于页面依赖 STVendorCatalog 未加载");
@@ -53,6 +49,24 @@
       width: "min(520px, calc(100% - 24px))",
       maxHeight: "calc(100% - 40px)",
     }),
+    sharedCss.dialog({
+      variant: "data",
+      layerSelectors: ".donation-layer",
+      openLayerSelectors: ".donation-layer.show",
+      surfaceSelectors: ".donation-window",
+      openSurfaceSelectors: ".donation-layer.show .donation-window",
+      headerSelectors: ".donation-head",
+      titleSelectors: ".donation-title",
+      closeSelectors: ".donation-close",
+      bodySelectors: ".donation-scroll",
+      footerSelectors: ".donation-footer",
+      layerPosition: "absolute",
+      layerZIndex: "var(--st-z-index-overlay)",
+      width: "min(744px, 100%)",
+      maxHeight: "100%",
+    }),
+    sharedCss.field(".donation-filters :is(input,select)", { density: "compact" }),
+    sharedCss.button(".donation-btn", { density: "compact", variant: "secondary" }),
     sharedCss.button(".about-log-action", {
       variant: "secondary",
       minWidth: "76px",
@@ -653,91 +667,93 @@
       }
     }
 
-    .about-donors-count {
-      border-radius: 999px;
-      padding: 2px 8px;
-      color: var(--st-color-text-subtle);
-      background: var(--st-color-white-alpha-05);
-      font-size: 11px;
-    }
-
-    .about-marquee {
-      height: 36px;
-      overflow: hidden;
-      position: relative;
-      -webkit-mask-image: linear-gradient(90deg, transparent 0, var(--st-color-black) 32px, var(--st-color-black) calc(100% - 32px), transparent 100%);
-      mask-image: linear-gradient(90deg, transparent 0, var(--st-color-black) 32px, var(--st-color-black) calc(100% - 32px), transparent 100%);
-    }
-
-    .about-marquee-track {
-      display: inline-flex;
+    .about-donors { container-type: inline-size; }
+    .about-donors-head, .donation-actions, .donation-stats, .donation-filters, .donation-footer,
+    .donation-pager, .donation-period, .donation-state {
+      display: flex;
       align-items: center;
-      gap: 10px;
-      min-width: max-content;
-      visibility: hidden;
-      animation:
-        about-marquee-entry var(--about-donors-marquee-entry-duration) linear both,
-        about-marquee var(--about-donors-marquee-duration) linear var(--about-donors-marquee-entry-duration) infinite;
-      white-space: nowrap;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-
-    .about-marquee:hover .about-marquee-track {
-      animation-play-state: paused;
-    }
-
-    @keyframes about-marquee-entry {
-      from { visibility: visible; transform: translateX(var(--about-donors-marquee-entry-offset)); }
-      to { visibility: visible; transform: translateX(0); }
-    }
-
-    @keyframes about-marquee {
-      from { transform: translateX(0); }
-      to { transform: translateX(-50%); }
-    }
-
-    .about-donor-chip {
-      height: 26px;
-      border: 1px solid var(--st-color-steam-blue-alpha-15);
-      border-radius: 999px;
-      padding: 0 12px 0 8px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--st-color-text-secondary-alt);
-      background: var(--st-color-steam-blue-alpha-08);
+    .about-donors-head, .donation-window .donation-footer { justify-content: space-between; }
+    .about-donors-title { color: var(--st-color-text-primary); font-size: 15px; }
+    .donation-actions { gap: 16px; }
+    .donation-stats, .donation-footer, .donation-meta, .donation-state {
       font-size: 12px;
-    }
-
-    .about-donor-chip img {
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      object-fit: cover;
-      background: var(--st-color-white-alpha-08);
-      flex: 0 0 auto;
-    }
-
-    .about-donor-chip b {
-      color: var(--st-color-text-primary);
-      font-weight: 650;
-    }
-
-    .about-donor-chip .amount {
-      color: var(--st-color-warning-soft);
-    }
-
-    .about-donor-chip .msg {
       color: var(--st-color-text-subtle);
-      font-style: italic;
+      font-variant-numeric: tabular-nums;
     }
-
-    .about-donors-empty {
-      height: 36px;
+    .donation-stats { gap: 16px; }
+    .donation-stats b { color: var(--st-color-text-primary); margin-inline-start: 6px; }
+    .donation-preview, .donation-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      min-width: 0;
+    }
+    .donation-preview { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 24px; margin-top: 8px; }
+    .donation-entry {
+      min-width: 0;
       display: flex;
       align-items: center;
       gap: 12px;
-      color: var(--st-color-text-subtle);
-      font-size: 12px;
+      padding: 10px 0;
+      border-top: 1px solid var(--st-dialog-divider);
+      font-size: 13px;
+    }
+    .donation-user {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      text-decoration: none;
+      color: var(--st-color-text-primary);
+    }
+    .donation-user strong { display:block; font-weight: 600; }
+    .donation-user span, .donation-user strong, .donation-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    a.donation-user:hover strong, a.donation-user:focus-visible strong { color: var(--st-color-steam-blue); text-decoration: underline; }
+    .donation-user:focus-visible, .donation-close:focus-visible { outline: 2px solid var(--st-color-steam-blue); outline-offset: 2px; }
+    .donation-avatar {
+      height: 32px; width: 32px; flex: none; display: grid; place-items: center;
+      background: var(--st-color-steam-blue-alpha-15); color: var(--st-color-steam-blue); border-radius: 50%;
+      font-size: 14px; font-weight: 600;
+    }
+    .donation-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .donation-avatar.anonymous { background: var(--st-color-gold-alpha-08); color: var(--st-color-gold); }
+    .donation-meta { margin-top: 3px; display: block; line-height: 1.4; }
+    .donation-entry .amount { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--st-color-gold); overflow-wrap: anywhere; max-width: 52%; }
+    .donation-state { min-height: 80px; justify-content: center; overflow-wrap: anywhere; }
+    .donation-window {
+      display: flex; flex-direction: column; min-height: 0; min-width: 0;
+      height: min(720px, 100%); container-type: inline-size;
+    }
+    .donation-window .donation-head, .donation-window .donation-footer { flex: none; }
+    .donation-window .donation-footer { padding: 12px 16px; gap: 12px; flex-wrap: wrap; }
+    .donation-window .donation-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px; }
+    .donation-filters { padding: 12px 16px; border-bottom: 1px solid var(--st-dialog-divider); max-height: 38%; overflow: auto; }
+    .donation-filters :is(select,input) { width: auto; max-width: 100%; min-width: 0; }
+    .donation-filters select { flex: 1 1 auto; }
+    .donation-filters input { flex: 1 1 124px; }
+    .donation-filters [hidden] { display: none; }
+    .donation-period { width: 100%; }
+    .donation-window .donation-stats { gap: 12px; margin-left: auto; }
+    .donation-list .donation-entry:first-child { border-top: none; }
+    .donation-list .donation-entry { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(80px, .55fr) 104px minmax(110px, .55fr); }
+    .donation-list .donation-meta { margin: 0; }
+    .donation-list .amount { max-width: none; text-align: right; }
+    .donation-list .donation-user .donation-meta { display: none; }
+    .donation-window .donation-pager span { white-space: nowrap; }
+    @container (max-width: 520px) {
+      .donation-preview { grid-template-columns: minmax(0, 1fr); }
+      .donation-list .donation-entry { display: flex; }
+      .donation-list .donation-user .donation-meta { display: block; }
+      .donation-list .donation-entry > .donation-meta { display: none; }
+      .donation-list .amount { max-width: 52%; }
+      .donation-window .donation-footer { gap: 8px; padding: 8px 12px; }
+      .donation-window .donation-pager { flex: 1; justify-content: flex-end; }
+      .donation-window .donation-stats { margin-left: 0; }
     }
 
     .about-footer {
@@ -786,21 +802,6 @@
         padding: 18px;
       }
 
-      .about-marquee {
-        height: auto;
-        max-height: 158px;
-        overflow: auto;
-        -webkit-mask-image: none;
-        mask-image: none;
-      }
-
-      .about-marquee-track {
-        display: grid;
-        grid-template-columns: 1fr;
-        animation: none;
-        visibility: visible;
-        white-space: normal;
-      }
     }
 
     .about-log-content {
@@ -900,9 +901,10 @@
   let busy = false;
   let logStats = null;
   let donors = null;
-  let donorsExpireAt = 0;
-  let donorsLoading = false;
+  let donorExpiry;
+  let donorsLoading = null;
   let donorsFailure = "";
+  let closeDonations = null;
   const log = globalThis.STLoggerFactory.createLogger("settings", "about");
   let debugReady = false;
   let debugReadFailed = false;
@@ -1370,115 +1372,392 @@
     }
   }
 
-  function cleanDonationText(value) {
-    return String(value ?? "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  function donationNode(tag, cls, label) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (label !== undefined) node.textContent = label;
+    return node;
   }
 
+  function donationButton(label, action, cls = "donation-btn") {
+    const button = donationNode("button", cls, label);
+    button.type = "button";
+    button.onclick = action;
+    return button;
+  }
+
+  function donationLink(label, url) {
+    const link = donationNode("a", "about-action-link", label + " ↗");
+    externalNavigation.applyToLink(link, url);
+    return link;
+  }
+
+  // 公共接口不含支付身份。只允许主站相对主页，头像继续使用站点媒体白名单
   function normalizeDonation(item) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) {
-      throw new TypeError("支持者列表条目必须是对象");
+    if (!item || typeof item.name !== "string" || !item.name.trim() || item.platform !== "afdian"
+        || typeof item.platform_name !== "string" || !item.platform_name.trim() || typeof item.avatar !== "string"
+        || typeof item.anonymous !== "boolean" || typeof item.created_at !== "string"
+        || (item.created_at && !/^\d{4}-\d{2}-\d{2}$/.test(item.created_at))
+        || item.currency !== "CNY" || item.amount_scale !== 2
+        || (item.anonymous && (item.avatar || item.profile_path !== null || item.name !== "匿名支持者"))) {
+      throw new TypeError("捐赠条目格式异常");
     }
-    for (const key of ["name", "avatar", "currency", "message", "created_at"]) {
-      if (typeof item[key] !== "string") {
-        throw new TypeError(`支持者列表条目字段 ${key} 必须是字符串`);
+    let profile = "";
+    if (item.profile_path !== null) {
+      const path = item.profile_path;
+      if (typeof path !== "string" || !/^\/[^/\\]/.test(path) || /[\\\u0000-\u001f]/.test(path)) {
+        throw new TypeError("捐赠者主页路径异常");
       }
+      const url = new URL(path, DONATE_URL);
+      if (url.origin !== new URL(DONATE_URL).origin) throw new TypeError("捐赠者主页来源异常");
+      profile = url.href;
     }
-    const amount = item.amount;
-    if (!Number.isFinite(amount) || amount < 0) {
-      throw new TypeError("支持者列表条目字段 amount 必须是非负数");
-    }
-    const name = cleanDonationText(item.name);
-    const currency = cleanDonationText(item.currency);
-    if (!name || !currency) {
-      throw new TypeError("支持者列表条目的 name 和 currency 不能为空");
-    }
+    const image = item.avatar ? new URL(item.avatar, DONATE_URL) : null;
     return {
-      name,
-      amount,
-      currency,
-      avatar: cleanDonationText(item.avatar),
-      message: cleanDonationText(item.message),
-      createdAt: cleanDonationText(item.created_at),
+      name: item.name, anonymous: item.anonymous, profile,
+      avatar: image && CFG.isSiteMedia(image) ? image.href : "",
+      decimalAmount: item.amount === null ? null : globalThis.STBuffPrices.decimal(item.amount, item.amount_scale),
+      currency: item.currency, amount_scale: item.amount_scale,
+      date: item.created_at, platform: item.platform_name,
     };
   }
 
-  async function fetchDonations(url) {
-    return globalThis.STSettingsApiRequest.getJson(url, {
-      label: "支持者列表",
+  function fetchDonations(params) {
+    return globalThis.STSettingsApiRequest.getJson(CFG.supporter("/donations?" + params), {
+      label: "捐赠名单",
       headers: { Accept: "application/json" },
       allowHttpError: false,
       service: "supporter-api",
       endpointKey: "supporter-donations",
-      requestUrlPolicy: { allowPath: true, allowedQueryKeys: ["limit"] },
-      parseMessage: "支持者列表返回解析失败",
+      requestUrlPolicy: { allowPath: true, allowedQueryKeys: ["page", "limit", "sort", "platform", "start_date", "end_date"] },
+      parseMessage: "捐赠名单返回解析失败",
       parseSiteContent(value) {
-        if (!Array.isArray(value.list) || typeof value.fetched_at !== "string" || !Number.isFinite(Date.parse(value.fetched_at))
-            || !Number.isSafeInteger(value.ttl_seconds) || value.ttl_seconds < 0) {
-          throw new TypeError("支持者列表数据格式异常");
+        if (!Array.isArray(value.list) || value.list.length > DONATION_PAGE_SIZE || typeof value.has_more !== "boolean"
+            || typeof value.fetched_at !== "string" || !Number.isFinite(Date.parse(value.fetched_at))
+            || (value.support_url !== null && typeof value.support_url !== "string")
+            || ![value.total, value.month_count, value.filtered, value.ttl_seconds].every(v => Number.isSafeInteger(v) && v >= 0)) {
+          throw new TypeError("捐赠名单数据格式异常");
         }
-        return { items: value.list.map(normalizeDonation), ttl_seconds: value.ttl_seconds };
+        return {
+          items: value.list.map(normalizeDonation), total: value.total, month: value.month_count,
+          filtered: value.filtered, more: value.has_more,
+          expires: Date.now() + Math.min(DONATION_CACHE_MS, value.ttl_seconds * 1000),
+        };
       },
     });
   }
 
-  function applyDonorMarqueeSpeed(shadow) {
-    const body = shadow?.querySelector?.(".body");
-    const marquee = shadow?.querySelector?.(".about-marquee");
-    const track = shadow?.querySelector?.(".about-marquee-track");
-    if (!body || !marquee || !track || typeof track.getBoundingClientRect !== "function") {
-      return;
-    }
-
-    const entryOffsetPx = Number(marquee.getBoundingClientRect().width);
-    const trackWidth = Number(track.getBoundingClientRect().width);
-    const distancePx = trackWidth / 2;
-    if (!Number.isFinite(distancePx) || distancePx <= 0 || !Number.isFinite(entryOffsetPx) || entryOffsetPx <= 0) {
-      body.style.removeProperty(ABOUT_DONOR_MARQUEE_DURATION_VAR);
-      body.style.removeProperty(ABOUT_DONOR_MARQUEE_ENTRY_OFFSET_VAR);
-      body.style.removeProperty(ABOUT_DONOR_MARQUEE_ENTRY_DURATION_VAR);
-      return;
-    }
-
-    const durationSeconds = distancePx / ABOUT_DONOR_MARQUEE_SPEED_PX_PER_SECOND;
-    const entryDurationSeconds = entryOffsetPx / ABOUT_DONOR_MARQUEE_SPEED_PX_PER_SECOND;
-    body.style.setProperty(ABOUT_DONOR_MARQUEE_DURATION_VAR, `${durationSeconds}s`);
-    body.style.setProperty(ABOUT_DONOR_MARQUEE_ENTRY_OFFSET_VAR, `${entryOffsetPx}px`);
-    body.style.setProperty(ABOUT_DONOR_MARQUEE_ENTRY_DURATION_VAR, `${entryDurationSeconds}s`);
-  }
-
-  function scheduleDonorMarqueeSpeed(shadow) {
-    const raf = globalThis.requestAnimationFrame;
-    if (typeof raf !== "function") {
-      applyDonorMarqueeSpeed(shadow);
-      return;
-    }
-    raf(() => applyDonorMarqueeSpeed(shadow));
-  }
-
-  // getJson 已记录原始异常，页面只展示公开请求号，不回显接口正文
+  // getJson 已记录原始异常，页面只展示公开请求号
   function failStatus(error) {
-    const message = text("about.support.failed", "支持者列表加载失败");
-    return typeof error.requestId === "string" && /^[a-f0-9]{32}$/i.test(error.requestId)
+    const message = text("about.support.failed", "捐赠名单加载失败");
+    return typeof error.requestId === "string" && error.requestId
       ? message + " · " + error.requestId : message;
   }
 
-  async function loadDonors(shadow, ctx) {
-    if (donorsLoading || (donors && Date.now() < donorsExpireAt)) return;
-    // 超过公开快照的有效期就不再展示，避免刷新失败后仍展示已隐藏的用户
-    donors = null;
-    donorsLoading = true;
-    donorsFailure = "";
-    try {
-      const data = await fetchDonations(DONATIONS_API);
-      donors = data.items;
-      donorsExpireAt = Date.now() + Math.min(DONATION_CACHE_MS, data.ttl_seconds * 1000);
-    } catch (error) {
-      donorsFailure = failStatus(error);
-    } finally {
-      donorsLoading = false;
+  function donorRows(data, compact) {
+    const list = donationNode("ol", compact ? "donation-preview" : "donation-list");
+    const locale = globalThis.STI18n.intlLocale();
+    const formats = new Map();
+    for (const item of compact ? data.items.slice(0, 6) : data.items) {
+      const row = donationNode("li", "donation-entry");
+      const user = donationNode(item.profile ? "a" : "span", "donation-user");
+      const name = item.anonymous ? text("about.support.anonymous", "匿名支持者") : item.name;
+      if (item.profile) externalNavigation.applyToLink(user, item.profile);
+      user.title = item.profile ? text("about.support.profile", "查看 $name$ 的主页", { name }) : name;
+      const portrait = donationNode("span", item.anonymous ? "donation-avatar anonymous" : "donation-avatar");
+      portrait.setAttribute("aria-hidden", "true");
+      const initial = item.anonymous ? "♥" : Array.from(name.trim())[0];
+      if (item.avatar) {
+        const image = donationNode("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.referrerPolicy = "no-referrer";
+        image.onerror = () => { portrait.textContent = initial; };
+        image.src = item.avatar;
+        portrait.append(image);
+      } else portrait.textContent = initial;
+      const label = donationNode("span");
+      const date = item.date || text("about.support.noDate", "日期未知");
+      label.append(donationNode("strong", "", name), donationNode("small", "donation-meta", item.platform + " · " + date));
+      user.append(portrait, label);
+      row.append(user);
+      if (!compact) row.append(donationNode("span", "donation-meta", item.platform), donationNode("span", "donation-meta", date));
+      if (item.decimalAmount !== null) {
+        const key = item.currency + item.amount_scale;
+        if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(locale, {
+          style: "currency", currency: item.currency, minimumFractionDigits: item.amount_scale, maximumFractionDigits: item.amount_scale,
+        }));
+        row.append(donationNode("span", "amount", formats.get(key).format(item.decimalAmount)));
+      }
+      list.append(row);
     }
-    ctx.refresh("about");
-    scheduleDonorMarqueeSpeed(shadow);
+    return list;
+  }
+
+  function donationStats(host, data) {
+    const metric = (title, count) => {
+      const label = donationNode("span", "", title);
+      label.append(donationNode("b", "", count.toLocaleString(globalThis.STI18n.intlLocale())));
+      return label;
+    };
+    host.replaceChildren(metric(text("about.support.total", "累计公开"), data.total),
+      metric(text("about.support.month", "本月公开"), data.month));
+  }
+
+  function donorNotice(message, retry) {
+    const box = donationNode("div", "donation-state", message);
+    box.setAttribute("role", retry ? "alert" : "status");
+    if (retry) box.append(donationButton(text("common.retry", "重试"), retry, "donation-btn about-donors-retry"));
+    return box;
+  }
+
+  function renderDonors(shadow) {
+    const host = shadow.querySelector(".donation-content");
+    if (!host) return;
+    const view = host.closest(".about-donors");
+    const stats = view.querySelector(".donation-stats");
+    const refresh = view.querySelector(".donation-refresh");
+    refresh.disabled = Boolean(donorsLoading);
+    host.setAttribute("aria-busy", String(refresh.disabled));
+    if (donors && donors.expires > Date.now()) {
+      donationStats(stats, donors);
+      host.replaceChildren(donors.items.length ? donorRows(donors, true) : donorNotice(text("about.support.empty", "暂无公开捐赠记录")));
+    } else {
+      stats.replaceChildren();
+      const retry = donorsFailure ? () => refreshDonors(shadow, true) : null;
+      const state = donorsLoading || !donors ? text("common.loading", "正在加载") : text("about.support.expired", "名单已过期，请刷新");
+      host.replaceChildren(donorNotice(donorsFailure || state, retry));
+    }
+  }
+
+  // 请求层已记录原始错误。仅把请求失败传给两处视图，渲染异常由各自页面处理
+  async function donationResult(params) {
+    try {
+      const data = await fetchDonations(params);
+      return { ok: true, data };
+    } catch (error) {
+      return { ok: false, error, message: failStatus(error) };
+    }
+  }
+
+  function showPreview(shadow) {
+    if (!shadow.host.isConnected) return;
+    try {
+      renderDonors(shadow);
+    } catch (error) {
+      log.error("donation-preview-render", "捐赠简览显示失败", { error });
+      const host = shadow.querySelector(".donation-content");
+      if (!host) return;
+      host.closest(".about-donors").querySelector(".donation-stats").replaceChildren();
+      host.replaceChildren(donorNotice(text("about.support.renderFailed", "名单显示失败"), () => refreshDonors(shadow, true)));
+    }
+  }
+
+  // 首页和弹窗只共用未筛选的最新第一页。离开页面后丢弃迟到的回执
+  async function refreshDonors(shadow, force = false) {
+    if (donorsLoading) return donorsLoading;
+    if (!force && donors && Date.now() < donors.expires) {
+      showPreview(shadow);
+      return { ok: true, data: donors };
+    }
+    clearTimeout(donorExpiry);
+    donors = null;
+    donorsFailure = "";
+    const work = donationResult(new URLSearchParams({ page: "1", limit: DONATION_PAGE_SIZE, sort: "newest" }));
+    donorsLoading = work;
+    showPreview(shadow);
+    const result = await work;
+    if (donorsLoading !== work) return null;
+    donorsLoading = null;
+    if (result.ok) {
+      donors = result.data;
+      donorExpiry = window.setTimeout(() => {
+        donors = null;
+        donorsFailure = text("about.support.expired", "名单已过期，请刷新");
+        showPreview(shadow);
+      }, Math.max(0, donors.expires - Date.now()));
+    } else donorsFailure = result.message;
+    showPreview(shadow);
+    return result;
+  }
+
+  // 与网站共用北京时间日历口径，订单日期是日期字符串，不作为支付时间转换
+  function donationDates(period) {
+    const date = new Date(Date.now() + 8 * 3600000);
+    const end = date.toISOString().slice(0, 10);
+    if (period === "month") date.setUTCDate(1);
+    if (period === "year") date.setUTCMonth(0, 1);
+    if (period === "quarter") {
+      const day = date.getUTCDate();
+      date.setUTCMonth(date.getUTCMonth() - 2, 0);
+      date.setUTCDate(Math.min(day, date.getUTCDate()));
+    }
+    return [date.toISOString().slice(0, 10), end];
+  }
+
+  function openDonations(shadow, opener) {
+    if (closeDonations) return;
+    const layer = donationNode("div", "donation-layer");
+    const dialog = donationNode("div", "donation-window");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-labelledby", "donation-title");
+    const header = donationNode("header", "donation-head");
+    const title = donationNode("div", "donation-title", text("about.support.listTitle", "捐赠名单"));
+    title.id = "donation-title";
+    const close = donationButton("", () => dismiss(), "donation-close");
+    close.title = text("common.close", "关闭");
+    close.setAttribute("aria-label", close.title);
+    header.append(title, close);
+
+    const filters = donationNode("form", "donation-filters");
+    const select = (label, entries) => {
+      const input = donationNode("select");
+      input.setAttribute("aria-label", label);
+      for (const [key, name] of entries) input.add(new Option(name, key));
+      filters.append(input);
+      return input;
+    };
+    const period = select(text("about.support.period", "捐赠日期"), [
+      ["", text("about.support.any", "全部日期")], ["month", text("about.support.thisMonth", "本月")],
+      ["quarter", text("about.support.quarter", "近三个月")], ["year", text("about.support.year", "今年")],
+      ["custom", text("about.support.custom", "自定义日期")],
+    ]);
+    const sort = select(text("about.support.sort", "排序"), [
+      ["newest", text("about.support.new", "最新在前")], ["oldest", text("about.support.old", "最早在前")],
+    ]);
+    const refresh = donationButton(text("common.refresh", "刷新"), () => read(page, true));
+    const reset = donationButton(text("about.support.reset", "重置"), () => {
+      filters.reset();
+      range = [];
+      dates.hidden = true;
+      end.setCustomValidity("");
+      read(1);
+    });
+    const stats = donationNode("div", "donation-stats");
+    const dates = donationNode("div", "donation-period");
+    const start = donationNode("input"), end = donationNode("input");
+    start.type = end.type = "date";
+    start.setAttribute("aria-label", text("about.support.start", "开始日期"));
+    end.setAttribute("aria-label", text("about.support.end", "结束日期"));
+    const apply = donationNode("button", "donation-btn", text("about.support.apply", "查询"));
+    dates.hidden = true;
+    dates.append(start, donationNode("span", "", "–"), end, apply);
+    filters.append(refresh, reset, stats, dates);
+
+    const body = donationNode("div", "donation-scroll");
+    const footer = donationNode("footer", "donation-footer");
+    const pager = donationNode("div", "donation-pager");
+    const match = donationNode("span");
+    match.setAttribute("aria-live", "polite");
+    const pages = donationNode("span");
+    const prev = donationButton(text("about.support.prev", "上一页"), () => read(page - 1));
+    const next = donationButton(text("about.support.next", "下一页"), () => read(page + 1));
+    pager.append(prev, pages, next);
+    footer.append(donationLink(text("about.support.web", "网站名单"), DONATE_URL + "?tab=list"), match, pager);
+    dialog.append(header, filters, body, footer);
+    layer.append(dialog);
+    shadow.querySelector("[data-settings-dialog-host]").append(layer);
+
+    let page = 1, generation = 0, expiry;
+    let range = [];
+    const life = globalThis.STDialogLifecycle.open({ root: layer, trap: dialog, restore: opener, initial: close, onEscape: dismiss });
+    function dismiss() {
+      generation++;
+      clearTimeout(expiry);
+      layer.remove();
+      life.close();
+      closeDonations = null;
+      if (!opener.isConnected) focusElement(shadow.querySelector(".donation-all"));
+    }
+    closeDonations = dismiss;
+    window.requestAnimationFrame(() => {
+      if (layer.isConnected) {
+        layer.classList.add("show");
+        life.focusInitial();
+      }
+    });
+
+    function clearPage() {
+      clearTimeout(expiry);
+      prev.disabled = next.disabled = true;
+      match.textContent = pages.textContent = "";
+      stats.replaceChildren();
+      body.replaceChildren();
+      body.scrollTop = 0;
+      body.removeAttribute("aria-busy");
+    }
+
+    // 筛选或关闭使先前的响应失效，只有对应请求可以更新分页和加载状态
+    async function read(target, force = false) {
+      const seq = ++generation;
+      page = target;
+      clearPage();
+      body.setAttribute("aria-busy", "true");
+      body.append(donorNotice(text("common.loading", "正在加载")));
+      refresh.disabled = true;
+      const params = new URLSearchParams({ page: String(page), limit: DONATION_PAGE_SIZE, sort: sort.value });
+      // 日期输入仅在点击查询后生效，翻页与重试使用当前结果的范围
+      const [from, to] = range;
+      if (from) params.set("start_date", from);
+      if (to) params.set("end_date", to);
+      const home = page === 1 && !from && !to && sort.value === "newest";
+      const retry = () => read(target, true);
+      const result = await (home ? refreshDonors(shadow, force) : donationResult(params));
+      if (seq !== generation || !layer.isConnected) return;
+      refresh.disabled = false;
+      body.removeAttribute("aria-busy");
+      if (!result) return;
+      if (!result.ok) {
+        body.replaceChildren(donorNotice(result.message, retry));
+        return;
+      }
+      const { data } = result;
+      // 撤回公开可能令末页消失，只回到实际存在的更小页码
+      const totalPages = Math.max(1, Math.ceil(data.filtered / DONATION_PAGE_SIZE));
+      if (page > totalPages) return read(totalPages, true);
+      try {
+        donationStats(stats, data);
+        match.textContent = text("about.support.filtered", "共 $count$ 笔", { count: data.filtered });
+        pages.textContent = page + " / " + totalPages;
+        prev.disabled = page === 1;
+        next.disabled = !data.more;
+        const state = data.total ? text("about.support.none", "没有符合条件的捐赠记录") : text("about.support.empty", "暂无公开捐赠记录");
+        body.replaceChildren(data.items.length ? donorRows(data, false) : donorNotice(state));
+        expiry = window.setTimeout(() => {
+          clearPage();
+          body.append(donorNotice(text("about.support.expired", "名单已过期，请刷新"), retry));
+        }, Math.max(0, data.expires - Date.now()));
+      } catch (error) {
+        log.error("donation-list-render", "捐赠名单显示失败", { error });
+        clearPage();
+        body.append(donorNotice(text("about.support.renderFailed", "名单显示失败"), retry));
+      }
+    }
+
+    dates.oninput = () => { end.setCustomValidity(""); };
+    filters.onsubmit = event => {
+      event.preventDefault();
+      if (period.value !== "custom") return;
+      end.setCustomValidity(start.value && end.value && start.value > end.value ? text("about.support.range", "结束日期不能早于开始日期") : "");
+      if (!filters.reportValidity()) return;
+      range = [start.value, end.value];
+      read(1);
+    };
+    period.onchange = () => {
+      dates.hidden = period.value !== "custom";
+      end.setCustomValidity("");
+      if (!dates.hidden) {
+        start.value = range[0] || "";
+        end.value = range[1] || "";
+        start.focus();
+        return;
+      }
+      range = period.value ? donationDates(period.value) : [];
+      read(1);
+    };
+    sort.onchange = () => read(1);
+    read(1);
   }
 
   async function exportDiagLog(shadow, ctx) {
@@ -1833,61 +2112,6 @@
     `;
   }
 
-  function donorName(value) {
-    const fallback = text("about.support.anonymous", "匿名支持者");
-    const name = String(value || fallback).trim() || fallback;
-    return name.length > 24 ? `${name.slice(0, 24)}...` : name;
-  }
-
-  function donorAmount(item) {
-    const currency = item.currency || "¥";
-    const amount = Number(item.amount);
-    return Number.isFinite(amount) && amount > 0 ? `${currency}${amount}` : "";
-  }
-
-  function donorChip(ctx, item) {
-    const amount = donorAmount(item);
-    const message = String(item.message || "").trim();
-    const title = [text("about.support.thankYou", "感谢支持素材君"), item.createdAt || ""].filter(Boolean).join(" · ");
-    return `
-      <span class="about-donor-chip" title="${ctx.esc(title)}">
-        ${item.avatar ? `<img alt="" src="${ctx.esc(item.avatar)}" loading="lazy">` : "<span>❤</span>"}
-        <b>${ctx.esc(donorName(item.name))}</b>
-        ${amount ? `<span class="amount">${ctx.esc(amount)}</span>` : ""}
-        ${message ? `<span class="msg">"${ctx.esc(message.slice(0, 18))}"</span>` : ""}
-      </span>
-    `;
-  }
-
-  function donorsHtml(ctx) {
-    let status = "";
-    // 过期时明确提供刷新入口，其他卡片引起的重绘不会触发回源
-    if (donors && Date.now() >= donorsExpireAt) {
-      return `<div class="about-donors-empty"><button type="button" class="btn btn-secondary about-donors-retry">${ctx.esc(text("common.refresh", "刷新"))}</button></div>`;
-    }
-    if (donorsFailure) {
-      status = `<div class="about-donors-empty" role="status"><span>${ctx.esc(donorsFailure)}</span>
-        <button type="button" class="btn btn-secondary about-donors-retry">${ctx.esc(text("common.retry", "重试"))}</button></div>`;
-    } else if (donorsLoading || !donors) {
-      status = `<div class="about-donors-empty" role="status">${ctx.esc(text("common.loading", "正在加载"))}</div>`;
-    }
-    if (!donors?.length) {
-      if (status) return status;
-      return `
-        <div class="about-donors-empty">
-          <span>${ctx.esc(text("about.support.beFirst", "成为第一位支持者 ❤"))}</span>
-          <a class="about-action-link gold" ${externalAttributes(ctx, DONATE_URL)}>${ctx.esc(text("about.support.action", "去支持"))} ↗</a>
-        </div>
-      `;
-    }
-    const chips = donors.map(item => donorChip(ctx, item)).join("");
-    return `${status}
-      <div class="about-marquee">
-        <div class="about-marquee-track">${chips}${chips}</div>
-      </div>
-    `;
-  }
-
   function openSourceHtml(ctx) {
     const links = OPEN_SOURCE_LIBS.map(item => `
       <a class="about-open-source-link" ${externalAttributes(ctx, item.url)}>
@@ -1993,10 +2217,16 @@
           <div class="about-donors-head">
             <div class="about-donors-title">
               ${icon("heart")}
-              <span>${ctx.esc(text("about.support.listTitle", "感谢以下用户捐赠，排名不分先后。"))}</span>
+              <span>${ctx.esc(text("about.support.recent", "最近捐赠"))}</span>
+            </div>
+            <div class="donation-actions">
+              <button type="button" class="about-action-link donation-refresh">${ctx.esc(text("common.refresh", "刷新"))}</button>
+              <a class="about-action-link" ${externalAttributes(ctx, DONATE_URL + "?tab=mine")}>${ctx.esc(text("about.support.mine", "我的捐赠"))} ↗</a>
+              <button type="button" class="about-action-link donation-all">${ctx.esc(text("about.support.all", "查看全部"))}</button>
             </div>
           </div>
-          ${donorsHtml(ctx)}
+          <div class="donation-stats"></div>
+          <div class="donation-content" aria-live="polite"></div>
         </section>
 
         ${openSourceHtml(ctx)}
@@ -2007,9 +2237,13 @@
   }
 
   function handle(event, shadow, ctx) {
-    if (event.target.closest(".about-donors-retry")) {
-      void loadDonors(shadow, ctx);
-      ctx.refresh("about");
+    const all = event.target.closest(".donation-all");
+    if (all) {
+      openDonations(shadow, all);
+      return true;
+    }
+    if (event.target.closest(".donation-refresh")) {
+      void refreshDonors(shadow, true);
       return true;
     }
     if (event.target.closest(".about-debug-toggle")) {
@@ -2083,8 +2317,7 @@
 
   function onOpen(shadow, ctx) {
     info ||= emptyUpdateInfo(ctx);
-    scheduleDonorMarqueeSpeed(shadow);
-    return Promise.all([refreshDebugState(shadow, ctx), refreshStatus(ctx), refreshLogStats(ctx), loadDonors(shadow, ctx)]);
+    return Promise.all([refreshDebugState(shadow, ctx), refreshStatus(ctx), refreshLogStats(ctx), refreshDonors(shadow)]);
   }
 
   pages.register({
@@ -2095,7 +2328,14 @@
     html,
     handle,
     onOpen,
-    dispose() { debugBinding?.dispose(); },
+    renderDonors: showPreview,
+    dispose() {
+      debugBinding?.dispose();
+      closeDonations?.();
+      clearTimeout(donorExpiry);
+      donors = donorsLoading = null;
+      donorsFailure = "";
+    },
     style: STYLE,
   });
 })();

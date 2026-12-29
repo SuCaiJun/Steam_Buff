@@ -3508,26 +3508,114 @@
   "about_support_anonymous": {
     "message": "匿名のサポーター"
   },
-  "about_support_thankYou": {
-    "message": "素材君をサポートしていただきありがとうございます"
-  },
   "store_titleCustomName_readRetry": {
     "message": "名前の取得に失敗・再試行"
+  },
+  "about_support_renderFailed": {
+    "message": "リストを表示できませんでした"
   },
   "about_support_failed": {
     "message": "支援者リストの読み込みに失敗しました"
   },
-  "about_support_stale": {
-    "message": "更新に失敗したため前回のリストを表示しています"
-  },
-  "about_support_beFirst": {
-    "message": "最初のサポーターになる ❤"
-  },
   "about_support_action": {
     "message": "サポート"
   },
+  "about_support_recent": {
+    "message": "最近の寄付"
+  },
   "about_support_listTitle": {
-    "message": "以下のサポーターの皆様に感謝いたします。掲載順に意味はありません。"
+    "message": "寄付者一覧"
+  },
+  "about_support_profile": {
+    "message": "$name$ のプロフィールを開く",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_noDate": {
+    "message": "日付不明"
+  },
+  "about_support_total": {
+    "message": "公開件数"
+  },
+  "about_support_month": {
+    "message": "今月の公開件数"
+  },
+  "about_support_empty": {
+    "message": "公開された寄付はまだありません"
+  },
+  "about_support_expired": {
+    "message": "更新して最新の一覧を表示してください"
+  },
+  "about_support_period": {
+    "message": "寄付日"
+  },
+  "about_support_any": {
+    "message": "全期間"
+  },
+  "about_support_thisMonth": {
+    "message": "今月"
+  },
+  "about_support_quarter": {
+    "message": "過去3か月"
+  },
+  "about_support_year": {
+    "message": "今年"
+  },
+  "about_support_custom": {
+    "message": "日付を指定"
+  },
+  "about_support_sort": {
+    "message": "並び順"
+  },
+  "about_support_new": {
+    "message": "新しい順"
+  },
+  "about_support_old": {
+    "message": "古い順"
+  },
+  "about_support_reset": {
+    "message": "リセット"
+  },
+  "about_support_start": {
+    "message": "開始日"
+  },
+  "about_support_end": {
+    "message": "終了日"
+  },
+  "about_support_apply": {
+    "message": "検索"
+  },
+  "about_support_prev": {
+    "message": "前へ"
+  },
+  "about_support_next": {
+    "message": "次へ"
+  },
+  "about_support_web": {
+    "message": "サイトで見る"
+  },
+  "about_support_range": {
+    "message": "終了日は開始日以降にしてください"
+  },
+  "about_support_filtered": {
+    "message": "全 $count$ 件",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_none": {
+    "message": "条件に合う寄付はありません"
+  },
+  "about_support_mine": {
+    "message": "自分の寄付"
+  },
+  "about_support_all": {
+    "message": "すべて見る"
   },
   "about_openSource_title": {
     "message": "オープンソースライブラリ"

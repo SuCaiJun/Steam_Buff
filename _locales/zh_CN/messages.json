@@ -3508,26 +3508,114 @@
   "about_support_anonymous": {
     "message": "匿名支持者"
   },
-  "about_support_thankYou": {
-    "message": "感谢支持素材君"
-  },
   "store_titleCustomName_readRetry": {
     "message": "名称读取失败，重试"
+  },
+  "about_support_renderFailed": {
+    "message": "名单显示失败"
   },
   "about_support_failed": {
     "message": "支持者列表加载失败"
   },
-  "about_support_stale": {
-    "message": "刷新失败，显示上次的列表"
-  },
-  "about_support_beFirst": {
-    "message": "成为第一位支持者 ❤"
-  },
   "about_support_action": {
     "message": "去支持"
   },
+  "about_support_recent": {
+    "message": "最近捐赠"
+  },
   "about_support_listTitle": {
-    "message": "感谢以下用户捐赠，排名不分先后。"
+    "message": "捐赠名单"
+  },
+  "about_support_profile": {
+    "message": "查看 $name$ 的主页",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_noDate": {
+    "message": "日期未知"
+  },
+  "about_support_total": {
+    "message": "累计公开"
+  },
+  "about_support_month": {
+    "message": "本月公开"
+  },
+  "about_support_empty": {
+    "message": "暂无公开捐赠记录"
+  },
+  "about_support_expired": {
+    "message": "名单已过期，请刷新"
+  },
+  "about_support_period": {
+    "message": "捐赠日期"
+  },
+  "about_support_any": {
+    "message": "全部日期"
+  },
+  "about_support_thisMonth": {
+    "message": "本月"
+  },
+  "about_support_quarter": {
+    "message": "近三个月"
+  },
+  "about_support_year": {
+    "message": "今年"
+  },
+  "about_support_custom": {
+    "message": "自定义日期"
+  },
+  "about_support_sort": {
+    "message": "排序"
+  },
+  "about_support_new": {
+    "message": "最新在前"
+  },
+  "about_support_old": {
+    "message": "最早在前"
+  },
+  "about_support_reset": {
+    "message": "重置"
+  },
+  "about_support_start": {
+    "message": "开始日期"
+  },
+  "about_support_end": {
+    "message": "结束日期"
+  },
+  "about_support_apply": {
+    "message": "查询"
+  },
+  "about_support_prev": {
+    "message": "上一页"
+  },
+  "about_support_next": {
+    "message": "下一页"
+  },
+  "about_support_web": {
+    "message": "网站名单"
+  },
+  "about_support_range": {
+    "message": "结束日期不能早于开始日期"
+  },
+  "about_support_filtered": {
+    "message": "共 $count$ 笔",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_none": {
+    "message": "没有符合条件的捐赠记录"
+  },
+  "about_support_mine": {
+    "message": "我的捐赠"
+  },
+  "about_support_all": {
+    "message": "查看全部"
   },
   "about_openSource_title": {
     "message": "开放源代码库"

@@ -3508,26 +3508,114 @@
   "about_support_anonymous": {
     "message": "匿名支持者"
   },
-  "about_support_thankYou": {
-    "message": "感謝支持素材君"
-  },
   "store_titleCustomName_readRetry": {
     "message": "名稱讀取失敗，重試"
+  },
+  "about_support_renderFailed": {
+    "message": "名單顯示失敗"
   },
   "about_support_failed": {
     "message": "支持者清單載入失敗"
   },
-  "about_support_stale": {
-    "message": "重新整理失敗，顯示上次的清單"
-  },
-  "about_support_beFirst": {
-    "message": "成為第一位支持者 ❤"
-  },
   "about_support_action": {
     "message": "前往支持"
   },
+  "about_support_recent": {
+    "message": "最近捐贈"
+  },
   "about_support_listTitle": {
-    "message": "感謝以下使用者捐贈，排名不分先後。"
+    "message": "捐贈名單"
+  },
+  "about_support_profile": {
+    "message": "查看 $name$ 的個人頁面",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_noDate": {
+    "message": "日期不明"
+  },
+  "about_support_total": {
+    "message": "累計公開"
+  },
+  "about_support_month": {
+    "message": "本月公開"
+  },
+  "about_support_empty": {
+    "message": "尚無公開捐贈紀錄"
+  },
+  "about_support_expired": {
+    "message": "名單已過期，請重新整理"
+  },
+  "about_support_period": {
+    "message": "捐贈日期"
+  },
+  "about_support_any": {
+    "message": "全部日期"
+  },
+  "about_support_thisMonth": {
+    "message": "本月"
+  },
+  "about_support_quarter": {
+    "message": "近三個月"
+  },
+  "about_support_year": {
+    "message": "今年"
+  },
+  "about_support_custom": {
+    "message": "自訂日期"
+  },
+  "about_support_sort": {
+    "message": "排序"
+  },
+  "about_support_new": {
+    "message": "最新在前"
+  },
+  "about_support_old": {
+    "message": "最早在前"
+  },
+  "about_support_reset": {
+    "message": "重設"
+  },
+  "about_support_start": {
+    "message": "開始日期"
+  },
+  "about_support_end": {
+    "message": "結束日期"
+  },
+  "about_support_apply": {
+    "message": "查詢"
+  },
+  "about_support_prev": {
+    "message": "上一頁"
+  },
+  "about_support_next": {
+    "message": "下一頁"
+  },
+  "about_support_web": {
+    "message": "網站名單"
+  },
+  "about_support_range": {
+    "message": "結束日期不可早於開始日期"
+  },
+  "about_support_filtered": {
+    "message": "共 $count$ 筆",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "about_support_none": {
+    "message": "沒有符合條件的捐贈紀錄"
+  },
+  "about_support_mine": {
+    "message": "我的捐贈"
+  },
+  "about_support_all": {
+    "message": "查看全部"
   },
   "about_openSource_title": {
     "message": "開放原始碼函式庫"
