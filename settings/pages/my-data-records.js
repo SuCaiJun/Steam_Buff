@@ -26,7 +26,7 @@
   const monitorTarget = row => row.target_mode === "amount"
     ? row.target_amount + " " + row.currency : t("discount", "降价 $value$%", { value: row.target_discount });
   const monitorChannels = row => [row.notify_client && root.STI18n.text("buff_client", "客户端"), row.notify_lightsns && root.STI18n.text("buff_site", "站内信"), row.notify_qq && "QQ", row.notify_email && t("email", "邮件")].filter(Boolean).join(" / ");
-  const editLabel = () => t("editColumn", "编辑");
+  const editLabel = () => t("editColumn", "操作");
 
   function headers(id) {
     if (id === "my-names") return [appidLabel, originalName(), customName(), aliases(), editLabel()];
