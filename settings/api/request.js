@@ -191,6 +191,7 @@
       if (options.traceRequest === true) log.info("api-request-start", "设置中心已发起关键 API 请求", requestDetails);
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         let phase = "message-response";
+        let siteFailure;
         try {
           const response = await sendMessageOnce({
             url,
@@ -207,6 +208,14 @@
             traceRequest: options.traceRequest === true,
           }, timeoutMs, translate);
           if (options.traceRequest === true) log.info("api-response-received", "设置中心已收到关键 API 消息回复", { ...requestDetails, response: root.STLoggerSchema?.responseFacts?.(response), durationMs: Date.now() - startedAt });
+          // 官网非 2xx 回执在代理层已标为失败。先读 JSON 错误码和请求号，网关错误页只保留 HTTP 状态
+          if (options.parseSiteContent && !allowHttpError && response?.ok === false && response.status > 0) {
+            phase = "http";
+            siteFailure = response;
+            if (response.headers?.["content-type"]?.toLowerCase().includes("application/json")) {
+              root.STConfig.contentData(parseJson(response.data, options.parseMessage));
+            }
+          }
           if (!response?.success) {
             const error = new Error(responseErrorMessage(response, translate));
             error.status = Number(response?.status) || 0;
@@ -221,8 +230,6 @@
           }
           phase = "http";
           if (response.ok === false && allowHttpError === false) {
-            // 主站非 200 响应同样携带业务错误码和报障编号
-            if (options.parseSiteContent) root.STConfig.contentData(parseJson(response.data, options.parseMessage));
             const error = new Error(translate("settings.api.statusCode", "$label$返回状态码 $status$", {
               label,
               status: response.status || 0,
@@ -253,7 +260,8 @@
           return response;
         } catch (error) {
           lastError = error;
-          const response = error?.response || null;
+          if (siteFailure) error.status = siteFailure.status;
+          const response = siteFailure || error?.response || null;
           if (attempt < maxAttempts - 1 && isRetryable(error, response)) {
             const delayMs = retryDelayMs * Math.pow(2, attempt);
             log.warn("settings-api-request-retry", "设置中心接口请求重试", {

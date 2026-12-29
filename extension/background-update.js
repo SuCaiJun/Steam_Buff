@@ -13,7 +13,7 @@
   "use strict";
   if (root.STBackgroundUpdate?.ready) return;
   const CFG = root.STConfig;
-  const CACHE_KEY = "steam_buff_update_check_cache";
+  const CACHE_KEY = CFG.updates.cacheKey;
   const PLAN_KEY = "steam_buff_update_schedule";
   const MUTE_KEY = "steam_buff_update_prompt_state";
   const ALARM = "steam-buff-extension-update";
@@ -141,8 +141,6 @@
   function cached(data) {
     const box = data[CACHE_KEY];
     if (!box || box.installedVersion !== version() || box.channel !== channel()) return null;
-    // 同版切换到素材君后不能再用旧站的日志编号和下载地址
-    if (box.result && !Object.hasOwn(box.result, "currentLog")) return null;
     return box.result ? { ...box.result, fromCache: true } : {
       current: version(), remote: "", latest: null, link: "", channel: box.channel,
       status: "unavailable", hasNew: false, checkedAt: box.checkedAt, error: box.error,
@@ -210,9 +208,14 @@
       try {
         const result = await root.STNetworkRequest.run(10_000, async (signal, check) => {
           const response = await fetch(url, {
-            method: "GET", headers: CFG.client.versionedHeaders(url, { Accept: "application/json" }),
-            cache: "no-cache", credentials: "omit", redirect: "error", signal,
+            method: "GET", headers: { Accept: "application/json" },
+            cache: "no-store", credentials: "omit", redirect: "error", signal,
           });
+          // 网关异常可能返回 HTML，保留 HTTP 状态，不把错误页作为业务正文解析
+          if (!response.ok && !response.headers.get("content-type")?.includes("application/json")) {
+            phase = "http";
+            throw Object.assign(new Error("更新检查 HTTP " + response.status), { status: response.status });
+          }
           phase = "response-read";
           const payload = await response.json();
           check();

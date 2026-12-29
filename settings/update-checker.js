@@ -13,7 +13,7 @@
   "use strict";
   if (root.STUpdateChecker) return;
   const CFG = root.STConfig;
-  const CACHE_KEY = "steam_buff_update_check_cache";
+  const CACHE_KEY = CFG.updates.cacheKey;
   const MUTE_KEY = "steam_buff_update_prompt_state";
   const PLAN_KEY = "steam_buff_update_schedule";
   const PORT = "steam-buff-update-prompt";
@@ -44,7 +44,7 @@
   async function cached() {
     const data = await storageGet([CACHE_KEY]); const box = data[CACHE_KEY];
     if (!box || box.installedVersion !== version() || box.channel !== CFG.distribution.channel()) return null;
-    return box.result && Object.hasOwn(box.result, "currentLog") ? { ...box.result, fromCache: true } : null;
+    return box.result ? { ...box.result, fromCache: true } : null;
   }
 
   async function mute(info, kind) {

@@ -452,6 +452,7 @@
 
   const UPDATE_INTERVALS = Object.freeze([1, 3, 6, 24, 36, 72, 168, 0]);
   const updates = Object.freeze({
+    cacheKey: "steam_buff_changelog_check_cache",
     settingKey: "SETTING_UPDATE_CHECK_HOURS",
     intervals: UPDATE_INTERVALS,
     defaultHours: 6,
