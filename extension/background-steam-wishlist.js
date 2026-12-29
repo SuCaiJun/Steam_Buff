@@ -110,7 +110,7 @@
         };
         return consume(account, checkOwner, request);
       }, options.sourceTab, options.existingOnly ? steamStore.wishlistPage : undefined,
-      { existingOnly: options.existingOnly, preferTarget: options.preferTarget });
+      { preferTarget: options.preferTarget });
     } catch (cause) {
       if (cause.code === "FAMILY_STORE_PAGE_REQUIRED") cause.wishlistUrl = steamStore.wishlistPage;
       if (cause.code !== "FAMILY_STORE_PAGE_UNAVAILABLE") throw cause;

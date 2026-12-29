@@ -1410,6 +1410,14 @@
                 } }),
               }),
               ...(wallet && {
+                waitForWallet() {
+                  const resume = pauseForApproval(false);
+                  current.waiting = true;
+                  return () => {
+                    resume();
+                    if (!signal.aborted) current.waiting = false;
+                  };
+                },
                 resolveWalletCode(reference) {
                   if (reference !== args.code) throw fault("CHAT_WALLET_CODE_BINDING", "兑换指令未使用本次传入的充值码，请检查参数绑定");
                   if (reference === undefined) return undefined;

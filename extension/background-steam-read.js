@@ -377,14 +377,14 @@
   const nativeApiSession = sourceTab => !sourceTab?.incognito && root.STClientEnvironment.isSteamClientRuntime();
 
   /** 审批等待前按数据来源绑定当前账号，查询时用同一身份重新核对 */
-  async function captureAccount(signal, expectedSteamId, family = false, sourceTab, { existingOnly, preferTarget, api } = {}) {
+  async function captureAccount(signal, expectedSteamId, family = false, sourceTab, { preferTarget, api } = {}) {
     try {
       if (api && nativeApiSession(sourceTab)) return await root.STBackgroundAutomation.captureNativeAccount(signal, expectedSteamId);
       if (api) return await bind(signal, expectedSteamId);
       if (family || sourceTab?.incognito) {
         const client = family ? await storeClient({ sourceTab, expectedSteamId }, signal, true) : null;
         if (client) return { steamId: client.owner, client };
-        return await withFamilySession({ sourceTab, expectedSteamId, existingOnly, preferTarget }, signal, binding => binding);
+        return await withFamilySession({ sourceTab, expectedSteamId, preferTarget }, signal, binding => binding);
       }
       return await bind(signal, expectedSteamId);
     }
@@ -468,7 +468,7 @@
           const { binding, read } = await bindPageAccount(sourceTab, owner, signal, requestPage);
           preparing = false;
           return finish(binding, read, requestPage);
-        }, sourceTab, steamStore.accountLicenses, { existingOnly, preferTarget, preparing: options.client ? () => preparing : undefined });
+        }, sourceTab, steamStore.accountLicenses, { preferTarget, preparing: options.client ? () => preparing : undefined });
       } catch (error) {
         if (error.code === "FAMILY_RESPONSE_INVALID") throw fault("AI_TOOL_RESPONSE_INVALID", "Steam 许可证会话或页面响应格式异常", { cause: error });
         if (error.code === "FAMILY_HTTP_FAILED") throw fault("STEAM_PAGE_HTTP_FAILED", error.message, { status: error.status, cause: error });
@@ -597,7 +597,7 @@
 
   const log = () => root.STLoggerFactory.createLogger("background", "steam-account-tools");
 
-  async function withFamilySession({ webApproval, expectedSteamId, sourceTab, existingOnly, preferTarget }, signal, consume) {
+  async function withFamilySession({ webApproval, expectedSteamId, sourceTab, preferTarget }, signal, consume) {
     if (webApproval && Boolean(webApproval.privateBinding) !== Boolean(sourceTab?.incognito)) throw changed();
     const familyUrl = steamStore.familyManagement();
     let ready = false;
@@ -607,14 +607,14 @@
         const { binding, read } = await bindPageAccount(sourceTab, webApproval?.steamId ?? expectedSteamId, signal, request);
         if (webApproval) requireSameStoreSession(webApproval, binding);
         return consume(binding, request, read);
-      }, sourceTab, familyUrl, { existingOnly, preferTarget });
+      }, sourceTab, familyUrl, { preferTarget });
     } catch (cause) {
       signal?.throwIfAborted();
       if (!ready && (!cause.code || cause.code === "ACCOUNT_CHANGED"))
         throw fault("FAMILY_STORE_PAGE_UNAVAILABLE", "无法打开当前会话的 Steam 商店，请打开家庭库页面后重试", { familyUrl, cause });
       if (cause.code === "FAMILY_LOGIN_REQUIRED")
         throw fault("STEAM_LOGIN_REQUIRED", "请在当前 Steam 商店登录后重试", { familyUrl, cause });
-      if (["STEAM_LOGIN_REQUIRED", "FAMILY_GROUP_MISSING", "FAMILY_STORE_PAGE_UNAVAILABLE"].includes(cause.code))
+      if (["STEAM_LOGIN_REQUIRED", "FAMILY_GROUP_MISSING", "FAMILY_STORE_PAGE_UNAVAILABLE", "FAMILY_STORE_PAGE_REQUIRED"].includes(cause.code))
         cause.familyUrl = familyUrl;
       if (cause.familyResult || ["ACCOUNT_CHANGED", "FAMILY_STORE_PAGE_UNAVAILABLE", "FAMILY_HTTP_FAILED", "FAMILY_RESPONSE_INVALID",
         "STEAM_NETWORK_FAILED"].includes(cause.code)) cause.aiToolFailure = true;

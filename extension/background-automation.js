@@ -2583,7 +2583,7 @@
             invalidateWishlist() { if (session) delete session.wishlist; } } };
         return { commerce: { ...approval, mode, sourceTab: chat.steamSession?.sourceTab,
           ...(toolId === wallet_redeem && {
-            resolveWalletCode: chat.resolveWalletCode, reportWalletResult: chat.reportWalletResult,
+            resolveWalletCode: chat.resolveWalletCode, reportWalletResult: chat.reportWalletResult, waitForWallet: chat.waitForWallet,
           }) } };
       }
       const tool = Object.values(root.STAI.ACCOUNT_TOOLS).find(item => item.id === toolId);

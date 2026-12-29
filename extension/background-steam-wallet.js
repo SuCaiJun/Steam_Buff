@@ -373,6 +373,8 @@
           throw fault("CHAT_TOOL_INVALID", "兑换确认窗口只接受核对、确认或取消操作");
         }
         if (message?.type === "open" && !ready) {
+          // 只有绑定的本机确认窗就绪后才暂停工具计时，重复连接不会重置等待时间
+          entry.resume = entry.approval.waitForWallet?.();
           ready = true;
           post({ type: "ready", steamId: entry.session.steamId, country: entry.session.country,
             balance: entry.details.balance, currency: entry.details.currency, walletCode: entry.code });
@@ -383,6 +385,9 @@
           post({ type: "cancelled" });
         } else if (message?.type === "confirm" && ready && !handled) {
           handled = true;
+          entry.resume?.();
+          entry.resume = undefined;
+          signal.throwIfAborted();
           const value = entry.code;
           entry.code = undefined;
           const result = await submit(entry, value, signal);
@@ -437,6 +442,7 @@
       const [, outcome] = await Promise.all([entry.tab, result]);
       return outcome;
     } finally {
+      entry.resume?.();
       entry.code = undefined;
       chrome.tabs.onRemoved.removeListener(onTabRemoved);
       entry.signal.removeEventListener("abort", abort);

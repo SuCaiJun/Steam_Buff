@@ -15,9 +15,10 @@
   const fault = (code, message, extra) => Object.assign(new Error(message), { code, aiToolFailure: true, ...extra });
 
   async function approveRead(session, approval, signal, kind) {
-    if (approval.mode !== "ask") return;
+    // 钱包读取成功后会显示本机确认窗口，即使完全访问也必须先由用户点开
+    if (kind !== "wallet" && approval.mode !== "ask") return;
     await approve(session, approval, signal, {
-      checkout: true, operations: [{ kind: "steam-read", commerceRead: kind }],
+      checkout: true, ...(kind === "wallet" && { checkoutAction: "openWallet" }), operations: [{ kind: "steam-read", commerceRead: kind }],
     });
   }
 
@@ -54,7 +55,7 @@
     signal.throwIfAborted();
   }
 
-  async function checkoutTool(session, retainPage, handoff, signal, approval, execScript) {
+  async function checkoutTool(session, handoff, signal, approval, execScript) {
     approval.bindStoreOwner?.(session.steamId);
     await approveRead(session, approval, signal, "checkout");
     const { snapshot, held } = await cartLock(session, async () => ({
@@ -100,7 +101,6 @@
         throw fault("STEAM_COMMERCE_CHANGED", "Steam 购物车或报价已变化，请重新核对后再结账");
       await approval.checkDefinition();
       await focusCart(session, signal);
-      retainPage?.();
       return { ...preview, status: "native_checkout", purchaseHistory: store.purchaseHistory,
         reason: "已打开 Steam 购物车，请在 Steam 核对结账商品、最终金额和支付方式后确认付款" };
     });
@@ -114,9 +114,11 @@
       if (tool.kind === "wallet_redeem") {
         const value = approval.resolveWalletCode ? approval.resolveWalletCode(args.code) : args.code;
         const code = wallet.validateCode(value);
-        await approveRead({ steamId: approval.expectedSteamId }, approval, signal, "wallet");
+        if (approval.mode === "ask") await approveRead({ steamId: approval.expectedSteamId }, approval, signal, "wallet");
         const result = await wallet.withRedemptionPage(approval, signal, execScript, async session => {
           approval.bindStoreOwner?.(session.steamId);
+          // 完全访问也要先由用户点开兑换窗，提交仍在窗口内单独确认
+          if (approval.mode !== "ask") await approveRead(session, approval, signal, "wallet");
           return wallet.redeem(session, signal, approval, execScript, code);
         });
         approval.reportWalletResult?.(result);
@@ -125,7 +127,7 @@
       if (["checkout_preview", "wallet_checkout"].includes(tool.kind)) {
         const handoff = tool.kind === "wallet_checkout";
         return await cart.withToolCart(execScript, approval, signal, true,
-          (session, retainPage) => checkoutTool(session, retainPage, handoff, signal, approval, execScript), { handoff });
+          session => checkoutTool(session, handoff, signal, approval, execScript), { handoff });
       }
       throw new TypeError("Steam 结账或钱包工具未登记");
     } catch (error) {

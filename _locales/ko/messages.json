@@ -11,6 +11,9 @@
   "ai_chat_tool_timeout": {
     "message": "도구 실행 시간이 초과되었습니다."
   },
+  "ai_chat_open_wallet_review": {
+    "message": "교환 확인 창 열기"
+  },
   "settings_ai_chat_tool_timeout": {
     "message": "도구별 제한 시간(초)"
   },

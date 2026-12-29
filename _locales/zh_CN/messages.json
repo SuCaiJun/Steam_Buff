@@ -11,6 +11,9 @@
   "ai_chat_tool_timeout": {
     "message": "单个工具执行超时。"
   },
+  "ai_chat_open_wallet_review": {
+    "message": "打开兑换确认窗"
+  },
   "settings_ai_chat_tool_timeout": {
     "message": "单个工具超时（秒）"
   },

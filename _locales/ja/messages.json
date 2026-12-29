@@ -11,6 +11,9 @@
   "ai_chat_tool_timeout": {
     "message": "ツールの実行がタイムアウトしました。"
   },
+  "ai_chat_open_wallet_review": {
+    "message": "引き換え確認画面を開く"
+  },
   "settings_ai_chat_tool_timeout": {
     "message": "ツールのタイムアウト（秒）"
   },

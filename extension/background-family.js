@@ -46,7 +46,7 @@
   }
   /** 只执行一次读取与账号缓存保存；首尾会话核验后交由 commit(write, owner) 最终校验，调用方负责重试与反馈 */
   function refresh({ expectedOwner = null, requestTimeoutSeconds = null, commit = null, signal = null, source = null,
-    storeRequest = null, nativeRequest = null, existingOnly = false } = {}) {
+    storeRequest = null, nativeRequest = null } = {}) {
     if (expectedOwner !== null) model.accountId(expectedOwner);
     if (requestTimeoutSeconds !== null && (!Number.isSafeInteger(requestTimeoutSeconds) || requestTimeoutSeconds < 1 || requestTimeoutSeconds > 3600))
       throw new TypeError("家庭库请求超时无效");
@@ -108,7 +108,7 @@
       return cache;
     };
     const result = nativeRequest || storeRequest ? load(storeRequest) :
-      root.STBackgroundFamilyStore.withPage(source, timeoutMs, signal, load, undefined, familyManagement(), { existingOnly });
+      root.STBackgroundFamilyStore.withPage(source, timeoutMs, signal, load, undefined, familyManagement());
     return result.catch(error => { throw operationError(error); });
   }
   function manualRefresh(expectedOwner, source) {

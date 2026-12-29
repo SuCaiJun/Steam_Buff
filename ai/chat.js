@@ -401,7 +401,8 @@
     }
     for (const [approved, label, shortcut] of [
       [false, text("ai_chat_approval_reject", "拒绝"), "Esc"],
-      [true, text(...(commerceActions[message.items[0]?.commerceAction] ?? ["ai_chat_approval_once", "允许一次"])), "↵"],
+      [true, message.checkoutAction === "openWallet" ? text("ai_chat_open_wallet_review", "打开兑换确认窗")
+        : text(...(commerceActions[message.items[0]?.commerceAction] ?? ["ai_chat_approval_once", "允许一次"])), "↵"],
     ]) {
       const button = document.createElement("button"), key = document.createElement("kbd");
       button.type = "button";
@@ -891,8 +892,9 @@
     if (code === "STEAM_LOGIN_REQUIRED" && errorParameter === "client") return null;
     const { origin, cartPage, app, familyManagement, walletRedeemPage, accountLicenses, wishlistPage } = STConfig.vendors.steamStore;
     let product;
-    if (facts?.license && (facts.license.nativeRequired || ["STEAM_LICENSE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED", "STEAM_LICENSE_READ_FAILED"].includes(code)) &&
-      URL.canParse(source?.url)) {
+    const productRequired = code === "STEAM_WISHLIST_STORE_REQUIRED" || code === "STEAM_WISHLIST_SESSION_REQUIRED" ||
+      facts?.license && (facts.license.nativeRequired || ["STEAM_LICENSE_PAGE_REQUIRED", "STEAM_LOGIN_REQUIRED", "STEAM_LICENSE_READ_FAILED"].includes(code));
+    if (productRequired && URL.canParse(source?.url)) {
       const url = new URL(source.url);
       const appId = url.pathname.match(/^\/app\/([1-9]\d*)(?:\/|$)/)?.[1];
       if (url.origin === origin && appId) product = app(appId);

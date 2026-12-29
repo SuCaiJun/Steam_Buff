@@ -374,7 +374,7 @@
     return approval.prepareStore ? approval.prepareStore("cart", prepare, consume) : prepare(consume);
   }
 
-  async function prepareCart(execScript, { expectedSteamId, sourceTab }, signal, readOnly, consume, handoff, { existingOnly, preferTarget, preparing } = {}) {
+  async function prepareCart(execScript, { expectedSteamId, sourceTab }, signal, readOnly, consume, handoff, { preferTarget, preparing } = {}) {
     const store = globalThis.STBackgroundFamilyStore;
     try {
       if (readOnly && !handoff && !preferTarget) {
@@ -391,11 +391,11 @@
         // CEF 的内置商店和独立窗口登录态可能不同，以发起页核对准备页的账号。
         ({ steamId: expectedSteamId } = await openVerifiedStore(execScript, source, expectedSteamId, signal));
       }
-      return await store.withCartPage(12_000, signal, async (target, retainPage) => {
+      return await store.withCartPage(12_000, signal, async target => {
         const session = await openVerifiedStore(execScript, { id: target.tabId }, expectedSteamId, signal, true, readOnly);
-        return consume(session, retainPage);
-      // 结账交接需要可聚焦的独立窗口。用户明确访问后才允许按原流程准备该窗口。
-      }, sourceTab, { requireWindow: handoff, existingOnly: existingOnly && !(handoff && preferTarget), preparing });
+        return consume(session);
+      // 交接仅使用已有窗口，只有用户点击前往购物车后才聚焦
+      }, sourceTab, { requireWindow: handoff, preparing });
     } catch (error) {
       signal.throwIfAborted();
       if (error.code === "STEAM_CART_PAGE_REQUIRED") error.aiToolFailure = true;

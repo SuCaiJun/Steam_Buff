@@ -1,12 +1,11 @@
 /*
  * @Project       : Steam Buff
- * @Description   : Steam 商店同源请求与临时页面生命周期
+ * @Description   : Steam 商店同源请求与已打开页面复用
  */
 ((root) => {
   "use strict";
   const { origin, familyBrowser, familyManagement, accountLicenses } = root.STConfig.vendors.steamStore;
   const log = root.STLoggerFactory.createLogger("background", "family-store");
-  const temporaryTabs = new Set();
   const failure = (code, message, details) => Object.assign(new Error(message), { code, ...details });
   const changed = () => failure("ACCOUNT_CHANGED", "Steam 商店页面已变化，请重新发起家庭库查询");
   const loginRequired = () => failure("FAMILY_LOGIN_REQUIRED", "请在当前 Steam 商店会话中登录后重试");
@@ -27,8 +26,7 @@
   }
 
   const isStore = tab => Number.isInteger(tab?.id) && tab.id >= 0 && tab.url?.startsWith(origin + "/") && !tab.pendingUrl;
-  const canReuseStoreTab = tab => isStore(tab) && tab.status === "complete" &&
-    tab.url !== familyBrowser.document && !temporaryTabs.has(tab.id);
+  const canReuseStoreTab = tab => isStore(tab) && tab.status === "complete";
   async function findStore(source, signal, sessionTab, select = () => true, preferredUrl, preferTarget = false, alternatives) {
     signal?.throwIfAborted();
     if (source) {
@@ -81,10 +79,9 @@
     }
   }
 
-  async function inStorePage({ expectedOrigin, expectedDocument, endpoint, accountRequest, storeContext, licenses, input, timeoutMs, requestId }) {
+  async function inStorePage({ expectedOrigin, endpoint, accountRequest, storeContext, licenses, input, timeoutMs, requestId }) {
     const url = new URL(endpoint);
-    if (location.origin !== expectedOrigin || url.origin !== expectedOrigin ||
-        expectedDocument && location.href !== expectedDocument) return { kind: "changed" };
+    if (location.origin !== expectedOrigin || url.origin !== expectedOrigin) return { kind: "changed" };
     if (!accountRequest) url.searchParams.set("input_protobuf_encoded", input);
     const controller = new AbortController();
     const requests = (globalThis[Symbol.for("SteamBuff.familyStoreRequests")] ??= new Map());
@@ -137,13 +134,13 @@
     globalThis[Symbol.for("SteamBuff.familyStoreRequests")]?.get(requestId)?.abort();
   }
 
-  function documentRequest(initial, expectedDocument = null) {
+  function documentRequest(initial) {
     let target = initial;
     return (endpoint, input, timeoutMs, signal, storeContext = false) => root.STNetworkRequest.run(timeoutMs, async (active, check) => {
       const requestId = root.crypto.randomUUID();
       const [reply] = await wait(chrome.scripting.executeScript({
         target, world: "ISOLATED", func: inStorePage,
-        args: [{ expectedOrigin: origin, expectedDocument, endpoint, accountRequest: input === null, storeContext,
+        args: [{ expectedOrigin: origin, endpoint, accountRequest: input === null, storeContext,
           licenses: input === null && endpoint === accountLicenses, input, timeoutMs, requestId }],
       }), active, () => {
         void chrome.scripting.executeScript({ target, world: "ISOLATED", func: cancelInStorePage, args: [requestId] })
@@ -172,124 +169,48 @@
     }, signal);
   }
 
-  function waitForTab(id, signal, matches, unavailable) {
-    return new Promise((resolve, reject) => {
-      function finish(error) {
-        chrome.tabs.onUpdated.removeListener(updated);
-        chrome.tabs.onRemoved.removeListener(removed);
-        signal.removeEventListener("abort", abort);
-        if (error) reject(error);
-        else resolve();
-      }
-      function updated(tabId, _, tab) {
-        if (tabId === id && tab.status === "complete") finish(matches(tab.url) && !tab.pendingUrl ? null : unavailable());
-      }
-      const removed = tabId => { if (tabId === id) finish(unavailable()); };
-      const abort = () => finish(signal.reason);
-      chrome.tabs.onUpdated.addListener(updated);
-      chrome.tabs.onRemoved.addListener(removed);
-      signal.addEventListener("abort", abort, { once: true });
-      if (signal.aborted) abort();
-      else chrome.tabs.get(id).then(tab => updated(id, null, tab), finish);
-    });
-  }
-
-  /** 复用当前会话的商店文档，在没有可用页面时创建并负责关闭临时页 */
-  async function withPage(source, timeoutMs, signal, consume, sessionTab, preferredUrl, { existingOnly = false, preferTarget = false, preparing } = {}) {
+  // 后台任务和聊天只复用同一会话下已打开的文档，缺页交回调用方提示，禁止代开浏览器
+  async function withPage(source, _timeoutMs, signal, consume, sessionTab, preferredUrl, { preferTarget = false, preparing } = {}) {
     const find = others => findStore(source, signal, sessionTab, undefined, preferredUrl, preferTarget, others);
     const target = await find();
-    if (target) return useOpenPage(target, find, signal, preparing, selected => consume(documentRequest(selected)));
-    if (existingOnly) throw failure("FAMILY_STORE_PAGE_REQUIRED", "请打开对应的 Steam 商店页面，确认登录后重试", { aiToolFailure: true });
-    const url = familyBrowser.document;
-    return withTemporaryPage(url, candidate => candidate === url, changed, timeoutMs, signal,
-      target => consume(documentRequest(target, url)), sessionTab);
+    if (!target) throw failure("FAMILY_STORE_PAGE_REQUIRED", "请打开对应的 Steam 商店页面，确认登录后重试", { aiToolFailure: true });
+    return useOpenPage(target, find, signal, preparing, selected => consume(documentRequest(selected)));
   }
 
-  async function withTemporaryPage(url, matches, unavailable, timeoutMs, signal, consume, sessionTab) {
-    const windows = await chrome.windows.getAll({ windowTypes: ["normal"] });
-    signal?.throwIfAborted();
-    const profile = windows.filter(item => Boolean(item.incognito) === Boolean(sessionTab?.incognito));
-    const window = profile.find(item => item.id === sessionTab?.windowId) ?? profile[0];
-    if (!window && sessionTab?.incognito) throw changed();
-    const owned = window ? null : await chrome.windows.create({ url, focused: false, state: "minimized" });
-    let tab;
-    let removed = false;
-    let retained = false;
-    const onRemoved = id => { if (id === tab?.id) removed = true; };
-    try {
-      tab = owned ? owned.tabs?.[0] ?? (await chrome.tabs.query({ windowId: owned.id }))[0]
-        : await chrome.tabs.create({ windowId: window.id, url, active: false });
-      if (!Number.isInteger(tab?.id)) throw failure("FAMILY_STORE_PAGE_UNAVAILABLE", "无法打开 Steam 商店查询页");
-      temporaryTabs.add(tab.id);
-      chrome.tabs.onRemoved.addListener(onRemoved);
-      await root.STNetworkRequest.run(timeoutMs, active => waitForTab(tab.id, active, matches, unavailable), signal);
-      return await consume({ tabId: tab.id }, () => { retained = true; });
-    } finally {
-      if (Number.isInteger(tab?.id) && !removed && !retained) {
-        try {
-          const current = await chrome.tabs.get(tab.id);
-          if (matches(current.pendingUrl ?? current.url)) await chrome.tabs.remove(tab.id);
-        } catch (error) {
-          if (!removed) log.warn("family-store-close-failed", "Steam 商店临时页关闭失败", { error });
-        }
-      }
-      chrome.tabs.onRemoved.removeListener(onRemoved);
-      if (tab) temporaryTabs.delete(tab.id);
-    }
-  }
-
-  /** 复用当前会话的游戏页，缺页时按指定 AppID 准备一次。 */
-  async function withAppPage(appId, timeoutMs, signal, consume, sessionTab, { exact = false, existingOnly, preferTarget, preparing } = {}) {
+  async function withAppPage(appId, _timeoutMs, signal, consume, sessionTab, { exact = false, preferTarget, preparing } = {}) {
     const gamePage = url => typeof url === "string" && url.startsWith(origin + "/") &&
       /^\/app\/\d+(?:\/|$)/.test(new URL(url).pathname);
     const matches = candidate => gamePage(candidate) && new URL(candidate).pathname.split("/")[2] === String(appId);
     const find = others => findStore(null, signal, sessionTab, tab => (exact || preferTarget ? matches : gamePage)(tab.url), undefined, false, others);
     const target = await find();
-    if (target) return useOpenPage(target, find, signal, preparing, consume);
-    const url = root.STConfig.vendors.steamStore.app(appId);
-    const unavailable = () => failure("FAMILY_STORE_PAGE_UNAVAILABLE", "Steam 商店未打开指定游戏页");
-    if (existingOnly) throw unavailable();
-    return withTemporaryPage(url, matches, unavailable, timeoutMs, signal, consume, sessionTab);
+    if (!target) throw failure("FAMILY_STORE_PAGE_UNAVAILABLE", "请先打开对应的 Steam 游戏商店页面");
+    return useOpenPage(target, find, signal, preparing, consume);
   }
 
-  async function withPreparedStorePage({ url, matches, code, message, requireWindow, excludeTabId, existingOnly, preparing }, timeoutMs, signal, consume, sessionTab) {
-    const unavailable = cause => failure(code, message, { cause });
-    let ready = false;
-    try {
-      const find = others => findStore(null, signal, sessionTab, tab => tab.id !== excludeTabId && matches(tab.url) &&
-        (!requireWindow || Number.isInteger(tab.windowId) && tab.windowId >= 0), undefined, false, others);
-      const target = await find();
-      if (target) {
-        ready = true;
-        return await useOpenPage(target, find, signal, preparing, consume);
-      }
-      if (existingOnly) throw unavailable();
-      return await withTemporaryPage(url, matches, unavailable, timeoutMs, signal, (target, retainPage) => {
-        ready = true;
-        return consume(target, retainPage);
-      }, sessionTab);
-    } catch (cause) {
-      signal?.throwIfAborted();
-      throw ready || cause.code === code ? cause : unavailable(cause);
-    }
+  async function withPreparedStorePage({ matches, code, message, requireWindow, excludeTabId, preparing }, signal, consume, sessionTab) {
+    const find = others => findStore(null, signal, sessionTab, tab => tab.id !== excludeTabId && matches(tab.url) &&
+      (!requireWindow || Number.isInteger(tab.windowId) && tab.windowId >= 0), undefined, false, others);
+    const target = await find();
+    if (!target) throw failure(code, message);
+    return useOpenPage(target, find, signal, preparing, consume);
   }
 
-  function withCartPage(timeoutMs, signal, consume, sessionTab, { requireWindow = false, existingOnly, preparing } = {}) {
+  function withCartPage(_timeoutMs, signal, consume, sessionTab, { requireWindow = false, preparing } = {}) {
     return withPreparedStorePage({
-      url: root.STConfig.vendors.steamStore.cartPage, requireWindow, existingOnly, preparing,
+      requireWindow, preparing,
       matches: candidate => typeof candidate === "string" && candidate.startsWith(origin + "/") &&
         /^\/cart\/?$/.test(new URL(candidate).pathname),
       code: "STEAM_CART_PAGE_REQUIRED", message: "无法打开当前 Steam 会话的官方购物车，请打开后重试",
-    }, timeoutMs, signal, consume, sessionTab);
+    }, signal, consume, sessionTab);
   }
 
-  function withWalletPage(timeoutMs, signal, consume, sessionTab, excludeTabId, { existingOnly, preparing } = {}) {
+  function withWalletPage(_timeoutMs, signal, consume, sessionTab, excludeTabId, { preparing } = {}) {
     return withPreparedStorePage({
-      url: root.STConfig.vendors.steamStore.walletRedeemPage, excludeTabId, existingOnly, preparing,
+      excludeTabId, preparing,
       matches: candidate => typeof candidate === "string" && candidate.startsWith(origin + "/") &&
         /^\/account\/redeemwalletcode\/?$/.test(new URL(candidate).pathname),
       code: "STEAM_WALLET_PAGE_REQUIRED", message: "无法打开当前 Steam 会话的官方兑换页",
-    }, timeoutMs, signal, consume, sessionTab);
+    }, signal, consume, sessionTab);
   }
 
   /** 在已绑定的商店文档中查询指定 SteamID64 的公开昵称，缺少匹配结果或请求失败时拒绝 */

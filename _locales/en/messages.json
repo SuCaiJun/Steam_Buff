@@ -11,6 +11,9 @@
   "ai_chat_tool_timeout": {
     "message": "Tool execution timed out."
   },
+  "ai_chat_open_wallet_review": {
+    "message": "Open redemption review"
+  },
   "settings_ai_chat_tool_timeout": {
     "message": "Tool timeout (seconds)"
   },

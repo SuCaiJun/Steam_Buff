@@ -589,7 +589,6 @@
       wishlistChange: Object.freeze({ add: join(ORIGINS.steamStore, "/api/addtowishlist"), remove: join(ORIGINS.steamStore, "/api/removefromwishlist") }),
       familyManagement: () => join(ORIGINS.steamStore, "/account/familymanagement/?tab=library"),
       familyBrowser: Object.freeze({
-        document: join(ORIGINS.steamStore, "/robots.txt"),
         group: join(ORIGINS.steamStore, "/um/FamilyGroups/GetFamilyGroupForUser/"),
         apps: join(ORIGINS.steamStore, "/um/FamilyGroups/GetSharedLibraryApps/"),
         names: join(ORIGINS.steamStore, "/um/Player/GetPlayerLinkDetails/"),
