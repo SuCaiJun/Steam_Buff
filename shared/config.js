@@ -492,7 +492,7 @@
     extensionUpdate: (channel, current) => `${CHANGELOG}/check?software=steam-buff&current=${encoded(current)}&channel=${encoded(channel)}&view=summary`,
     updateLog: (version, id) => `${CHANGELOG}/detail?software=steam-buff&scope=release&version=${encoded(version)}${id === undefined ? "" : "&id=" + encoded(id)}`,
     recommendations: (surface, placement, locale) => `${SCJ_API}/steam-buff/v1/recommendations?surface=${encoded(surface)}&placement=${encoded(placement)}&locale=${encoded(locale)}`,
-    recommendationPage: join(ORIGINS.site, "/steam-buff/recommendation"),
+    recommendationGo: join(ORIGINS.site, "/go/"),
     userSettings: STEAM_BUFF_SETTINGS_BASE,
     userSettingsMeta: join(STEAM_BUFF_SETTINGS_BASE, "/meta"),
     userSettingsAccess: join(STEAM_BUFF_SETTINGS_BASE, "/access"),

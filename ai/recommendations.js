@@ -24,7 +24,13 @@
     const { id, label, action } = value;
     if (action === "open_url") {
       const url = new URL(value.url);
-      if (url.origin + url.pathname !== root.STConfig.urls.recommendationPage || url.username || url.password) {
+      const prefix = root.STConfig.urls.recommendationGo;
+      const path = url.href.slice(prefix.length);
+      if (!url.href.startsWith(prefix) || !path || /[/?#]/.test(path)) {
+        throw new TypeError("推荐网页地址无效");
+      }
+      const target = new URL(decodeURIComponent(path));
+      if (target.protocol !== "https:" || target.username || target.password || target.href.startsWith(prefix)) {
         throw new TypeError("推荐网页地址无效");
       }
       return { id, label, action, url: url.href };
@@ -38,7 +44,9 @@
   /** 拉取指定入口、位置及语言的发布版本。 */
   async function load(surface, locale, placement = "hover") {
     const reply = await root.chrome.runtime.sendMessage({ type: "AI_RECOMMENDATIONS_GET", surface, locale, placement });
-    if (reply?.success !== true) throw new Error(reply?.error || "未能读取聊天推荐");
+    if (reply?.success !== true) throw Object.assign(new Error(reply?.error || "未能读取聊天推荐"), {
+      code: reply?.code, status: reply?.status, requestId: reply?.requestId,
+    });
     if (!Number.isFinite(reply.expires) || !Array.isArray(reply.items)) {
       throw new TypeError("推荐内容格式无效");
     }

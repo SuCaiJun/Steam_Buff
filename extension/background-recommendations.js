@@ -39,8 +39,21 @@
 
   async function read(url, surface, locale, placement, fetchText) {
     const { response, data } = await fetchText(url, { credentials: "omit", redirect: "error", cache: "no-store" }, 15_000);
-    const value = root.STConfig.contentData(JSON.parse(data));
-    if (!response.ok) throw new Error("推荐接口返回 HTTP " + response.status);
+    // 主站会同时返回 HTTP 状态和业务错误，网关错误页则可能根本不是 JSON
+    const httpError = response.ok ? "" : "推荐接口返回 HTTP " + response.status;
+    let value;
+    try {
+      value = root.STConfig.contentData(JSON.parse(data));
+    } catch (error) {
+      if (error.name === "BusinessError") {
+        if (httpError) error.message = httpError + " · " + error.message;
+      } else if (error instanceof SyntaxError || error instanceof TypeError) {
+        error.message = httpError || "素材君内容接口返回格式异常";
+        error.status = response.status;
+      }
+      throw error;
+    }
+    if (httpError) throw Object.assign(new Error(httpError), { status: response.status });
     if (value.surface !== surface || value.locale !== locale || value.placement !== placement ||
         !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(value.list)) {
       throw new Error("推荐响应与当前入口、位置或语言不匹配");
