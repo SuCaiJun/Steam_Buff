@@ -1,7 +1,7 @@
 {
   ".name": "実績の翻訳",
   ".note": "read — ゲームの実績を取得 · save — 実績を一括翻訳",
-  ".description": "read — ゲームの実績を取得. 実績の原文と翻訳状況、リビジョンをページごとに取得します。次のページは nextStart を使います。\nsave — 実績を一括翻訳. チャットモデルの実績翻訳を保存します。先に原文とリビジョンを取得してください。。単一項目の入力と一括変更のどちらかを指定します。",
+  ".description": "read と save は同じ language をトップレベルに指定。read は appId を渡し、nextStart で次ページへ。\nsave は 1 件なら appId と実績の 6 項目を指定。一括なら operation、language、changes のみを渡し、同じゲームの実績を translations にまとめる。",
   ".parameters.operation": "read / save",
   ".parameters.appId": "Steam ゲームの AppID。",
   ".parameters.language": "対象言語コード（例 chinese_simplified）。",
@@ -12,7 +12,7 @@
   ".parameters.revision": "取得した実績の revision。",
   ".parameters.translatedTitle": "実績の翻訳タイトル。",
   ".parameters.translatedDescription": "実績の翻訳説明。空文字列も指定できます。",
-  ".parameters.changes": "各 AppID と翻訳の一覧を指定します。取得した id、title、description、revision をそのまま使い、translatedTitle と translatedDescription を指定します。",
+  ".parameters.changes": "形式は [{appId, translations: [{id, title, description, revision, translatedTitle, translatedDescription}]}]。先頭 4 項目は read の値を使用。revision は整数。トップレベルの appId は省略。",
   ".variables.operation": "操作",
   ".read.variables.source": "実績の原文 · read",
   ".read.variables.records": "保存済みの翻訳 · read",

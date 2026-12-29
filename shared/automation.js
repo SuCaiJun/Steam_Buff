@@ -593,23 +593,111 @@
     return root.STAI.steamProvider(provider)?.properties ?? {};
   }
 
-  function matchesToolProperty(value, property) {
+  // 错误只引用已声明的字段和行号，不回显输入正文
+  function matchesToolProperty(value, property, path) {
     if (property.anyOf && !property.anyOf.some(choice => matchesToolProperty(value, choice))) return false;
     if (!property.type) return true;
     if (property.type === "null") return value === null;
     if (!parameterAccepts(property.type, value)) return false;
     if (property.enum && !property.enum.includes(value)) return false;
-    if (property.type === "integer") return value >= (property.minimum ?? 0) && value <= (property.maximum ?? Number.MAX_SAFE_INTEGER);
+    if (property.type === "integer" || property.type === "number")
+      return (property.minimum === undefined || value >= property.minimum) &&
+        (property.maximum === undefined || value <= property.maximum);
     if (property.type === "string") return (!property.minLength || value.trim().length >= property.minLength) &&
+      (property.maxLength === undefined || value.length <= property.maxLength) &&
       (!property.pattern || new RegExp(property.pattern).test(value));
-    if (property.type === "array") return value.length >= (property.minItems ?? 0) && (!property.items || value.every(item => matchesToolProperty(item, property.items)));
-    if (property.type === "object") return (property.required ?? []).every(key => Object.hasOwn(value, key)) &&
-      (!property.properties || Object.entries(value).every(([key, entry]) => Object.hasOwn(property.properties, key) && matchesToolProperty(entry, property.properties[key])));
+    if (property.type === "array") return value.length >= (property.minItems ?? 0) && (!property.items || value.every((item, index) =>
+      matchChild(item, property.items, path && path + "[" + index + "]")));
+    if (property.type === "object") {
+      for (const key of property.required ?? []) {
+        if (Object.hasOwn(value, key)) continue;
+        if (path) throw invalidToolInput("缺少工具参数：" + path + "." + key);
+        return false;
+      }
+      if (!property.properties) return true;
+      for (const [key, entry] of Object.entries(value)) {
+        if (!Object.hasOwn(property.properties, key)) {
+          if (path) throw invalidToolInput(path + " 只接受：" + Object.keys(property.properties).join("、"));
+          return false;
+        }
+        if (!matchChild(entry, property.properties[key], path && path + "." + key)) return false;
+      }
+    }
     return true;
+  }
+
+  function matchChild(value, property, path) {
+    if (matchesToolProperty(value, property, path)) return true;
+    if (path) {
+      const expected = property.enum ? "以下选项之一：" + property.enum.join("、")
+        : property.minItems ? "非空数组" : property.maxLength ? "不超过 " + property.maxLength + " 个字符的文本"
+        : property.minLength ? "非空文本" : property.pattern && path === "language" ? "语言标识，例如 chinese_simplified"
+        : property.pattern && path === "steamId" ? "17 位 SteamID64 字符串"
+        : property.pattern && path === "lineId" ? "购物车行 ID 字符串"
+        : property.type === "integer" || property.type === "number"
+          ? (property.type === "integer" ? "整数" : "数字") + (property.minimum === undefined ? "" : "，最小 " + property.minimum)
+            + (property.maximum === undefined ? "" : "，最大 " + property.maximum)
+          : property.type;
+      throw invalidToolInput("工具参数无效：" + path + "，需要" + expected);
+    }
+    return false;
   }
 
   const invalidToolInput = (message = "输入不符合工具参数定义") =>
     Object.assign(new TypeError(message), { code: "CHAT_TOOL_INVALID" });
+
+  function writeFormat(provider) {
+    const ids = root.STAI.PROVIDER_TOOL_IDS;
+    if (provider === ids.achievements) return "顶层传 language，另传 appId 和单条成就字段，或 changes，每项为 {appId, translations}。";
+    if (provider === ids.collections) return "传 appIds，并在 collectionIds 和 collectionName 中选一种，或只传 changes，每项为 {appId, collectionIds}。";
+    return "传 appId 和 name，或只传 changes，每项为 {appId, name}。";
+  }
+
+  // 相同目标仍由可见指令合并，互相冲突的输入在发起审批及执行脚本前就交回模型
+  function checkWriteConflicts(changes, achievements) {
+    const targets = new Map();
+    for (const [index, row] of changes.entries()) {
+      if (!achievements) {
+        const name = row.name.trim();
+        if (targets.has(row.appId) && targets.get(row.appId) !== name)
+          throw invalidToolInput("changes[" + index + "].name 与同一 AppID 的其他名称冲突，请为每款游戏指定一个名称。");
+        targets.set(row.appId, name);
+        continue;
+      }
+      const entries = targets.get(row.appId) ?? new Map();
+      for (const [offset, entry] of row.translations.entries()) {
+        const prior = entries.get(entry.id);
+        if (prior) {
+          const field = Object.keys(entry).find(key => entry[key] !== prior[key]);
+          if (field) throw invalidToolInput("changes[" + index + "].translations[" + offset + "]." + field +
+            " 与同一游戏同一成就的其他记录冲突，请核对原文和译文后只提交一份。");
+        }
+        entries.set(entry.id, entry);
+      }
+      targets.set(row.appId, entries);
+    }
+  }
+
+  // 内置账号工具的写入参数先在聊天入口核对。明细仍由可见的指令绑定整理，审批和执行共用
+  function checkWriteFields(args, provider, properties) {
+    const ids = root.STAI.PROVIDER_TOOL_IDS;
+    const achievements = provider === ids.achievements;
+    if (args.changes !== undefined) {
+      const extra = Object.keys(args).find(key => key !== "operation" && key !== "changes" && !(achievements && key === "language"));
+      if (extra) throw invalidToolInput("批量写入不能同时传顶层 " + extra + "。" + writeFormat(provider));
+      if (provider !== ids.collections) checkWriteConflicts(args.changes, achievements);
+      return;
+    }
+    if (provider === ids.collections) {
+      if (!args.appIds || (args.collectionIds === undefined) === (args.collectionName === undefined))
+        throw invalidToolInput("添加收藏请" + writeFormat(provider));
+      return;
+    }
+    const row = properties.changes.items;
+    const fields = achievements ? ["appId", ...row.properties.translations.items.required] : row.required;
+    const missing = fields.filter(key => !Object.hasOwn(args, key));
+    if (missing.length) throw invalidToolInput("单条写入缺少：" + missing.join("、") + "。" + writeFormat(provider));
+  }
 
   /** 对话和工作流共用参数入口，解析异常可含原文，保留原始 cause 并标记为不可披露 */
   function parseToolArguments(args, message) {
@@ -620,19 +708,30 @@
       throw Object.assign(invalidToolInput(message), { cause: root.STLoggerSchema.markJsonError(cause) });
     }
   }
-  function toolArguments(tool, args) {
+  function toolArguments(tool, args, { steamClient } = {}) {
     args = parseToolArguments(args);
     const parameters = tool.parameters ?? [];
-    if (!args || typeof args !== "object" || Array.isArray(args) ||
-        Object.keys(args).some(name => !parameters.some(parameter => parameter.name === name))) throw invalidToolInput();
+    if (!args || typeof args !== "object" || Array.isArray(args)) throw invalidToolInput();
     const operations = toolOperations(tool), multi = operations && typeof operations !== "string";
     const provider = providerId(tool, args.operation), spec = root.STAI.steamProvider(provider);
     if (multi && !provider) throw invalidToolInput("请选择有效的操作：" + Object.keys(operations).join("、"));
-    const properties = providerProperties(tool, provider, args.operation);
+    const ids = root.STAI.PROVIDER_TOOL_IDS;
+    // 工作流内这两款工具由原有的范围判断指令返回越界提示
+    const properties = steamClient === undefined && (provider === ids.players || provider === ids.prices)
+      ? {} : providerProperties(tool, provider, args.operation);
     const factory = isPackagedProviderTool(tool);
-    const bound = multi ? boundVariables(operationSteps(tool, args.operation)) : null;
-    const required = factory && multi && !spec?.writes
-      ? (operations[args.operation] === "wishlist_game" ? ["appIds"] : spec?.required ?? []).filter(name => name !== "start")
+    if (factory && steamClient === false && provider === ids.library_game)
+      throw invalidToolInput("游戏库 details 需要 Steam 客户端，网页请用 filter 按 appid 筛选");
+    const steps = multi ? operationSteps(tool, args.operation) : null;
+    const bound = multi ? boundVariables(steps) : null;
+    // 工具也能改为由自定义库提供写入目标，只约束实际使用出厂输入整理步骤的分支
+    const write = factory && multi && spec?.writes && steps.some(node =>
+      node.id === "step-write-input-" + args.operation && node.action === "record" && !node.disabled);
+    if (Object.keys(args).some(name => !parameters.some(parameter => parameter.name === name)))
+      throw invalidToolInput(write ? "写入参数不符合定义。" + writeFormat(provider) :
+        "仅接受已声明的参数：" + parameters.map(item => item.name).join("、"));
+    const required = factory && multi && (!spec?.writes || write)
+      ? (operations[args.operation] === "wishlist_game" ? ["appIds"] : spec?.required ?? []).filter(name => name !== "start" && !(write && name === "changes"))
       : [];
     for (const { name, type, variableId, required: declared } of parameters) {
       if (!Object.hasOwn(args, name)) {
@@ -646,27 +745,74 @@
         });
       }
       if (multi && name === "operation") continue;
-      if (bound && !bound.has(variableId)) throw invalidToolInput("此操作不使用参数：" + name);
+      if (bound && !bound.has(variableId)) {
+        if (write && provider === root.STAI.PROVIDER_TOOL_IDS.collections)
+          throw invalidToolInput("添加收藏不使用 " + name + "，请传 appIds 和 collectionIds 或 collectionName，或单独传 changes。");
+        throw invalidToolInput("此操作不使用参数：" + name);
+      }
       const property = properties[name];
-      if (property?.type === type && !matchesToolProperty(args[name], property)) throw invalidToolInput("工具参数无效：" + name);
+      if (property?.type === type) matchChild(args[name], property, name);
+    }
+    if (write) checkWriteFields(args, provider, properties);
+    if (steamClient !== undefined && factory && (provider === root.STAI.PROVIDER_TOOL_IDS.library || provider === root.STAI.PROVIDER_TOOL_IDS.wishlist)) {
+      // 只对出厂直绑字段提前核对比较值，实际执行时仍从当前账号核验动态选项
+      const query = root.STWorkflowFields.query;
+      const kind = provider === root.STAI.PROVIDER_TOOL_IDS.wishlist ? "wishlist" : steamClient === false ? "library_web" : "library";
+      const { sortBy, direction, limit } = args;
+      const conditions = [];
+      for (const [field, rows] of Object.entries(args)) {
+        if (!Array.isArray(rows)) continue;
+        for (const row of rows) conditions.push({ ...row, field });
+      }
+      query.validate(kind, { conditions, sortBy, direction, limit });
     }
     return args;
   }
 
-  function toolSchema(tool, { workflow = false } = {}) {
+  // 模型使用平铺参数，按当前工具实际支持的操作补充互斥和必填关系
+  function operationHint(operations, choices) {
+    const hints = {
+      library: "filter: use filter fields only; appid is a condition list.",
+      library_game: "details: appId (one integer) is required. Requires the Steam client.",
+      wishlist: "filter: use filter fields only; appid is a condition list.",
+      wishlist_game: "details: appIds (nonempty integer array) is required.",
+      wishlist_change: "appIds (nonempty integer array) is required.",
+      cart_read: "read: no other fields.",
+      cart_change: "add: appId and/or packageId, or bundleId alone. remove: lineId string only. clear: no other fields.",
+      free_eligibility: "Provide either appId or an official Steam /app/ URL in url. packageId is optional.",
+      free_claim: "Provide either appId or an official Steam /app/ URL in url. packageId is optional.",
+      checkout_preview: "preview: no other fields.", wallet_checkout: "open: no other fields.",
+    };
+    return [...new Set(choices.map(choice => {
+      const kind = operations[choice];
+      return kind === "wishlist_change" ? choice + ": " + hints[kind] : hints[kind];
+    }).filter(Boolean))].join(" ");
+  }
+
+  function toolSchema(tool, { workflow = false, steamClient } = {}) {
     const operations = toolOperations(tool), multi = operations && typeof operations !== "string";
-    const choices = multi ? Object.keys(operations).filter(operation => !workflow || !requiresChat(tool, operation)) : [];
+    const factory = isPackagedProviderTool(tool);
+    const webLibrary = factory && operations?.filter === "library" && steamClient === false;
+    const choices = multi ? Object.keys(operations).filter(operation => (!workflow || !requiresChat(tool, operation)) &&
+      !(webLibrary && operations[operation] === "library_game")) : [];
     const schema = multi ? Object.assign({}, ...choices.map(operation => providerProperties(tool, providerId(tool, operation), operation))) :
       { ...providerProperties(tool, providerId(tool)) };
     if (multi) schema.operation = { type: "string", enum: choices };
     const bound = workflow && multi ? new Set(choices.flatMap(operation => [...boundVariables(operationSteps(tool, operation))])) : null;
-    const parameters = bound ? tool.parameters.filter(({ name, variableId }) => name === "operation" || bound.has(variableId)) : tool.parameters;
+    let parameters = bound ? tool.parameters.filter(({ name, variableId }) => name === "operation" || bound.has(variableId)) : tool.parameters;
+    if (webLibrary) {
+      const web = root.STWorkflowFields.query.schema("library_web", true);
+      parameters = parameters.filter(({ name }) => name === "operation" || Object.hasOwn(web, name));
+      Object.assign(schema, web);
+    }
+    const hint = multi && factory && operationHint(operations, choices);
     return { type: "function", function: {
-      name: tool.id, description: tool.description,
+      name: tool.id, description: webLibrary ? root.STAI.ACCOUNT_TOOLS.library_web.description : tool.description,
       parameters: { type: "object", additionalProperties: false,
         properties: Object.fromEntries(parameters.map(({ name, type, description }) => {
           const property = Object.hasOwn(schema, name) ? schema[name] : undefined;
-          const boundDescription = choices.includes("filter") ? property?.description ?? description : description;
+          const boundDescription = name === "operation" && hint ? hint
+            : choices.includes("filter") ? property?.description ?? description : description;
           return [name, { ...(property?.type === type ? property : { type }), ...(boundDescription && { description: boundDescription }) }];
         })),
         required: parameters.filter(parameter => parameter.required).map(parameter => parameter.name) },

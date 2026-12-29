@@ -1012,6 +1012,7 @@
   const collectionIds = { type: "array", minItems: 1, items: nonemptyText };
   const collectionChanges = changeList({ appId: appIdProperty,
     collectionIds });
+  const achievementLanguage = { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]{0,40}$" };
   const achievementFields = { id: nonemptyText, title: { type: "string" }, description: { type: "string" },
     revision: { type: "integer", minimum: 0, description: "Use the revision returned by the read operation for this achievement and language." },
     translatedTitle: nonemptyText, translatedDescription: { type: "string" } };
@@ -1022,7 +1023,7 @@
       appIds: idsProperty, collection: nonemptyText, collectionName: nonemptyText, collectionIds, changes: collectionChanges,
     }, [], true],
     ["achievements", "批量游戏成就翻译", "保存指定语言的成就译文。", {
-      language: nonemptyText, appId: appIdProperty, ...achievementFields, changes: achievementChanges,
+      language: achievementLanguage, appId: appIdProperty, ...achievementFields, changes: achievementChanges,
     }, ["language", "changes"], true],
     ["library", "筛选我的 Steam 游戏库", "按条件筛选整个 Steam 游戏库，排序后返回 AppID 列表。查询玩得最久时按累计游戏时间降序排序。", () => globalThis.STWorkflowFields.query.schema("library"), []],
     ["library_web", "筛选我的 Steam 游戏库（网页 API）", "读取当前商店账号可见的个人库，按 AppID、Steam 原名或累计时长筛选。", () => globalThis.STWorkflowFields.query.schema("library_web"), [], false, true],
@@ -1034,7 +1035,7 @@
     }, ["appIds", "field"]],
     ["writable_collections", "查询可写收藏分组", "返回当前账号可写收藏分组的 ID 与名称。", { collectionId: nonemptyText, name: nonemptyText }, []],
     ["achievement_sources", "读取游戏成就", "分页读取成就原文以及目标语言的译文状态。", {
-      appId: appIdProperty, language: nonemptyText, start: pageProperty,
+      appId: appIdProperty, language: achievementLanguage, start: pageProperty,
     }, ["appId", "language", "start"]],
     ["wishlist_game", "批量查询我的 Steam 愿望单", "按 AppID 列表逐项查询当前账号愿望单中的详情和报价。", { appId: appIdProperty, appIds: idsProperty }, ["appId"]],
     ["profile", "查询 Steam 档案", "用 Steam Web API 按 SteamID64 查询档案。", { steamId: steamIdProperty }, [], false, true],
@@ -1088,7 +1089,7 @@
     ["checkout_preview", "预览 Steam 结账", "通过当前已登录的 Steam 商店页面核对购物车、预计小计、暂存商品和可核实的钱包余额，无需打开购物车。最终应付金额由 Steam 付款页面确认。", {}, [], "read", true],
     ["wallet_checkout", "前往 Steam 结账", "核对当前 Steam 购物车，确认后回到 Steam 原生结账，最终金额和扣款在 Steam 付款页确认。", {}, [], "write", true],
     ["wallet_redeem", "兑换 Steam 钱包充值码", "将用户在聊天中提供的完整充值码传给 code，弹窗核对收款账号后确认兑换。缺少充值码时在聊天中询问用户。", {
-      code: { type: "string", minLength: 1 },
+      code: { type: "string", minLength: 1, maxLength: 256 },
     }, ["code"], "write", true],
   ].map(([kind, name, description, properties, required, commerce, checkout]) => [PROVIDER_TOOL_IDS[kind], Object.freeze({
     id: PROVIDER_TOOL_IDS[kind], kind, label: "ai_chat_tool_" + kind, name, description, properties, required, commerce, ...(checkout && { checkout }),
@@ -1098,8 +1099,8 @@
   // Provider IDs identify internal Steam instruction handlers. Factory tool IDs identify editable chat definitions.
   const STEAM_PROVIDER_TOOLS = Object.freeze([
     { id: PROVIDER_TOOL_IDS.game, label: "ai_chat_tool_game", name: "Steam 游戏资料", description: "按 AppID 查询 Steam 商店公开资料及可用的 DLC、平台、评分和当前报价。" },
-    { id: PROVIDER_TOOL_IDS.players, label: "ai_chat_tool_players", name: "Steam 在线人数", description: "按 AppID 查询当前在线人数。" },
-    { id: PROVIDER_TOOL_IDS.prices, label: "ai_chat_tool_prices", name: "ITAD 价格与史低", description: "按 AppID 查询配置地区的当前报价和历史最低价。" },
+    { id: PROVIDER_TOOL_IDS.players, properties: { appId: appIdProperty }, required: ["appId"], label: "ai_chat_tool_players", name: "Steam 在线人数", description: "按 AppID 查询当前在线人数。" },
+    { id: PROVIDER_TOOL_IDS.prices, properties: { appId: appIdProperty }, required: ["appId"], label: "ai_chat_tool_prices", name: "ITAD 价格与史低", description: "按 AppID 查询配置地区的当前报价和历史最低价。" },
     { id: STORE_SEARCH_TOOL_ID, label: "ai_chat_tool_search", name: "Steam 商店搜索",
       description: '搜索 Steam 国区商店的游戏和商品，返回当前价、折扣、评测摘要及链接。全部参数可省略，无需 AppID。查 50 元以下、支持简中且正打折的游戏：{"types":["游戏"],"discountsOnly":true,"priceBelow":50,"languages":["schinese"]}。价格结果以分计，items 是本页命中，candidateTotal 是 Steam 候选总数，未扣除本页价格筛除的商品。nextStart 非空时可用原条件继续翻页。' +
         "\n\n按游戏名查 AppID 时，用 term 传游戏名，查本体可传 types 为 [\"游戏\"]。从 items 中选名称明确匹配且 type 为 app 的条目，将它的 id 作为后续工具的 appId。sub 和 bundle 的 id 不能用作 AppID。" },

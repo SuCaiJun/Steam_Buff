@@ -526,7 +526,7 @@
               "output": "var-prepared-input-set_sort",
               "value": {
                 "expression": [
-                  "((a) => { const fail = () => { throw new TypeError('Provide valid single-item inputs or batch changes.'); }; const entry = a; if (entry.changes !== undefined) { if (Object.keys(entry).length !== 1 || !entry.changes.length) fail(); return a; } if (!(id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(entry.appId)) fail(); if (typeof entry.name !== 'string' || !entry.name.trim()) fail(); return {changes:[{appId:entry.appId,name:entry.name}]}; })(",
+                  "((a) => { const fail = () => { throw new TypeError('Use appId and name or changes with {appId, name} entries.'); }; const entry = a; if (entry.changes !== undefined) { if (Object.keys(entry).length !== 1 || !entry.changes.length) fail(); return a; } if (!(id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(entry.appId)) fail(); if (typeof entry.name !== 'string' || !entry.name.trim()) fail(); return {changes:[{appId:entry.appId,name:entry.name}]}; })(",
                   {
                     "source": "variable",
                     "id": "var-write-input-set_sort",
@@ -810,7 +810,7 @@
               "output": "var-prepared-input-set_custom",
               "value": {
                 "expression": [
-                  "((a) => { const fail = () => { throw new TypeError('Provide valid single-item inputs or batch changes.'); }; const entry = a; if (entry.changes !== undefined) { if (Object.keys(entry).length !== 1 || !entry.changes.length) fail(); return a; } if (!(id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(entry.appId)) fail(); if (typeof entry.name !== 'string' || !entry.name.trim()) fail(); return {changes:[{appId:entry.appId,name:entry.name}]}; })(",
+                  "((a) => { const fail = () => { throw new TypeError('Use appId and name or changes with {appId, name} entries.'); }; const entry = a; if (entry.changes !== undefined) { if (Object.keys(entry).length !== 1 || !entry.changes.length) fail(); return a; } if (!(id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(entry.appId)) fail(); if (typeof entry.name !== 'string' || !entry.name.trim()) fail(); return {changes:[{appId:entry.appId,name:entry.name}]}; })(",
                   {
                     "source": "variable",
                     "id": "var-write-input-set_custom",
@@ -1055,5 +1055,5 @@
     }
   ],
   "presetToolId": "tool-5",
-  "presetVersion": 1
+  "presetVersion": 2
 }

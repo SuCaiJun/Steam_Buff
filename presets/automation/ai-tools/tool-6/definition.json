@@ -288,7 +288,7 @@
               "output": "var-args-add",
               "value": {
                 "expression": [
-                  "((a) => { const fail = () => { throw new TypeError('Provide valid single-item inputs or batch changes.'); }; if (a.changes !== undefined) { if (Object.keys(a).length !== 1 || !a.changes.length) fail(); return a; } if (!Array.isArray(a.appIds) || !a.appIds.length || !a.appIds.every((id => Number.isInteger(id) && id >= 1 && id <= 4294967295)) || (a.collectionIds !== undefined) === (a.collectionName !== undefined)) fail(); return a.collectionIds ? {changes:[...new Set(a.appIds)].map(appId => ({appId,collectionIds:a.collectionIds}))} : {appIds:a.appIds,collectionName:a.collectionName}; })(",
+                  "((a) => { const fail = () => { throw new TypeError('Use appIds with either collectionIds or collectionName, or only changes with {appId, collectionIds} entries.'); }; if (a.changes !== undefined) { if (Object.keys(a).length !== 1 || !a.changes.length) fail(); return a; } if (!Array.isArray(a.appIds) || !a.appIds.length || !a.appIds.every((id => Number.isInteger(id) && id >= 1 && id <= 4294967295)) || (a.collectionIds !== undefined) === (a.collectionName !== undefined)) fail(); return a.collectionIds ? {changes:[...new Set(a.appIds)].map(appId => ({appId,collectionIds:a.collectionIds}))} : {appIds:a.appIds,collectionName:a.collectionName}; })(",
                   {
                     "source": "variable",
                     "id": "var-write-input-add",
@@ -582,5 +582,5 @@
     }
   ],
   "presetToolId": "tool-6",
-  "presetVersion": 1
+  "presetVersion": 2
 }

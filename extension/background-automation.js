@@ -505,7 +505,7 @@
   async function ownedName(appid, field, steamId, native) {
     const sort = field === "sort";
     const [row] = await native("account-query", { action: "owned-apps", steamId, args: { appIds: [appid], includeSortName: sort } });
-    if (!row?.found) throw actionError("当前 Steam 库中没有此游戏", "ACTION_NOT_WRITTEN");
+    if (!row.found) throw actionError("当前 Steam 游戏库未找到可操作的 AppID " + appid, "ACTION_NOT_WRITTEN");
     return sort ? row.sortName : row.name;
   }
   async function gameFieldValue(appid, field, native) {

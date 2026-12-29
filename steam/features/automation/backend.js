@@ -72,10 +72,14 @@
       if (/\p{Script=Han}/u.test(value)) return "chinese";
       return /\p{Script=Latin}/u.test(value) ? "non_chinese" : "unknown";
     }
-    function libraryApp(appid) {
+    function libraryApp(appid, missingCode = "STEAM_DATA_UNAVAILABLE") {
       if (!Number.isSafeInteger(appid) || appid <= 0) throw new TypeError("AppID 无效");
       const app = window.appStore.GetAppOverviewByAppID(appid);
-      if (!app) throw new Error("当前游戏已不在库中");
+      if (!app) {
+        const message = window.appStore.m_bIsInitialized === true
+          ? "当前 Steam 游戏库未找到 AppID " + appid : "Steam 游戏库尚未就绪，暂时无法核对 AppID " + appid;
+        throw Object.assign(new Error(message), { code: missingCode });
+      }
       return app;
     }
     const originalName = app => window.STSteamAppNames.cachedName(app) || String(app.display_name || "");
@@ -279,8 +283,8 @@
       if (stopped || !Number.isSafeInteger(value.deadline) || Date.now() >= value.deadline)
         throw Object.assign(new Error("修改确认已失效"), { code: "ACTION_NOT_WRITTEN" });
       api.automationAccountQueries.selectedOwner(value.steamId);
-      const app = libraryApp(value.appid);
-      if (!app.BIsOwned() && !app.BIsBorrowed()) throw Object.assign(new Error("游戏已不在 Steam 库中"), { code: "ACTION_NOT_WRITTEN" });
+      const app = libraryApp(value.appid, "ACTION_NOT_WRITTEN");
+      if (!app.BIsOwned() && !app.BIsBorrowed()) throw Object.assign(new Error("当前 Steam 账号未持有或借用 AppID " + value.appid), { code: "ACTION_NOT_WRITTEN" });
     }
     async function execute(action, value, signal) {
       signal?.throwIfAborted();

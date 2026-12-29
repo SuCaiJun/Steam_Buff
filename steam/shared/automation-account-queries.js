@@ -243,8 +243,8 @@
     if (action === "collections") return collections();
     if (action === "achievements") {
       const app = window.appStore.GetAppOverviewByAppID(args.appId);
-      if (!app) throw unset("当前 Steam 库未找到该 AppID");
-      if (!inLibrary(app) && app.installed !== true) throw unset("无法核实此游戏在当前 Steam 库中的状态");
+      if (!app) throw unset("当前 Steam 游戏库未找到 AppID " + args.appId);
+      if (!inLibrary(app) && app.installed !== true) throw unset("无法核实 AppID " + args.appId + " 在当前 Steam 库中的状态");
       const result = await achievements(args.appId);
       selectedOwner(steamId);
       return result;

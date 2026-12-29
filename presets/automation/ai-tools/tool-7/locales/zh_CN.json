@@ -1,7 +1,7 @@
 {
   ".name": "游戏成就翻译",
   ".note": "read — 读取游戏成就 · save — 批量游戏成就翻译",
-  ".description": "read — 读取游戏成就. 分页读取成就原文、译文状态与修订号。使用 nextStart 继续翻页。\nsave — 批量游戏成就翻译. 保存聊天模型提供的指定语言成就译文。用「读取游戏成就」获取原文及修订号。；同一操作的单条参数和批量明细二选一。",
+  ".description": "read 和 save 都必须传顶层 language，保存时沿用读取的语言。read 传 appId，按 nextStart 翻页。\nsave 单条传 appId 和一条成就的六个字段。批量只传 operation、language、changes，单款游戏的多条成就放在同一个 translations 数组。",
   ".parameters.operation": "read / save",
   ".parameters.appId": "Steam 游戏 AppID。",
   ".parameters.language": "目标语言标识，例如 chinese_simplified。",
@@ -12,7 +12,7 @@
   ".parameters.revision": "该成就的修订号，使用读取结果的 revision。",
   ".parameters.translatedTitle": "成就译文标题。",
   ".parameters.translatedDescription": "成就译文描述，可为空字符串。",
-  ".parameters.changes": "每款游戏传 AppID 和译文列表。照抄读取结果的 id、title、description 和 revision，再填写 translatedTitle、translatedDescription。",
+  ".parameters.changes": "格式为 [{appId, translations: [{id, title, description, revision, translatedTitle, translatedDescription}]}]。前四项照抄 read 结果，revision 为整数。不要在顶层传 appId。",
   ".variables.operation": "操作",
   ".read.variables.source": "成就原文 · read",
   ".read.variables.records": "已有译文 · read",

@@ -24,7 +24,7 @@
     {
       "name": "language",
       "type": "string",
-      "required": false,
+      "required": true,
       "description": "$text:.parameters.language",
       "variableId": "var-language"
     },
@@ -461,7 +461,7 @@
               "output": "var-prepared-input-save",
               "value": {
                 "expression": [
-                  "((a) => { const fail = () => { throw new TypeError('Provide valid single-item inputs or batch changes.'); }; const {language, ...entry} = a; if (typeof language !== 'string' || !language.trim()) fail(); if (entry.changes !== undefined) { if (Object.keys(entry).length !== 1 || !entry.changes.length) fail(); return a; } if (!(id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(entry.appId)) fail(); const {appId,...translation} = entry; if (!['id','title','description','revision','translatedTitle','translatedDescription'].every(key => Object.hasOwn(translation,key))) fail(); return {language,changes:[{appId,translations:[translation]}]}; })(",
+                  "((a) => { const fail = () => { throw new TypeError('Pass language and either one achievement with appId or changes with {appId, translations} entries.'); }; const {language, ...entry} = a; if (typeof language !== 'string' || !language.trim()) fail(); if (entry.changes !== undefined) { if (Object.keys(entry).length !== 1 || !entry.changes.length) fail(); return a; } if (!(id => Number.isInteger(id) && id >= 1 && id <= 4294967295)(entry.appId)) fail(); const {appId,...translation} = entry; if (!['id','title','description','revision','translatedTitle','translatedDescription'].every(key => Object.hasOwn(translation,key))) fail(); return {language,changes:[{appId,translations:[translation]}]}; })(",
                   {
                     "source": "variable",
                     "id": "var-write-input-save",
@@ -720,5 +720,5 @@
     }
   ],
   "presetToolId": "tool-7",
-  "presetVersion": 1
+  "presetVersion": 2
 }

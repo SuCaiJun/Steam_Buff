@@ -182,10 +182,10 @@
     accessibility: Object.entries(ACCESSIBILITY_LABELS),
     review_score: Object.entries(REVIEW_LABELS),
   });
-  const searchOptions = description => ({ type: "array", items: { type: "string" }, description });
+  const searchOptions = description => ({ type: "array", items: { type: "string", minLength: 1 }, description });
   const storeSearchProperties = Object.freeze({
     term: { type: "string", maxLength: 64, description: "Game name or search keyword, up to 64 characters. You can use the game's original name. Omit to search without a keyword." },
-    priceBelow: { type: "number", minimum: 0, description: "Final displayed price strictly below this amount in CNY, with up to two decimals. For example, 50 excludes ¥50.00. Incompatible with freeOnly: true." },
+    priceBelow: { type: "number", minimum: 0, multipleOf: 0.01, description: "Final displayed price strictly below this amount in CNY, with up to two decimals. For example, 50 excludes ¥50.00. Incompatible with freeOnly: true." },
     freeOnly: { type: "boolean", description: "Use true for Steam's Free price filter and keep items with a displayed price of zero. Omit priceBelow and leave hideFreeToPlay off when freeOnly is true." },
     discountsOnly: { type: "boolean", description: "Use true to select Steam's Discounts & Events filter. With false or when omitted, include items without discounts." },
     hideFreeToPlay: { type: "boolean", description: "Use true to hide free-to-play items. Incompatible with freeOnly: true." },
@@ -465,7 +465,7 @@
           const ids = spec.type === "set" && !dynamicOptions.includes(field) ? options(field).map(([id]) => id) : [];
           const hint = ids.length ? "Candidate IDs: " + ids.join(", ") + ". "
             : dynamicOptions.includes(field) ? "Use existing Steam IDs or exact unambiguous names. " : "";
-          const value = { description: hint + "Omit for empty, notEmpty or unknown. A range uses [min,max] with null for one open endpoint." +
+          const value = { description: hint + "Required except for empty, notEmpty or unknown. Omit for those operators. A range uses [min,max] with null for one open endpoint." +
               (spec.type === "date" ? " Use YYYY-MM-DD or ISO dates, or a between preset: " +
                 DATE_PRESET_DEFS.filter(([id]) => id !== "custom").map(([id]) => id).join(", ") + "." : "") +
               (spec.type === "boolean" ? " Use a boolean." : "") };

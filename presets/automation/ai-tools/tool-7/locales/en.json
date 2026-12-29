@@ -1,7 +1,7 @@
 {
   ".name": "Achievement Translations",
   ".note": "read — Read game achievements · save — Batch translate achievements",
-  ".description": "read — Read game achievements. Read achievement source text, translation status and revisions. Use nextStart to fetch further pages.\nsave — Batch translate achievements. Save achievement translations supplied by the chat model. Read achievement sources and revisions first.. Use either single-item inputs or batch changes.",
+  ".description": "Both read and save require the same top-level language. Read with appId and page using nextStart.\nFor one achievement, save with appId and the six achievement fields. For a batch send only operation, language and changes. Group achievements for the same game in one translations array.",
   ".parameters.operation": "read / save",
   ".parameters.appId": "Steam game AppID.",
   ".parameters.language": "Target language code, e.g. chinese_simplified.",
@@ -12,7 +12,7 @@
   ".parameters.revision": "The revision from the read result for this achievement.",
   ".parameters.translatedTitle": "Translated achievement title.",
   ".parameters.translatedDescription": "Translated achievement description. May be an empty string.",
-  ".parameters.changes": "Send each AppID and its translations. Copy id, title, description and revision from the read tool, then add translatedTitle and translatedDescription.",
+  ".parameters.changes": "Use [{appId, translations: [{id, title, description, revision, translatedTitle, translatedDescription}]}]. Copy the first four fields from read, keeping revision an integer. Omit top-level appId.",
   ".variables.operation": "Operation",
   ".read.variables.source": "Source achievements · read",
   ".read.variables.records": "Saved translations · read",

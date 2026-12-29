@@ -914,8 +914,7 @@
 
   function toolFailure(step) {
     return (step.facts?.wishlist ?? step.facts?.commerce)?.reason ||
-      (step.errorCode === "CHAT_TOOL_INVALID" &&
-        (step.id === STAI.STORE_SEARCH_TOOL_ID || step.facts?.rejectedNativeCall) && step.errorDetail) ||
+      (step.errorCode === "CHAT_TOOL_INVALID" && step.errorDetail) ||
       failureText(step.errorCode, step.errorParameter, step.errorDetail);
   }
 
