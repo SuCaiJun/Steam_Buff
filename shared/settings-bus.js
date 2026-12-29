@@ -67,6 +67,7 @@
   }
 
   function decodeValue(id, value, def) {
+    if (id === root.STConfig.aiChatToolTimeout.id) return root.STConfig.aiChatToolTimeout.read(value);
     if (Array.isArray(def)) return root.STConfig.settingOrder(id, value, def);
     if (typeof def === "string") {
       const mode = root.STConfig.libraryNameMode;

@@ -4573,7 +4573,9 @@
       if (tool.checkout) return globalThis.STBackgroundSteamCheckout.execute(tool, args, signal, options?.commerce, execScript);
       if (tool.commerce) return globalThis.STBackgroundSteamCommerce.execute(tool, args, signal, options?.commerce, execScript);
       if (tool.kind === "wishlist_change") return globalThis.STBackgroundSteamWishlist.execute(args, signal, options?.wishlistChange);
-      return globalThis.STBackgroundSteamStoreTools.execute(tool, args, signal, { game: aiTools.steamGame, storeCountry: steamStoreCountry });
+      return globalThis.STBackgroundSteamStoreTools.execute(tool, args, signal, {
+        game: aiTools.steamGame, storeCountry: steamStoreCountry, stopOnRateLimit: options?.stopOnRateLimit,
+      });
     },
     hasAiGatewayPermission,
     async round(service, messages, tools, signal, chat, reasoning) {

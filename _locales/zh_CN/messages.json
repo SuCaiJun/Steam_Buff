@@ -1,4 +1,25 @@
 {
+  "ai_chat_batch_found": {
+    "message": "查到"
+  },
+  "ai_chat_batch_not_found": {
+    "message": "未找到"
+  },
+  "ai_chat_batch_skipped": {
+    "message": "未请求"
+  },
+  "ai_chat_tool_timeout": {
+    "message": "单个工具执行超时。"
+  },
+  "settings_ai_chat_tool_timeout": {
+    "message": "单个工具超时（秒）"
+  },
+  "settings_ai_chat_tool_timeout_desc": {
+    "message": "每次调用单独计时，等待审批不计入。"
+  },
+  "settings_ai_chat_tool_timeout_error": {
+    "message": "请输入 1 到 2147483 之间的整数秒数。"
+  },
   "workflow_output_microsoft_translate": {
     "message": "译文列表"
   },

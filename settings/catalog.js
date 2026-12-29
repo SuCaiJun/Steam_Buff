@@ -1029,6 +1029,19 @@
           default: "P-7",
         },
         {
+          id: globalThis.STConfig.aiChatToolTimeout.id,
+          name: "单个工具超时（秒）",
+          nameKey: "settings_ai_chat_tool_timeout",
+          desc: "每次调用单独计时，等待审批不计入。",
+          descKey: "settings_ai_chat_tool_timeout_desc",
+          area: "settings",
+          control: "number",
+          default: globalThis.STConfig.aiChatToolTimeout.default,
+          min: globalThis.STConfig.aiChatToolTimeout.min,
+          max: globalThis.STConfig.aiChatToolTimeout.max,
+          step: globalThis.STConfig.aiChatToolTimeout.step,
+        },
+        {
           id: "ai-chat-web",
           name: "网页 AI 对话入口",
           desc: "在 Steam 商店和社区网页显示 AI 对话入口",
@@ -1221,7 +1234,7 @@
 
   function valueKind(item) {
     const control = String(item?.control || "");
-    if (control === "prompt" || control === "text") return control;
+    if (control === "prompt" || control === "text" || control === "number") return control;
     if (control === "order") {
       return "order";
     }
@@ -1244,7 +1257,7 @@
     const out = {};
     for (const item of featureItems()) {
       const kind = valueKind(item);
-      if (kind === "choice" || kind === "prompt" || kind === "text") {
+      if (kind === "choice" || kind === "prompt" || kind === "text" || kind === "number") {
         out[item.id] = item.default;
         continue;
       }

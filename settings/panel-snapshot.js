@@ -149,6 +149,9 @@
     const nickname = root.STConfig.aiChatNickname;
     if (isPlainObject(src.features) && Object.hasOwn(src.features, nickname.id) && !nickname.isValid(src.features[nickname.id]))
       throw new TypeError("设置字段「settings.features." + nickname.id + "」必须为单行文本");
+    const timeout = root.STConfig.aiChatToolTimeout;
+    if (isPlainObject(src.features) && Object.hasOwn(src.features, timeout.id) && !timeout.isValid(src.features[timeout.id]))
+      throw new TypeError("设置字段「settings.features." + timeout.id + "」超时时间无效");
     if (isPlainObject(src.features) && !Object.hasOwn(src.features, "download-manager-enhancement") &&
       ["download-auto-shutdown", "download-batch-actions"].some(key => Object.hasOwn(src.features, key)))
       src = { ...src, features: { ...src.features, "download-manager-enhancement":

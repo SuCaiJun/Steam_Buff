@@ -58,7 +58,7 @@
       ["achievements", "Steam 成就", ["steam-achievement-translate"]],
     ]],
     ["ai-services", "AI 服务", "sparkles", [["ai", "", [
-      "ai", "ai-chat-nickname", "ai-chat-prompt", "ai-chat-web", "ai-chat-main", "ai-chat-friends", "ai-chat-send-shortcut",
+      "ai", "ai-chat-nickname", "ai-chat-prompt", "ai-chat-tool-timeout", "ai-chat-web", "ai-chat-main", "ai-chat-friends", "ai-chat-send-shortcut",
     ]]]],
     ["automation", "自动化", "sitemap"],
     ["third-party-services", "第三方服务", "link", [["data-services", "", ["third-party-services"]]]],

@@ -1586,11 +1586,13 @@
       const { retryStoreRead, bindWishlistRead, replaceWishlistSession, ...options } = { expectedSteamId,
         ...(sourceTab && { sourceTab }), ...(job?.event.type === "schedule" && { existingOnly: true }), ...accountChat?.queryOptions?.(id, args), wishlist,
         personalNames: queryPersonalNames, withDetails: !!accountChat?.recordQuery };
+      let activeSession = options.wishlistSession;
       const read = async resumed => {
         const verifyOwner = await bindWishlistRead?.();
         const queryOptions = resumed ? { ...options, preferTarget: true } : options;
         const value = resumed && replaceWishlistSession
           ? await root.STBackgroundSteamWishlist.withSession(signal, queryOptions, wishlistSession => {
+            activeSession = wishlistSession;
             replaceWishlistSession(wishlistSession);
             return services.aiTool(id, args, signal, { ...queryOptions, wishlistSession });
           })
@@ -1598,6 +1600,28 @@
         await verifyOwner?.();
         return value;
       };
+      const batch = provider === "wishlist_game" && accountChat?.wishlistDetails;
+      if (batch) {
+        // 仅出厂聊天的逐款详情可以分别报告失败。身份、授权、登录及会话错误仍交回外层
+        if (batch.limited) return { appId: args.appId, status: "skipped", code: "STEAM_RATE_LIMITED", reason: "Steam 已限流，本项未请求" };
+        try {
+          const item = await (retryStoreRead ? retryStoreRead(read) : read());
+          // 价格接口以字段返回 HTTP 失败，即使名称已查到也不应继续请求被限流的接口
+          if (item.priceStatus !== "STEAM_HTTP_429") return item;
+          batch.limited = true;
+          return { ...item, status: "partial", code: "STEAM_RATE_LIMITED", reason: "Steam 已限流，未能获取当前价格" };
+        } catch (error) {
+          signal.throwIfAborted();
+          const limited = error.status === 429 || error.code === "STEAM_RATE_LIMITED";
+          if (!limited && !["NETWORK_REQUEST_FAILED", "AI_TOOL_RESPONSE_INVALID", "HTTP_STATUS_ERROR", "STEAM_TIMEOUT"].includes(error.code)
+            && error.name !== "TimeoutError") throw error;
+          // 详情请求失败时不会经过正常的返回前核验，继续下一项前仍要核对当前会话
+          await activeSession.checkOwner(signal);
+          batch.limited = limited;
+          return { appId: args.appId, ...resultError(error, limited ? "STEAM_RATE_LIMITED" : error.code || "STEAM_TIMEOUT"),
+            ...(Number.isInteger(error.status) && { httpStatus: error.status }) };
+        }
+      }
       const result = await (retryStoreRead ? retryStoreRead(read) : read());
       if (!definition.filter) return result;
       accountChat?.recordQuery?.(node, result);
@@ -1617,7 +1641,7 @@
       if (error.familyUrl) failure.familyUrl = error.familyUrl;
       if (["STEAM_CART_READ_RESULT", "FAMILY_SERVICE_FAILED", "STEAM_WISHLIST_READ_FAILED"].includes(error.code) && Number.isInteger(error.steamResult))
         failure.steamResult = error.steamResult;
-      if (steamWebQuery(node) || isWishlistQuery(node) || root.STAI.storeTool(root.STAI.PROVIDER_TOOL_IDS[flow.providerQueries[node.action].provider])) {
+      if (accountChat || steamWebQuery(node) || isWishlistQuery(node) || root.STAI.storeTool(root.STAI.PROVIDER_TOOL_IDS[flow.providerQueries[node.action].provider])) {
         failure.aiToolFailure = true;
         if (Number.isInteger(error.status)) failure.status = error.status;
       }
@@ -2536,6 +2560,8 @@
     let writeUsed = false;
     const queryOptions = (toolId, args) => {
       const storeOptions = storeKind && toolId === selectedProvider ? { ...storePageOptions(storeKind), retryStoreRead } : undefined;
+      if (toolId === ids.game_batch && selectedProvider === toolId && model.isPackagedProviderTool(workflow))
+        return { stopOnRateLimit: true };
       if (toolId === root.STAI.STORE_SEARCH_TOOL_ID) return { recordStoreSearch: chat.recordStoreSearch };
       if (root.STAI.isDirectSteamTool(toolId)) {
         if (toolId !== selectedProvider || writeUsed)
@@ -2590,6 +2616,7 @@
     const packagedFilter = filterTool(selectedProvider);
     const legacyApproval = {
       queryOptions, scope: chatScope,
+      ...(selectedProvider === ids.wishlist_game && model.isPackagedProviderTool(workflow) && { wishlistDetails: {} }),
       wishlist: () => chat.steamSession ? (chat.steamSession.wishlist ??= {}) : undefined,
       recordQuery: packagedFilter ? (node, result) => {
         const provider = root.STAI.PROVIDER_TOOL_IDS[flow.providerQueries[node.action].provider];
@@ -3950,7 +3977,8 @@
         if (!values || typeof values !== "object" || Array.isArray(values) || !Object.keys(values).length)
           throw new TypeError("对话入口设置格式无效");
         for (const [key, value] of Object.entries(values)) {
-          const valid = key === root.STConfig.aiChatNickname.id ? root.STConfig.aiChatNickname.isValid(value)
+          const valid = key === root.STConfig.aiChatToolTimeout.id ? root.STConfig.aiChatToolTimeout.isValid(value)
+            : key === root.STConfig.aiChatNickname.id ? root.STConfig.aiChatNickname.isValid(value)
             : key === "ai-chat-prompt" ? root.STAI.isPromptId(value)
               : key === "ai-chat-send-shortcut" ? value === "enter" || value === "ctrl-enter"
                 : root.STAI.CHAT_ENTRY_FEATURES.includes(key) && typeof value === "boolean";

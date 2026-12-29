@@ -14,7 +14,7 @@
   const CHANNEL = "st-ai-chat-v1";
   const USER_LIMIT = 16000;
   const CONTEXT_LIMIT = 160000;
-  const TURN_MS = 90000;
+  const STEP_MS = 90000;
   const APPROVAL_KEEPALIVE_MS = 20000;
   const TITLE_MS = 10000;
   const SUMMARY_MS = 30000;
@@ -496,8 +496,10 @@
     if (queryResult) return {
       count: queryResult.appIds.length, matched: queryResult.matched, unavailable: queryResult.unavailable,
     };
-    if (name === root.STAI.PROVIDER_TOOL_IDS.wishlist_game && Array.isArray(value?.items))
-      return { count: value.items.length, matched: value.items.filter(item => item.found === true).length };
+    if ([root.STAI.PROVIDER_TOOL_IDS.game_batch, root.STAI.PROVIDER_TOOL_IDS.wishlist_game].includes(name) && Array.isArray(value?.items))
+      return { count: value.items.length, matched: value.items.filter(item => item.found === true).length,
+        notFound: value.items.filter(item => item.found === false).length,
+        skipped: value.items.filter(item => item.status === "skipped").length };
     if (name === root.STAI.PROVIDER_TOOL_IDS.library_game || name === root.STAI.PROVIDER_TOOL_IDS.wishlist_game)
       return { name: value?.name, found: value?.found };
     const account = accountSpec(name);
@@ -995,20 +997,31 @@
     if (entry.system) return entry.system.schema();
     const model = root.STAutomation;
     if (entry.source === "web-search") return model.toolSchema(root.STBackgroundAiSearch.definition);
-    return model.toolSchema(entry.definition);
+    return model.toolSchema(entry.definition, { steamClient: root.STClientEnvironment.isSteamClientRuntime() });
   }
 
-  function isNativeLibraryTool(definition) {
+  function isNativeLibraryTool(definition, steamClient) {
     const model = root.STAutomation;
     if (!model.isPackagedProviderTool(definition)) return false;
     const operations = model.toolOperations(definition);
-    return operations && typeof operations === "object" && Object.values(operations).every(key => {
-      const tool = root.STAI.ACCOUNT_TOOLS[key];
-      return tool && !tool.steamWeb;
-    });
+    if (!operations || typeof operations !== "object") return false;
+    const tools = Object.values(operations).map(key => root.STAI.ACCOUNT_TOOLS[key]);
+    // 三个含写入操作的游戏工具在网页聊天里也允许模型修正未通过校验的输入
+    return tools.every(tool => tool && !tool.steamWeb) && (steamClient || tools.some(tool => tool.writes));
   }
 
-  async function generate(deps, service, messages, toolIds, mode, signal, emit, approve, reasoning, owner, search, turn, config, compactHistory) {
+  // 按游戏返回完整明细。未收录、失败和限流未请求分别统计，不能把跳过当成成功
+  function gameBatchIssue(value) {
+    if (!Array.isArray(value?.items)) return;
+    const failures = value.items.filter(item => ["failed", "partial", "uncertain"].includes(item.status));
+    if (!failures.length) return;
+    const uncertain = failures.find(item => item.status === "uncertain");
+    const first = uncertain ?? failures[0];
+    return { code: uncertain ? "CHAT_TOOL_UNCONFIRMED" : first.code, reason: first.reason,
+      failed: failures.length, partial: value.items.some(item => !["failed", "partial", "uncertain", "skipped"].includes(item.status) || item.savedCount > 0 || item.found === true) };
+  }
+
+  async function generate(deps, service, messages, toolIds, mode, signal, emit, approve, reasoning, owner, search, turn, config, compactHistory, startStep, toolTimeoutMs) {
     const storage = root.STSettings.storage, model = root.STAutomation, directory = root.STChatToolDirectory;
     await root.STBackgroundAutomation.ready();
     signal.throwIfAborted();
@@ -1016,7 +1029,7 @@
     const selected = new Map();
     const steamClient = root.STClientEnvironment.isSteamClientRuntime();
     const rejectedNativeInputs = new Set();
-    if (steamClient && turn.resuming) {
+    if (turn.resuming) {
       for (const step of turn.steps) {
         const rejected = step.facts?.rejectedNativeCall;
         const call = rejected && turn.messages[rejected.batch]?.tool_calls?.find(item => item.id === rejected.id);
@@ -1035,6 +1048,7 @@
       return [secret, encoded, encoded.replaceAll("+", "%20")];
     }));
     const originalSearchArguments = new WeakMap();
+    const inputErrors = new WeakMap();
     let pending = pendingCalls(turn.messages);
     const load = (entry, bundle) => {
       const definition = entry.automation ? bundle.tools.find(tool => tool.id === entry.id) : undefined;
@@ -1073,6 +1087,7 @@
     let toolSize = JSON.stringify(definitions).length;
     let requestSize = textPayloadSize(messages) + toolSize;
     const fitContext = async () => {
+      startStep();
       do {
         turn.contextFull = requestSize > CONTEXT_LIMIT;
         const next = await compactHistory(requestSize, toolSize);
@@ -1108,7 +1123,7 @@
         }
         offered = new Set(definitions.map(tool => tool.function.name));
         if (requestSize > CONTEXT_LIMIT || turn.nearContextLimit) await fitContext();
-        signal.throwIfAborted();
+        startStep();
         // 前台调用（包括等待工具后的续答）优先占用共享 AI 并发槽。
         prioritizeReply();
         let reasoningStep;
@@ -1139,19 +1154,37 @@
           if (directory.isLookup(call.function.name) &&
               [...turn.detailSecrets, ...turn.walletCodes.values()].some(secret => call.function.arguments.includes(secret)))
             throw fault("CHAT_SEARCH_SENSITIVE_QUERY", "工具目录搜索词不能包含访问密钥或充值码");
-          if (call.function.name === root.STAI.WEB_SEARCH_TOOL_ID) {
-            originalSearchArguments.set(call, call.function.arguments);
-            call.function.arguments = JSON.stringify(webSearchArguments(call.function.arguments, search, service.key));
-          }
           const definition = selected.get(call.function.name)?.definition;
-          if (!model.isWalletTool(definition)) return call;
-          // 完整码由当前后台操作持有，工具调用回传只带遮罩
-          const args = walletArguments(turn, definition, call.function.arguments);
-          call.function.arguments = JSON.stringify(args);
-          turn.walletUsed = true;
-          return Object.hasOwn(args, "code")
-            ? { ...call, function: { ...call.function, arguments: JSON.stringify({ ...args, code: hiddenValue }) } } : call;
+          const wallet = model.isWalletTool(definition);
+          if (!wallet && call.function.name !== root.STAI.WEB_SEARCH_TOOL_ID) return call;
+          if (wallet) turn.walletUsed = true;
+          try {
+            if (!wallet) {
+              const raw = call.function.arguments;
+              call.function.arguments = JSON.stringify(webSearchArguments(raw, search, service.key));
+              originalSearchArguments.set(call, raw);
+              return call;
+            }
+            // 完整码由当前后台操作持有，工具调用回传只带遮罩
+            const args = walletArguments(turn, definition, call.function.arguments);
+            call.function.arguments = JSON.stringify(args);
+            return Object.hasOwn(args, "code")
+              ? { ...call, function: { ...call.function, arguments: JSON.stringify({ ...args, code: hiddenValue }) } } : call;
+          } catch (error) {
+            if (error.code !== "CHAT_TOOL_INVALID") throw error;
+            // 无法安全解析的原文不能进入详情、模型历史或断点，等对应工具执行时再回传错误
+            turn.privateToolData = true;
+            inputErrors.set(call, error);
+            call.function.arguments = "{}";
+            return call;
+          }
         });
+        // 同一批里搜索可能排在兑换前面，须在收齐充值码后、写入消息前统一检查
+        if (turn.walletCodes.size) for (const call of calls) {
+          if (call.function.name !== root.STAI.WEB_SEARCH_TOOL_ID && !directory.isLookup(call.function.name)) continue;
+          if ([...turn.walletCodes.values()].some(code => call.function.arguments.includes(code)))
+            throw fault("CHAT_SEARCH_SENSITIVE_QUERY", "搜索词不能包含充值码");
+        }
         if (reasoningStep && !turn.transientSearchUsed) reasoningSteps.push(reasoningStep);
         turn.hasReasoning ||= Object.keys(metadata).length > 0 || calls.some(call => call.extra_content);
         if (!calls.length) {
@@ -1183,7 +1216,9 @@
       for (const call of pending) {
         signal.throwIfAborted();
         if (requestSize > CONTEXT_LIMIT) await fitContext();
-        signal.throwIfAborted();
+        // 校验阶段还没有副作用，目录查询和授权前的超时也只结束该项
+        const clock = { local: new AbortController() };
+        const { check: checkBudget, pauseForApproval } = startStep(toolTimeoutMs, clock);
         const id = call.function.name;
         if (!offered.has(id) && discovery.length && (id !== root.STAI.WEB_SEARCH_TOOL_ID || search)) {
           catalog ??= await chatCatalog(systemTools, search);
@@ -1211,6 +1246,12 @@
           const entry = found.selected;
           if (entry?.automation) catalogWorkflow ??= await storage.getWorkflow();
           signal.throwIfAborted();
+          checkBudget();
+          if (clock.local.signal.aborted) {
+            const { code, message } = clock.local.signal.reason;
+            record({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ status: "failed", code, reason: message }) });
+            continue;
+          }
           const loaded = entry && load(entry, catalogWorkflow);
           record({ role: "tool", tool_call_id: call.id, content: JSON.stringify({
             ...found.result, ...(loaded ? { loaded: entry.id } : entry ? {
@@ -1244,24 +1285,40 @@
           if (!offered.has(id) || (webSearch ? !search : system ? !await root.STSystemTools.enabled(id)
             : !definition || !(await storage.getChatTools()).some(tool => tool.id === id && tool.enabled)))
             throw fault("CHAT_TOOL_NOT_ALLOWED", "AI 请求了未启用的工具");
+          if (inputErrors.has(call)) throw inputErrors.get(call);
           args = system ? system.parse(call.function.arguments) : webSearch
-            ? webSearchArguments(call.function.arguments, search, service.key) : model.toolArguments(definition, call.function.arguments);
+            ? webSearchArguments(call.function.arguments, search, service.key) : model.toolArguments(definition, call.function.arguments, { steamClient });
           if (tutorial && args.keyword && [...turn.detailSecrets, ...turn.walletCodes.values()].some(secret => args.keyword.includes(secret)))
             throw fault("CHAT_SEARCH_SENSITIVE_QUERY", "教程关键词不能包含访问密钥或充值码");
           current.args = args;
           if (webSearch) tool.search = { provider: search.provider.id, query: args.query };
           provider = model.providerId(definition, args.operation);
+          if (model.isPackagedProviderTool(definition)) {
+            if (provider) tool.provider = provider;
+            if (storeSearch) root.STSteamStoreSearch.validate(args);
+            const store = root.STAI.storeTool(provider);
+            if (store?.kind === "cart_change") root.STBackgroundSteamCommerce.validateArguments(store, args);
+            if (store?.kind === "free_claim" || store?.kind === "free_eligibility") {
+              const { operation, ...offer } = args;
+              root.STBackgroundSteamCommerce.validateArguments(store, offer);
+            }
+          }
           if (provider && Object.hasOwn(args, "appId") && !root.STAI.isToolAppId(args.appId))
             throw fault("CHAT_TOOL_INVALID", "AI 返回的 Steam AppID 无效");
           if (root.STAI.isToolAppId(args.appId)) tool.appId = args.appId;
+          checkBudget();
+          clock.local.signal.throwIfAborted();
         } catch (error) {
           let correctNativeInput = false;
-          if (steamClient && error.code === "CHAT_TOOL_INVALID" && isNativeLibraryTool(definition)) {
+          const nativeInput = error.code === "CHAT_TOOL_INVALID" && isNativeLibraryTool(definition, steamClient);
+          if (nativeInput) {
             const rejected = callKey(id, detailArguments(call.function.arguments));
             correctNativeInput = !rejectedNativeInputs.has(rejected);
             rejectedNativeInputs.add(rejected);
           }
-          if (system || correctNativeInput || storeSearch && error.code === "CHAT_TOOL_INVALID") {
+          if (system || error.code === "CHAT_TOOL_TIMEOUT" || correctNativeInput || !nativeInput && error.code === "CHAT_TOOL_INVALID") {
+            if (error.cause?.name === "SyntaxError") root.STLoggerSchema.markJsonError(error.cause);
+            if (error.cause) log().warn("chat-tool-input-invalid", "工具参数解析失败", { error, toolId: id });
             current.error = toolDetailError(error, current.phase);
             const rejectedNativeCall = correctNativeInput ? {
               batch: turn.messages.findLastIndex(message => message.role === "assistant" && message.tool_calls), id: call.id,
@@ -1282,7 +1339,7 @@
         signal.throwIfAborted();
         const key = callKey(id, args);
         current.key = key;
-        const recorded = declined.get(key) ?? (turn.restoredWrites.has(key) &&
+        const recorded = declined.get(key) ?? (turn.writeKeys.has(key) &&
           { status: "skipped", code: "CHAT_TOOL_ALREADY_HANDLED", reason: "该操作已有执行记录，请核对已有回执。" });
         if (recorded) {
           const step = { ...tool, state: "blocked", errorCode: recorded.code };
@@ -1301,12 +1358,20 @@
           provider !== wishlist_change && root.STAI.storeTool(provider)?.commerce !== "write";
         current.direct = root.STAI.isDirectSteamTool(provider);
         current.nativeWrite = account?.writes;
+        const ids = root.STAI.PROVIDER_TOOL_IDS;
+        const gameBatch = original && (account?.writes || [ids.game_names, ids.game_batch, ids.wishlist_game].includes(provider));
+        // 只读工具超时只取消本次调用。涉及写入的工具沿用整轮中断和回执核实流程
+        if (!current.replayRead) clock.local = null;
+        const toolSignal = clock.local ? AbortSignal.any([signal, clock.local.signal]) : signal;
         const onStart = () => {
+          checkBudget();
+          toolSignal.throwIfAborted();
           current.started = true;
           report({ ...tool, state: "running" });
         };
         let value, output, queryResult, walletResult;
         const requestApproval = async request => {
+          toolSignal.throwIfAborted();
           current.phase = "approval";
           const allowed = await approve({ index, ...request }, () => {
             current.waiting = true;
@@ -1319,6 +1384,7 @@
           return allowed;
         };
         try {
+          const signal = toolSignal;
           if (tutorial) value = await runTutorial(system, args, mode, signal, requestApproval, onStart);
           else if (system) value = await system.run(args, {
             ...deps.systemSettings, mode, signal, onStart, fileCount: turn.fileCount, userText: turn.userText,
@@ -1389,21 +1455,26 @@
               },
             };
             const bundle = await permission.checkTool();
+            signal.throwIfAborted();
             value = await root.STBackgroundAutomation.runAccountChatTool(definition, args, signal, permission, bundle);
             if (wallet) value = walletToolResult(walletResult, value);
             if (queryResult) value = queryResult;
           }
-          output = value;
-        } catch (error) {
+          checkBudget();
           signal.throwIfAborted();
+          output = value;
+        } catch (failure) {
+          signal.throwIfAborted();
+          const error = toolSignal.aborted ? toolSignal.reason : failure;
+          queryResult = undefined;
           current.error = toolDetailError(error, error.storeFilter ? "steam-store-filter" : current.phase);
           if (tutorial && error.code !== "CHAT_TUTORIAL_NOT_FOUND")
             log().warn("tutorial-tool-failed", "素材君教程工具调用失败", { error, phase: current.phase });
-          if (webSearch) {
-            report({ ...tool, state: "failed", errorCode: error.code });
-            throw error;
-          }
-          if (steamSession.expectedOwner && error.code === "ACCOUNT_CHANGED") throw error;
+          // 只把本次搜索的服务错误交给模型。用户切换设置和敏感内容仍停止本轮
+          const searchFailure = webSearch && ["CHAT_SEARCH_PERMISSION", "CHAT_SEARCH_ACCESS", "CHAT_SEARCH_QUOTA",
+            "CHAT_SEARCH_RATE", "CHAT_SEARCH_TIMEOUT", "CHAT_SEARCH_NETWORK", "CHAT_SEARCH_HTTP", "CHAT_SEARCH_RESPONSE",
+            "CHAT_SEARCH_TOO_LARGE"].includes(error.code);
+          if (error.code === "ACCOUNT_CHANGED" && (steamSession.expectedOwner || provider === ids.wishlist_game)) throw error;
           if (["STEAM_CLIENT_REQUIRED", "STEAM_NATIVE_DISCONNECTED", "STEAM_NATIVE_TIMEOUT"].includes(error.code)) throw error;
           if (error.code === "CHAT_TOOL_DECLINED") {
             const applied = [...receipts.values()].filter(receipt => receipt.index === index)
@@ -1417,7 +1488,12 @@
             const oldQuery = error.messageKey === "workflow_query_reconfigure";
             const walletFailure = wallet && ["CHAT_WALLET_CODE_BINDING", "CHAT_WALLET_RESULT_MISSING"].includes(error.code);
             const storeFilterFailure = storeSearch && error.code === "CHAT_TOOL_INVALID";
-            if (!system && !oldQuery && !approvalFailure && !walletFailure && !storeFilterFailure && (!(account || root.STAI.storeTool(provider)) || !error.aiToolFailure && !Number.isInteger(error.status) && error.name !== "TimeoutError" &&
+            const gameFailure = (gameBatch || original && provider === root.STAI.PROVIDER_TOOL_IDS.achievement_sources) &&
+              ["ACTION_NOT_WRITTEN", "WORKFLOW_GAME_FIELD_UNAVAILABLE", "STEAM_ACHIEVEMENTS_UNAVAILABLE"].includes(error.code);
+            const readFailure = current.replayRead && (error.code === "CHAT_TOOL_TIMEOUT" || original && (error.aiToolFailure ||
+              Number.isInteger(error.status) || error.name === "TimeoutError" || ["NETWORK_REQUEST_FAILED", "AI_TOOL_RESPONSE_INVALID"].includes(error.code)));
+            if (!system && !oldQuery && !approvalFailure && !walletFailure && !storeFilterFailure && !gameFailure && !searchFailure && !readFailure &&
+              (!(account || root.STAI.storeTool(provider)) || !error.aiToolFailure && !Number.isInteger(error.status) && error.name !== "TimeoutError" &&
               !["ACCOUNT_CHANGED", "AI_TOOL_RESPONSE_INVALID", "STEAM_LOGIN_REQUIRED", "STEAM_DATA_UNAVAILABLE", "CHAT_TOOL_INVALID",
                 "WORKFLOW_CONFIG_INVALID", "WORKFLOW_SCRIPT_TIMEOUT", "AUTOMATION_NAME_ACCESS"].includes(error.code))) throw error;
             value = { status: "failed", code: oldQuery ? "WORKFLOW_QUERY_RECONFIGURE"
@@ -1427,11 +1503,14 @@
             if (error.clientStoreLogin) value.clientStoreLogin = true;
             if (error.nativeLogin) value.nativeLogin = true;
             if (storeUrl) Object.assign(value, { source: error.familyUrl ? "Steam 家庭库" : "Steam 商店", url: storeUrl });
-            if (["STEAM_CART_READ_HTTP", "FAMILY_HTTP_FAILED"].includes(error.code) && Number.isInteger(error.status)) value.httpStatus = error.status;
+            if (Number.isInteger(error.status)) value.httpStatus = error.status;
             if (["STEAM_CART_READ_RESULT", "FAMILY_SERVICE_FAILED", "STEAM_WISHLIST_READ_FAILED"].includes(error.code) && Number.isInteger(error.steamResult)) value.steamResult = error.steamResult;
           }
         }
         if (value?.declined) declined.set(key, value);
+        // 只在本次执行结束后核对最终回执，写入前的临时待核状态仍可能被明确结果覆盖
+        if (current.hasReceipt && [...receipts.values()].some(receipt => receipt.index === index &&
+          receipt.items.some(item => item.status === "uncertain"))) turn.writeKeys.add(key);
         if (webSearch) {
           const { results, ...state } = value;
           const webSources = [];
@@ -1446,7 +1525,7 @@
             webSources.push(source);
             return { reference: source.reference, title, ...(source.transient ? {} : { url }), content };
           });
-          const step = { ...tool, state: value.declined ? "blocked" : "done",
+          const step = { ...tool, state: value.declined ? "blocked" : state.status === "failed" ? "failed" : "done",
             ...(state.code && { errorCode: state.code }),
             ...(results && { search: { ...tool.search, count: results.length, references: webSources.map(source => source.reference) } }) };
           remember(turn.transientSearchUsed ? { ...step, search: { ...step.search, query: undefined } } : step);
@@ -1458,7 +1537,7 @@
             status: "ok", resultCount: results.length, note: "Earlier web search. Results are available only during that turn.",
           }) });
           if (state.code && !current.error) current.error = { phase: current.phase, code: state.code, message: state.reason };
-          recordResult(message, step, output, Boolean(results));
+          recordResult(message, step, output, Boolean(results) || state.status === "failed");
           report(step, webSources);
           continue;
         }
@@ -1478,18 +1557,22 @@
           ...(search && { reference: sources.get(value.url)?.reference ?? sources.size + 1 }),
           ...(transientStoreSearch && { transient: true }) } : null;
         if (source?.url && !sources.has(source.url)) sources.set(source.url, source);
-        const failed = value?.status === "failed"
+        const issue = gameBatch && gameBatchIssue(value);
+        const failed = issue || value?.status === "failed"
           || value?.status === "partial" && (system || provider === wishlist_change || root.STAI.storeTool(provider)?.commerce === "write");
+        const result = issue || value;
         const errorParameter = value?.code === "STEAM_LOGIN_REQUIRED" && value.nativeLogin ? "client"
           : value?.code === "STEAM_LOGIN_REQUIRED" && value.clientStoreLogin ? "client-store"
           : value?.code === "STEAM_CART_READ_HTTP" ? value.httpStatus
           : value?.code === "STEAM_CART_READ_RESULT" ? value.steamResult : undefined;
-        if ((failed || value?.declined) && !current.error) current.error = { phase: current.phase, code: value.code,
-          message: value.reason, parameter: errorParameter };
+        if ((failed || value?.declined) && !current.error) current.error = { phase: current.phase, code: result.code,
+          message: result.reason, parameter: errorParameter };
+        const facts = toolFacts(tool.provider ?? id, value, queryResult);
+        if (issue) Object.assign(facts, { failed: issue.failed, partial: issue.partial });
         const step = { ...tool, state: failed ? "failed" : value?.declined ? "blocked" : "done",
-          ...(source && { source }), ...(value?.code && { errorCode: value.code }),
-           ...(failed && typeof value.reason === "string" && { errorDetail: detailText(turn, value.reason) }),
-          ...(errorParameter !== undefined && { errorParameter }), facts: toolFacts(provider ?? id, value, queryResult) };
+          ...(source && { source }), ...(result?.code && { errorCode: result.code }),
+          ...(failed && typeof result.reason === "string" && { errorDetail: detailText(turn, result.reason) }),
+          ...(errorParameter !== undefined && { errorParameter }), facts };
         if (transientStoreSearch) remember({ ...step, source: undefined, errorDetail: undefined, facts: { ...step.facts, term: undefined } });
         else remember(step);
         const response = queryResult ? queryToolMessage(queryResult, call.id, messages, toolSize)
@@ -1645,7 +1728,6 @@
       toolDetails: new Map(),
       detailSecrets: new Set(),
       declined: new Map(resume?.declined),
-      restoredWrites: new Set(resume?.writeKeys),
       writeKeys: new Set(resume?.writeKeys),
       receipts: new Map(),
       requests: [...(resume?.requests ?? [])],
@@ -1738,7 +1820,7 @@
     });
   }
 
-  async function send(deps, request, controller, emit, approve, sourceTab) {
+  async function send(deps, request, controller, emit, approve, sourceTab, startStep) {
     root.STBackgroundAutomation.checkReset();
     const startedAt = performance.now();
     const { signal } = controller;
@@ -1911,7 +1993,8 @@
       };
       try {
         const answer = await generate(deps, service, buildMessages(thread?.summary), toolIds, mode, signal, emit, approve, reasoning,
-          owner, search, turn, config, compactHistory);
+          owner, search, turn, config, compactHistory, startStep, chat.toolTimeoutMs);
+        startStep();
         const modelFallback = previousComposerServiceId === undefined ? undefined
           : { previousId: previousComposerServiceId, reasoning: request.reasoning };
         const writes = savedReceipts(previous, receipts);
@@ -2096,13 +2179,44 @@
               (data.type !== "compaction" || data.scope !== "turn" || turnProgress))
             port.postMessage({ sequence: request.sequence, ...data });
         };
-        let timer, activeSince, remaining = TURN_MS;
-        const startTimer = () => {
-          activeSince = performance.now();
-          timer = setTimeout(() => controller.abort(approval
-            ? fault("CHAT_APPROVAL_TIMEOUT", "等待授权超时") : fault("CHAT_TIMEOUT", "AI 对话超时")), remaining);
+        // 每次模型请求和每个工具独立计时，流式分片和保活不延长执行时间
+        let timer, deadline, activeStep;
+        const expire = () => {
+          if (activeStep?.local) activeStep.local.abort(fault("CHAT_TOOL_TIMEOUT", "单个工具执行超时"));
+          else controller.abort(approval || activeStep?.approval ? fault("CHAT_APPROVAL_TIMEOUT", "等待授权超时")
+            : activeStep ? fault("CHAT_TOOL_TIMEOUT", "单个工具执行超时") : fault("CHAT_TIMEOUT", "AI 对话超时"));
         };
-        startTimer();
+        const finishStep = () => {
+          if (timer === undefined) return;
+          clearTimeout(timer);
+          timer = undefined;
+          // 后台繁忙时超时回调可能晚于审批回复或下一步，以实际截止时间为准
+          const remaining = deadline - performance.now();
+          if (remaining <= 0) expire();
+          return remaining;
+        };
+        const startStep = (budget = STEP_MS, step) => {
+          finishStep();
+          controller.signal.throwIfAborted();
+          activeStep = step;
+          deadline = performance.now() + budget;
+          timer = setTimeout(expire, budget);
+          // 同步计算刚结束时，定时器回调可能尚未出队
+          return { check() { if (performance.now() >= deadline) expire(); }, pauseForApproval };
+        };
+        // 聊天审批与本机钱包确认共用独立等待时间，商店登录仍暂停计时
+        const pauseForApproval = storeLogin => {
+          const paused = activeStep;
+          const remaining = finishStep();
+          paused?.local?.signal.throwIfAborted();
+          controller.signal.throwIfAborted();
+          if (!storeLogin) startStep(STEP_MS, { approval: true });
+          return () => {
+            finishStep();
+            if (!controller.signal.aborted) startStep(remaining, paused);
+          };
+        };
+        startStep();
         const approve = (proposal, waiting) => new Promise((resolve, reject) => {
           controller.signal.throwIfAborted();
           if (request.approvalVersion !== root.STAI.CHAT_APPROVAL_VERSION ||
@@ -2120,11 +2234,7 @@
             controller.signal.removeEventListener("abort", abort);
           };
           const abort = () => { clear(); reject(controller.signal.reason); };
-          // 登录确认期间已结束 Steam 请求，只保留原对话连接和剩余执行时间
-          if (proposal.storeLogin) {
-            clearTimeout(timer);
-            remaining = Math.max(0, remaining - (performance.now() - activeSince));
-          }
+          const resume = pauseForApproval(proposal.storeLogin);
           const keepAlive = () => {
             try {
               port.postMessage({ type: "approval-keepalive" });
@@ -2132,8 +2242,9 @@
             } catch (error) { controller.abort(error); }
           };
           approval = { id, sequence: request.sequence, settings: Boolean(proposal.settings), resolve(value) {
+            resume();
+            if (controller.signal.aborted) return;
             clear();
-            if (proposal.storeLogin) startTimer();
             resolve(value);
           } };
           controller.signal.addEventListener("abort", abort, { once: true });
@@ -2170,7 +2281,7 @@
             }
             else if (request.action === "send" || request.action === "resume") {
               if (request.searchProvider) await searchPreferenceWrite;
-              ({ record: result, preferences, titleService } = await send(deps, request, controller, emit, approve, sender.tab));
+              ({ record: result, preferences, titleService } = await send(deps, request, controller, emit, approve, sender.tab, startStep));
             }
             else if (request.action === "compact") ({ record: result, preferences } = await compact(deps, request, controller, emit));
             else throw fault("CHAT_INPUT_INVALID", "对话操作无效");

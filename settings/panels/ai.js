@@ -25,6 +25,7 @@
   const log = root.STLoggerFactory.createLogger("settings", "ai");
   const CHAT_SHORTCUT = "ai-chat-send-shortcut";
   const CHAT_PROMPT = "ai-chat-prompt";
+  const toolTimeout = root.STConfig.aiChatToolTimeout;
   const chatNickname = root.STConfig.aiChatNickname;
 
   function fallback(value, name) {
@@ -719,6 +720,7 @@
       const catalog = options.catalog || root.STSettings.catalog;
       const title = uiText("settings_ai_entry_section", "对话入口");
       const nickname = catalog.featureById(chatNickname.id);
+      const timeout = catalog.featureById(toolTimeout.id);
       const prompt = catalog.featureById(CHAT_PROMPT);
       const switches = chatEntries.map(id => {
         const item = catalog.featureById(id);
@@ -734,6 +736,7 @@
         <fieldset class="settings-grid ai-chat-entry-fields" disabled>
           ${row(uiText(nickname.nameKey, nickname.name), `<input class="settings-control" type="text" name="${chatNickname.id}" autocomplete="off">`)}
           ${row(uiText(prompt.nameKey, prompt.name), `<select class="settings-control" name="${CHAT_PROMPT}"></select>`)}
+          ${row(uiText(timeout.nameKey, timeout.name), `<input class="settings-control" type="number" name="${timeout.id}" required min="${timeout.min}" max="${timeout.max}" step="${timeout.step}" title="${esc(uiText(timeout.descKey, timeout.desc))}">`)}
           ${switches}
           <div class="settings-row form-row">
             <span class="settings-label label">${esc(shortcutName)}<small class="ai-chat-entry-description">${esc(uiText(shortcut.descKey, shortcut.desc))}</small></span>
@@ -761,6 +764,7 @@
       try {
         const [states, workflow] = await Promise.all([storage.getAll({ strict: true }), storage.getWorkflow()]);
         if (!form.isConnected) return;
+        form.elements.namedItem(toolTimeout.id).value = states[toolTimeout.id];
         nickname.value = chatNickname.normalize(states[chatNickname.id]);
         for (const [id, name] of root.STWorkflowView.promptChoices(workflow.prompts)) {
           select.add(new Option(name, id));
@@ -798,6 +802,11 @@
         key: control => control.name,
         onChange: syncShortcut,
         async save(values, diagnostics) {
+          if (Object.hasOwn(values, toolTimeout.id)) {
+            const seconds = Number(values[toolTimeout.id]);
+            if (!toolTimeout.isValid(seconds)) throw new RangeError(uiText("settings_ai_chat_tool_timeout_error", "请输入有效的正整数秒数。"));
+            values[toolTimeout.id] = seconds;
+          }
           const ok = await storage.setChatPreferences(values, diagnostics);
           if (ok !== true)
             throw new Error(uiText("settings_ai_chat_preferences_error", "读取或保存设置失败，请重试。"));

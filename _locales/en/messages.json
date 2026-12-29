@@ -1,4 +1,25 @@
 {
+  "ai_chat_batch_found": {
+    "message": "Found"
+  },
+  "ai_chat_batch_not_found": {
+    "message": "Not found"
+  },
+  "ai_chat_batch_skipped": {
+    "message": "Not requested"
+  },
+  "ai_chat_tool_timeout": {
+    "message": "Tool execution timed out."
+  },
+  "settings_ai_chat_tool_timeout": {
+    "message": "Tool timeout (seconds)"
+  },
+  "settings_ai_chat_tool_timeout_desc": {
+    "message": "Each call is timed separately, excluding approval waits."
+  },
+  "settings_ai_chat_tool_timeout_error": {
+    "message": "Enter whole seconds from 1 to 2147483."
+  },
   "workflow_output_microsoft_translate": {
     "message": "Translation list"
   },

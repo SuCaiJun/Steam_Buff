@@ -110,7 +110,7 @@
     return { ...resultInfo(appId), total: channel.count, items };
   }
 
-  async function batchGames({ appIds }, signal, game, storeCountry) {
+  async function batchGames({ appIds }, signal, game, storeCountry, stopOnRateLimit) {
     const ids = [...new Set(appIds)], items = [];
     const country = await storeCountry();
     for (let start = 0; start < ids.length; start += DETAIL_CONCURRENCY) {
@@ -133,14 +133,20 @@
         if (result.status === "rejected") throw result.reason;
         items.push(result.value);
       }
+      // 蒸汽姬收到限流后保留同批结果，标明未查项。独立工作流仍由其原有流程处理
+      if (stopOnRateLimit && items.slice(start).some(item => item.httpStatus === 429 || item.code === "STEAM_RATE_LIMITED")) {
+        for (const appId of ids.slice(items.length))
+          items.push({ appId, url: steamStore.app(appId), status: "skipped", code: "STEAM_RATE_LIMITED", reason: "Steam 已限流，本项未请求" });
+        break;
+      }
     }
     return { source: "Steam 商店", country, checkedAt: new Date().toISOString(), items };
   }
 
   /** 已登记的公开商店查询。批量游戏资料与单款查询共用同一读取函数 */
-  async function execute(tool, args, signal, { game, storeCountry }) {
+  async function execute(tool, args, signal, { game, storeCountry, stopOnRateLimit }) {
     try {
-      if (tool.kind === "game_batch") return await batchGames(args, signal, game, storeCountry);
+      if (tool.kind === "game_batch") return await batchGames(args, signal, game, storeCountry, stopOnRateLimit);
       if (tool.kind === "reviews") return await reviews(args, signal);
       if (tool.kind === "news") return await news(args, signal);
       throw new TypeError("Steam 商店工具未登记");

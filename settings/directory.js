@@ -64,7 +64,7 @@
     const out = [], names = new Map(categories.map(cat => [cat.id, tr(cat.nameKey, cat.name)]));
     const kinds = new Set(categories.map(cat => cat.kind));
     const chatSettings = new Set([...root.STAI.CHAT_ENTRY_FEATURES, root.STConfig.aiChatNickname.id,
-      "ai-chat-prompt", "ai-chat-send-shortcut"]);
+      root.STConfig.aiChatToolTimeout.id, "ai-chat-prompt", "ai-chat-send-shortcut"]);
     const add = (category, group, field, details = {}) => {
       if (!names.has(category)) return;
       const { key, type, labelKey, label, options, min, max, step } = field;
@@ -91,10 +91,10 @@
         if (item.id === "third-party-services") continue;
         const control = catalog.valueControl(item.id);
         const type = control === "order" ? "order" : control === "choice" ? "select"
-          : control === "prompt" ? "prompt" : control === "text" ? "text" : "checkbox";
+          : control === "prompt" ? "prompt" : control === "text" || control === "number" ? control : "checkbox";
         const group = item.id === "ai" ? "ai-flags" : chatSettings.has(item.id) ? "chat" : "feature";
         add(cat.id, group, { key: item.id === "ai" ? "enabled" : item.id,
-          type, label: item.name, labelKey: item.nameKey, options: item.options },
+          type, label: item.name, labelKey: item.nameKey, options: item.options, min: item.min, max: item.max, step: item.step },
         { id: item.id, feature: item.id, ...(item.id === root.STConfig.libraryNameMode.key && { restart: true }) });
         for (const scene of item.aiTasks ?? []) {
           const tasks = root.STAI.MANUAL_TASKS;

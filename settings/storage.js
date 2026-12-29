@@ -68,6 +68,7 @@
 
   function normalizeStored(id, value, fallback) {
     const control = api.catalog?.valueControl?.(id);
+    if (control === "number") return globalThis.STConfig.aiChatToolTimeout.read(value);
     if (control === "prompt") return value === undefined ? fallback : globalThis.STAI.isPromptId(value) ? value : "";
     if (control === "text") {
       if (value === undefined) return fallback;
@@ -487,7 +488,7 @@
       }
       if (api.catalog?.valueControl?.(id) === "order") {
         data[key(id)] = JSON.stringify(normalizeStored(id, values[id], defs[id]));
-      } else if (["choice", "prompt", "text"].includes(api.catalog?.valueControl?.(id))) {
+      } else if (["choice", "prompt", "text", "number"].includes(api.catalog?.valueControl?.(id))) {
         data[key(id)] = normalizeStored(id, values[id], defs[id]);
       } else {
         data[key(id)] = Boolean(values[id]);
@@ -1225,12 +1226,14 @@
 
   async function getChatConfiguration() {
     const config = globalThis.STConfig;
-    const data = await get([config.automationConfigKey, config.aiChatPromptKey], { strict: true });
+    const timeoutKey = key(config.aiChatToolTimeout.id);
+    const data = await get([config.automationConfigKey, config.aiChatPromptKey, timeoutKey], { strict: true });
     const workflow = data[config.automationConfigKey];
     return {
       tools: globalThis.STAI.chatToolsFromWorkflow(workflow),
       prompts: workflow?.prompts ?? [],
       promptId: chatPromptId(data),
+      toolTimeoutMs: config.aiChatToolTimeout.read(data[timeoutKey]) * 1000,
     };
   }
 

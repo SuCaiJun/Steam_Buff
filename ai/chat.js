@@ -945,12 +945,26 @@
     if (change) field(text("ai_chat_tool_changed", "已修改"), change.saved.toLocaleString(STI18n.intlLocale()));
     if (step.facts?.configurationIssue)
       field(text("workflow_ui_editor", "编辑器"), failureText(step.facts.configurationIssue));
+    const { source, facts: data } = step;
+    // 可编辑工具编号和指令编号不相同，旧会话未记录指令时保留原来的显示方式
+    const provider = step.provider ?? step.id;
+    const lookup = [STAI.PROVIDER_TOOL_IDS.game_batch, STAI.PROVIDER_TOOL_IDS.wishlist_game].includes(provider) && Number.isInteger(data?.count);
+    const accountTool = Object.values(STAI.ACCOUNT_TOOLS).some(tool => tool.id === provider);
+    if (lookup) {
+      field(text("ai_chat_batch_found", "查到"), data.matched);
+      if (data.notFound) field(text("ai_chat_batch_not_found", "未找到"), data.notFound);
+      if (data.failed) field(text("common_failed", "失败"), data.failed);
+      if (data.skipped) field(text("ai_chat_batch_skipped", "未请求"), data.skipped);
+    } else if (accountTool && (step.state === "done" || data?.failed > 0)) {
+      field(step.state === "done" ? text("ai_chat_tool_result", "结果") : text("ai_chat_search_result_count", "结果数"), data.count);
+      field(text("ai_chat_tool_changed", "已修改"), data.changed);
+      field(text("common_failed", "失败"), data.failed);
+    }
     if (step.state !== "done") {
       if (step.errorCode) field(text("ai_chat_tool_result", "结果"), toolFailure(step));
       field(text("ai_chat_tool_continue", "下一步"), toolRecoveryLink(step));
       return facts;
     }
-    const { source, facts: data } = step;
     if (data?.familyUpdatedAt) field(text("ai_chat_tool_data_at", "数据时间"), localeTime(data.familyUpdatedAt));
     if (step.search) {
       const { count, references } = step.search;
@@ -966,30 +980,27 @@
       else if (count > 0 && STAI.searchProvider(step.search.provider)?.transientSources)
         field(text("ai_chat_references", "参考资料"), text("ai_chat_search_transient_sources", "Brave 来源仅在本次回复中展示。"));
     }
-    if (step.id === STAI.PROVIDER_TOOL_IDS.game && typeof data.found === "boolean")
+    if (provider === STAI.PROVIDER_TOOL_IDS.game && typeof data.found === "boolean")
       field(text("ai_chat_tool_result", "结果"), data.found ? data.name : text("common_none", "暂无"));
-    if (step.id === STAI.PROVIDER_TOOL_IDS.players)
+    if (provider === STAI.PROVIDER_TOOL_IDS.players)
       field(text("ai_chat_tool_players", "Steam 在线人数"), data.players.toLocaleString(STI18n.intlLocale()));
-    if (step.id === STAI.STORE_SEARCH_TOOL_ID) {
+    if (provider === STAI.STORE_SEARCH_TOOL_ID) {
       field(text("ai_chat_tool_result", "结果"),
         text("ai_chat_tool_search_result", "本页 $matched$ 项，Steam 候选共 $total$ 项", {
           matched: data.matched.toLocaleString(STI18n.intlLocale()),
           total: data.candidateTotal.toLocaleString(STI18n.intlLocale()),
         }));
     }
-    if (step.id === STAI.PROVIDER_TOOL_IDS.prices) {
+    if (provider === STAI.PROVIDER_TOOL_IDS.prices) {
       field(text("ai_chat_tool_region", "地区"), data.country);
       field(text("ai_chat_tool_current_price", "当前价格"), formatPrice(data.current));
       field(text("ai_chat_tool_low", "历史最低价"), formatPrice(data.low));
       if (data.low) field(text("ai_chat_tool_low_at", "史低记录时间"), localeTime(data.lowAt));
     }
-    if (STAI.storeTool(step.id)) field(text("ai_chat_search_result_count", "结果数"), change?.count ?? data?.count);
+    if (!lookup && STAI.storeTool(provider)) field(text("ai_chat_search_result_count", "结果数"), change?.count ?? data?.count);
     if (data?.walletIssue)
       field(text("ai_chat_wallet_balance", "钱包余额"), failureText(data.walletIssue.code, data.walletIssue.httpStatus));
-    if (Object.values(STAI.ACCOUNT_TOOLS).some(tool => tool.id === step.id)) {
-      field(text("ai_chat_tool_result", "结果"), data.count);
-      field(text("ai_chat_tool_changed", "已修改"), data.changed);
-      field(text("common_failed", "失败"), data.failed);
+    if (accountTool && !lookup) {
       if (Number.isInteger(data.matched) && data.matched !== data.count)
         field(text("ai_chat_search_result_count", "结果数"), data.matched);
       if (data.unavailable > 0) field(text("ai_chat_query_unavailable", "未能核实的条目"), data.unavailable);
@@ -1142,7 +1153,7 @@
     const outcome = step.facts?.walletOutcome;
     const label = step.errorCode === "CHAT_TOOL_UNCONFIRMED" ? walletStates.uncertain
       : step.state === "done" && Object.hasOwn(walletStates, outcome) ? walletStates[outcome] : toolStates[step.state];
-    return (step.facts?.wishlist ?? step.facts?.commerce)?.partial
+    return (step.facts?.wishlist ?? step.facts?.commerce)?.partial || step.facts?.partial && step.errorCode !== "CHAT_TOOL_UNCONFIRMED"
       ? text("ai_chat_tool_partial", "部分完成") : text(...label);
   }
 
@@ -1946,6 +1957,7 @@
       return text("ai_chat_client_store_login", "Steam 客户端已登录，请在客户端内打开账户页面，完成商店网页登录后重试。");
     const captions = {
       CHAT_STOPPED: ["ai_chat_stopped", "已停止生成"],
+      CHAT_TOOL_TIMEOUT: ["ai_chat_tool_timeout", "单个工具执行超时。"],
       CHAT_TIMEOUT: ["ai_chat_timeout", "请求超时。可以重新发送。"],
       CHAT_CONNECTION_LOST: ["ai_chat_disconnected", "对话连接已断开。可以重新发送。"],
       CHAT_CONTEXT_LIMIT: ["ai_chat_context_too_large", "对话请求过长。可压缩上下文或新建对话。"],

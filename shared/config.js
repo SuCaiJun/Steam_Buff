@@ -749,6 +749,16 @@
 
   const DEFAULT_AI_CHAT_NAME = "蒸汽姬";
   const isAiChatNickname = value => typeof value === "string" && !/[\r\n]/u.test(value);
+  // 浏览器定时器使用有符号 32 位毫秒值，超过范围会立即触发
+  const aiChatToolTimeout = Object.freeze({
+    id: "ai-chat-tool-timeout", default: 90, min: 1, max: Math.floor(0x7fffffff / 1000), step: 1,
+    isValid(value) { return Number.isInteger(value) && value >= this.min && value <= this.max; },
+    read(value) {
+      if (value === undefined) return this.default;
+      if (!this.isValid(value)) throw new RangeError("单个 AI 工具超时秒数无效");
+      return value;
+    },
+  });
   const aiChatNickname = Object.freeze({
     id: "ai-chat-nickname",
     storageKey: "st.settings.ai-chat-nickname.value",
@@ -782,7 +792,7 @@
     aiSearchKey: "st.settings.ai-search.v1",
     aiOpenRouterBase: "https://openrouter.ai/api/v1",
     aiChatName: DEFAULT_AI_CHAT_NAME,
-    aiChatNickname,
+    aiChatNickname, aiChatToolTimeout,
     // Steam Popup 的拖动区域与隔离页的会话控件必须共享同一组尺寸。
     aiChatWindowLayout: Object.freeze({ titleHeight: 44, brandWidth: 94, controlsWidth: 112, toolSlotWidth: 44, minDragWidth: 44, sessionWidth: 284 }),
     automationConfigKey: "st.settings.workflow.v1",
