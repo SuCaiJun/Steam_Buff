@@ -28,14 +28,6 @@
     return globalThis.STI18n.text(key, fallback, params);
   }
 
-  function amountOf(price) {
-    if (!price || typeof price !== "object") return null;
-    const amountInt = Number(price.amountInt);
-    if (Number.isFinite(amountInt)) return amountInt / 100;
-    const amount = Number(price.amount);
-    return Number.isFinite(amount) ? amount : null;
-  }
-
   function timeOf(value) {
     const stamp = text(value);
     if (!stamp) return 0;
@@ -43,23 +35,17 @@
     return Number.isFinite(time) ? time : 0;
   }
 
+  // 无报价是时间轴上的断点。保留它的位置，让画线和悬浮区域使用同一组下标
   function pointsFromEvents(events = []) {
     return (Array.isArray(events) ? events : [])
       .map(item => ({
         time: timeOf(item?.timestamp),
-        amount: amountOf(item?.price),
+        amount: item?.price?.amount ?? null,
         cut: Number(item?.cut) || 0,
         currency: text(item?.price?.currency),
       }))
-      .filter(item => item.time > 0 && item.amount !== null && item.amount >= 0)
+      .filter(item => item.time > 0 && (item.amount === null || item.amount >= 0))
       .sort((left, right) => left.time - right.time);
-  }
-
-  function filterByMonths(points, months) {
-    if (!months) return points;
-    const minTime = Date.now() - months * 30 * 86400000;
-    const out = points.filter(item => item.time >= minTime);
-    return out.length ? out : points;
   }
 
   function dateLabel(time, full = false) {
@@ -112,8 +98,7 @@
     return { min, max };
   }
 
-  function yLabels(points) {
-    const prices = range(points.map(item => item.amount));
+  function yLabels(prices) {
     const out = [];
     for (let index = 0; index <= 4; index += 1) {
       out.push(Math.round(prices.max - ((prices.max - prices.min) * index / 4)));
@@ -191,9 +176,9 @@
     }
   }
 
-  function appendStepLines(svg, points) {
-    const prices = range(points.map(item => item.amount));
+  function appendStepLines(svg, points, prices) {
     points.forEach((point, index) => {
+      if (point.amount === null) return;
       const x = stepX(index, points.length);
       const nextX = stepX(index + 1, points.length);
       const y = yPos(point, prices);
@@ -204,8 +189,9 @@
         x2: `${nextX}%`,
         y2: y.toFixed(1),
       }));
-      if (index < points.length - 1) {
-        const nextY = yPos(points[index + 1], prices);
+      const next = points[index + 1];
+      if (next && next.amount !== null) {
+        const nextY = yPos(next, prices);
         svg.appendChild(svgEl("line", {
           class: "st-data-display-chart__step",
           x1: `${nextX}%`,
@@ -220,11 +206,12 @@
   function appendTitles(svg, points) {
     const width = stepWidth(points.length);
     points.forEach((point, index) => {
+      if (point.amount === null) return;
       const rect = svgEl("rect", {
         class: "st-data-display-chart__hit",
         x: `${stepX(index, points.length)}%`,
         y: PAD.top,
-        width: `${Math.max(width, 1)}%`,
+        width: `${width}%`,
         height: HEIGHT - PAD.top - PAD.bottom,
       });
       api.chartTooltip?.bindPointTooltip?.(rect, point, {
@@ -262,10 +249,10 @@
     return axis;
   }
 
-  function createYAxis(points) {
+  function createYAxis(prices) {
     const axis = document.createElement("div");
     axis.className = "st-data-display-chart__y-axis";
-    yLabels(points).forEach((value) => {
+    yLabels(prices).forEach((value) => {
       const label = document.createElement("div");
       label.className = "st-data-display-chart__y-label";
       label.textContent = String(value);
@@ -274,20 +261,20 @@
     return axis;
   }
 
-  // 旧版主图表是按历史价格点绘制阶梯线；这里只在详情页数据加载后执行一次，切换区间为 O(当前点数) 重绘。
+  // 愿望单和商店单序列共用阶梯图，横轴保留全部事件，纵轴只统计实际报价
   function createPriceChart(events = [], options = {}) {
     const allPoints = pointsFromEvents(events);
     const opts = options && typeof options === "object" ? options : {};
     const rawMonths = Object.prototype.hasOwnProperty.call(opts, "months") ? Number(opts.months) : 12;
     const months = Number.isFinite(rawMonths) ? rawMonths : 12;
-    const points = filterByMonths(allPoints, months);
-    if (!points.length) {
-      return createEmpty();
-    }
+    const points = filterSeriesByMonths({ events: allPoints }, months);
+    const amounts = points.filter(point => point.amount !== null).map(point => point.amount);
+    if (!amounts.length) return createEmpty();
+    const prices = range(amounts);
 
     const box = document.createElement("div");
     box.className = "st-data-display-chart";
-    box.appendChild(createYAxis(points));
+    box.appendChild(createYAxis(prices));
 
     const area = document.createElement("div");
     area.className = "st-data-display-chart__area";
@@ -301,7 +288,7 @@
       preserveAspectRatio: "none",
     });
     createGrid(svg);
-    appendStepLines(svg, points);
+    appendStepLines(svg, points, prices);
     appendTitles(svg, points);
     area.append(svg, createXAxis(points));
     box.appendChild(area);
@@ -314,16 +301,16 @@
     return !!left
       && !!right
       && text(left.currency) === text(right.currency)
-      && Number(left.amount) === Number(right.amount);
+      && left.amount === right.amount;
   }
 
   function chartAmount(event) {
-    if (Number.isFinite(Number(event?.cny?.amount))) return Number(event.cny.amount);
-    return text(event?.price?.currency) === "CNY" ? amountOf(event.price) : null;
+    if (Number.isFinite(event?.cny?.amount)) return event.cny.amount;
+    return text(event?.price?.currency) === "CNY" ? event.price.amount : null;
   }
 
   function chartRegularAmount(event) {
-    const amount = amountOf(event?.regular);
+    const amount = event?.regular?.amount ?? null;
     const currency = text(event?.regular?.currency);
     if (amount === null || !currency || currency !== text(event?.price?.currency)) return null;
     if (currency === "CNY") return amount;
@@ -341,7 +328,7 @@
   function referenceEvents(events, series, scope, nowStamp) {
     if (scope === "currentRegular") {
       const regular = series.current?.regular;
-      if (!regular || !Number.isFinite(Number(regular.amount))) {
+      if (!regular || !Number.isFinite(regular.amount)) {
         return { events: [], error: i18n("store.priceChart.currentRegularUnavailable", "当前原价范围不可计算") };
       }
       return { events: events.filter(event => event.price && sameMoney(event.regular, regular)), error: "" };
@@ -365,14 +352,14 @@
     const currencies = new Set(events.map(event => text(event.price?.currency)).filter(Boolean));
     if (currencies.size !== 1) return { event: null, error: i18n("store.priceChart.noCalculablePriceLow", "暂无可计算价格史低") };
     return {
-      event: events.reduce((lowest, event) => amountOf(event.price) < amountOf(lowest.price) ? event : lowest),
+      event: events.reduce((lowest, event) => event.price.amount < lowest.price.amount ? event : lowest),
       error: "",
     };
   }
 
   function apiLow(series) {
     const low = series?.storeLow;
-    if (!low?.price || amountOf(low.price) === null || !text(low.price.currency)) {
+    if (!low?.price) {
       return { event: null, error: i18n("store.priceChart.apiLowUnavailable", "API 暂无可用史低") };
     }
     return {
@@ -417,7 +404,7 @@
       status = result.error;
       if (!status) {
         const currency = text(basis.price?.currency);
-        const baseAmount = amountOf(basis.price);
+        const baseAmount = basis.price.amount;
         const rate = currency === "CNY" ? 1 : Number(basis.cny?.rate);
         if (!Number.isFinite(baseAmount) || !Number.isFinite(rate) || rate <= 0) {
           status = i18n("store.priceChart.noCalculablePriceLow", "暂无可计算价格史低");
@@ -426,7 +413,7 @@
           matcher = event => !!event.price
             && eligibleSet.has(event)
             && text(event.price.currency) === currency
-            && Math.abs(amountOf(event.price) - baseAmount) <= tolerance + 1e-9;
+            && Math.abs(event.price.amount - baseAmount) <= tolerance + 1e-9;
         }
       }
     }
@@ -448,8 +435,8 @@
 
   function currentMatchesApiLow(series, low) {
     const current = series?.current;
-    const currentAmount = amountOf(current?.price);
-    const lowAmount = amountOf(low?.price);
+    const currentAmount = current?.price?.amount ?? null;
+    const lowAmount = low?.price?.amount ?? null;
     return Number(current?.cut) > 0
       && currentAmount !== null
       && lowAmount !== null
@@ -652,25 +639,27 @@
         ? i18n("store.priceChart.maxDiscountNone", "历史最大折扣：暂无")
         : i18n("store.priceChart.maxDiscount", "历史最大折扣：-$cut$%", { cut: stats.maxCut }),
       low?.price
-        ? i18n("store.priceChart.lowestPrice", "历史最低价格：$price$", { price: `${text(low.price.currency)} ${amountOf(low.price)}${mainPriceText}` })
+        ? i18n("store.priceChart.lowestPrice", "历史最低价格：$price$", { price: `${text(low.price.currency)} ${low.price.amount}${mainPriceText}` })
         : i18n("store.priceChart.lowestPriceNone", "历史最低价格：暂无"),
       stats.status || i18n("store.priceChart.yearCount", "一年内达到 $count$ 次", { count: stats.yearCount }),
     ];
   }
 
-  function pointLines(series, event) {
+  // 指针悬浮时显式传入时间，首笔报价前 event 为 null
+  function pointLines(series, event, time = event.time) {
     const lines = [
       i18n("store.priceChart.shopType", "商店类型：$shop$", { shop: seriesShopLabel(series) }),
       i18n("store.priceChart.region", "国家区域：$region$", { region: seriesRegionLabel(series) }),
-      i18n("store.priceChart.date", "日期：$date$", { date: dateLabel(event.time, true) }),
-      i18n("store.priceChart.currentAmount", "当前金额：$amount$", { amount: formatCny(event) }),
+      i18n("store.priceChart.date", "日期：$date$", { date: dateLabel(time, true) }),
+      i18n("store.priceChart.currentAmount", "当前金额：$amount$", { amount: event?.price ? formatCny(event) : "—" }),
     ];
-    if (Number(event.cut) > 0) {
+    if (event?.price && Number(event.cut) > 0) {
       lines.push(i18n("store.priceChart.discount", "折扣：-$cut$%", { cut: Number(event.cut) }));
     }
     return lines;
   }
 
+  // 取该时刻已生效的最后一条真实事件，包括明确结束报价的空记录
   function eventAtTime(events = [], time = 0) {
     const values = Array.isArray(events) ? events : [];
     let low = 0;
@@ -725,14 +714,14 @@
   }
 
   function comparisonRowsAtTime(series = [], time = 0, mainSeries = null, hidden = new Set()) {
-    const mainEvent = eventAtTime(mainSeries?.visibleEvents || mainSeries?.events, time);
+    const mainEvent = eventAtTime(mainSeries?.events, time);
     const mainAmount = chartAmount(mainEvent);
     return (Array.isArray(series) ? series : [])
       .filter(item => !hidden.has(item.id))
       .map((item) => {
-        const event = eventAtTime(item.visibleEvents || item.events, time);
+        const event = eventAtTime(item.events, time);
         const amount = chartAmount(event);
-        const localAmount = amountOf(event?.price);
+        const localAmount = event?.price?.amount ?? null;
         const localCurrency = text(event?.price?.currency);
         const priceText = comparisonPriceText(amount, localAmount, localCurrency);
         const comparison = comparisonText(amount, mainAmount);
@@ -807,20 +796,17 @@
     const months = Number.isFinite(Number(options.months)) ? Number(options.months) : 12;
     const nowStamp = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
     const prepared = prepareMultiSeries(series, { ...options, now: nowStamp });
-    const visible = prepared.map(item => {
-      const visibleEvents = chartEventsByMonths(item, months, nowStamp);
-      return {
-        ...item,
-        visibleEvents,
-        hitEvents: visibleEvents.filter(event => !event.chartAnchor && event.price && event.chartAmount !== null),
-      };
-    });
+    const visible = prepared.map(item => ({
+      ...item,
+      visibleEvents: chartEventsByMonths(item, months, nowStamp),
+    }));
     const validPoints = visible.flatMap(item => item.visibleEvents.filter(event => event.price && event.chartAmount !== null));
     const allTimes = visible.flatMap(item => item.visibleEvents.map(event => event.time));
     const xMin = months
       ? calendarMonthsAgo(months, nowStamp)
       : (allTimes.length ? Math.min(...allTimes) : calendarMonthsAgo(12, nowStamp));
     const xMax = nowStamp;
+    const hasPrices = validPoints.length > 0;
     const prices = range(validPoints.map(event => event.chartAmount));
     const hidden = options.hiddenSeries instanceof Set ? options.hiddenSeries : new Set();
     const groups = legendGroups(visible);
@@ -828,7 +814,7 @@
     box.className = "st-data-display-chart st-data-display-chart--multi";
     const yAxis = document.createElement("div");
     yAxis.className = "st-data-display-chart__y-axis";
-    yLabels(validPoints.map(event => ({ amount: event.chartAmount }))).forEach(value => {
+    yLabels(prices).forEach(value => {
       const label = document.createElement("div");
       label.className = "st-data-display-chart__y-label";
       label.textContent = globalThis.STFormatUtils?.formatCurrency?.(value, "CNY", { precision: 0 }) || String(value);
@@ -938,7 +924,7 @@
       xAxis.appendChild(label);
     }
     area.append(svg, xAxis);
-    if (!validPoints.length) {
+    if (!hasPrices) {
       const empty = document.createElement("div");
       empty.className = "st-data-display-chart__multi-empty";
       empty.textContent = i18n("store.priceChart.emptyRange", "当前时间范围暂无历史价格数据");
@@ -948,45 +934,39 @@
 
     let activePointerKey = "";
     svg.addEventListener("pointermove", (event) => {
+      if (!hasPrices) return;
       const rect = svg.getBoundingClientRect();
       const targetTime = xMin + Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width))) * (xMax - xMin);
-      let nearest = null;
+      // 只查真实事件。多行时隐藏的主区仍参与比价，单行只跟随自身报价刷新
+      let lastChange = 0;
+      let activeCount = 0;
+      let activeItem;
+      let activePoint;
       for (const item of visible) {
-        if (hidden.has(item.id)) continue;
-        const values = item.hitEvents;
-        let low = 0;
-        let high = values.length - 1;
-        while (low <= high) {
-          const middle = Math.floor((low + high) / 2);
-          if (values[middle].time < targetTime) low = middle + 1;
-          else high = middle - 1;
-        }
-        for (const index of [low - 1, low]) {
-          const point = values[index];
-          if (!point) continue;
-          const distance = Math.abs(point.time - targetTime);
-          if (!nearest || distance < nearest.distance) nearest = { item, point, distance };
-        }
+        const isHidden = hidden.has(item.id);
+        if (isHidden && item !== visible[0]) continue;
+        const point = eventAtTime(item.events, targetTime);
+        if (point && point.time > lastChange) lastChange = point.time;
+        if (isHidden) continue;
+        activeCount++;
+        activeItem = item;
+        activePoint = point;
       }
-      if (!nearest) {
-        if (activePointerKey) api.chartTooltip?.hide?.();
-        activePointerKey = "";
-        return;
-      }
-      const key = `${nearest.item.id}:${nearest.point.time}`;
+      if (!activeCount) return;
+      const changeTime = activeCount === 1 ? activePoint?.time ?? 0 : lastChange;
+      const key = `${dateLabel(targetTime, true)}:${changeTime}`;
       if (key === activePointerKey) return;
       activePointerKey = key;
-      const activeSeries = visible.filter(item => !hidden.has(item.id));
-      if (activeSeries.length <= 1) {
-        api.chartTooltip?.show?.(event, nearest.point, {
-          lines: point => pointLines(nearest.item, point),
+      if (activeCount === 1) {
+        api.chartTooltip?.show?.(event, activePoint, {
+          lines: point => pointLines(activeItem, point, targetTime),
           position: "mouse",
           zIndex: "var(--st-z-index-max)",
         });
       } else {
         const comparison = {
-          time: nearest.point.time,
-          rows: comparisonRowsAtTime(visible, nearest.point.time, visible[0], hidden),
+          time: targetTime,
+          rows: comparisonRowsAtTime(visible, targetTime, visible[0], hidden),
         };
         api.chartTooltip?.show?.(event, comparison, {
           content: value => comparisonTooltipContent(value.time, value.rows),

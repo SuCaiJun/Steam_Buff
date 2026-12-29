@@ -48,14 +48,8 @@
     return node;
   }
 
-  function amountOf(price) {
-    if (!price || typeof price !== "object") return null;
-    const amount = Number.isFinite(Number(price.amount)) ? Number(price.amount) : Number(price.amountInt) / 100;
-    return Number.isFinite(amount) ? amount : null;
-  }
-
   function moneyText(value) {
-    const amount = amountOf(value);
+    const amount = value?.amount ?? null;
     if (amount === null) return i18n("common.none", "暂无");
     const currency = text(value?.currency);
     if (api.format?.formatPrice && currency) {
@@ -117,7 +111,7 @@
   }
 
   function eventAmount(event = {}) {
-    return amountOf(event.price);
+    return event.price?.amount ?? null;
   }
 
   function eventTime(event = {}) {
@@ -158,7 +152,7 @@
 
   function listPrice(summary = {}) {
     const candidates = [];
-    const currentAmount = amountOf(summary.current?.price);
+    const currentAmount = summary.current?.price?.amount ?? null;
     const currentCut = Number(summary.current?.cut) || 0;
     if (currentAmount !== null && currentCut > 0 && currentCut < 100) {
       candidates.push(currentAmount / (1 - currentCut / 100));
@@ -284,7 +278,7 @@
     const currentCut = Number(summary.current?.cut) || 0;
     const base = listPrice(summary);
     const currency = text(summary.current?.price?.currency || summary.historicalLow?.price?.currency || events[0]?.price?.currency);
-    const isFree = base === 0 && amountOf(summary.current?.price) === 0 && currentCut === 0;
+    const isFree = base === 0 && summary.current?.price?.amount === 0 && currentCut === 0;
     const now = Date.now();
     const cuts = discounted.map(event => event.cut).filter(Boolean).slice(-8);
     const commonRange = cutRange(cuts, Math.max(currentCut, 20));
@@ -297,7 +291,7 @@
       releaseDate: summary.releaseDate,
       currentDeal: summary.current,
       historicalLow: summary.historicalLow,
-      regularAmount: amountOf(summary.current?.regular),
+      regularAmount: summary.current?.regular?.amount ?? null,
     }) || { state: "insufficient", windows: [] };
     const predictedDays = Number(discountAnalysis.predictedDays) > 0
       ? Math.ceil(Number(discountAnalysis.predictedDays))

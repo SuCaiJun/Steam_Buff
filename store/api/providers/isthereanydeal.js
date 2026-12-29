@@ -415,6 +415,7 @@
       && value.amount >= 0
       && Number.isInteger(value.amountInt)
       && value.amountInt >= 0
+      && typeof value.currency === "string"
       && /^[A-Z]{3}$/.test(value.currency);
   }
 
@@ -541,17 +542,12 @@
     ));
   }
 
+  // 完整响应已按 ITAD 契约校验。业务只使用币种主单位，避免各页面自行缩放 amountInt
   function money(value) {
-    if (!validateMoney(value)) return null;
-    return {
-      amount: value.amount,
-      amountInt: value.amountInt,
-      currency: value.currency,
-    };
+    return { amount: value.amount, currency: value.currency };
   }
 
   function shop(value) {
-    if (!validateShop(value)) return null;
     return {
       id: value.id,
       name: value.name,
@@ -569,16 +565,7 @@
     };
   }
 
-  function deal(value) {
-    return validateDeal(value) ? dealData(value) : null;
-  }
-
-  function overviewDeal(value) {
-    return validateOverviewDeal(value) ? dealData(value) : null;
-  }
-
   function priceHistory(value) {
-    if (!validatePriceHistory(value)) return null;
     return {
       all: value.all === null ? null : money(value.all),
       y1: value.y1 === null ? null : money(value.y1),
@@ -587,7 +574,6 @@
   }
 
   function historyLow(value) {
-    if (!validateHistoryLow(value)) return null;
     return {
       shop: shop(value.shop),
       price: money(value.price),
@@ -600,7 +586,7 @@
   function priceItem(value) {
     return {
       id: value.id,
-      deals: value.deals.map(deal),
+      deals: value.deals.map(dealData),
       historyLow: priceHistory(value.historyLow),
       updatedAt: now(),
     };
@@ -625,7 +611,7 @@
   function overviewItem(value) {
     return {
       id: value.id,
-      current: value.current === null ? null : overviewDeal(value.current),
+      current: value.current === null ? null : dealData(value.current),
       lowest: value.lowest === null ? null : historyLow(value.lowest),
       bundled: value.bundled,
       updatedAt: now(),

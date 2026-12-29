@@ -403,16 +403,8 @@
     return true;
   }
 
-  function amountOf(price) {
-    if (!price || typeof price !== "object") return null;
-    const amount = Number(price.amount);
-    const amountInt = Number(price.amountInt);
-    if (Number.isFinite(amount)) return amount;
-    return Number.isFinite(amountInt) ? amountInt / 100 : null;
-  }
-
   function money(price) {
-    const amount = amountOf(price);
+    const amount = price?.amount ?? null;
     if (amount === null) return t("store_priceHistory_unavailable", "暂无");
     const currency = String(price?.currency || "").trim();
     return typeof formatPrice === "function" && currency ? formatPrice(amount, currency) : `${currency} ${amount}`.trim();
@@ -457,8 +449,8 @@
   }
 
   function appendCompare(parent, current, low) {
-    const currentAmount = amountOf(current?.price);
-    const lowAmount = amountOf(low?.price);
+    const currentAmount = current?.price?.amount ?? null;
+    const lowAmount = low?.price?.amount ?? null;
     if (currentAmount === null || lowAmount === null) return;
 
     const currency = current?.price?.currency || low?.price?.currency || "";

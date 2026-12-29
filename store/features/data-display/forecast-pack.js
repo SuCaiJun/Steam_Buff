@@ -52,13 +52,6 @@
     return Number.isFinite(parsed) && parsed > 0 ? new Date(parsed).toISOString() : "";
   }
 
-  function amount(price) {
-    if (!price || typeof price !== "object") return null;
-    const amountInt = num(price.amountInt);
-    if (amountInt !== null) return amountInt / 100;
-    return num(price.amount);
-  }
-
   function festivalItems(festivalData = null, side = "all") {
     const before = Array.isArray(festivalData?.before) ? festivalData.before : [];
     const after = Array.isArray(festivalData?.after) ? festivalData.after : [];
@@ -116,7 +109,7 @@
       .map(event => ({
         time: eventStamp(event),
         cut: Math.max(0, Number(event?.cut) || 0),
-        amount: amount(event?.price),
+        amount: event?.price?.amount ?? null,
       }))
       .filter(event => event.time > 0)
       .sort((left, right) => left.time - right.time);
@@ -641,10 +634,10 @@
     const historicalLow = options.historicalLow && typeof options.historicalLow === "object"
       ? options.historicalLow
       : null;
-    const currentAmount = amount(currentDeal?.price);
-    const historicalLowAmount = amount(historicalLow?.price);
+    const currentAmount = currentDeal?.price?.amount ?? null;
+    const historicalLowAmount = historicalLow?.price?.amount ?? null;
     const configuredRegular = num(options.regularAmount);
-    const dealRegular = amount(currentDeal?.regular);
+    const dealRegular = currentDeal?.regular?.amount ?? null;
     const regularAmount = configuredRegular !== null && configuredRegular > 0
       ? configuredRegular
       : (dealRegular !== null && dealRegular > 0 ? dealRegular : null);
