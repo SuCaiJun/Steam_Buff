@@ -35,6 +35,16 @@
     date: "._36PINioDf9qx6L5QCpuW3l",
     body: "._3QloCWvWesFo3QI7yfd8sL",
   });
+  // 新版与旧版评测根相同，按每张卡片选择整组字段，避免混用布局
+  const STORE_CURRENT = Object.freeze({
+    card: "._4rFF1L9jPC8-",
+    author: ".Hp7GwHpbL5M-",
+    name: ".Bbflu2codsU-",
+    stats: ".o62k18gmiXQ-",
+    hours: ".zrWiY5l1Qvs-",
+    date: ".bgorXAs2e8Y-",
+    body: ".eNXwO1akYzc-",
+  });
   const COMMUNITY_DOM = Object.freeze({
     root: "#AppHubCards",
     card: ".apphub_Card",
@@ -46,7 +56,9 @@
     body: ".apphub_CardTextContent",
   });
   const dom = logDomain() === "community" ? COMMUNITY_DOM : STORE_DOM;
-  const fields = [dom.author, dom.hours, dom.date, dom.body].join(", ");
+  const layouts = dom === COMMUNITY_DOM ? [dom] : [STORE_DOM, STORE_CURRENT];
+  const cardSelector = layouts.map(layout => layout.card).join(", ");
+  const fields = layouts.flatMap(layout => [layout.author, layout.hours, layout.date, layout.body]).join(", ");
 
   let config = null;
   let observer = null;
@@ -160,13 +172,13 @@
     return out.join(" ");
   }
 
-  function nicknameCandidates(author) {
+  function nicknameCandidates(author, layout) {
     const out = new Set();
     const push = value => {
       const nickname = core.parseNickname(value);
       if (nickname) out.add(nickname);
     };
-    for (const item of author.querySelectorAll(dom.name)) {
+    for (const item of author.querySelectorAll(layout.name)) {
       push(translatedOriginalText(item));
       push(text(item));
     }
@@ -175,14 +187,15 @@
 
   // 展开和紧凑评测共用字段；紧凑时长与发布日期合并后交给现有规则解析
   function readCard(card) {
-    const author = card.querySelector(dom.author);
-    const hours = card.querySelector(dom.hours);
-    const date = card.querySelector(dom.date);
-    const body = card.querySelector(dom.body);
+    const layout = dom === STORE_DOM && card.matches(STORE_CURRENT.card) ? STORE_CURRENT : dom;
+    const author = card.querySelector(layout.author);
+    const hours = card.querySelector(layout.hours);
+    const date = card.querySelector(layout.date);
+    const body = card.querySelector(layout.body);
     if (!author || !hours || !date || !body) return null;
-    const nicknames = nicknameCandidates(author);
+    const nicknames = nicknameCandidates(author, layout);
     if (!nicknames.length) return null;
-    const stats = Array.from(author.querySelectorAll(dom.stats), item => translatedOriginalText(item) || text(item));
+    const stats = Array.from(author.querySelectorAll(layout.stats), item => translatedOriginalText(item) || text(item));
     const authorText = [nicknames[0], ...stats].filter(Boolean).join(" ");
     const hoursText = text(hours);
     const playtimeText = dom === STORE_DOM && !core.hasPlaytime(hoursText)
@@ -450,18 +463,18 @@
 
   function collect(node, visit) {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
-    if (node.matches(dom.card)) {
+    if (node.matches(cardSelector)) {
       visit(node);
       return;
     }
-    node.querySelectorAll(dom.card).forEach(visit);
+    node.querySelectorAll(cardSelector).forEach(visit);
   }
 
   // 仅文本字段变化失效当前卡片；投票、奖励和扩展标记变化不重新匹配规则
   function changedCard(mutation) {
     const node = mutation.target;
     const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-    const card = element?.closest(dom.card);
+    const card = element?.closest(cardSelector);
     if (!card || !target.contains(card)) return null;
     if (element.closest(fields)) return card;
     if (mutation.type === "childList") {
@@ -544,7 +557,7 @@
       pending.delete(card);
       restoreCard(card);
     }
-    target.querySelectorAll(dom.card).forEach(card => {
+    target.querySelectorAll(cardSelector).forEach(card => {
       if (recheck || !tracked.has(card)) pending.add(card);
     });
   }
