@@ -105,10 +105,11 @@
     if (src.version === "V2") {
       // V2 公开快照和独立凭据同时切换。旧站的身份、赞助者等级和额度推断不参与判断
       const card = src.current;
-      if (!card || !(src.validUntil > Date.now())) return { ...empty(), version: "V2" };
+      if (!card || !(src.validUntil > Date.now())) return { ...empty(), version: "V2", unavailable: src.unavailable };
       const permissions = normalizePermissions(card.permissions);
       return { version: "V2", active: card.vip, badge: card.profile, identity: card.profile,
         level: card.profile, expire: card.expires, userId: root.STAuthSession.deviceOwner(card), archive: card.archive,
+        pricesEnabled: card.pricesEnabled, usage: card.usage,
         permissions, features: permissions, updatedAt: src.updatedAt };
     }
     const sponsor = src.sponsor && typeof src.sponsor === "object" ? src.sponsor : src;
@@ -140,7 +141,7 @@
   }
 
   function canUse(item, membership) {
-    const feature = item?.memberFeature;
+    const feature = membership?.version === "V2" && item?.deviceMemberFeature || item?.memberFeature;
     if (item?.member !== true && !feature) {
       return true;
     }
@@ -155,6 +156,15 @@
     }
     if (membership?.version === "V2" && item.memberFeature === "settingsCloud") {
       return root.STI18n.text("settings.account.pendingApi", "此功能暂未接入 V2接口");
+    }
+    if (membership?.version === "V2" && (item.memberFeature || item.deviceMemberFeature)) {
+      if (canUse(item, membership)) return "";
+      if (membership.unavailable === "api_disabled") return root.STI18n.t("buff_apiDisabled");
+      if (membership.unavailable === "unverified") return root.STI18n.t("settings.account.device.unverified");
+      if (!membership.userId) return root.STI18n.text("buff_required", "请在设置 → 账号登录素材君或刷新登录状态后使用");
+      if (membership.usage === null) return root.STI18n.t("settings.account.device.pending");
+      if (item.deviceMemberFeature === "customNames") return root.STI18n.t("settings.account.device.needsNames");
+      return root.STI18n.text("settings.account.deniedRight", "当前账号暂无此权益");
     }
     if (!canUse(item, membership)) {
       const identity = membership?.identity || root.STI18n.text("settings.membership.sponsorIdentity", "赞助者身份");

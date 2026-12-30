@@ -198,7 +198,7 @@
       permissions,
       usage: {
         customNames: {
-          count: usageValue(customNames, "count"),
+          used: usageValue(customNames, "count"),
           quota: quotaValue(customNames),
         },
         gameNotes: {
@@ -282,45 +282,145 @@
     };
   }
 
-  /** Rust 设备概览只接受完整的七项显式权限，不借用旧站赞助等级或昵称推断权益 */
-  function overview(value) {
-    const invalid = () => { throw new TypeError("素材君账号概览格式有误"); };
-    const id = v => typeof v === "string" && /^[1-9]\d*$/.test(v);
-    const account = value?.account, group = value?.entitlement_group;
-    const permission = key => value.permissions[key.replace(/[A-Z]/g, c => "_" + c.toLowerCase())];
-    if (!account || !group || !id(account.user_id) || !(value.profile_id === null || id(value.profile_id))
-      || typeof group.name !== "string" || !group.name.trim()
-      || typeof account.nickname !== "string" || typeof account.avatar_url !== "string"
-      || typeof value.prices_enabled !== "boolean" || typeof group.is_vip !== "boolean"
-      || !(account.vip_expires_at === null || (typeof account.vip_expires_at === "string" && Number.isFinite(Date.parse(account.vip_expires_at))))
-      || !value.permissions || !PERMISSION_KEYS.every(key => typeof permission(key) === "boolean")
-      || !value.usage) invalid();
-    const { custom_names: names, game_notes: notes, search_suggestions: search } = value.usage;
-    if (!names || !notes || !search || usageValue(names, "count") === null || quotaValue(names) === null
+  function invalidOverview() {
+    throw new TypeError("素材君账号概览格式有误");
+  }
+
+  const label = value => typeof value === "string" && !!value.trim();
+  const growth = value => typeof value === "string" && /^(0|[1-9]\d*)$/.test(value);
+  const instant = value => typeof value === "string" && Number.isFinite(Date.parse(value));
+
+  function validity(kind, end) {
+    if (kind === "limited" ? !instant(end) : !["permanent", "unspecified"].includes(kind) || end !== null) invalidOverview();
+  }
+
+  function tier(value) {
+    if (!label(value?.name) || !growth(value.from_growth) || (value.to_growth !== null &&
+        (!growth(value.to_growth) || BigInt(value.to_growth) <= BigInt(value.from_growth)))) invalidOverview();
+    return { name: value.name, from: value.from_growth, to: value.to_growth };
+  }
+
+  function membership(raw, end) {
+    if (raw === null && end === null) return null;
+    if (!Number.isSafeInteger(raw?.group_id) || raw.group_id < 1 || !label(raw.group_name) ||
+        !growth(raw.growth) || usageValue(raw, "tier_count") === null) invalidOverview();
+    validity(raw.validity, end);
+    const current = raw.tier === null ? null : tier(raw.tier);
+    const next = raw.next_tier === null ? null : tier(raw.next_tier);
+    const value = BigInt(raw.growth);
+    if ((current && (value < BigInt(current.from) || (current.to !== null && value >= BigInt(current.to)))) ||
+        (next && (BigInt(next.from) <= value || (current && (current.to === null || BigInt(current.to) > BigInt(next.from))))) ||
+        raw.tier_count < Number(!!current) + Number(!!next)) invalidOverview();
+    return { id: raw.group_id, name: raw.group_name, validity: raw.validity,
+      growth: raw.growth, count: raw.tier_count, tier: current, next };
+  }
+
+  function devicePermissions(raw) {
+    return Object.fromEntries(PERMISSION_KEYS.map(key => {
+      const value = raw?.[key.replace(/[A-Z]/g, c => "_" + c.toLowerCase())];
+      if (typeof value !== "boolean") invalidOverview();
+      return [key, value];
+    }));
+  }
+
+  function apiLimits(raw) {
+    if (usageValue(raw, "limit_10m") === null || usageValue(raw, "limit_daily") === null ||
+        typeof raw.catalog_changes_enabled !== "boolean" || typeof raw.price_changes_enabled !== "boolean") invalidOverview();
+    return { window: raw.limit_10m, daily: raw.limit_daily,
+      catalog: raw.catalog_changes_enabled, prices: raw.price_changes_enabled };
+  }
+
+  /** 设备概览与账号限流共用余额结构，降档时已用量可超过新上限 */
+  function balance(raw) {
+    if (!["limit_10m", "limit_daily", "used_10m", "used_daily", "remaining_10m", "remaining_daily"]
+        .every(key => Number.isSafeInteger(usageValue(raw, key)))
+        || raw.remaining_10m !== Math.max(0, raw.limit_10m - raw.used_10m)
+        || raw.remaining_daily !== Math.max(0, raw.limit_daily - raw.used_daily)
+        || !instant(raw.reset_at) || !(raw.next_release_at === null || instant(raw.next_release_at))) invalidOverview();
+    return { window: raw.limit_10m, daily: raw.limit_daily, windowUsed: raw.used_10m, dailyUsed: raw.used_daily,
+      windowLeft: raw.remaining_10m, dailyLeft: raw.remaining_daily, resetAt: raw.reset_at, nextReleaseAt: raw.next_release_at };
+  }
+
+  function deviceUsage(value, permissions) {
+    const { custom_names: names, game_notes: notes, search_suggestions: search } = value;
+    if (usageValue(names, "used") === null || quotaValue(names) === null
       || usageValue(notes, "used") === null || quotaValue(notes) === null
       || usageValue(search, "used") === null || usageValue(search, "daily_used") === null
       || quotaValue(search, "daily_quota") === null || typeof search.usage_date !== "string"
-      || search.enabled !== value.permissions.search_suggestions) invalid();
+      || search.enabled !== permissions.searchSuggestions) invalidOverview();
+    return {
+      customNames: { used: names.used, quota: names.quota },
+      gameNotes: { used: notes.used, quota: notes.quota },
+      searchSuggestions: { enabled: search.enabled, used: search.used, date: search.usage_date,
+        dailyUsed: search.daily_used, dailyQuota: search.daily_quota },
+    };
+  }
+
+  /** 设备概览只接受本次生效组。显式空组表示仅有普通 API，不由会员身份推断任何个人权限 */
+  function overview(value) {
+    const id = v => typeof v === "string" && /^[1-9]\d*$/.test(v);
+    const account = value?.account, group = value?.entitlement_group;
+    if (!account || !id(account.user_id) || !(value.profile_id === null || id(value.profile_id))
+      || typeof account.nickname !== "string" || typeof account.avatar_url !== "string"
+      || typeof value.prices_enabled !== "boolean" || typeof value.has_other_groups !== "boolean") invalidOverview();
+    const member = membership(value.membership, account.vip_expires_at);
+    if (group === null) {
+      if (member || value.permissions !== null || value.usage !== null) invalidOverview();
+    } else if (!id(group?.id) || !label(group.name) || group.is_vip !== !!member || !value.usage ||
+        typeof group.independent !== "boolean" || (group.independent && !member?.tier)) invalidOverview();
+    if (!member && value.has_other_groups) invalidOverview();
+    const permissions = group === null ? Object.fromEntries(PERMISSION_KEYS.map(key => [key, false]))
+      : devicePermissions(value.permissions);
     // LightSNS 的 user.get 可返回站内头像路径，不能交给扩展按 chrome-extension 地址解析
     const avatar = account.avatar_url ? new URL(account.avatar_url, root.STConfig.origin(root.STConfig.hosts.site)) : null;
-    if (avatar && (avatar.protocol !== "https:" || avatar.username || avatar.password)) invalid();
+    if (avatar && (avatar.protocol !== "https:" || avatar.username || avatar.password)) invalidOverview();
     return {
-      version: "V2", logged: true, profile: group.name, vip: group.is_vip,
+      version: "V2", logged: true, profile: group === null ? null : group.name, vip: !!member,
+      entitlementId: group === null ? null : group.id, independent: group !== null && group.independent,
+      membership: member, hasOtherGroups: value.has_other_groups, apiQuota: { ...apiLimits(value.api_quota), enabled: true, ...balance(value.api_quota) },
       expires: account.vip_expires_at === null ? null : Date.parse(account.vip_expires_at) / 1000, pricesEnabled: value.prices_enabled,
       owner: "V2:" + account.user_id, archive: value.profile_id,
       user: { id: account.user_id, name: account.nickname, avatar: avatar ? avatar.href : "" },
-      permissions: Object.fromEntries(PERMISSION_KEYS.map(key => [key, permission(key)])),
-      usage: {
-        customNames: { count: names.count, quota: names.quota },
-        gameNotes: { used: notes.used, quota: notes.quota },
-        searchSuggestions: { enabled: search.enabled, used: search.used, date: search.usage_date,
-          dailyUsed: search.daily_used, dailyQuota: search.daily_quota },
-      },
+      permissions, usage: group === null ? null : deviceUsage(value.usage, permissions),
     };
+  }
+
+  function plan(raw) {
+    if (!raw || (raw.api !== null && typeof raw.api?.enabled !== "boolean")) invalidOverview();
+    const api = raw.api === null ? null : { ...apiLimits(raw.api), enabled: raw.api.enabled };
+    if (raw.profile === null && raw.permissions === null && raw.limits === null) return { permissions: null, api };
+    if (!label(raw.profile) || !["custom_names", "game_notes", "search_suggestions"].every(key =>
+        quotaValue(raw.limits, key) !== null)) invalidOverview();
+    return { permissions: devicePermissions(raw.permissions), api, customNames: raw.limits.custom_names,
+      gameNotes: raw.limits.game_notes, searchSuggestions: raw.limits.search_suggestions };
+  }
+
+  /** 档位明细只在当次弹窗使用，必须和同一响应中的会员区间一致，不保存到会员快照 */
+  function comparison(value, card) {
+    const raw = value.comparison, member = card.membership;
+    if (!member || !Array.isArray(raw?.tiers) || raw.tiers.length !== member.count ||
+        !Array.isArray(value.other_groups) || !!value.other_groups.length !== card.hasOtherGroups) invalidOverview();
+    const other = value.other_groups.map(g => {
+      if (!label(g?.name)) invalidOverview();
+      validity(g.validity, g.expires_at);
+      return { name: g.name, validity: g.validity, expires: g.expires_at === null ? null : Date.parse(g.expires_at) / 1000 };
+    });
+    const tiers = raw.tiers.map(item => ({ ...tier(item), benefits: item.benefits === null ? null : plan(item.benefits) }));
+    const index = expected => {
+      if (!expected) return -1;
+      const i = tiers.findIndex(item => item.from === expected.from && item.to === expected.to && item.name === expected.name);
+      if (i < 0) invalidOverview();
+      return i;
+    };
+    const current = index(member.tier);
+    if ((current >= 0 && tiers[current].benefits !== null) !== card.independent) invalidOverview();
+    return { ordinary: plan(raw.ordinary), base: plan(raw.base), tiers, current, next: index(member.next), other };
   }
 
   const api = Object.freeze({
     overview,
+    balance,
+    comparison,
     first,
     num,
     clamp,

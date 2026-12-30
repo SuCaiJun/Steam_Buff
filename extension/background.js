@@ -4406,7 +4406,7 @@
     },
     async BUFF_ACCOUNT(request, sender, sendResponse) {
       const settings = isSettingsSender(sender);
-      if (!settings && (!isTopOnboardingSender(sender) || ["switch", "logout", "membership"].includes(request.action))) {
+      if (!settings && (!isTopOnboardingSender(sender) || ["switch", "logout", "membership", "comparison"].includes(request.action))) {
         throw new Error("账号操作来源无效");
       }
       sendResponse({ success: true, value: await accounts.dispatch(request) });
@@ -4464,7 +4464,11 @@
     }
     return false;
   });
-  chrome.runtime.onConnect.addListener(accounts.watchEdit);
+  chrome.runtime.onConnect.addListener(port => {
+    if (!port.name.startsWith("buff-quota:")) return accounts.watchEdit(port);
+    if (!isSettingsSender(port.sender)) return port.disconnect();
+    accounts.watchMeter(port);
+  });
   chrome.runtime.onConnect.addListener(automationPreviewConnect);
   globalThis.STStore = { net: { async sendRequest(request) {
     const url = new URL(request.url);

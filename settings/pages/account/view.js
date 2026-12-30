@@ -86,7 +86,7 @@
   }
 
   function heroAvatar(data, ctx) {
-    const cls = `avatar${(data.version === "V2" ? data.vip : data.sponsor.active) ? " sponsor" : ""}`;
+    const cls = `avatar${(data.sponsor.active) ? " sponsor" : ""}`;
     if (data.user.avatar) {
       return `<div class="${cls}"><img alt="" src="${ctx.esc(data.user.avatar)}"></div>`;
     }
@@ -252,7 +252,7 @@
   }
 
   function userCard(data, ctx) {
-    if (rt.scope?.version === "V2" && rt.scope.logged) return currentCard(rt.center, ctx);
+    if (rt.scope?.version === "V2" && rt.scope.logged) return '<div class="v2-account"></div>';
     if (!data.logged) {
       return `
         <div class="welcome-view">
@@ -353,59 +353,6 @@
     return `<button class="uc-btn" type="button" data-auth-action="${id}">${ctx.esc(label)}</button>`;
   }
 
-  function currentCard(data, ctx) {
-    const esc = ctx.esc;
-    const controls = `<div class="uc-user-actions">
-      <button class="uc-btn" type="button" data-center-action="refresh-center" ${rt.centerBusy ? "disabled" : ""}>
-        ${t("settings.account.refresh", "刷新数据")}</button>
-      ${action("logout", t("settings.account.logout", "退出登录"), ctx)}
-    </div>`;
-    const devices = action("devices", t("settings.account.devices", "登录设备"), ctx);
-    if (!data) return `<section class="uc-card uc-user-actions">${devices}${controls}</section>`;
-    const names = {
-      customNames: t("settings.account.feature.customNames.name", "自定义名称"),
-      gameNotes: t("settings.account.feature.gameNotes.name", "游戏备注"),
-      priceMonitor: t("settings.account.feature.priceAlerts.name", "打折监控"),
-      searchSuggestions: t("settings.account.feature.searchSuggestions.name", "搜索联想词"),
-      settingsCloud: t("settings.account.cloud", "设置云同步"),
-      cloudNameFetch: t("settings.account.fetchNames", "获取云端名称"),
-      workflowAdvanced: t("settings.account.advanced", "高级工作流"),
-    };
-    const usage = data.usage;
-    const quota = (name, used, limit) => `<div class="usage-cell">
-      <div class="cell-header">${esc(name)}</div><div class="main-value">${quotaMain(used, limit)}</div>
-      ${quotaProgress(used, limit)}</div>`;
-    const vip = data.vip ? "VIP · " + (data.expires === null ? t("settings.account.permanentVip", "长期有效")
-      : ctx.timeText(data.expires * 1000)) : t("settings.account.normalUser", "普通用户");
-    return `<div class="logged-view v2-account">
-      <div class="hero"><div class="hero-content">
-        <div class="avatar-wrap">${heroAvatar(data, ctx)}</div>
-        <div class="user-info">
-          <div class="name-row"><span class="nickname">${esc(data.user.name)}</span></div>
-          <button class="profile-id-copy profile-meta-line" type="button" data-user-copy="${esc(data.user.id)}">${esc(session.label("V2"))} · UID ${esc(data.user.id)}</button>
-          <div class="profile-joined">${esc(data.profile)} · ${esc(vip)}</div>
-        </div>${controls}
-      </div></div>
-      <section class="usage-card">
-        <div class="usage-header"><div class="usage-title">${t("settings.account.usageTitle", "功能用量")}</div>
-          ${action("current-ways", t("settings.account.benefits.ways", "了解获取方式"), ctx)}</div>
-        <div class="usage-grid">
-          ${quota(names.customNames, usage.customNames.count, usage.customNames.quota)}
-          ${quota(names.gameNotes, usage.gameNotes.used, usage.gameNotes.quota)}
-          ${quota(t("settings.account.dailySearch", "今日搜索联想"), usage.searchSuggestions.dailyUsed, usage.searchSuggestions.dailyQuota)}
-        </div>
-        <details class="account-rights"><summary>${t("settings.account.viewEntitlements", "查看权益")}</summary>
-          ${Object.entries(names).map(([key, name]) => `<div class="settings-row"><span>${esc(name)}</span>
-            <span>${data.permissions[key] ? t("settings.account.available", "已支持") : t("settings.account.notEnabled", "未开通")}</span></div>`).join("")}
-        </details>
-      </section>
-      <div class="uc-user-actions">
-        ${devices}${action("authEvents", t("settings.account.events", "授权记录"), ctx)}
-        ${action("grants", t("settings.account.grants", "应用授权"), ctx)}
-      </div>
-    </div>`;
-  }
-
   function percent(used, quota) {
     if (!Number.isFinite(used) || !Number.isFinite(quota)) {
       return null;
@@ -484,7 +431,7 @@
   function usageInner(data, ctx) {
     const usage = data.usage;
     const ways = ctx.esc(t("settings.account.benefits.ways", "了解获取方式"));
-    const customPercent = percent(usage.customNames.count, usage.customNames.quota);
+    const customPercent = percent(usage.customNames.used, usage.customNames.quota);
     const notesPercent = percent(usage.gameNotes.used, usage.gameNotes.quota);
     const searchUsed = usage.searchSuggestions.dailyUsed;
     const searchQuota = usage.searchSuggestions.dailyQuota;
@@ -503,9 +450,9 @@
       <div class="usage-grid">
         <a class="usage-cell${customWarn ? " warn" : ""}" ${usageCategoryLink("my-names")}>
           <div class="cell-header">${icon("tag")}<span>${t("settings.account.feature.customNames.name", "自定义名称")}</span></div>
-          <div class="main-value">${quotaMain(usage.customNames.count, usage.customNames.quota)}</div>
-          ${quotaProgress(usage.customNames.count, usage.customNames.quota)}
-          <div class="cell-footer"><span>${ctx.esc(usageFooter(usage.customNames.count, usage.customNames.quota))}</span><span class="arrow">${t("settings.account.viewList", "查看列表")} →</span></div>
+          <div class="main-value">${quotaMain(usage.customNames.used, usage.customNames.quota)}</div>
+          ${quotaProgress(usage.customNames.used, usage.customNames.quota)}
+          <div class="cell-footer"><span>${ctx.esc(usageFooter(usage.customNames.used, usage.customNames.quota))}</span><span class="arrow">${t("settings.account.viewList", "查看列表")} →</span></div>
         </a>
         <a class="usage-cell${notesWarn ? " warn" : ""}" ${usageCategoryLink("my-notes")}>
           <div class="cell-header">${icon("note")}<span>${t("settings.account.feature.gameNotes.name", "游戏备注")}</span></div>
@@ -556,7 +503,7 @@
           ${rt.scope.reason === "ACCOUNT_MIGRATED" ? action("switch-v2", t("settings.account.switchV2", "切换至 V2接口"), ctx) : ""}</div>` : ""}
         ${alertHtml(ctx)}
         ${userCard(data, ctx)}
-        <div class="uc-service-attribution">${action("migration", t("settings.account.migration", "旧账号迁移"), ctx)}</div>
+        ${rt.scope.version === "V2" && rt.scope.logged ? "" : '<div class="uc-service-attribution">' + action("migration", t("settings.account.migration", "旧账号迁移"), ctx) + "</div>"}
         ${serviceAttribution(ctx)}
       </div>
     `;

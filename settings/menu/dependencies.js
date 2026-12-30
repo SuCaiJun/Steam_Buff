@@ -104,7 +104,9 @@
         return tr(item.lockKey, item.lock || tr("settings.lock.disabled", "暂不可用"));
       }
       if (membershipGate.canUse?.(item, memberState()) === false) {
-        return tr(item.lockKey, membershipGate.lockText?.(item, memberState()) || item.lock || "赞助者身份可用");
+        const member = memberState();
+        if (member.version === "V2") return membershipGate.lockText(item, member);
+        return tr(item.lockKey, membershipGate.lockText?.(item, member) || item.lock || "赞助者身份可用");
       }
       // 名称方案的适用条件已常驻在功能描述里。
       if (!availableInMode(item)) return "";
@@ -136,6 +138,7 @@
           depNames,
           lockText,
           state,
+          deviceAccount: () => memberState().version === "V2",
           optionAvailable(option) {
             return membershipGate.canUse?.(option, memberState()) !== false;
           },

@@ -595,15 +595,19 @@
     const rt = await get([AUTH_KEY, MEMBERSHIP_KEY], { strict: true });
     const auth = rt[AUTH_KEY] && typeof rt[AUTH_KEY] === "object" ? rt[AUTH_KEY] : null;
     const membership = rt[MEMBERSHIP_KEY] && typeof rt[MEMBERSHIP_KEY] === "object" ? rt[MEMBERSHIP_KEY] : null;
+    const device = membership?.version === "V2";
+    const member = device || options.withEditor || options.withPriceMonitor || options.withSettingsCloud
+      ? normalizeMembership(membership, auth) : null;
     return {
       auth: options.withSettingsCloud ? auth : globalThis.STAuthSession.businessAuth(membership, auth),
       ...(membership?.version === "V2" && { version: "V2",
         localOwner: membership.current ? membership.current.owner + ":" + (membership.current.archive ?? "unlinked") : membership.localOwner }),
-      userId: membership?.version === "V2" ? normalizeMembership(membership, auth).userId : String(membership?.userId || membership?.user?.id || "").trim(),
-      ...(options.withEditor === true && { permissions: normalizeMembership(membership, auth).permissions }),
-      ...(options.withPriceMonitor === true && { priceMonitor: normalizeMembership(membership, auth).permissions.priceMonitor }),
+      userId: device ? member.userId : String(membership?.userId || membership?.user?.id || "").trim(),
+      ...(options.withEditor === true && { permissions: member.permissions, ...(device && { usage: member.usage, unavailable: member.unavailable }) }),
+      ...(options.withPriceMonitor === true && { priceMonitor: member.permissions.priceMonitor,
+        ...(device && { pricesEnabled: member.pricesEnabled, unavailable: member.unavailable }) }),
       ...(options.withSettingsCloud === true && {
-        settingsCloud: normalizeMembership(membership, auth).permissions.settingsCloud === true,
+        settingsCloud: member.permissions.settingsCloud === true,
       }),
     };
   }

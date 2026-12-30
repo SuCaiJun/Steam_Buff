@@ -18,6 +18,7 @@
       scope: null,
       auth: null,
       center: null,
+      onDeviceCard: null,
       centerCache: null,
       device: null,
       msg: "",

@@ -36,14 +36,9 @@
       font-weight: 600;
       letter-spacing: .08em;
     }
-    .v2-account .usage-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
-    .v2-account .usage-cell { cursor: default; }
-    .v2-account .account-rights { padding: 12px 16px; }
-    .v2-account summary { cursor: pointer; font-weight: 600; }
-    .v2-account .uc-user-actions { align-items: center; }
     .uc-root .welcome-actions { flex-wrap: wrap; }
     @media (max-width: 600px) {
-      .account-api-card .settings-row, .v2-account .hero-content { flex-wrap: wrap; }
+      .account-api-card .settings-row { flex-wrap: wrap; }
       .account-api-card .setting-mode { width: 100%; min-width: 0; }
     }
     .uc-btn:focus-visible,
@@ -2573,8 +2568,206 @@
     }
   `;
 
+  // 设备页复用设置中心按钮、字段及原生模态。账号内容在独立窗口和设置侧栏中都有可能变窄
+  function deviceStyle() {
+    const css = root.STComponents.css;
+    return css.compose(
+      css.button(".v2-account .db-primary", { variant: "primary" }),
+      css.button(":is(.v2-account, .db-dialog) .db-secondary", { variant: "secondary" }),
+      css.button(":is(.db-link, .db-copy, .db-nav, .db-exit, .db-tab)", { variant: "ghost", density: "compact" }),
+      css.field(".db-select", { density: "compact" }),
+      `
+      .v2-account, .db-dialog, .db-ways {
+        --db-line: var(--st-color-border-light);
+        --db-ink: var(--st-color-text-primary);
+        --db-muted: var(--st-color-text-muted);
+        --db-blue: var(--st-color-steam-blue);
+        --db-accent: color-mix(in srgb, var(--st-color-gold) 48%, var(--db-ink));
+        --db-soft: color-mix(in srgb, var(--db-blue) 9%, transparent);
+        color: var(--db-ink);
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+      }
+      .v2-account {
+        container: db-account / inline-size;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+        margin: 0 8px;
+      }
+      .db-section {
+        background: var(--st-color-bg-card);
+        border: 1px solid var(--db-line);
+        padding: 20px 24px;
+        border-radius: var(--st-dialog-radius);
+        min-width: 0;
+      }
+      .db-section h2, .db-dialog h3 { margin: 0; color: var(--db-ink); font-size: 15px; font-weight: 600; }
+      .db-dialog h3 { font-size: 14px; margin-bottom: 6px; }
+      .db-line, .db-buttons, .db-name, .db-meta, .db-caption, .db-toolbar, .db-toolbar label, .db-tabs, .db-perk,
+      .db-badges, .db-badges > span { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .db-meta, .db-expiry, .db-caption, .db-growth small, .db-ways p, .db-message, .db-total span {
+        color: var(--db-muted); font-size: 13px; line-height: 1.55;
+      }
+      .db-icon {
+        width: 16px; height: 16px; flex: none; display: inline-block; background: currentColor;
+        mask-position: center; mask-size: contain; mask-repeat: no-repeat;
+      }
+      .v2-account button, .db-dialog .db-link, .db-tab {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        max-width: 100%; white-space: normal; line-height: 1.35; height: auto; min-height: var(--st-control-height-compact);
+      }
+      .v2-account .db-secondary, .v2-account .db-primary { min-height: var(--st-control-height-regular); padding-inline: 14px; }
+      .v2-account .db-link, .db-dialog .db-link { color: var(--db-blue); font-size: 13px; padding: 4px; }
+      .db-identity { display: grid; gap: 16px; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; }
+      .db-avatar {
+        display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+        background: var(--db-soft); color: var(--db-blue); font-size: 26px; font-weight: 600; overflow: hidden;
+      }
+      .db-avatar img { width: 100%; height: 100%; object-fit: cover; }
+      .db-name strong { font-size: 21px; font-weight: 600; line-height: 1.4; }
+      .db-meta { margin-top: 2px; gap: 12px; font-size: 12px; }
+      .db-meta span:not(.db-icon) { border-inline-start: 1px solid var(--st-color-border-normal); padding-inline-start: 12px; }
+      .v2-account .db-copy { padding: 0; color: inherit; font-weight: 400; font-size: 13px; min-height: 24px; }
+      .db-copy .db-icon { width: 14px; height: 14px; }
+      .db-badges { gap: 6px; }
+      .db-badges > span { gap: 4px; padding: 3px 8px; font-size: 12px; font-weight: 600; line-height: 1.5; border-radius: var(--st-control-radius); }
+      .db-buff { background: color-mix(in srgb, var(--st-color-gold) 14%, transparent); color: var(--db-accent); }
+      .db-ordinary { background: var(--st-color-surface-subtle); color: var(--st-color-text-secondary); }
+      .db-tier { background: var(--db-soft); color: var(--db-blue); }
+      .db-state { display: grid; gap: 6px; text-align: end; font-size: 14px; max-width: 260px; }
+      .db-growth { margin-top: 18px; font-size: 14px; }
+      .db-growth b { color: var(--db-blue); font-size: 16px; }
+      .db-growth .db-link, .db-buttons .db-link:last-child, .db-exit { margin-inline-start: auto; }
+      .db-bar { width: 100%; border: 0; appearance: none; height: 6px; display: block; margin: 8px 0; }
+      .db-bar, .db-bar::-webkit-progress-bar { background: var(--st-color-surface-control); border-radius: var(--st-control-radius); }
+      .db-bar::-webkit-progress-value { background: var(--st-color-primary); border-radius: var(--st-control-radius); }
+      .db-buttons { margin-top: 18px; border-top: 1px solid var(--db-line); padding-top: 16px; gap: 8px 12px; }
+      .db-buttons:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+      .db-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 20px; }
+      .db-cell { padding: 0 20px; font-size: 13px; color: var(--st-color-text-secondary); }
+      .db-cell:first-child { padding-inline-start: 0; }
+      .db-cell:last-child { padding-inline-end: 0; }
+      .db-cell + .db-cell { border-inline-start: 1px solid var(--db-line); }
+      .db-cell .db-icon, .db-nav .db-icon:first-child { color: var(--db-blue); }
+      .db-total { margin: 8px 0; font-size: 14px; color: var(--db-muted); }
+      .db-total + small a.db-link { font-size: inherit; padding: 0; color: var(--db-blue); }
+      .db-total strong { font-size: 22px; color: var(--db-ink); font-weight: 600; }
+      .db-cell .db-bar { margin: 10px 0 0; height: 5px; }
+      .db-warning, .db-cell small { display: block; margin-top: 6px; font-size: 12px; }
+      .db-warning { color: var(--db-accent); }
+      .db-options {
+        display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 40px;
+        margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--db-line);
+      }
+      .db-quota .db-options { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px 28px; }
+      .db-option, .db-status {
+        display: flex; gap: 4px 8px; align-items: center; justify-content: space-between;
+        flex-wrap: wrap; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere;
+      }
+      .db-status { display: inline-flex; gap: 5px; }
+      .v2-account .db-lock { color: var(--db-muted); padding: 2px 0; min-height: 24px; }
+      .v2-account .db-lock:hover, .v2-account .db-lock:focus-visible { color: var(--db-blue); }
+      .db-option .db-icon, .db-total .db-lock .db-icon { color: inherit; width: 15px; height: 15px; }
+      .db-quota { container: db-quota / inline-size; }
+      .db-quota-head { column-gap: 12px; }
+      .db-quota-head .db-link { margin-inline-start: auto; }
+      .db-compact { border-top: 1px solid var(--db-line); margin-top: 16px; padding-top: 16px; }
+      .db-compact .db-quota-head h3 { margin: 0; }
+      .db-updated, .db-quota small { color: var(--db-muted); font-size: 12px; }
+      .db-limit:not(:empty) {
+        margin-top: 12px; padding: 10px 12px; border-radius: var(--st-control-radius);
+        color: var(--st-color-danger-text); background: color-mix(in srgb, var(--st-color-danger) 8%,transparent);
+        font-size: 13px; line-height: 1.5;
+      }
+      .db-meter-body { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 14px; }
+      .db-meter-body:empty { display: none; }
+      .db-meter-body .db-line { justify-content: space-between; }
+      .db-meter-body .db-left { font-size: 12px; color: var(--db-blue); }
+      .db-meter-body .db-near .db-left { color: color-mix(in srgb,var(--st-color-warning) 65%,var(--db-ink)); }
+      .db-meter-body .db-spent :is(.db-left,.db-over) { color: var(--st-color-danger-text); }
+      .db-meter-body .db-near .db-bar::-webkit-progress-value { background: var(--st-color-warning); }
+      .db-meter-body .db-spent .db-bar::-webkit-progress-value { background: var(--st-color-danger); }
+      .db-compact .db-total strong { font-size: 18px; }
+      @container db-quota (max-width: 470px) {
+        .db-quota .db-meter-body { grid-template-columns: minmax(0,1fr); gap: 16px; }
+        .db-meter-body .db-cell { display: block; padding: 0; border: none; }
+        .db-meter-body .db-total { margin: 6px 0; }
+        .db-quota-head { gap: 4px 12px; }
+        .db-updated { order: 3; flex-basis: 100%; }
+      }
+      .db-section:has(.db-manage) { padding-block: 14px; }
+      .v2-account .db-exit { color: var(--st-color-danger-text); padding: 4px; }
+      .db-links { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
+      .v2-account .db-nav { justify-content: flex-start; font-size: 13px; padding: 6px 8px; }
+      .db-nav .db-icon:last-child { width: 13px; height: 13px; color: var(--db-muted); }
+      @container db-account (max-width: 650px) {
+        .db-section { padding: 16px; }
+        .db-links { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        .db-cell { padding-inline: 12px; }
+        .db-identity { grid-template-columns: auto 1fr; gap: 10px 14px; }
+        .db-state { grid-column: 1/-1; display: flex; flex-wrap: wrap; text-align: start; max-width: none; gap: 4px 12px; }
+      }
+      @container db-account (max-width: 590px) {
+        .db-options, .db-quota .db-options { grid-template-columns: minmax(0,1fr); gap: 8px; }
+      }
+      @container db-account (max-width: 480px) {
+        .db-avatar { width: 48px; height: 48px; font-size: 20px; }
+        .db-grid { grid-template-columns: minmax(0,1fr); margin-top: 12px; gap: 16px; }
+        .db-cell { padding: 0; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
+        .db-cell + .db-cell { border: 0; }
+        .db-total, .db-cell .db-bar { margin: 0; }
+        .db-total strong { font-size: 17px; }
+        .db-cell .db-bar, .db-cell small { grid-column: 1/-1; }
+        .db-buttons > button { flex: 1 1 40%; }
+        .db-links { grid-template-columns: repeat(auto-fit,minmax(min(118px,100%),1fr)); }
+        .v2-account .db-nav { padding-inline: 0; }
+      }
+      .settings-native-layer .settings-dialog.db-dialog { width: min(724px,100%); }
+      .settings-native-layer .db-dialog .settings-dialog-message { padding: 0 24px 20px; color: var(--db-ink); }
+      .db-dialog .db-tabs { gap: 20px; border-bottom: 1px solid var(--db-line); padding-top: 4px; }
+      .db-dialog .db-tabs[hidden], .db-dialog .db-secondary[hidden], .db-message:empty { display: none; }
+      .db-dialog .db-tab { border: 0; border-bottom: 2px solid transparent; color: var(--db-muted); font-size: 14px; min-height: 42px; border-radius: 0; padding: 4px 2px; }
+      .db-dialog .db-tab[aria-pressed=true] { color: var(--db-blue); border-bottom-color: currentColor; font-weight: 600; }
+      .db-dialog .db-tab:hover { color: var(--db-ink); }
+      .db-dialog .db-caption { gap: 8px 12px; padding: 16px 0; }
+      .db-caption > span:nth-child(3) { margin-inline-start: auto; }
+      .db-perks { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 28px; }
+      .db-perk { justify-content: space-between; padding: 9px 0; color: var(--st-color-text-secondary); font-size: 13px; line-height: 1.5; }
+      .db-perk + .db-perk { border-top: 1px solid var(--db-line); }
+      .db-perk strong { color: var(--db-ink); font-weight: 500; }
+      .db-yes { color: color-mix(in srgb,var(--st-color-success) 70%,var(--db-ink)); }
+      .db-dialog .db-no, .db-muted { color: var(--db-muted); }
+      .db-others, .db-message:not(:empty) { margin-block: 14px; }
+      .db-dialog .db-toolbar { justify-content: space-between; padding: 14px 0; color: var(--st-color-text-secondary); font-size: 13px; }
+      .db-toolbar label { cursor: pointer; max-width: 100%; }
+      .db-toolbar input { accent-color: var(--st-color-primary); margin: 0; }
+      .db-toolbar .db-select { width: auto; min-width: 128px; max-width: 100%; }
+      .db-table { border-spacing: 0; border-collapse: separate; table-layout: fixed; width: 100%; font-size: 13px; line-height: 1.4; }
+      .db-table :is(th, td) { padding: 8px; text-align: center; font-weight: 400; border-bottom: 1px solid var(--db-line); }
+      .db-table th:first-child { text-align: start; width: 26%; }
+      .db-table thead th { position: sticky; top: 0; color: var(--db-ink); background: var(--st-color-bg-card); font-weight: 600; }
+      .db-table tr > :nth-child(3) { background-color: var(--db-soft); }
+      .db-table thead th:nth-child(3) { color: var(--db-blue); background-color: color-mix(in srgb, var(--db-blue) 10%, var(--st-color-bg-card)); }
+      .db-table small { font-weight: 400; margin-inline-start: 4px; font-size: 12px; }
+      .db-ways .db-line { justify-content: space-between; }
+      .db-ways p { margin: 16px 0 0; }
+      @media (max-width: 610px) {
+        .settings-native-layer .db-dialog .settings-dialog-message { padding-inline: 12px; }
+        .db-perks { grid-template-columns: minmax(0,1fr); gap: 18px; }
+        .db-table :is(th,td) { font-size: 12px; padding: 8px 3px; }
+        .db-table small { display: block; margin: 2px 0 0; }
+        .db-caption > span:nth-child(3) { margin: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .v2-account button, .db-dialog button, .db-dialog select { transition: none; }
+      }
+      `
+    );
+  }
+
   function css() {
-    return STYLE + BENEFITS_STYLE;
+    return STYLE + BENEFITS_STYLE + deviceStyle();
   }
 
   const BENEFITS_STYLE = `

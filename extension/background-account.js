@@ -31,6 +31,74 @@
   const log = root.STLoggerFactory.createLogger("extension", "buff-account");
   const flights = new Map();
   const edits = new Set();
+  const meters = new Set();
+  let latestMeter;
+  // 仅供当前工作线程的账号页展示。休眠后以概览为准，不在每次联想时重写会员存储
+  const counters = new Map();
+  let noteBatch;
+  let issued = 0, published = 0;
+
+  // 仅设置页可订阅当前登录代次的用量。额度不写入会员存储，避免触发跨页面的权限重算
+  function watchMeter(port) {
+    meters.add(port);
+    port.onDisconnect.addListener(() => meters.delete(port));
+    if (latestMeter) notify(port, latestMeter);
+    for (const counter of counters.values()) notify(port, counter);
+  }
+
+  function notify(port, meter) {
+    if (port.name !== "buff-quota:" + meter.epoch) return;
+    try {
+      port.postMessage(meter);
+    } catch (error) {
+      // 页面可能在响应抵达后、断开事件到达前关闭，展示通道失败不能改变业务写入结果
+      meters.delete(port);
+      log.warn("account-quota-port-failed", "账号用量通知通道已关闭", { error });
+    }
+  }
+
+  function publish(epoch, ticket, value) {
+    // 并发请求按发起顺序取最近一份有效回执，迟到的概览不能盖掉后续的限流
+    if (ticket < published) return;
+    published = ticket;
+    latestMeter = { epoch, at: Date.now(), ...value };
+    for (const port of meters) notify(port, latestMeter);
+  }
+
+  async function metered(send) {
+    const ticket = ++issued;
+    const response = await send();
+    return { ...standard(response), ticket, headers: response.headers };
+  }
+
+  function recordMeter(bound, reply) {
+    const { body, headers } = reply;
+    if (reply.limit) {
+      publish(bound.epoch, reply.ticket, reply.limit);
+      return;
+    }
+    if (reply.status === 403 && body.error_code === "api_disabled") {
+      publish(bound.epoch, reply.ticket, { disabled: true });
+      return;
+    }
+    if (!headers) return;
+    const readCount = name => {
+      const raw = headers.get("x-ratelimit-" + name);
+      return raw !== null && /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : null;
+    };
+    const window = readCount("limit-10m"), daily = readCount("limit-daily");
+    const windowLeft = readCount("remaining-10m"), dailyLeft = readCount("remaining-daily");
+    const reset = readCount("reset-daily");
+    // 未计量响应没有额度头。头不完整时不能用猜测值覆盖已知余额，也不能将已提交的业务误报成失败
+    if ([window, daily, windowLeft, dailyLeft, reset].includes(null) || windowLeft > window || dailyLeft > daily ||
+        !Number.isFinite(new Date(reset * 1000).getTime())) return;
+    publish(bound.epoch, reply.ticket, { serverTime: body.timestamp, balance: {
+      window, windowLeft, daily, dailyLeft, resetAt: new Date(reset * 1000).toISOString(),
+      // 剩余为零可能已超出降档后的额度，只有完整查询才知道准确用量
+      windowUsed: windowLeft ? window - windowLeft : null, dailyUsed: dailyLeft ? daily - dailyLeft : null,
+      nextReleaseAt: null,
+    } });
+  }
   const claims = new Set();
   const unknownClaim = cause => failure("claim-unknown", label("buff_claim", "未能确认领取结果，请核对登录设备后重新授权"), cause);
 
@@ -42,7 +110,11 @@
   const read = keys => root.STSettingsBus.rawGet(keys, { strict: true, owner: "account" });
   async function write(patch) {
     const result = await root.STSettingsBus.rawSet(patch, { strict: true, owner: "account", reason: "account" });
-    if (patch[STATE] || (patch[MEMBER] && !patch[MEMBER].current)) root.STBuffRequests.reset();
+    if (patch[STATE]) latestMeter = undefined;
+    if (patch[STATE] || (patch[MEMBER] && !patch[MEMBER].current)) {
+      counters.clear();
+      root.STBuffRequests.reset();
+    }
     return result;
   }
   const uuid = () => crypto.randomUUID();
@@ -106,16 +178,23 @@
   }
 
   function view({ version, epoch, session, reason, local }) {
+    // 更新前写入的快照缺少会员分组，留给正常概览刷新重新核验，不推算档位
+    const cached = local[MEMBER]?.current;
     const card = version === "V2" && session && local[MEMBER]?.validUntil > Date.now()
-      && local[MEMBER].current?.owner === session.owner ? local[MEMBER].current : null;
-    return { version, epoch, reason, logged: !!session, card: card || null };
+      && cached?.apiQuota && Object.hasOwn(cached, "membership") && cached.owner === session.owner ? cached : null;
+    let meter;
+    if (version === "V2" && session) {
+      if (latestMeter?.epoch === epoch) meter = latestMeter;
+      else if (local[MEMBER]?.unavailable === "api_disabled") meter = { disabled: true };
+    }
+    return { version, epoch, reason, logged: !!session, card, verifiedAt: card ? local[MEMBER].updatedAt : null, ...(meter && { meter }) };
   }
 
   // 固定业务入口由后台附加设备令牌，禁止重定向及站点 Cookie
-  async function request(url, method, body, bearer, operationId, timeout = client.DEFAULT_TIMEOUT_MS, archive, key) {
+  async function request(url, method, body, bearer, operationId, timeout = client.DEFAULT_TIMEOUT_MS, archive, idempotencyKey) {
     const headers = { Accept: "application/json" };
     if (bearer) headers.Authorization = "Bearer " + bearer;
-    if (key !== undefined) headers["Idempotency-Key"] = key;
+    if (idempotencyKey !== undefined) headers["Idempotency-Key"] = idempotencyKey;
     if (archive != null) headers["X-Buff-Profile"] = archive;
     if (body !== undefined) headers["Content-Type"] = typeof body === "string"
       ? "application/x-www-form-urlencoded;charset=UTF-8" : "application/json";
@@ -127,7 +206,7 @@
     if (operationId) log.network("account-response-read", "素材君账号请求已读取", {
       operationId, response: { status: response.status }, request: { method, url: url.split("?")[0] },
     });
-    return { status: response.status, ok: response.ok, body: result };
+    return { status: response.status, ok: response.ok, body: result, headers: response.headers };
   }
 
   async function device(operation, input, operationId) {
@@ -194,10 +273,17 @@
     return when;
   }
 
-  async function overview(bound, operationId) {
+  async function overview(bound, operationId, compare) {
     let session = bound.session;
     if (session.renewing) throw failure("renew-unknown", label("settings_account_renewUnknown", "续期结果待核对，请查看登录设备后重新登录"));
-    const query = async () => standard(await request(urls.overview, "GET", undefined, session.access_token, operationId));
+    const url = new URL(urls.overview);
+    if (compare) url.searchParams.set("include", "comparison");
+    let settledNotes;
+    const query = () => {
+      // 只用概览替换发出查询前已完成的备注回执。续期后重新取样，写入和查询的发起顺序不能证明提交顺序
+      settledNotes = noteBatch?.epoch === bound.epoch ? undefined : counters.get("gameNotes");
+      return metered(() => request(url.href, "GET", undefined, session.access_token, operationId));
+    };
     let reply = await query();
     if (reply.status === 401 && reply.body.error_code === "access_expired") {
       session = await renew(bound);
@@ -210,6 +296,7 @@
       if (!reply.ok) {
         const code = reply.body.error_code;
         if ((reply.status === 429 && code === "api_rate_limited") || (reply.status === 403 && code === "api_disabled")) {
+          recordMeter(active, reply);
           return unpack(reply);
         }
         const expired = reply.status === 401 && code === "invalid_credential";
@@ -224,6 +311,7 @@
       if (reply.body.data.partial) throw invalid(reply.body.request_id);
       const card = profile.overview(reply.body.data);
       if (session.owner && session.owner !== card.owner) throw changed();
+      const comparison = compare && card.vip ? profile.comparison(reply.body.data, card) : null;
       const validUntil = await scheduleExpiry(card, session);
       const patch = { [MEMBER]: { version: "V2", current: card, validUntil, updatedAt: Date.now() } };
       const changedArchive = session.archive !== card.archive;
@@ -236,10 +324,26 @@
       }
       await write(patch);
       const old = active.local[MEMBER]?.current;
-      if (changedArchive || !old || old.profile !== card.profile || old.expires !== card.expires
+      // 同一档案、同一权益的计数回执可能比概览新，只用于显示，不写回已核验的权益
+      for (const [key, item] of counters) {
+        const usage = card.usage?.[key];
+        if (item.epoch !== patch[MEMBER].epoch || !sameUsageScope(old, card, key) ||
+            (key === "gameNotes" ? item === settledNotes || item.quota !== usage.quota :
+              item.quota !== usage.dailyQuota || !newerDayCount(item.date, item.used, usage.date, usage.dailyUsed))) {
+          counters.delete(key);
+          continue;
+        }
+        if (key === "gameNotes" && item.ticket < reply.ticket && item.used !== usage.used) item.pending = true;
+        item.verifiedAt = patch[MEMBER].updatedAt;
+      }
+      publish(patch[MEMBER].epoch, reply.ticket, { balance: card.apiQuota, serverTime: reply.body.timestamp });
+      if (changedArchive || !old || old.entitlementId !== card.entitlementId || old.pricesEnabled !== card.pricesEnabled
+          || old.profile !== card.profile || old.expires !== card.expires
           || JSON.stringify(old.permissions) !== JSON.stringify(card.permissions)) root.STBuffRequests.reset();
       // 首次核验补齐归属后，返回值必须与此刻再次读取同一会话得到的资料一致
-      return view({ ...active, session, local: patch, ...patch[STATE] });
+      const result = view({ ...active, session, local: patch, ...patch[STATE] });
+      if (comparison) result.comparison = comparison;
+      return result;
     });
   }
 
@@ -271,24 +375,38 @@
     });
   }
 
-  async function inspect(bound, operationId) {
+  async function inspect(bound, operationId, compare = false) {
     if (!bound.session) return view(bound);
     const key = bound.epoch;
-    if (flights.has(key)) return flights.get(key);
-    const task = bound.version === "V2" ? overview(bound, operationId) : legacyCenter(bound, operationId);
-    flights.set(key, task);
+    // 对比包含概览。普通刷新进行中时先等待令牌轮换完成，再用同一账号的新凭据按需查对比
+    const pending = flights.get(key);
+    if (pending && compare === pending.compare) return pending.task;
+    if (pending && !compare) {
+      const plain = { ...await pending.task };
+      delete plain.comparison;
+      return plain;
+    }
+    // 立即登记排队的对比，避免普通刷新结束到读回新令牌之间又插入一笔刷新
+    const task = pending ? pending.task.then(async result => {
+      const active = await current(bound);
+      return result.card.vip ? overview(active, operationId, true) : result;
+    }) : bound.version === "V2" ? overview(bound, operationId, compare) : legacyCenter(bound, operationId);
+    flights.set(key, { task, compare });
     try {
       return await task;
     } catch (error) {
       // 暂时失败保留登录与个人数据，但不能把已过期或核验失败的权益当成有效
-      await client.exclusive(async () => {
+      if (flights.get(key).task === task) await client.exclusive(async () => {
         const active = await current();
         if (active.epoch !== key || !active.session) return;
-        if (bound.version === "V2") await write({ [MEMBER]: idle(active.session) });
+        // 计量拦截发生在业务核验之前，不撤销之前仍在有效期内的登录卡，也不延长其期限
+        if (bound.version === "V2" && !(error.code === "api_rate_limited" && view(active).card)) {
+          await write({ [MEMBER]: { ...idle(active.session), unavailable: error.code === "api_disabled" ? "api_disabled" : "unverified" } });
+        }
       });
       throw error;
     } finally {
-      flights.delete(key);
+      if (flights.get(key).task === task) flights.delete(key);
     }
   }
 
@@ -582,6 +700,12 @@
         return { status: "cancelled" };
       }
       case "overview": return inspect(await current(input), input.operationId);
+      case "comparison": {
+        const active = await current(input);
+        // 对比失败会清除旧快照，手动重试仍可凭同一设备会话重新核验
+        if (active.version !== "V2" || !active.session?.owner) throw changed();
+        return inspect(active, input.operationId, true);
+      }
       case "membership": return client.exclusive(async () => {
         const active = await current(input);
         if (active.version !== "V1" || !active.session || auth.authKey(active.session) !== input.sessionKey) throw changed();
@@ -625,15 +749,22 @@
       throw invalid(typeof body.request_id === "string" ? body.request_id : undefined);
     }
     // 内部状态用于授权、计量和冲突处理。网络日志仍记录传输状态
-    return { body, ok: body.code === 1, status: body.code };
+    const result = { body, ok: body.code === 1, status: body.code };
+    if (body.code === 429 && body.error_code === "api_rate_limited") {
+      if (!body.data) throw invalid(body.request_id);
+      const { retry_at, retry_after, limit_type } = body.data;
+      if (!integer(retry_after) || !["rolling_10m", "daily", "both"].includes(limit_type)
+          || typeof retry_at !== "string" || !Number.isFinite(Date.parse(retry_at))) throw invalid(body.request_id);
+      result.limit = { balance: profile.balance(body.data), limitType: limit_type, retryAt: retry_at, serverTime: body.timestamp, requestId: body.request_id };
+    }
+    return result;
   }
 
   function unpack(reply) {
     const result = reply.body;
     if (reply.ok) return result;
     if (reply.status === 429 && result.error_code === "api_rate_limited") {
-      const { retry_after, limit_type } = result.data || {};
-      if (!integer(retry_after) || !["rolling_10m", "daily", "both"].includes(limit_type)) throw invalid(result.request_id);
+      const { retry_after, limit_type } = result.data;
       const wait = { seconds: retry_after };
       const message = limit_type === "daily" ? label("buff_rateDaily", "今日的账号 API 额度已用完，请在 $seconds$ 秒后重试", wait)
         : limit_type === "both" ? label("buff_rateBoth", "近 10 分钟和今日的账号 API 额度已用完，请在 $seconds$ 秒后重试", wait)
@@ -882,6 +1013,15 @@
     return result;
   }
 
+  function sameUsageScope(old, current, key) {
+    return old?.usage && current.usage && old.owner === current.owner && old.archive === current.archive &&
+      old.entitlementId === current.entitlementId && old.permissions[key] === current.permissions[key];
+  }
+
+  // 检索在事务外进行，消耗日额度的顺序可能不同于请求发起顺序
+  const newerDayCount = (date, used, previousDate, previousUsed) =>
+    date > previousDate || date === previousDate && used > previousUsed;
+
   async function deviceRequest(bound, action, data, operationId) {
     let session = bound.session;
     const endpoint = resource(action, data);
@@ -925,6 +1065,6 @@
   /** 仅由后台路由接入，设备操作不接收自定义 URL、站点身份或服务密钥 */
   root.STBackgroundAccount = Object.freeze({
     bind(request) { transport = request; },
-    initialize, dispatch, business, migrated, refreshLegacy, onExpiry, resume, watchEdit, EXPIRY,
+    initialize, dispatch, business, migrated, refreshLegacy, onExpiry, resume, watchEdit, watchMeter, EXPIRY,
   });
 })(globalThis);

@@ -727,6 +727,7 @@
               children: Object.freeze([
                 {
                   id: "search-suggestions-user-custom",
+                  deviceMemberFeature: "customNames",
                   name: "我的名称",
                   desc: "优先匹配当前账号保存的私有自定义名称",
                   area: "store",
@@ -735,6 +736,7 @@
                 },
                 {
                   id: "search-suggestions-user-alias",
+                  deviceMemberFeature: "customNames",
                   name: "我的别名",
                   desc: "匹配当前账号保存的私有游戏别名",
                   area: "store",

@@ -41,14 +41,19 @@
     }
 
     function itemDesc(item) {
+      if (item.id === "library-name-mode" && options.deviceAccount()) return globalThis.STI18n.t("settings.account.device.modeDesc");
+      if (item.id === "library-sort-title-original-search" && options.deviceAccount()) return globalThis.STI18n.t("settings.account.device.sortDesc");
       return tr(item?.descKey, item?.desc || "");
     }
 
     function itemBadge(item) {
+      if (item.memberFeature && options.deviceAccount()) return "";
       return tr(item?.badgeKey, item?.badge || "");
     }
 
     function optionLabel(option) {
+      if (option.value === "independent" && options.deviceAccount()) return globalThis.STI18n.t("settings.account.device.mode");
+      if (option.value === "steam-sort" && options.deviceAccount()) return globalThis.STI18n.t("settings.account.device.sortMode");
       return tr(option?.labelKey, option?.label || "");
     }
 

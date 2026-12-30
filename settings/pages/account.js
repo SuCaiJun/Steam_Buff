@@ -148,6 +148,7 @@
       if (scope.version === "V2") {
         rt.auth = null;
         rt.center = scope.card;
+        rt.onDeviceCard?.(scope.card);
       } else if (changedLogin || changes[versionKey]) {
         rt.auth = root.STAuthSession.cleanAuth(authChange?.newValue);
       }
@@ -246,6 +247,10 @@
     desc: "账号、身份标识与功能用量。",
     order: -100,
     load, changed, dispose, versionHtml, switchVersion,
+    prepare(body, esc) {
+      if (rt.scope?.version === "V2" && rt.scope.logged) return root.STDeviceBenefits.prepare(body, rt);
+      return root.STSettingsAccountBenefits.prepare(body, esc);
+    },
     html: (ctx) => view.html(ctx),
     handle: (event, shadow, ctx) => actions.handle(event, shadow, ctx),
     onOpen,

@@ -495,6 +495,7 @@
     grants: join(ORIGINS.site, "/app-auth"),
     authEvents: join(ORIGINS.site, "/app-auth/events"),
     buffAccount: join(ORIGINS.site, "/steam-buff"),
+    buffUsage: join(ORIGINS.site, "/steam-buff/api-usage"),
     pendingMonitors: join(ORIGINS.site, "/steam-buff/pending-monitors"),
     migration: join(ORIGINS.site, "/migration"),
     extensionUpdate: (channel, current) => `${CHANGELOG}/check?software=steam-buff&current=${encoded(current)}&channel=${encoded(channel)}&view=summary`,

@@ -130,9 +130,11 @@
     }
 
     let thirdPartyVisible = false;
-    let disposeMyData;
+    let disposeMyData, disposeBenefits;
 
     function callPanelClose() {
+      disposeBenefits?.();
+      disposeBenefits = undefined;
       disposeMyData?.();
       disposeMyData = undefined;
       if (thirdPartyVisible) panels.thirdPartyServices().unmountSteamForm();
@@ -349,9 +351,9 @@
         renderState(body, pending);
         return;
       }
-      const mountBenefits = getActiveCat() === "account" ? root.STSettingsAccountBenefits.prepare(body, esc) : null;
+      const mountBenefits = getActiveCat() === "account" ? pageById("account").prepare(body, esc) : null;
       setTrustedTemplate(body, contentHtml(), "settings-center-content-template");
-      mountBenefits?.();
+      disposeBenefits = mountBenefits?.();
       afterRender(shadow);
     }
 

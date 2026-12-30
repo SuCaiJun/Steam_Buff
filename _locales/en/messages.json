@@ -6524,8 +6524,342 @@
   "settings_account_draft": {
     "message": "Draft restored on this page. Check the cloud record before saving."
   },
-  "settings_account_vipWays": {
-    "message": "Benefits depend on VIP status and growth points on the new site. Refresh here after changes."
+  "settings_account_device_unknown": {
+    "message": "Not verified"
+  },
+  "settings_account_device_unconfigured": {
+    "message": "Not configured"
+  },
+  "settings_account_device_dailyFull": {
+    "message": "Daily limit reached"
+  },
+  "settings_account_device_viewNotes": {
+    "message": "View notes"
+  },
+  "settings_account_device_featureUsage": {
+    "message": "Features and usage"
+  },
+  "settings_account_device_priceMonitor": {
+    "message": "Price monitoring"
+  },
+  "settings_account_device_workflowAdvanced": {
+    "message": "Advanced automation actions"
+  },
+  "settings_account_device_retryReady": {
+    "message": "You can try again. Refresh to check usage."
+  },
+  "settings_account_device_resumeMonitor": {
+    "message": "Resume monitoring"
+  },
+  "settings_account_device_needsNames": {
+    "message": "This source requires access to custom names"
+  },
+  "settings_account_device_rights": {
+    "message": "My benefits"
+  },
+  "settings_account_device_currentRights": {
+    "message": "Current benefits"
+  },
+  "settings_account_device_compare": {
+    "message": "Compare tiers"
+  },
+  "settings_account_device_pending": {
+    "message": "Personal features pending setup"
+  },
+  "settings_account_device_independent": {
+    "message": "Tier benefits"
+  },
+  "settings_account_device_base": {
+    "message": "Group benefits"
+  },
+  "settings_account_device_normal": {
+    "message": "Standard"
+  },
+  "settings_account_device_permanent": {
+    "message": "Lifetime"
+  },
+  "settings_account_device_unspecified": {
+    "message": "Active"
+  },
+  "settings_account_device_expires": {
+    "message": "Expires $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_growth": {
+    "message": "Growth points"
+  },
+  "settings_account_device_viewTiers": {
+    "message": "View tiers"
+  },
+  "settings_account_device_gap": {
+    "message": "$amount$ more points to reach $next$",
+    "placeholders": {
+      "next": {
+        "content": "$1"
+      },
+      "amount": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_device_highest": {
+    "message": "Highest tier reached"
+  },
+  "settings_account_device_outside": {
+    "message": "Outside the defined tiers"
+  },
+  "settings_account_device_exceeded": {
+    "message": "$amount$ over the current limit",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_full": {
+    "message": "Limit reached"
+  },
+  "settings_account_device_retained": {
+    "message": "$amount$ saved",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_portal": {
+    "message": "Account center"
+  },
+  "settings_account_device_manage": {
+    "message": "Account management"
+  },
+  "settings_account_device_enabled": {
+    "message": "Enabled"
+  },
+  "settings_account_device_items": {
+    "message": "$amount$ entries",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_perDay": {
+    "message": "$amount$ per day",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_calls": {
+    "message": "$amount$ calls",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_servicePaused": {
+    "message": "Service paused"
+  },
+  "settings_account_device_paused": {
+    "message": "Paused"
+  },
+  "settings_account_device_unsupported": {
+    "message": "Unavailable in V2"
+  },
+  "settings_account_device_api": {
+    "message": "API access"
+  },
+  "settings_account_device_window": {
+    "message": "Rolling 10 minutes"
+  },
+  "settings_account_device_daily": {
+    "message": "Daily calls"
+  },
+  "settings_account_device_catalog": {
+    "message": "Catalog changes"
+  },
+  "settings_account_device_priceFeed": {
+    "message": "Price changes"
+  },
+  "settings_account_device_features": {
+    "message": "Features"
+  },
+  "settings_account_device_quota": {
+    "message": "API usage"
+  },
+  "settings_account_device_details": {
+    "message": "Usage details"
+  },
+  "settings_account_device_left": {
+    "message": "$amount$ left",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_updated": {
+    "message": "Updated $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_release": {
+    "message": "Next slot $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_reset": {
+    "message": "Resets $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_rolling_10m": {
+    "message": "10-minute limit reached. Try again at $time$.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_daily": {
+    "message": "Daily limit reached. Try again at $time$.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_both": {
+    "message": "10-minute and daily limits reached. Try again at $time$.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_unavailable": {
+    "message": "Usage unavailable"
+  },
+  "settings_account_device_unverified": {
+    "message": "Signed in. Benefits not verified yet."
+  },
+  "settings_account_device_modeDesc": {
+    "message": "Independent names sync with your Sucaijun account. Steam sort names sync with Steam."
+  },
+  "settings_account_device_mode": {
+    "message": "Independent names"
+  },
+  "settings_account_device_sortMode": {
+    "message": "Steam sort names"
+  },
+  "settings_account_device_namesFull": {
+    "message": "Name limit reached. You can edit existing names or change aliases separately."
+  },
+  "settings_account_device_notesFull": {
+    "message": "Note limit reached. You can edit or delete existing notes."
+  },
+  "settings_account_device_notesReadOnly": {
+    "message": "You can only view and delete existing notes."
+  },
+  "settings_account_device_monitorsReadOnly": {
+    "message": "You can only view, pause and delete existing alerts."
+  },
+  "settings_account_device_pausedPrice": {
+    "message": "Price service is paused"
+  },
+  "settings_account_device_privateOnly": {
+    "message": "These sources require custom names. You can select public sources instead."
+  },
+  "settings_account_device_searchFull": {
+    "message": "Daily search suggestion limit reached"
+  },
+  "settings_account_device_retryLater": {
+    "message": "Too many actions. Try again at the next full hour."
+  },
+  "settings_account_device_refreshRights": {
+    "message": "Benefits changed. Refresh your account and try again."
+  },
+  "settings_account_device_lastChecked": {
+    "message": "Last verified $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_usagePending": {
+    "message": "Refresh to verify usage"
+  },
+  "settings_account_device_interrupted": {
+    "message": "Updates paused. Refresh data to resume."
+  },
+  "settings_account_device_sortDesc": {
+    "message": "Find games by their original titles when using Steam sort names."
+  },
+  "settings_account_device_overCalls": {
+    "message": "$amount$ calls over the current limit",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_apiRights": {
+    "message": "API benefits"
+  },
+  "settings_account_device_from": {
+    "message": "$amount$ or more",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_target": {
+    "message": "Compare with"
+  },
+  "settings_account_device_item": {
+    "message": "Benefit"
+  },
+  "settings_account_device_current": {
+    "message": "Current"
+  },
+  "settings_account_device_range": {
+    "message": "Growth range"
+  },
+  "settings_account_device_source": {
+    "message": "Benefits from"
+  },
+  "settings_account_device_same": {
+    "message": "These tiers have the same features and limits."
+  },
+  "settings_account_device_others": {
+    "message": "Other active groups"
+  },
+  "settings_account_device_loadOthers": {
+    "message": "View other active groups"
+  },
+  "settings_account_device_donate": {
+    "message": "Donate"
+  },
+  "settings_account_device_waysHint": {
+    "message": "Check your membership in the account center. Review the rewards for your chosen plan before donating."
   },
   "settings_account_openSite": {
     "message": "Open Sucaijun"

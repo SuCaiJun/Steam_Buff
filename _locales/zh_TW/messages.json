@@ -6524,8 +6524,342 @@
   "settings_account_draft": {
     "message": "已還原本頁草稿，請核對雲端紀錄後再儲存。"
   },
-  "settings_account_vipWays": {
-    "message": "新站依 VIP 狀態和成長值分配權益。會員狀態變更後，請返回此處重新整理。"
+  "settings_account_device_unknown": {
+    "message": "待核驗"
+  },
+  "settings_account_device_unconfigured": {
+    "message": "待設定"
+  },
+  "settings_account_device_dailyFull": {
+    "message": "今日已用完"
+  },
+  "settings_account_device_viewNotes": {
+    "message": "查看備註"
+  },
+  "settings_account_device_featureUsage": {
+    "message": "功能權益與用量"
+  },
+  "settings_account_device_priceMonitor": {
+    "message": "價格監控"
+  },
+  "settings_account_device_workflowAdvanced": {
+    "message": "自動化進階指令"
+  },
+  "settings_account_device_retryReady": {
+    "message": "已到可重試時間，請重新整理資料"
+  },
+  "settings_account_device_resumeMonitor": {
+    "message": "恢復監控"
+  },
+  "settings_account_device_needsNames": {
+    "message": "此搜尋來源需要自訂名稱權益"
+  },
+  "settings_account_device_rights": {
+    "message": "我的權益"
+  },
+  "settings_account_device_currentRights": {
+    "message": "目前權益"
+  },
+  "settings_account_device_compare": {
+    "message": "等級比較"
+  },
+  "settings_account_device_pending": {
+    "message": "個人功能待設定"
+  },
+  "settings_account_device_independent": {
+    "message": "獨立等級權益"
+  },
+  "settings_account_device_base": {
+    "message": "會員群組基本權益"
+  },
+  "settings_account_device_normal": {
+    "message": "一般權益"
+  },
+  "settings_account_device_permanent": {
+    "message": "永久有效"
+  },
+  "settings_account_device_unspecified": {
+    "message": "目前有效"
+  },
+  "settings_account_device_expires": {
+    "message": "$time$ 到期",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_growth": {
+    "message": "成長值"
+  },
+  "settings_account_device_viewTiers": {
+    "message": "查看等級"
+  },
+  "settings_account_device_gap": {
+    "message": "距離 $next$ 尚差 $amount$ 成長值",
+    "placeholders": {
+      "next": {
+        "content": "$1"
+      },
+      "amount": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_device_highest": {
+    "message": "已達最高等級"
+  },
+  "settings_account_device_outside": {
+    "message": "目前成長值不在任何等級範圍"
+  },
+  "settings_account_device_exceeded": {
+    "message": "已超出目前額度 $amount$ 筆",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_full": {
+    "message": "額度已用完"
+  },
+  "settings_account_device_retained": {
+    "message": "已保留 $amount$ 筆",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_portal": {
+    "message": "前往帳號中心"
+  },
+  "settings_account_device_manage": {
+    "message": "帳號管理"
+  },
+  "settings_account_device_enabled": {
+    "message": "已開通"
+  },
+  "settings_account_device_items": {
+    "message": "$amount$ 筆",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_perDay": {
+    "message": "$amount$ 次 / 日",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_calls": {
+    "message": "$amount$ 次",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_servicePaused": {
+    "message": "服務暫停"
+  },
+  "settings_account_device_paused": {
+    "message": "已暫停"
+  },
+  "settings_account_device_unsupported": {
+    "message": "V2 暫未支援"
+  },
+  "settings_account_device_api": {
+    "message": "API 存取"
+  },
+  "settings_account_device_window": {
+    "message": "近 10 分鐘"
+  },
+  "settings_account_device_daily": {
+    "message": "每日呼叫"
+  },
+  "settings_account_device_catalog": {
+    "message": "資料增量"
+  },
+  "settings_account_device_priceFeed": {
+    "message": "價格增量"
+  },
+  "settings_account_device_features": {
+    "message": "功能權益"
+  },
+  "settings_account_device_quota": {
+    "message": "API 呼叫額度"
+  },
+  "settings_account_device_details": {
+    "message": "查看呼叫詳情"
+  },
+  "settings_account_device_left": {
+    "message": "剩餘 $amount$ 次",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_updated": {
+    "message": "更新於 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_release": {
+    "message": "下次釋出 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_reset": {
+    "message": "重設時間 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_rolling_10m": {
+    "message": "近 10 分鐘呼叫已達上限，預計 $time$ 可重試",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_daily": {
+    "message": "今日呼叫已達上限，預計 $time$ 可重試",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_both": {
+    "message": "近 10 分鐘及今日呼叫均已達上限，預計 $time$ 可重試",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_unavailable": {
+    "message": "暫未取得額度"
+  },
+  "settings_account_device_unverified": {
+    "message": "已登入，尚未核實目前權益"
+  },
+  "settings_account_device_modeDesc": {
+    "message": "獨立名稱隨素材君帳號同步，Steam 排序名稱隨 Steam 帳號同步。"
+  },
+  "settings_account_device_mode": {
+    "message": "獨立名稱"
+  },
+  "settings_account_device_sortMode": {
+    "message": "Steam 排序名稱"
+  },
+  "settings_account_device_namesFull": {
+    "message": "自訂名稱已達上限，仍可編輯已有名稱或單獨修改別名。"
+  },
+  "settings_account_device_notesFull": {
+    "message": "備註已達上限，仍可修改和刪除已有備註。"
+  },
+  "settings_account_device_notesReadOnly": {
+    "message": "目前僅可查看和刪除已有備註。"
+  },
+  "settings_account_device_monitorsReadOnly": {
+    "message": "目前僅可查看、暫停和刪除已有監控。"
+  },
+  "settings_account_device_pausedPrice": {
+    "message": "價格服務暫時停用"
+  },
+  "settings_account_device_privateOnly": {
+    "message": "所選來源需要自訂名稱權益，可改選公開來源。"
+  },
+  "settings_account_device_searchFull": {
+    "message": "今日搜尋聯想次數已用完"
+  },
+  "settings_account_device_retryLater": {
+    "message": "操作過於頻繁，請在下一整點重試"
+  },
+  "settings_account_device_refreshRights": {
+    "message": "權益已變更，請在帳號頁面重新整理後重試"
+  },
+  "settings_account_device_lastChecked": {
+    "message": "上次核驗 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_usagePending": {
+    "message": "用量待核對，請重新整理資料"
+  },
+  "settings_account_device_interrupted": {
+    "message": "更新已中斷，請重新整理資料"
+  },
+  "settings_account_device_sortDesc": {
+    "message": "使用 Steam 排序名稱時，也可以透過遊戲原名搜尋。"
+  },
+  "settings_account_device_overCalls": {
+    "message": "已超出目前額度 $amount$ 次",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_apiRights": {
+    "message": "API 權益"
+  },
+  "settings_account_device_from": {
+    "message": "$amount$ 以上",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_target": {
+    "message": "比較等級"
+  },
+  "settings_account_device_item": {
+    "message": "權益項目"
+  },
+  "settings_account_device_current": {
+    "message": "目前"
+  },
+  "settings_account_device_range": {
+    "message": "成長值範圍"
+  },
+  "settings_account_device_source": {
+    "message": "權益來源"
+  },
+  "settings_account_device_same": {
+    "message": "兩個等級的功能與額度相同"
+  },
+  "settings_account_device_others": {
+    "message": "其他有效會員群組"
+  },
+  "settings_account_device_loadOthers": {
+    "message": "查看其他有效會員群組"
+  },
+  "settings_account_device_donate": {
+    "message": "前往捐贈"
+  },
+  "settings_account_device_waysHint": {
+    "message": "在素材君帳號中心查看會員權益。捐贈前請確認所選方案包含的獎勵。"
   },
   "settings_account_openSite": {
     "message": "前往素材君"

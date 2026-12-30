@@ -6524,8 +6524,342 @@
   "settings_account_draft": {
     "message": "下書きを復元しました。保存前にクラウドの記録を確認してください。"
   },
-  "settings_account_vipWays": {
-    "message": "新サイトの VIP 状態と成長値で特典が決まります。変更後はここで更新してください。"
+  "settings_account_device_unknown": {
+    "message": "未確認"
+  },
+  "settings_account_device_unconfigured": {
+    "message": "未設定"
+  },
+  "settings_account_device_dailyFull": {
+    "message": "本日の上限に到達"
+  },
+  "settings_account_device_viewNotes": {
+    "message": "メモを見る"
+  },
+  "settings_account_device_featureUsage": {
+    "message": "機能と使用量"
+  },
+  "settings_account_device_priceMonitor": {
+    "message": "価格の監視"
+  },
+  "settings_account_device_workflowAdvanced": {
+    "message": "自動化の高度な操作"
+  },
+  "settings_account_device_retryReady": {
+    "message": "再試行できます。使用量を更新してください"
+  },
+  "settings_account_device_resumeMonitor": {
+    "message": "監視を再開"
+  },
+  "settings_account_device_needsNames": {
+    "message": "この検索にはカスタム名の権限が必要です"
+  },
+  "settings_account_device_rights": {
+    "message": "特典一覧"
+  },
+  "settings_account_device_currentRights": {
+    "message": "現在の特典"
+  },
+  "settings_account_device_compare": {
+    "message": "ランク比較"
+  },
+  "settings_account_device_pending": {
+    "message": "個人機能は未設定"
+  },
+  "settings_account_device_independent": {
+    "message": "ランク別特典"
+  },
+  "settings_account_device_base": {
+    "message": "グループ共通特典"
+  },
+  "settings_account_device_normal": {
+    "message": "通常特典"
+  },
+  "settings_account_device_permanent": {
+    "message": "無期限"
+  },
+  "settings_account_device_unspecified": {
+    "message": "有効"
+  },
+  "settings_account_device_expires": {
+    "message": "有効期限 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_growth": {
+    "message": "成長ポイント"
+  },
+  "settings_account_device_viewTiers": {
+    "message": "ランクを見る"
+  },
+  "settings_account_device_gap": {
+    "message": "$next$ まであと $amount$ ポイント",
+    "placeholders": {
+      "next": {
+        "content": "$1"
+      },
+      "amount": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_device_highest": {
+    "message": "最高ランクに到達"
+  },
+  "settings_account_device_outside": {
+    "message": "該当するランクがありません"
+  },
+  "settings_account_device_exceeded": {
+    "message": "上限を $amount$ 件超過",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_full": {
+    "message": "上限に到達"
+  },
+  "settings_account_device_retained": {
+    "message": "$amount$ 件を保持中",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_portal": {
+    "message": "アカウント管理"
+  },
+  "settings_account_device_manage": {
+    "message": "アカウント設定"
+  },
+  "settings_account_device_enabled": {
+    "message": "有効"
+  },
+  "settings_account_device_items": {
+    "message": "$amount$ 件",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_perDay": {
+    "message": "$amount$ 回 / 日",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_calls": {
+    "message": "$amount$ 回",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_servicePaused": {
+    "message": "サービス停止中"
+  },
+  "settings_account_device_paused": {
+    "message": "停止中"
+  },
+  "settings_account_device_unsupported": {
+    "message": "V2 未対応"
+  },
+  "settings_account_device_api": {
+    "message": "API アクセス"
+  },
+  "settings_account_device_window": {
+    "message": "直近 10 分間"
+  },
+  "settings_account_device_daily": {
+    "message": "1 日の呼び出し"
+  },
+  "settings_account_device_catalog": {
+    "message": "ゲーム情報の差分"
+  },
+  "settings_account_device_priceFeed": {
+    "message": "価格の差分"
+  },
+  "settings_account_device_features": {
+    "message": "利用できる機能"
+  },
+  "settings_account_device_quota": {
+    "message": "API 使用量"
+  },
+  "settings_account_device_details": {
+    "message": "利用明細"
+  },
+  "settings_account_device_left": {
+    "message": "残り $amount$ 回",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_updated": {
+    "message": "$time$ 更新",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_release": {
+    "message": "次の回復 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_reset": {
+    "message": "リセット $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_rolling_10m": {
+    "message": "10 分間の上限に達しました。$time$ 以降に再試行してください。",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_daily": {
+    "message": "本日の上限に達しました。$time$ 以降に再試行してください。",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_both": {
+    "message": "10 分間と本日の両方の上限に達しました。$time$ 以降に再試行してください。",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_unavailable": {
+    "message": "使用量を取得できません"
+  },
+  "settings_account_device_unverified": {
+    "message": "ログイン中。特典は未確認です。"
+  },
+  "settings_account_device_modeDesc": {
+    "message": "独自の名前は素材君、並べ替え名は Steam のアカウントと同期します。"
+  },
+  "settings_account_device_mode": {
+    "message": "独自の名前"
+  },
+  "settings_account_device_sortMode": {
+    "message": "Steam 並べ替え名"
+  },
+  "settings_account_device_namesFull": {
+    "message": "名前の上限に達しました。既存の名前や別名は編集できます。"
+  },
+  "settings_account_device_notesFull": {
+    "message": "メモの上限に達しました。既存のメモは編集または削除できます。"
+  },
+  "settings_account_device_notesReadOnly": {
+    "message": "既存のメモの表示と削除のみ可能です。"
+  },
+  "settings_account_device_monitorsReadOnly": {
+    "message": "既存の通知の表示、一時停止、削除のみ可能です。"
+  },
+  "settings_account_device_pausedPrice": {
+    "message": "価格サービスは一時停止中です"
+  },
+  "settings_account_device_privateOnly": {
+    "message": "選択した情報源にはカスタム名の権限が必要です。公開情報源を選択できます。"
+  },
+  "settings_account_device_searchFull": {
+    "message": "本日の検索候補の上限に達しました"
+  },
+  "settings_account_device_retryLater": {
+    "message": "操作回数が多すぎます。次の正時に再試行してください。"
+  },
+  "settings_account_device_refreshRights": {
+    "message": "特典が変更されました。アカウントを更新してください。"
+  },
+  "settings_account_device_lastChecked": {
+    "message": "前回の確認 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_usagePending": {
+    "message": "更新して使用量を確認してください"
+  },
+  "settings_account_device_interrupted": {
+    "message": "更新が中断されました。再読み込みしてください。"
+  },
+  "settings_account_device_sortDesc": {
+    "message": "Steam の並べ替え名を使用中も元のタイトルで検索できます。"
+  },
+  "settings_account_device_overCalls": {
+    "message": "現在の上限を $amount$ 回超過",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_apiRights": {
+    "message": "API 利用枠"
+  },
+  "settings_account_device_from": {
+    "message": "$amount$ 以上",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_target": {
+    "message": "比較対象"
+  },
+  "settings_account_device_item": {
+    "message": "特典項目"
+  },
+  "settings_account_device_current": {
+    "message": "現在"
+  },
+  "settings_account_device_range": {
+    "message": "成長ポイント"
+  },
+  "settings_account_device_source": {
+    "message": "特典の種類"
+  },
+  "settings_account_device_same": {
+    "message": "機能と上限は同じです"
+  },
+  "settings_account_device_others": {
+    "message": "その他の有効なグループ"
+  },
+  "settings_account_device_loadOthers": {
+    "message": "その他の有効なグループを見る"
+  },
+  "settings_account_device_donate": {
+    "message": "寄付ページへ"
+  },
+  "settings_account_device_waysHint": {
+    "message": "会員特典はアカウント管理で確認できます。寄付の前にプランの特典をご確認ください。"
   },
   "settings_account_openSite": {
     "message": "素材君を開く"

@@ -6524,8 +6524,342 @@
   "settings_account_draft": {
     "message": "已恢复本页草稿，请核对云端记录后再保存。"
   },
-  "settings_account_vipWays": {
-    "message": "新站按 VIP 状态和成长值分配权益。会员状态变化后，请返回这里刷新。"
+  "settings_account_device_unknown": {
+    "message": "待核验"
+  },
+  "settings_account_device_unconfigured": {
+    "message": "待配置"
+  },
+  "settings_account_device_dailyFull": {
+    "message": "今日已用完"
+  },
+  "settings_account_device_viewNotes": {
+    "message": "查看备注"
+  },
+  "settings_account_device_featureUsage": {
+    "message": "功能权益与用量"
+  },
+  "settings_account_device_priceMonitor": {
+    "message": "价格监控"
+  },
+  "settings_account_device_workflowAdvanced": {
+    "message": "自动化高级指令"
+  },
+  "settings_account_device_retryReady": {
+    "message": "已到可重试时间，请刷新数据"
+  },
+  "settings_account_device_resumeMonitor": {
+    "message": "恢复监控"
+  },
+  "settings_account_device_needsNames": {
+    "message": "此搜索来源需要自定义名称权益"
+  },
+  "settings_account_device_rights": {
+    "message": "我的权益"
+  },
+  "settings_account_device_currentRights": {
+    "message": "当前权益"
+  },
+  "settings_account_device_compare": {
+    "message": "档位对比"
+  },
+  "settings_account_device_pending": {
+    "message": "个人功能待配置"
+  },
+  "settings_account_device_independent": {
+    "message": "独立档位权益"
+  },
+  "settings_account_device_base": {
+    "message": "会员组基础权益"
+  },
+  "settings_account_device_normal": {
+    "message": "普通权益"
+  },
+  "settings_account_device_permanent": {
+    "message": "永久有效"
+  },
+  "settings_account_device_unspecified": {
+    "message": "当前有效"
+  },
+  "settings_account_device_expires": {
+    "message": "$time$ 到期",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_growth": {
+    "message": "成长值"
+  },
+  "settings_account_device_viewTiers": {
+    "message": "查看档位"
+  },
+  "settings_account_device_gap": {
+    "message": "距 $next$ 还差 $amount$ 成长值",
+    "placeholders": {
+      "next": {
+        "content": "$1"
+      },
+      "amount": {
+        "content": "$2"
+      }
+    }
+  },
+  "settings_account_device_highest": {
+    "message": "已达到最高档"
+  },
+  "settings_account_device_outside": {
+    "message": "当前成长值未落入档位"
+  },
+  "settings_account_device_exceeded": {
+    "message": "已超出当前额度 $amount$ 条",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_full": {
+    "message": "额度已用完"
+  },
+  "settings_account_device_retained": {
+    "message": "已保留 $amount$ 条",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_portal": {
+    "message": "前往账号中心"
+  },
+  "settings_account_device_manage": {
+    "message": "账号管理"
+  },
+  "settings_account_device_enabled": {
+    "message": "已开通"
+  },
+  "settings_account_device_items": {
+    "message": "$amount$ 条",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_perDay": {
+    "message": "$amount$ 次 / 日",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_calls": {
+    "message": "$amount$ 次",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_servicePaused": {
+    "message": "服务暂停"
+  },
+  "settings_account_device_paused": {
+    "message": "已暂停"
+  },
+  "settings_account_device_unsupported": {
+    "message": "V2 暂未接入"
+  },
+  "settings_account_device_api": {
+    "message": "API 访问"
+  },
+  "settings_account_device_window": {
+    "message": "近 10 分钟"
+  },
+  "settings_account_device_daily": {
+    "message": "每日调用"
+  },
+  "settings_account_device_catalog": {
+    "message": "资料增量"
+  },
+  "settings_account_device_priceFeed": {
+    "message": "价格增量"
+  },
+  "settings_account_device_features": {
+    "message": "功能权益"
+  },
+  "settings_account_device_quota": {
+    "message": "API 调用额度"
+  },
+  "settings_account_device_details": {
+    "message": "查看调用详情"
+  },
+  "settings_account_device_left": {
+    "message": "剩余 $amount$ 次",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_updated": {
+    "message": "更新于 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_release": {
+    "message": "下次释放 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_reset": {
+    "message": "重置时间 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_rolling_10m": {
+    "message": "近 10 分钟调用已达上限，预计 $time$ 可重试",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_daily": {
+    "message": "今日调用已达上限，预计 $time$ 可重试",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_limit_both": {
+    "message": "近 10 分钟及今日调用均已达上限，预计 $time$ 可重试",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_unavailable": {
+    "message": "暂未获取额度"
+  },
+  "settings_account_device_unverified": {
+    "message": "已登录，尚未核实当前权益"
+  },
+  "settings_account_device_modeDesc": {
+    "message": "独立名称随素材君账号同步，Steam 排序名称随 Steam 账号同步。"
+  },
+  "settings_account_device_mode": {
+    "message": "独立名称"
+  },
+  "settings_account_device_sortMode": {
+    "message": "Steam 排序名称"
+  },
+  "settings_account_device_namesFull": {
+    "message": "自定义名称已达上限，仍可编辑已有名称或单独修改别名。"
+  },
+  "settings_account_device_notesFull": {
+    "message": "备注已达上限，仍可修改和删除已有备注。"
+  },
+  "settings_account_device_notesReadOnly": {
+    "message": "当前仅可查看和删除已有备注。"
+  },
+  "settings_account_device_monitorsReadOnly": {
+    "message": "当前仅可查看、暂停和删除已有监控。"
+  },
+  "settings_account_device_pausedPrice": {
+    "message": "价格服务暂时停用"
+  },
+  "settings_account_device_privateOnly": {
+    "message": "所选来源需要自定义名称权益，可改选公共来源。"
+  },
+  "settings_account_device_searchFull": {
+    "message": "今日搜索联想次数已用完"
+  },
+  "settings_account_device_retryLater": {
+    "message": "操作过于频繁，请在下一整点重试"
+  },
+  "settings_account_device_refreshRights": {
+    "message": "权益已变化，请在账号页刷新后重试"
+  },
+  "settings_account_device_lastChecked": {
+    "message": "上次核验 $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_usagePending": {
+    "message": "用量待核对，请刷新数据"
+  },
+  "settings_account_device_interrupted": {
+    "message": "更新已中断，请刷新数据"
+  },
+  "settings_account_device_sortDesc": {
+    "message": "使用 Steam 排序名称时，也可以通过游戏原名搜索。"
+  },
+  "settings_account_device_overCalls": {
+    "message": "已超出当前额度 $amount$ 次",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_apiRights": {
+    "message": "API 权益"
+  },
+  "settings_account_device_from": {
+    "message": "$amount$ 及以上",
+    "placeholders": {
+      "amount": {
+        "content": "$1"
+      }
+    }
+  },
+  "settings_account_device_target": {
+    "message": "对比档位"
+  },
+  "settings_account_device_item": {
+    "message": "权益项目"
+  },
+  "settings_account_device_current": {
+    "message": "当前"
+  },
+  "settings_account_device_range": {
+    "message": "成长值范围"
+  },
+  "settings_account_device_source": {
+    "message": "权益来源"
+  },
+  "settings_account_device_same": {
+    "message": "两档的功能和额度相同"
+  },
+  "settings_account_device_others": {
+    "message": "其他有效会员组"
+  },
+  "settings_account_device_loadOthers": {
+    "message": "查看其他有效会员组"
+  },
+  "settings_account_device_donate": {
+    "message": "前往捐赠"
+  },
+  "settings_account_device_waysHint": {
+    "message": "在素材君账号中心查看会员权益。捐赠前请核对所选方案包含的奖励。"
   },
   "settings_account_openSite": {
     "message": "前往素材君"

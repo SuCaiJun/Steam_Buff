@@ -118,9 +118,15 @@
         rt.center = next.card;
       } catch (error) {
         if (rt.scope.epoch !== bound.epoch) return;
-        rt.center = null;
-        rt.centerError = root.STAccountSession.reason(error.code) || error.message;
-        log.warn("account-overview-failed", "账号概览核验失败", { error });
+        // 额度拒绝保留未到期的展示和设备会话，禁止把首登限流显示为普通会员
+        const scope = await root.STAccountSession.call("read");
+        if (scope.epoch !== bound.epoch || rt.scope.epoch !== bound.epoch) return;
+        rt.scope = scope;
+        rt.center = scope.card;
+        const shown = error.code === "api_rate_limited" && scope.meter?.requestId === error.requestId
+          || error.code === "api_disabled" && scope.meter?.disabled;
+        rt.centerError = shown ? "" : root.STAccountSession.reason(error.code) || error.message;
+        log.warn("account-overview-failed", "账号概览核验失败", { error, operationId: opts.operationId, requestId: error.requestId });
       } finally {
         if (rt.scope.epoch === bound.epoch) {
           rt.centerBusy = false;

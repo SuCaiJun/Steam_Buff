@@ -173,22 +173,27 @@
         openUrl(root.STConfig.urls.grants);
         return true;
       }
-      if (action === "current-ways") {
+      if (["current-ways", "current-rights", "current-tiers", "feature-ways"].includes(action)) {
         const bound = rt.scope;
-        void ctx.dialog(shadow, {
-          native: true, title: t("settings.account.benefits.ways", "了解获取方式"),
-          message: t("settings.account.vipWays", "新站按 VIP 状态和成长值分配权益。会员状态变化后，请返回这里刷新。"),
-          actions: [{ id: "close", label: t("common.close", "关闭") },
-            { id: "open", label: t("settings.account.openSite", "前往素材君"), primary: true }],
-        }).then(selected => {
-          if (selected === "open" && bound.epoch === rt.scope.epoch) visitAccount(root.STConfig.urls.buffAccount, shadow, ctx);
+        if (bound.version !== "V2" || !rt.center) return true;
+        const original = rt.center;
+        const feature = event.target.closest("[data-auth-action]").dataset.benefit;
+        void root.STDeviceBenefits.show(shadow, ctx, rt, action, feature).then(selected => {
+          if (bound.epoch !== rt.scope.epoch) return;
+          if (original !== rt.center) {
+            refresh(ctx);
+            const target = feature ? shadow.querySelector('[data-benefit="' + feature + '"]')
+              : shadow.querySelector('[data-auth-action="' + action + '"]');
+            (target || shadow.querySelector('[data-auth-action="current-ways"]'))?.focus({ preventScroll: true });
+          }
+          if (selected === "buffAccount" || selected === "donate") visitAccount(root.STConfig.urls[selected], shadow, ctx);
         }).catch(error => {
           log.error("account-ways-failed", "无法打开会员权益说明", { error });
           void root.STSettingsDialogs.notice(shadow, { message: error.message });
         });
         return true;
       }
-      if (["devices", "authEvents", "grants", "migration"].includes(action)) {
+      if (["devices", "authEvents", "grants", "migration", "buffAccount", "buffUsage"].includes(action)) {
         visitAccount(root.STConfig.urls[action], shadow, ctx);
         return true;
       }
