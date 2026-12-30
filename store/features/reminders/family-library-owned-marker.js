@@ -719,14 +719,50 @@
     return api.dom.writeBadgeBatch(FEATURE_ID, items);
   }
 
+  let badgeNotice = null;
+  function dismissBadgeNotice() {
+    badgeNotice?.remove();
+    badgeNotice = null;
+  }
+
+  // 角标的失败只影响当前列表，不能覆盖商店运行时自己的启动错误
   function reportBadgeFailure(error) {
     log.error("family-library-badge-scan-failed", "家庭库商店角标扫描失败", pageMeta({
       reason: String(error.code || error.name || "scan-failed"), error,
     }));
-    api.showLoadFailure(error);
+    if (!activeBadgeScopes.size) return;
+    dismissBadgeNotice();
+    const notice = document.createElement("section");
+    notice.className = "st-family-badge-error";
+    const title = document.createElement("strong");
+    title.setAttribute("role", "alert");
+    title.textContent = i18n("store.familyLibrary.badgeError", "家庭库角标加载失败");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "st-family-badge-close";
+    close.title = i18n("common.close", "关闭");
+    close.setAttribute("aria-label", close.title);
+    close.addEventListener("click", dismissBadgeNotice);
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = i18n("common.retry", "重试");
+    retry.addEventListener("click", () => {
+      if (notice !== badgeNotice) return;
+      invalidateBadgeAccount();
+      if (badgeTokens.size) void loadBadgeCache().catch(reportBadgeFailure);
+    });
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = i18n("store.familyLibrary.badgeDetails", "查看详情");
+    const message = globalThis.STLoggerSchema.redactErrorMessage(error);
+    details.append(summary, document.createTextNode(error.code ? message + " (" + error.code + ")" : message));
+    notice.append(title, close, retry, details);
+    badgeNotice = notice;
+    document.body.append(notice);
   }
 
   function resetBadgeCache() {
+    dismissBadgeNotice();
     badgeCacheLoad?.binding?.cancelRead?.();
     badgeCacheLoad = null;
   }
@@ -768,6 +804,7 @@
       }
       load.ready = true;
       await renderBadges(load);
+      if (valid()) dismissBadgeNotice();
     } catch (error) {
       if (!valid()) return;
       load.cache = null;
@@ -1036,6 +1073,7 @@
       load.cache = checkBoundPage(binding) && !record.unavailable ? record.cache : null;
       load.failed = false;
       await renderBadges(load);
+      if (badgeCacheLoad === load) dismissBadgeNotice();
     } catch (error) {
       load.cache = null;
       load.failed = true;

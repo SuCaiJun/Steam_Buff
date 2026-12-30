@@ -5541,6 +5541,12 @@
       }
     }
   },
+  "store_familyLibrary_badgeError": {
+    "message": "가족 라이브러리 배지를 불러오지 못했습니다"
+  },
+  "store_familyLibrary_badgeDetails": {
+    "message": "자세히 보기"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "저장을 중지하는 중…"
   },

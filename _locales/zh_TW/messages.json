@@ -5541,6 +5541,12 @@
       }
     }
   },
+  "store_familyLibrary_badgeError": {
+    "message": "家庭收藏庫標記載入失敗"
+  },
+  "store_familyLibrary_badgeDetails": {
+    "message": "檢視詳細資料"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "正在停止儲存…"
   },

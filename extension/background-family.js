@@ -143,10 +143,17 @@
     if (url.origin !== origin || !/^\/(?:wishlist(?:\/|$)|cart\/?$)/.test(url.pathname)
         || !source.documentId || source.frameId !== 0 || !Number.isInteger(source.tab?.id) || source.tab.incognito)
       throw new Error("无法确认家庭库角标所在的商店页面");
+    // 愿望单首次进入时 Steam 原地规范化地址，sender.url 仍指向入口
+    // 只认浏览器提供的当前标签地址，注入时再次核对该文档的实际路径
+    let path = url.pathname;
+    if (path === "/wishlist/" && source.tab.url) {
+      const live = new URL(source.tab.url);
+      if (live.origin === origin && /^\/wishlist\/id\/[^/]+\/$/.test(live.pathname)) path = live.pathname;
+    }
     const [reply] = await chrome.scripting.executeScript({
       target: { tabId: source.tab.id, documentIds: [source.documentId] },
       world: "MAIN",
-      args: [url.origin, url.pathname],
+      args: [url.origin, path],
       func: (host, path) => {
         if (location.origin !== host || location.pathname !== path) return null;
         const user = window.UserConfig;

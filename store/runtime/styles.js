@@ -2624,6 +2624,24 @@
     "family-library-owned-marker": {
       id: "st-family-library-owned-marker-style",
       css: `
+      ${sharedCss.button(".st-family-badge-error > button:not(.st-family-badge-close)", { variant: "secondary", density: "compact" })}
+      .st-family-badge-error {
+        position: fixed; top: 20px; right: 16px; z-index: var(--st-z-index-dialog);
+        width: min(312px, calc(100vw - 32px)); box-sizing: border-box;
+        display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 12px;
+        padding: 16px; border: 1px solid var(--st-color-border-normal); border-radius: 8px;
+        color: var(--st-color-text-primary); background: var(--st-color-bg-input);
+        box-shadow: var(--st-shadow-dialog); font: 14px/1.5 var(--st-font-family-base);
+      }
+      .st-family-badge-error strong { grid-column: 1 / 3; color: var(--st-color-warning) }
+      .st-family-badge-close { cursor: pointer; background: transparent; border: 0; width: 24px; height: 24px; color: inherit }
+      .st-family-badge-close::before, .st-family-badge-close::after {
+        content: ""; display: block; height: 1px; background: currentColor; transform: rotate(45deg)
+      }
+      .st-family-badge-close::after { margin-top: -1px; transform: rotate(-45deg) }
+      .st-family-badge-error details { grid-column: 2 / 4; min-width: 0; overflow-wrap: anywhere;
+        white-space: pre-line; max-height: min(40vh, 240px); overflow: auto; color: var(--st-color-text-secondary) }
+      .st-family-badge-error summary { cursor: pointer; line-height: 28px; color: var(--st-color-steam-blue) }
       .st_family_library_owned_marker__content {
         display: flex;
         align-items: flex-start;

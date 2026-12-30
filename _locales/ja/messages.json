@@ -5541,6 +5541,12 @@
       }
     }
   },
+  "store_familyLibrary_badgeError": {
+    "message": "ファミリーライブラリのバッジを読み込めません"
+  },
+  "store_familyLibrary_badgeDetails": {
+    "message": "詳細を表示"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "保存を停止しています…"
   },

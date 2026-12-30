@@ -5541,6 +5541,12 @@
       }
     }
   },
+  "store_familyLibrary_badgeError": {
+    "message": "家庭库角标加载失败"
+  },
+  "store_familyLibrary_badgeDetails": {
+    "message": "查看详情"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "正在停止保存…"
   },

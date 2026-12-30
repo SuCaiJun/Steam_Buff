@@ -5541,6 +5541,12 @@
       }
     }
   },
+  "store_familyLibrary_badgeError": {
+    "message": "Could not load family library badges"
+  },
+  "store_familyLibrary_badgeDetails": {
+    "message": "Show details"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "Stopping save…"
   },
