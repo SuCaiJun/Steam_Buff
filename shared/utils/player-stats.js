@@ -175,7 +175,18 @@
     };
   }
 
+  /** 接口、缓存和页面消息共用时长契约，null 表示尚无数据，0 分钟有效 */
+  function validPlaytime(value) {
+    return value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
+  }
+
+  function validHltb(data) {
+    return data !== null && typeof data === "object"
+      && validPlaytime(data.story) && validPlaytime(data.extras) && validPlaytime(data.complete);
+  }
+
   return Object.freeze({
+    validHltb,
     version: VERSION,
     rangeKeys: RANGE_KEYS,
     utcTimestamp,

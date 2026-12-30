@@ -35,6 +35,7 @@
   importScripts(chrome.runtime.getURL("shared/i18n.js"));
   importScripts(chrome.runtime.getURL("shared/settings-bus.js"));
   importScripts(chrome.runtime.getURL("shared/utils/network-request.js"));
+  importScripts(chrome.runtime.getURL("shared/utils/player-stats.js"));
   importScripts(chrome.runtime.getURL("translate/microsoft.js"));
   importScripts(chrome.runtime.getURL("translate/index-translate.js"));
   importScripts(chrome.runtime.getURL("shared/utils/steam-protobuf.js"));
@@ -1435,19 +1436,7 @@
       && typeof value.historicalPeak === "number"
       && Number.isFinite(value.historicalPeak)
       && value.historicalPeak >= 0
-      && (value.hltb === null || (
-        value.hltb !== null
-        && typeof value.hltb === "object"
-        && typeof value.hltb.story === "number"
-        && Number.isFinite(value.hltb.story)
-        && value.hltb.story >= 0
-        && typeof value.hltb.extras === "number"
-        && Number.isFinite(value.hltb.extras)
-        && value.hltb.extras >= 0
-        && typeof value.hltb.complete === "number"
-        && Number.isFinite(value.hltb.complete)
-        && value.hltb.complete >= 0
-      ));
+      && (value.hltb === null || globalThis.STPlayerStats.validHltb(value.hltb));
   }
 
   async function readPlayerStatsCache(key, appId, kind) {
@@ -1528,13 +1517,13 @@
     const rawHltb = payload?.hltb;
     let hltb = null;
     if (rawHltb !== undefined && rawHltb !== null) {
-      if (typeof rawHltb !== "object"
-        || typeof rawHltb.story !== "number" || !Number.isFinite(rawHltb.story) || rawHltb.story < 0
-        || typeof rawHltb.extras !== "number" || !Number.isFinite(rawHltb.extras) || rawHltb.extras < 0
-        || typeof rawHltb.complete !== "number" || !Number.isFinite(rawHltb.complete) || rawHltb.complete < 0) {
+      if (!globalThis.STPlayerStats.validHltb(rawHltb)) {
         throw new TypeError("Augmented Steam 游玩统计响应无效");
       }
-      hltb = { story: rawHltb.story, extras: rawHltb.extras, complete: rawHltb.complete };
+      // 三项都无记录时沿用缺少 HLTB 的缓存语义，保留独立的历史巅峰
+      if (rawHltb.story !== null || rawHltb.extras !== null || rawHltb.complete !== null) {
+        hltb = { story: rawHltb.story, extras: rawHltb.extras, complete: rawHltb.complete };
+      }
     }
     return { historicalPeak: peak, hltb };
   }
