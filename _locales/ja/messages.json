@@ -6518,6 +6518,9 @@
   "settings_account_unavailable": {
     "message": "会員サービスを一時的に利用できません"
   },
+  "store_festivals_signin": {
+    "message": "Steam イベントを見るには、V2 API に切り替えて素材君にログインしてください。"
+  },
   "settings_account_retired": {
     "message": "V1 は終了しました。V2 にログインしてください"
   },

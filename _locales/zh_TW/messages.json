@@ -6518,6 +6518,9 @@
   "settings_account_unavailable": {
     "message": "會員服務暫時無法使用"
   },
+  "store_festivals_signin": {
+    "message": "請切換至 V2 介面並登入素材君後查看 Steam 節日"
+  },
   "settings_account_retired": {
     "message": "V1介面已停用，請登入 V2介面"
   },

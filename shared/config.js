@@ -88,7 +88,6 @@
   const STEAM_BUFF_BASE = join(ORIGINS.site, "/wp-json/steam-buff/v1");
   const STEAM_BUFF_V2 = join(ORIGINS.api, "/steam/v1");
   const STEAM_BUFF_SETTINGS_BASE = join(ORIGINS.site, "/wp-json/steam-buff/v3/user/settings");
-  const STEAM_FESTIVALS_BASE = join(ORIGINS.site, "/wp-json/steam-festivals/v1");
   // 素材君全站公开内容不随 Steam 业务接口版本切换
   const SCJ_API = join(ORIGINS.site, "/scj-api");
   const DOCS_API = join(SCJ_API, "/docs/v1");
@@ -106,7 +105,6 @@
     "/wp-json/steam-buff/v1",
     "/wp-json/steam-buff/v2/user/settings",
     "/wp-json/steam-buff/v3/user/settings",
-    "/wp-json/steam-festivals/v1",
     "/wp-json/login-auth/v1",
   ]);
 
@@ -483,7 +481,6 @@
     tutorialSearch: join(DOCS_API, "/search"),
     tutorialRead: join(DOCS_API, "/read"),
     docs: join(ORIGINS.site, "/help/"),
-    steamFestivalsBase: STEAM_FESTIVALS_BASE,
     supporterBase: SUPPORTER_BASE,
     loginAuthBase: LOGIN_AUTH_BASE,
     // V1 沿用过渡代理。V2 数据请求统一走网关，浏览器授权和个人管理仍打开主站
@@ -506,7 +503,6 @@
     userSettingsMeta: join(STEAM_BUFF_SETTINGS_BASE, "/meta"),
     userSettingsAccess: join(STEAM_BUFF_SETTINGS_BASE, "/access"),
     userSettingsObject: digest => join(STEAM_BUFF_SETTINGS_BASE, "/objects/" + encoded(digest)),
-    steamFestivals: (anchorDate, beforeMonths = 36, afterMonths = 12) => `${join(STEAM_FESTIVALS_BASE, "/festivals")}?anchor_date=${encoded(anchorDate)}&before_months=${encoded(beforeMonths)}&after_months=${encoded(afterMonths)}`,
     homepage: BUFF_PAGE,
     updatePage: BUFF_PAGE,
     updateChangelog: join(ORIGINS.site, "/changelog/steam-buff"),

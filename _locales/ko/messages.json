@@ -6518,6 +6518,9 @@
   "settings_account_unavailable": {
     "message": "멤버십 서비스를 일시적으로 사용할 수 없습니다"
   },
+  "store_festivals_signin": {
+    "message": "Steam 이벤트를 보려면 V2 API로 전환하고 소재군에 로그인하세요."
+  },
   "settings_account_retired": {
     "message": "V1이 종료되었습니다. V2로 로그인하세요"
   },

@@ -6518,6 +6518,9 @@
   "settings_account_unavailable": {
     "message": "Membership service temporarily unavailable"
   },
+  "store_festivals_signin": {
+    "message": "Switch to the V2 API and sign in to Sucaijun to view Steam events."
+  },
   "settings_account_retired": {
     "message": "V1 has been retired. Sign in on V2."
   },

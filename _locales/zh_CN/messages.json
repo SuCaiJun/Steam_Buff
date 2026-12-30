@@ -6518,6 +6518,9 @@
   "settings_account_unavailable": {
     "message": "会员服务暂不可用"
   },
+  "store_festivals_signin": {
+    "message": "请切换到 V2 接口并登录素材君后查看 Steam 节日"
+  },
   "settings_account_retired": {
     "message": "V1接口已停用，请登录 V2接口"
   },
