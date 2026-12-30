@@ -2978,14 +2978,16 @@
       }
     }
 
-    async function saveAllDrafts() {
+    async function saveAllDrafts(retryIds) {
       if (state.batchSaving || state.nameRun || state.busy || !state.selectedDrafts.size) return;
       const valid = captureBatchAccess(), ownerId = state.snapshot.userId;
       if (!valid()) { endBatchAccess(); return; }
       const generation = state.batchGeneration;
       const items = [], native = [];
       for (const appid of state.selected) {
-        const draft = syncSelectedDraft(appid);
+        // 重试仅重新核对并提交明确失败的排序项，不重放本地名称请求
+        if (retryIds && !retryIds.has(appid)) continue;
+        const draft = retryIds ? null : syncSelectedDraft(appid);
         if (draft) {
           const item = savedItem(appid, draft);
           if (ownerId.startsWith("V2:") && !draft.importPrepared) {
@@ -3008,39 +3010,39 @@
       if (!items.length && !native.length) { reportEdits(); renderTable(); return; }
       const total = new Set([...items, ...native].map(item => item.appid)).size;
       const operationId = `batch-names-${Date.now()}`;
-      let namesSaved = false, sortDone = 0, sortSaved = 0, sortFailed = 0, stopping = false;
+      let namesSaved = false, sortSaved = 0, sortFailed = 0, stopping = false;
       let progress;
       const localStatus = i18n("steam.nameBatch.savingLocal", "正在保存 $n$ 款自定义名称…", { n: items.length });
       const localSaved = i18n("steam.nameBatch.savedLocal", "已保存 $n$ 款自定义名称。", { n: items.length });
-      const sortStatus = (phase = "") => {
-        const status = tableText("batchProgress", "Steam 排序名称：已处理 $done$ / $total$", { done: sortDone, total: native.length });
-        return `${namesSaved ? `${localSaved}\n` : ""}${status}${phase ? ` · ${phase}` : ""}`;
-      };
-      const pause = batchDocument().createElement("button");
-      pause.type = "button";
-      pause.hidden = true;
-      pause.textContent = tableText("pause", "暂停");
-      pause.addEventListener("click", () => nativeCommand(state.nativeJob?.paused ? "resume" : "pause"));
+      const sortStatus = phase => [namesSaved && localSaved, phase || i18n("steam.libraryCustomName.writingSteam", "正在写入 Steam")].filter(Boolean).join("\n");
+      const failures = new Map();
+      function updateProgress(phase, batch, paused = false) {
+        progress.update({ total: native.length || items.length, success: native.length ? sortSaved : namesSaved ? items.length : 0,
+          failed: sortFailed, skipped: 0 }, phase, batch, paused, stopping);
+      }
       function finishPartial(message) {
         const detail = [message];
         if (namesSaved) detail.push(localSaved);
         if (native.length) detail.push(i18n("steam.nameBatch.sortSaveResult", "排序名称已保存 $saved$ 款，失败 $failed$ 款，未确认 $remaining$ 款。", {
           saved: sortSaved, failed: sortFailed, remaining: native.length - sortSaved - sortFailed,
         }));
-        if (progress) progress.complete(detail.join("\n"));
+        if (progress) {
+          const errors = Array.from(failures, ([id, error]) => `${id} · ${state.rowsByAppid.get(id).official_name}\n${error}`);
+          updateProgress(message);
+          progress.complete(detail.join("\n"), errors, !stopping && errors.length > 0);
+        }
         else resultNotice(detail.join("\n"));
       }
       state.batchSaving = true;
       refreshBatchSave();
       try {
         state.nameProgress?.close();
-        progress = state.nameProgress = window.SteamBuff.nameBatch.openProgress(batchDocument().body, i18n, {
+        progress = state.nameProgress = window.SteamBuff.nameBatch.openSaveProgress(batchDocument().body, i18n, {
           heading: i18n("steam.libraryCustomName.saveProgress", "保存进度"),
           total: items.length || native.length,
           message: items.length ? localStatus : sortStatus(),
-          actions: native.length ? [pause] : [],
-          cancellable: !items.length,
-          cancelText: tableText("cancel", "停止保存"),
+          onPause: nativeCommand,
+          onRetry: () => { void saveAllDrafts(new Set(failures.keys())); },
           restoreFocus: () => {
             const button = state.batchElement?.querySelector("[data-lin-save-all]");
             (button?.disabled ? state.batchElement.querySelector("[data-lin-actions-toggle]") : button)?.focus({ preventScroll: true });
@@ -3048,12 +3050,12 @@
           onCancel() {
             stopping = true;
             nativeCommand("cancel");
-            pause.disabled = true;
             progress.setCancellable(false);
-            progress.update(sortDone, i18n("steam.nameBatch.stoppingSave", "正在停止保存…"));
+            updateProgress( i18n("steam.nameBatch.stoppingSave", "正在停止保存…"));
           },
         });
         if (items.length) {
+          progress.setCancellable(false);
           const result = await request("save-all", { items, operationId, ownerId, accessRevision: batchAccess });
           if (!valid()) return;
           if (!result.data?.items || typeof result.data.items !== "object" || Array.isArray(result.data.items)) throw new TypeError("批量保存响应缺少名称快照");
@@ -3068,16 +3070,17 @@
         }
         if (!valid()) return;
         if (native.length) {
-          pause.hidden = false;
           progress.setCancellable(true);
-          progress.update(0, sortStatus(), native.length);
+          updateProgress(sortStatus());
           const result = await saveNativeBatch(native, operationId, data => {
-            sortDone = data.stats?.processed ?? sortDone;
             sortSaved = data.stats?.success ?? sortSaved;
             sortFailed = data.stats?.failed ?? sortFailed;
-            pause.textContent = data.paused ? tableText("resume", "继续") : tableText("pause", "暂停");
-            const phase = data.paused ? tableText("batchPaused", "已暂停") : data.batch?.waiting ? tableText("batchWaiting", "等待下一批") : "";
-            progress.update(sortDone, stopping ? i18n("steam.nameBatch.stoppingSave", "正在停止保存…") : sortStatus(phase));
+            for (const item of data.items || []) {
+              if (item.status === "failed") failures.set(item.appid, item.error);
+            }
+            const phase = data.paused ? tableText("batchPaused", "已暂停") : data.batch?.waiting ? tableText("batchWaiting", "等待下一批")
+              : data.batch?.notifying ? i18n("steam.nameBatch.refreshing", "正在刷新 Steam 游戏库") : "";
+            updateProgress(stopping ? i18n("steam.nameBatch.stoppingSave", "正在停止保存…") : sortStatus(phase), stopping ? null : data.batch, data.paused);
           });
           if (!valid()) return;
           const success = new Set((result.items || []).filter(item => item.status === "success").map(item => item.appid));
@@ -3085,14 +3088,19 @@
           // 快速写入失败的逐项回执可能只出现在进度事件，最终计数以队列统计为准
           sortFailed = result.stats?.failed ?? (result.items || []).filter(item => item.status === "failed").length;
           if (result.cancelled) {
-            finishPartial(tableText("batchCancelled", "已停止保存，已成功的内容已保留。"));
+            finishPartial([tableText("batchCancelled", "已停止保存，已成功的内容已保留。"), result.error].filter(Boolean).join("\n"));
             return;
           }
           const remaining = native.length - sortSaved;
           if (result.error || remaining) throw new Error(result.error || tableText("batchIncomplete", "$n$ 款 Steam 排序名称未保存，已成功的内容已保留。", { n: remaining }));
         }
         applySearch();
-        progress.complete(i18n("steam.independentName.savedAll", "已保存 $n$ 款游戏", { n: total }), native.length || items.length);
+        const message = i18n("steam.independentName.savedAll", "已保存 $n$ 款游戏", { n: total });
+        updateProgress(message);
+        const summary = namesSaved && native.length
+          ? [message, localSaved, tableText("batchProgress", "Steam 排序名称：已处理 $done$ / $total$", { done: sortSaved, total: native.length })].join("\n")
+          : message;
+        progress.complete(summary, []);
         log.info("independent-name-save-all-success", "独立版自定义名称批量已保存", { count: total, nativeCount: native.length, operationId });
       } catch (error) {
         if (error.name === "AbortError" && generation !== state.batchGeneration) return;

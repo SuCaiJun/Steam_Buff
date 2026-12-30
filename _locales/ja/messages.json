@@ -5547,6 +5547,83 @@
   "store_familyLibrary_badgeDetails": {
     "message": "詳細を表示"
   },
+  "steam_nameBatch_failureDetails": {
+    "message": "失敗の詳細を表示"
+  },
+  "steam_nameBatch_stopPrompt": {
+    "message": "保存済みの変更は保持され、未処理の変更は下書きに残ります。停止しますか？"
+  },
+  "steam_nameBatch_stopSave": {
+    "message": "保存を停止"
+  },
+  "steam_nameBatch_retryFailed": {
+    "message": "失敗した項目を再試行"
+  },
+  "steam_nameBatch_nextBatch": {
+    "message": "約 $seconds$ 秒後に保存を再開",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveCount": {
+    "message": "処理済み $done$ / $total$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_remaining": {
+    "message": "残り $n$ 件",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_successful": {
+    "message": "成功 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_cleared": {
+    "message": "消去済み $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveSkipped": {
+    "message": "スキップ $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_failed": {
+    "message": "失敗 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_waiting": {
+    "message": "次のバッチを待機中"
+  },
+  "steam_nameBatch_refreshing": {
+    "message": "Steam ライブラリを更新中"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "保存を停止しています…"
   },

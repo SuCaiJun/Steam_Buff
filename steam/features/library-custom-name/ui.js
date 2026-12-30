@@ -61,6 +61,8 @@
   const batch = {
     element: null,
     progressElement: null,
+    saveView: null,
+    saveFailures: new Map(),
     nameRun: null,
     host: null,
     opening: null,
@@ -2078,67 +2080,19 @@
     }
   }
 
-  function progressLine() {
-    const st = batch.stats;
-    if (batch.saveAction === "clear") {
-      return i18n("steam.libraryCustomName.clearProgressLine", "总计:$total$，已清空:$success$，跳过:$skipped$，失败:$failed$", st);
-    }
-    return i18n("steam.libraryCustomName.saveProgressLine", "总计:$total$，处理:$processed$，跳过:$skipped$，失败:$failed$", st);
-  }
-
-  function progressPct() {
-    const total = Number(batch.stats.total) || 0;
-    if (!total) {
-      return 0;
-    }
-    const done = (Number(batch.stats.processed) || 0) + (Number(batch.stats.skipped) || 0);
-    return Math.max(0, Math.min(100, Math.round(done * 100 / total)));
-  }
-
   function progressHtml() {
-    const pct = progressPct();
-    const summary = batch.summary || !batch.saving;
-    const clear = batch.saveAction === "clear";
-    const title = summary
-      ? (clear ? i18n("steam.libraryCustomName.clearResult", "清空结果") : i18n("steam.libraryCustomName.editResult", "修改结果"))
-      : clear
-          ? i18n("steam.libraryCustomName.clearProgress", "清空进度")
-          : i18n("steam.libraryCustomName.saveProgress", "保存进度");
-    const doneMessage = clear
-      ? i18n("steam.libraryCustomName.clearDone", "清空完成")
-      : i18n("steam.libraryCustomName.editDone", "修改完成");
-    const paused = !!batch.paused;
-    const action = paused ? "resume" : "pause";
-    const cls = paused ? "success" : "danger";
-    const text = batch.waitCmd
-      ? `<span class="st-lcn-spinner" aria-hidden="true"></span>`
-      : esc(paused ? i18n("common.continue", "继续") : i18n("common.pause", "暂停"));
-    const disabled = batch.waitCmd ? " disabled" : "";
-    const label = batch.waitCmd
-      ? (paused ? i18n("steam.libraryCustomName.resuming", "继续中") : i18n("steam.libraryCustomName.pausing", "暂停中"))
-      : (paused ? i18n("common.continue", "继续") : i18n("common.pause", "暂停"));
-    const progressLabel = clear
-      ? i18n("steam.libraryCustomName.clearProgress", "清空进度")
-      : i18n("steam.libraryCustomName.saveProgress", "保存进度");
+    // 助记符生成只修改草稿，不使用 Steam 保存队列的暂停与重试
+    const pct = Math.round(batch.stats.processed * 100 / batch.stats.total);
+    const title = batch.summary ? i18n("steam.libraryCustomName.editResult", "修改结果") : batch.message;
     return `
       <div class="st-lcn-progress-panel" role="dialog" aria-modal="true" aria-labelledby="st-lcn-progress-title">
-        <div class="st-lcn-progress-head">
-          <h3 id="st-lcn-progress-title">${esc(title)}</h3>
-        </div>
+        <div class="st-lcn-progress-head"><h3 id="st-lcn-progress-title">${esc(title)}</h3></div>
         <div class="st-lcn-progress-body">
-          <div class="st-lcn-progress-msg">${esc(summary ? (batch.messageKind !== "preview" && batch.message ? batch.message : doneMessage) : batch.message)}</div>
-          <div class="st-lcn-progress-bar" role="progressbar" aria-label="${attr(progressLabel)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${attr(pct)}">
-            <div class="st-lcn-progress-fill" data-lcn-progress-value="${attr(pct)}"></div>
+          <div class="st-lcn-progress-msg">${esc(batch.message)}</div>
+          <div class="st-lcn-progress-bar" role="progressbar" aria-labelledby="st-lcn-progress-title" aria-valuenow="${pct}">
+            <div class="st-lcn-progress-fill" data-lcn-progress-value="${pct}"></div>
           </div>
-          <div class="st-lcn-progress-line">${esc(progressLine())}</div>
-          <div class="st-lcn-progress-actions">
-            ${summary
-              ? `<button class="st-lcn-btn" type="button" data-lcn-progress="hide">${esc(i18n("common.confirm", "确定"))}</button>`
-              : `
-                <button class="st-lcn-btn" type="button" data-lcn-progress="cancel">${esc(i18n("common.close", "关闭"))}</button>
-                <button class="st-lcn-btn ${cls}" type="button" data-lcn-progress="${attr(action)}" aria-label="${attr(label)}" title="${attr(label)}"${disabled}>${text}</button>
-              `}
-          </div>
+          <div class="st-lcn-progress-actions"><button class="st-lcn-btn" type="button" data-lcn-progress="hide">${esc(i18n("common.confirm", "确定"))}</button></div>
         </div>
       </div>
     `;
@@ -3006,9 +2960,43 @@
     setSearchQuery(search.value);
   }
 
+  function renderSaveProgress(modal) {
+    const clear = batch.saveAction === "clear";
+    if (!batch.saveView) {
+      modal.replaceChildren();
+      modal.classList.add("st-save-layer");
+      batch.saveView = window.SteamBuff.nameBatch.openSaveProgress(modal, i18n, {
+        layer: true, clear, total: batch.stats.total, message: batch.message,
+        heading: clear ? i18n("steam.libraryCustomName.clearProgress", "清空进度") : i18n("steam.libraryCustomName.saveProgress", "保存进度"),
+        restoreFocus: closeProgress, onPause: cmd,
+        onCancel: () => closeProgressAsk().catch(reportProgressError),
+        onRetry: () => save(new Set(batch.saveFailures.keys())).catch(reportProgressError),
+      });
+    }
+    const stage = batch.steamBatch;
+    const phase = batch.waitCmd === "cancel" ? i18n("steam.nameBatch.stoppingSave", "正在停止保存…")
+      : !batch.summary && !batch.paused && !batch.waitCmd && stage?.notifying
+      ? i18n("steam.nameBatch.refreshing", "正在刷新 Steam 游戏库") : batch.message;
+    batch.saveView.update(batch.stats, phase, batch.waitCmd === "cancel" ? null : stage, batch.paused, !!batch.waitCmd);
+    if (batch.summary) {
+      const errors = Array.from(batch.saveFailures, ([id, error]) => `${id} · ${batch.rowMap.get(id).official}\n${error}`);
+      batch.saveView.complete(batch.message, errors, errors.length > 0,
+        clear ? i18n("steam.libraryCustomName.clearResult", "清空结果") : i18n("steam.libraryCustomName.editResult", "修改结果"));
+    }
+    batch.progressNeedsFocus = false;
+    batch.progressRenderAt = now();
+  }
+
+  function reportProgressError(error) {
+    log.error("library-custom-name-command-failed", "批量进度操作失败", { error, operationId: batch.operationId });
+    setMessage(error.message, "result");
+  }
+
   function renderProgress() {
     const modal = batch.progressElement;
-    if (modal) {
+    if (!modal || modal.hidden) return;
+    if (batch.saveAction !== "mnemonic") return renderSaveProgress(modal);
+    {
       const key = focusKey(modal, modal.ownerDocument.activeElement);
       setTrustedTemplate(modal, progressHtml(), "library-custom-name-progress-template");
       const fill = modal.querySelector(".st-lcn-progress-fill[data-lcn-progress-value]");
@@ -3066,10 +3054,11 @@
       modal = document.createElement("section");
       modal.id = PROGRESS;
       batch.progressElement = modal;
-      modal.addEventListener("click", onProgressClick);
-      bringDialogToFront(modal);
+      modal.addEventListener("click", event => {
+        if (event.target.closest(".st-lcn-progress-panel [data-lcn-progress=hide]")) closeProgress();
+      });
     }
-    bringDialogToFront(modal);
+    if (opening) bringDialogToFront(modal);
     batch.summary = !!summary;
     modal.hidden = false;
     if (render) {
@@ -3081,7 +3070,10 @@
     const modal = batch.progressElement;
     const wasOpen = !!modal && !modal.hidden;
     batch.progressClosed = true;
+    batch.saveView?.close();
+    batch.saveView = null;
     if (modal) {
+      modal.classList.remove("st-save-layer");
       modal.hidden = true;
     }
     clearRuntimeTimer(batch, "progressTimer", "progressHandle");
@@ -3092,7 +3084,7 @@
     }
   }
 
-  function cancelSave() {
+  function cancelAfterWindowClose() {
     logCommandStart("cancel");
     const hadSaving = !!batch.saving;
     clearSaveWatch();
@@ -3118,7 +3110,7 @@
   }
 
   function askStop() {
-    return oneConfirm(i18n("steam.libraryCustomName.interruptPrompt", "当前任务正在进行中，是否中断？"), {
+    return oneConfirm(i18n("steam.nameBatch.stopPrompt", "停止后已写入的内容会保留，未处理的修改留在草稿中。确定停止？"), {
       title: i18n("steam.libraryCustomName.interruptTitle", "确认中断"),
       cancel: i18n("common.no", "否"),
       confirm: i18n("common.yes", "是"),
@@ -3126,24 +3118,16 @@
   }
 
   async function closeBatchAsk() {
-    if (batch.saving && !batch.cancelled && !(await askStop())) {
-      return;
-    }
-    if (batch.saving && !batch.cancelled) {
-      cancelSave();
-    }
+    if (batch.saving) return closeProgressAsk();
     closeBatch();
   }
 
   async function closeProgressAsk() {
-    if (batch.saving && !batch.cancelled && !(await askStop())) {
-      return;
-    }
-    if (batch.saving && !batch.cancelled) {
-      cancelSave();
-      return;
-    }
-    closeProgress();
+    if (!batch.saving) { closeProgress(); return; }
+    const queueRid = batch.saveRid;
+    if (batch.waitCmd || !(await askStop()) || !currentSave(queueRid)) return;
+    // 停止只阻止下一批，写盘中的成功项仍由匹配的终态回执确认
+    await cmd("cancel");
   }
 
   function refreshLive(row) {
@@ -3211,7 +3195,7 @@
       },
       onClosed(_kind, reason) {
         // 系统直接关闭已销毁窗口；未开始的队列请求取消，已提交的写入不能回滚。
-        if (reason === "native-close" && batch.saving && !batch.cancelled) cancelSave();
+        if (reason === "native-close" && batch.saving && !batch.cancelled) cancelAfterWindowClose();
         finishBatchClose();
         if (reason === "native-close") log.info("steam-name-window-closed", "Steam 排序名称批量窗口已关闭", { saving: batch.saving });
       },
@@ -3638,7 +3622,7 @@
       count: items.length,
       skipped,
     });
-    const progressMessage = opt.progressMessage || i18n("steam.libraryCustomName.writingSteamItems", "正在逐条写入 Steam");
+    const progressMessage = opt.progressMessage || i18n("steam.libraryCustomName.writingSteam", "正在写入 Steam");
     if (!items.length) {
       setMessage(emptyMessage, "result");
       renderModal();
@@ -3672,6 +3656,7 @@
     }
     clearSaveWatch();
     batch.saving = true;
+    batch.saveFailures.clear();
     batch.saveAction = action;
     batch.saveStartedAt = now();
     const queueRid = rid();
@@ -3723,12 +3708,12 @@
     renderProgress();
   }
 
-  async function save() {
+  async function save(retryIds) {
     refreshCounts();
     const items = [];
     let chosen = 0;
     for (const row of batch.rows) {
-      if (!row.checked) {
+      if (!row.checked || (retryIds && !retryIds.has(row.appid))) {
         continue;
       }
       // 不把未输完的标签当成上一份有效值提交，切换视图也保留未完成的输入
@@ -3739,7 +3724,7 @@
       }
       chosen += 1;
       if (canWrite(row)) {
-        items.push({ appid: row.appid, name: row.want, ...(!text(row.want) ? { mode: "clear" } : {}) });
+        items.push({ appid: row.appid, name: row.want, ...(retryIds ? { expected: row.custom } : {}), ...(!text(row.want) ? { mode: "clear" } : {}) });
       }
     }
     // 仅在另一窗口改过相同游戏时，提醒用户本次保存将覆盖新的 Steam 值
@@ -3800,57 +3785,35 @@
   }
 
   async function cmd(action) {
-    if (action === "pause" || action === "resume") {
-      if (batch.waitCmd) {
-        return;
-      }
-      logCommandStart(action);
-      batch.waitCmd = action;
-      setMessage(action === "pause"
-        ? i18n("steam.libraryCustomName.pausingSaveQueue", "正在暂停保存队列")
-        : i18n("steam.libraryCustomName.resumingSaveQueue", "正在继续保存队列"));
-      renderProgress();
-    } else if (action === "cancel") {
-      logCommandStart(action);
-      const hadSaving = !!batch.saving;
-      clearSaveWatch();
-      batch.cancelled = true;
-      batch.saving = false;
-      batch.paused = false;
-      batch.waitCmd = "";
-      setMessage(i18n("steam.libraryCustomName.saveCancelled", "保存队列已取消"));
-      if (!hadSaving) {
-        renderProgress();
-        return;
-      }
-    }
+    if (!batch.saving || batch.waitCmd) return;
+    const queueRid = batch.saveRid;
+    logCommandStart(action);
+    batch.waitCmd = action;
+    setMessage(action === "cancel" ? i18n("steam.nameBatch.stoppingSave", "正在停止保存…")
+      : action === "pause" ? i18n("steam.libraryCustomName.pausingSaveQueue", "正在暂停保存队列")
+      : i18n("steam.libraryCustomName.resumingSaveQueue", "正在继续保存队列"));
+    renderProgress();
     try {
       await backend(action);
-      if (action === "pause" || action === "resume") {
-        batch.waitCmd = "";
-        batch.paused = action === "pause";
-        setMessage(batch.paused
-          ? i18n("steam.libraryCustomName.savePaused", "保存队列已暂停")
-          : i18n("steam.libraryCustomName.saveResumed", "保存队列继续执行"));
-        renderProgress();
-      }
+      if (!currentSave(queueRid) || action === "cancel") return;
+      batch.waitCmd = "";
+      batch.paused = action === "pause";
+      setMessage(batch.paused
+        ? i18n("steam.libraryCustomName.savePaused", "保存队列已暂停")
+        : i18n("steam.libraryCustomName.saveResumed", "保存队列继续执行"));
     } catch (error) {
-      if (action === "pause" || action === "resume") {
-        batch.waitCmd = "";
-      }
-      setMessage(error?.message || String(error), "result");
       log.error("library-custom-name-command-failed", "库自定义名称保存队列命令失败", {
-        operationId: batch.operationId || "",
-        action,
-        ...statsMeta(),
-        error,
+        operationId: batch.operationId, action, ...statsMeta(), error,
       });
-      renderProgress();
+      if (!currentSave(queueRid)) return;
+      batch.waitCmd = "";
+      setMessage(error.message);
     }
+    renderProgress();
   }
 
   function applyProgress(data) {
-    // 取消后仍可能收到旧队列的成功明细，不能把用户刚编辑的草稿标记成已保存
+    // 已结束或已关闭的旧队列不得修改新草稿
     if (!currentSave(data.rid)) return;
     if (data.stats) {
       batch.stats = { ...batch.stats, ...data.stats };
@@ -3858,8 +3821,13 @@
     if (data.batch) {
       batch.steamBatch = data.batch;
     }
-    if (data.action === "pause" || data.action === "resume" || data.type === "save-done") {
+    if (data.type === "save-done" || (batch.waitCmd && data.action === batch.waitCmd && data.action !== "cancel")) {
       batch.waitCmd = "";
+    }
+    if (data.batchAction === "notify") {
+      renderProgressSoon();
+      scheduleSaveWatch();
+      return;
     }
     const done = data.type === "save-done";
     batch.saving = !done && data.running !== false;
@@ -3878,10 +3846,10 @@
     const b = data.batch || batch.steamBatch || {};
     const clear = batch.saveAction === "clear";
     if (done) {
-      setMessage(data.error || (clear
+      setMessage(data.error || (data.cancelled ? i18n("steam.libraryCustomName.saveCancelled", "保存队列已取消") : clear
           ? i18n("steam.libraryCustomName.clearQueueCompleted", "清空队列已完成")
           : i18n("steam.libraryCustomName.saveCompleted", "保存队列已完成")));
-    } else if (data.action === "pause") {
+    } else if (batch.paused) {
       setMessage(clear
         ? i18n("steam.libraryCustomName.clearQueuePaused", "清空队列已暂停")
         : i18n("steam.libraryCustomName.savePaused", "保存队列已暂停"));
@@ -3892,29 +3860,7 @@
     } else if (data.batchAction === "fast-unavailable") {
       setMessage(data.error || i18n("steam.libraryCustomName.fastWriteUnavailable", "Steam CloudStorage 快速写入不可用，保存队列已安全中止"));
     } else if (data.batchAction === "wait" || b.waiting) {
-      setMessage(i18n(
-        clear ? "steam.libraryCustomName.clearBatchWaiting" : "steam.libraryCustomName.writeBatchWaiting",
-        clear
-          ? "第 $batch$ 批清空完成，等待 Steam 云同步 $seconds$ 秒"
-          : "第 $batch$ 批写入完成，等待 Steam 云同步 $seconds$ 秒",
-        {
-          batch: b.index || 1,
-          seconds: Math.ceil((Number(b.waitMs) || 0) / 1000),
-        },
-      ));
-    } else if (b.index) {
-      setMessage(i18n(
-        clear ? "steam.libraryCustomName.clearingBatch" : "steam.libraryCustomName.writingBatch",
-        clear
-          ? "正在清空 Steam 第 $batch$ 批 $written$/$max$"
-          : "正在写入 Steam 第 $batch$ 批 $written$/$max$",
-        {
-          batch: b.index,
-          written: b.written || 0,
-          max: b.max || 500,
-        },
-      ));
-
+      setMessage(i18n("steam.nameBatch.waiting", "等待下一批"));
     } else {
       setMessage(clear
         ? i18n("steam.libraryCustomName.clearingSteam", "正在清空 Steam 自定义排序名称")
@@ -3927,6 +3873,7 @@
     for (const item of items) {
       const row = batch.rowMap.get(Number(item.appid));
       if (row) {
+        if (item.status === "failed") batch.saveFailures.set(row.appid, item.error);
         row.state = item.status || row.state;
         row.error = item.error || "";
         if (item.status === "success") {
@@ -3955,7 +3902,9 @@
     } else {
       refreshSaveState();
     }
-    if (!batch.progressClosed) {
+    if (done && data.cancelled && !data.error && !batch.stats.failed) {
+      closeProgress();
+    } else if (!batch.progressClosed) {
       openProgress(batch.summary, false);
       renderProgressSoon(done);
     }
@@ -4094,28 +4043,6 @@
     } else if (action === "export") {
       event.preventDefault();
       void openTransfer("export");
-    }
-  }
-
-  function onProgressClick(event) {
-    const action = event.target.closest("[data-lcn-progress]")?.dataset?.lcnProgress;
-    if (!action) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-    if (action === "hide") {
-      closeProgress();
-      return;
-    }
-    if (action === "cancel") {
-      closeProgressAsk().catch((error) => {
-        globalThis.STLoggerFactory.reportError(error, { domain: "steam", feature: "library-custom-name", event: "on-progress-click-failed", message: "处理批量进度操作失败", level: "error", phase: "onProgressClick" });});
-      return;
-    }
-    if (action === "pause" || action === "resume") {
-      cmd(action);
     }
   }
 
@@ -4270,6 +4197,7 @@
       (s.oneElement || null)?.remove();
       s.oneElement = null;
       batch.element?.remove(); batch.element = null;
+      batch.saveView?.close(); batch.saveView = null;
       batch.progressElement?.remove(); batch.progressElement = null;
       s.started = false;
       s.stopping = false;

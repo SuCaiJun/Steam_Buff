@@ -1180,6 +1180,182 @@
     return { 1: "game", 2: "software", 4: "tool", 8192: "audio", 2048: "video" }[type] || "other";
   }
   /** 打开名称批量操作的模态进度窗口。运行时的关闭请求交给调用方，结束后确认关闭并恢复焦点 */
+  /** 两版保存共用的进度和结果。免费版沿用批量窗口的键盘层，捐赠版使用原生模态框。
+   * 仅展示队列回执，停止和重试分别由调用方对原任务及未成功项执行
+   */
+  function openSaveProgress(host, i18n, { layer, heading, message, total, onCancel, onPause, restoreFocus, onRetry, clear }) {
+    const doc = host.ownerDocument;
+    const css = window.STComponents.css;
+    const text = (key, fallback, params) => i18n("steam.nameBatch." + key, fallback, params);
+    const panel = doc.createElement(layer ? "div" : "dialog");
+    panel.className = "st-save-panel" + (layer ? "" : " st-name-community-progress");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-modal", "true");
+    panel.setAttribute("aria-labelledby", "st-save-heading");
+    function node(tag, parent, cls, label) {
+      const el = doc.createElement(tag);
+      if (cls) el.className = cls;
+      if (label) el.textContent = label;
+      parent.append(el);
+      return el;
+    }
+    const style = node("style", panel);
+    style.textContent = css.compose(
+      css.dialog({ variant: "progress", surfaceSelectors: ".st-save-panel",
+        headerSelectors: ".st-save-head", titleSelectors: ".st-save-head h3",
+        bodySelectors: ".st-save-body", footerSelectors: ".st-save-actions",
+        surfacePadding: "0", surfaceTransform: "none" }),
+      css.button(".st-save-actions button", { variant: "secondary", minWidth: "76px" }),
+      css.button(".st-save-actions .primary", { variant: "primary", minWidth: "76px" }),
+      css.button(".st-save-actions .stop", { variant: "danger", minWidth: "76px" }),
+      `.st-save-panel{display:flex;flex-direction:column;box-sizing:border-box;font-family:var(--st-font-family-base);max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
+      .st-save-panel::backdrop,.st-save-layer:not([hidden]){background:color-mix(in srgb,var(--st-dialog-overlay-bg) 66%,transparent)!important}
+      .st-save-panel [hidden]{display:none!important}
+      .st-save-body{overflow:auto;font-size:14px;overflow-wrap:anywhere}
+      .st-save-body p{margin:0;white-space:pre-line;outline:none;line-height:1.55}
+      .st-save-body progress{inline-size:100%;height:8px;display:block;appearance:none;border:0;border-radius:var(--st-radius-pill);overflow:hidden;margin:12px 0}
+      .st-save-body progress::-webkit-progress-bar{background:var(--st-color-bg-input)}
+      .st-save-body progress::-webkit-progress-value{background:var(--st-gradient-primary-progress);transition:width var(--st-motion-fast)}
+      .st-save-body progress.wait::-webkit-progress-value{background-size:200% 100%;animation:st-save-wait 1.5s linear infinite alternate}
+      @keyframes st-save-wait{to{background-position:100% 0}}
+      @media(prefers-reduced-motion:reduce){.st-save-body progress.wait::-webkit-progress-value{animation:none;transition:none}}
+      .st-save-pct{float:right;margin-left:8px;color:var(--st-color-steam-blue)}
+      .st-save-info,.st-save-counts{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--st-color-text-secondary);font-variant-numeric:tabular-nums}
+      .st-save-counts,.st-save-body details,.st-save-clock,.st-save-confirm{margin-top:12px}
+      .st-save-ok{color:var(--st-color-success)}
+      .st-save-issues{color:var(--st-color-danger-text)}
+      .st-save-clock,.st-save-confirm{color:var(--st-color-warning)}
+      .st-save-body summary{cursor:pointer;color:var(--st-color-steam-blue)}
+      .st-save-body details div{white-space:pre-line;padding:8px 0;border-bottom:1px solid var(--st-color-border-normal)}
+      .st-save-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+      .st-save-actions .primary{order:1}`
+    );
+    const head = node("header", panel, "st-save-head");
+    const title = node("h3", head, "", heading);
+    title.id = "st-save-heading";
+    const body = node("div", panel, "st-save-body");
+    const percent = node("strong", body, "st-save-pct");
+    const status = node("p", body, "", message);
+    status.setAttribute("role", "status");
+    status.tabIndex = -1;
+    const bar = node("progress", body);
+    bar.setAttribute("aria-labelledby", title.id);
+    const info = node("div", body, "st-save-info");
+    const processed = node("span", info);
+    const remaining = node("span", info);
+    const counts = node("div", body, "st-save-counts");
+    const success = node("span", counts, "st-save-ok");
+    const skipped = node("span", counts);
+    const failed = node("span", counts);
+    const clock = node("div", body, "st-save-clock");
+    const details = node("details", body);
+    node("summary", details, "", text("failureDetails", "查看失败详情")).tabIndex = 0;
+    const confirm = node("div", body, "st-save-confirm", text("stopPrompt", "停止后已写入的内容会保留，未处理的修改留在草稿中。确定停止？"));
+    const footer = node("footer", panel, "st-save-actions");
+    const pause = node("button", footer, "primary");
+    const stop = node("button", footer, "stop", text("stopSave", "停止保存"));
+    stop.dataset.nameProgressClose = "";
+    const retry = node("button", footer, "primary", text("retryFailed", "重试失败项目"));
+    const back = node("button", footer, "", i18n("common.cancel", "取消"));
+    const accept = node("button", footer, "stop", text("stopSave", "停止保存"));
+    for (const btn of footer.children) btn.type = "button";
+    let running = true, until = 0, timer = 0, paused = false;
+    const cancelConfirm = show => {
+      confirm.hidden = back.hidden = accept.hidden = !show;
+      pause.hidden = stop.hidden = show;
+      if (show) back.focus();
+      else pause.focus();
+    };
+    function countdown(end) {
+      if (until === end) return;
+      until = end;
+      window.clearTimeout(timer);
+      clock.hidden = !end;
+      if (!end) return;
+      // 只在批间等待时按绝对截止时间重绘，状态查询不会把倒计时重置到 30 秒
+      function tick() {
+        const seconds = Math.ceil((until - Date.now()) / 1000);
+        clock.hidden = seconds <= 0;
+        if (seconds > 0) {
+          clock.textContent = text("nextBatch", "预计 $seconds$ 秒后继续保存", { seconds });
+          timer = window.setTimeout(tick, 1000);
+        }
+      }
+      tick();
+    }
+    function update(stats, phase, batch, isPaused, pending = false) {
+      if (!running) return;
+      paused = isPaused;
+      const done = stats.success + stats.failed + stats.skipped;
+      const current = Math.min(stats.total, done + (batch?.notified || 0));
+      if (phase !== status.textContent) status.textContent = phase;
+      bar.max = stats.total;
+      bar.value = current;
+      percent.textContent = Math.floor(100 * current / stats.total) + "%";
+      processed.textContent = text("saveCount", "已处理 $done$ / $total$", { done: current, total: stats.total });
+      remaining.textContent = text("remaining", "剩余 $n$ 项", { n: stats.total - current });
+      success.textContent = clear ? text("cleared", "已清空 $n$", { n: stats.success }) : text("successful", "成功 $n$", { n: stats.success });
+      skipped.textContent = text("saveSkipped", "跳过 $n$", { n: stats.skipped });
+      failed.textContent = text("failed", "失败 $n$", { n: stats.failed });
+      failed.className = stats.failed ? "st-save-issues" : "";
+      pause.textContent = isPaused ? i18n("common.continue", "继续") : i18n("common.pause", "暂停");
+      pause.dataset.lcnProgress = isPaused ? "resume" : "pause";
+      pause.disabled = pending;
+      if (layer) stop.disabled = pending;
+      const waiting = batch?.waiting && !isPaused;
+      bar.classList.toggle("wait", !!waiting);
+      countdown(waiting ? batch.waitUntil : 0);
+    }
+    function close() {
+      countdown(0);
+      if (!layer && panel.open) panel.close();
+      panel.remove();
+    }
+    function dismiss() {
+      if (!running) { close(); restoreFocus(); return; }
+      if (stop.disabled) return;
+      if (!layer) cancelConfirm(confirm.hidden);
+      else onCancel();
+    }
+    pause.addEventListener("click", () => onPause(paused ? "resume" : "pause"));
+    stop.addEventListener("click", dismiss);
+    back.addEventListener("click", () => cancelConfirm(false));
+    accept.addEventListener("click", () => { cancelConfirm(false); onCancel(); });
+    panel.addEventListener("cancel", event => { event.preventDefault(); dismiss(); });
+    retry.addEventListener("click", () => { close(); restoreFocus(); onRetry(); });
+    stop.dataset.lcnProgress = "cancel";
+    confirm.hidden = accept.hidden = back.hidden = retry.hidden = details.hidden = clock.hidden = true;
+    host.append(panel);
+    if (!layer) panel.showModal();
+    update({ total, success: 0, failed: 0, skipped: 0 }, message, null, false);
+    pause.focus({ preventScroll: true });
+    return {
+      close, update,
+      setCancellable(enabled) {
+        pause.hidden = !enabled;
+        stop.disabled = !enabled;
+        if (!enabled) status.focus({ preventScroll: true });
+      },
+      complete(note, errors, canRetry, resultTitle) {
+        if (!running) return;
+        title.textContent = resultTitle || i18n("steam.libraryCustomName.editResult", "修改结果");
+        running = false;
+        countdown(0);
+        percent.hidden = bar.hidden = pause.hidden = confirm.hidden = accept.hidden = back.hidden = true;
+        info.hidden = bar.value === bar.max;
+        status.textContent = note;
+        stop.hidden = stop.disabled = false;
+        stop.dataset.lcnProgress = "hide";
+        stop.textContent = i18n("common.confirm", "确定");
+        retry.hidden = !canRetry;
+        stop.className = canRetry ? "" : "primary";
+        for (const item of errors) node("div", details, "", item);
+        details.hidden = !errors.length;
+        stop.focus({ preventScroll: true });
+      },
+    };
+  }
+
   function openProgress(host, i18n, { heading, total, message, onCancel, restoreFocus, actions = [], cancelText, cancellable = true }) {
     const doc = host.ownerDocument;
     const dialog = doc.createElement("dialog");
@@ -1393,6 +1569,7 @@
     colgroupHtml,
     toolbarHtml,
     openProgress,
+    openSaveProgress,
     openCommunityProgress,
     nameSources,
     translationTimeout,

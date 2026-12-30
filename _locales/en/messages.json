@@ -5547,6 +5547,83 @@
   "store_familyLibrary_badgeDetails": {
     "message": "Show details"
   },
+  "steam_nameBatch_failureDetails": {
+    "message": "Show failure details"
+  },
+  "steam_nameBatch_stopPrompt": {
+    "message": "Saved changes will be kept. Pending changes will stay in your drafts. Stop saving?"
+  },
+  "steam_nameBatch_stopSave": {
+    "message": "Stop saving"
+  },
+  "steam_nameBatch_retryFailed": {
+    "message": "Retry failed items"
+  },
+  "steam_nameBatch_nextBatch": {
+    "message": "Resuming in about $seconds$ s",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveCount": {
+    "message": "Processed $done$ / $total$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_remaining": {
+    "message": "$n$ remaining",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_successful": {
+    "message": "Saved $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_cleared": {
+    "message": "Cleared $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveSkipped": {
+    "message": "Skipped $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_failed": {
+    "message": "Failed $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_waiting": {
+    "message": "Waiting for next batch"
+  },
+  "steam_nameBatch_refreshing": {
+    "message": "Refreshing Steam library"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "Stopping save…"
   },

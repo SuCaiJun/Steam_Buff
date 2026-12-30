@@ -5547,6 +5547,83 @@
   "store_familyLibrary_badgeDetails": {
     "message": "자세히 보기"
   },
+  "steam_nameBatch_failureDetails": {
+    "message": "실패 세부 정보 보기"
+  },
+  "steam_nameBatch_stopPrompt": {
+    "message": "저장된 변경 사항은 유지되며 미처리 항목은 초안에 남습니다. 중지할까요?"
+  },
+  "steam_nameBatch_stopSave": {
+    "message": "저장 중지"
+  },
+  "steam_nameBatch_retryFailed": {
+    "message": "실패한 항목 다시 시도"
+  },
+  "steam_nameBatch_nextBatch": {
+    "message": "약 $seconds$초 후 저장 재개",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveCount": {
+    "message": "처리됨 $done$ / $total$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_remaining": {
+    "message": "$n$개 남음",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_successful": {
+    "message": "성공 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_cleared": {
+    "message": "삭제됨 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveSkipped": {
+    "message": "건너뜀 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_failed": {
+    "message": "실패 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_waiting": {
+    "message": "다음 일괄 처리 대기 중"
+  },
+  "steam_nameBatch_refreshing": {
+    "message": "Steam 라이브러리 새로 고침 중"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "저장을 중지하는 중…"
   },

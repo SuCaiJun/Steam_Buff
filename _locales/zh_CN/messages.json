@@ -5547,6 +5547,83 @@
   "store_familyLibrary_badgeDetails": {
     "message": "查看详情"
   },
+  "steam_nameBatch_failureDetails": {
+    "message": "查看失败详情"
+  },
+  "steam_nameBatch_stopPrompt": {
+    "message": "停止后已写入的内容会保留，未处理的修改留在草稿中。确定停止？"
+  },
+  "steam_nameBatch_stopSave": {
+    "message": "停止保存"
+  },
+  "steam_nameBatch_retryFailed": {
+    "message": "重试失败项目"
+  },
+  "steam_nameBatch_nextBatch": {
+    "message": "预计 $seconds$ 秒后继续保存",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveCount": {
+    "message": "已处理 $done$ / $total$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_remaining": {
+    "message": "剩余 $n$ 项",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_successful": {
+    "message": "成功 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_cleared": {
+    "message": "已清空 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveSkipped": {
+    "message": "跳过 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_failed": {
+    "message": "失败 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_waiting": {
+    "message": "等待下一批"
+  },
+  "steam_nameBatch_refreshing": {
+    "message": "正在刷新 Steam 游戏库"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "正在停止保存…"
   },

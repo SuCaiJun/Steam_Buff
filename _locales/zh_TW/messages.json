@@ -5547,6 +5547,83 @@
   "store_familyLibrary_badgeDetails": {
     "message": "檢視詳細資料"
   },
+  "steam_nameBatch_failureDetails": {
+    "message": "檢視失敗詳情"
+  },
+  "steam_nameBatch_stopPrompt": {
+    "message": "已寫入的內容會保留，未處理的變更留在草稿中。確定停止？"
+  },
+  "steam_nameBatch_stopSave": {
+    "message": "停止儲存"
+  },
+  "steam_nameBatch_retryFailed": {
+    "message": "重試失敗項目"
+  },
+  "steam_nameBatch_nextBatch": {
+    "message": "預計 $seconds$ 秒後繼續儲存",
+    "placeholders": {
+      "seconds": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveCount": {
+    "message": "已處理 $done$ / $total$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_remaining": {
+    "message": "剩餘 $n$ 項",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_successful": {
+    "message": "成功 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_cleared": {
+    "message": "已清空 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_saveSkipped": {
+    "message": "略過 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_failed": {
+    "message": "失敗 $n$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_waiting": {
+    "message": "等待下一批"
+  },
+  "steam_nameBatch_refreshing": {
+    "message": "正在重新整理 Steam 收藏庫"
+  },
   "steam_nameBatch_stoppingSave": {
     "message": "正在停止儲存…"
   },
