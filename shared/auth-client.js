@@ -739,15 +739,9 @@
       const ownerId = String(options.ownerId || "").trim();
       const timeoutMs = Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS;
       const diagnostics = { operationId, requestId, ownerId, timeoutMs, sessionKey: options.sessionKey };
-      // 只接管素材君个人业务，V1 云备份和其他来源继续使用各自的认证契约
-      if (root.STBuff && url.startsWith(root.STConfig.urls.steamBuffBase + "/") && (!ownerId || ownerId.startsWith("V2:"))) {
-        const bound = await root.STBuff.scope();
-        if (bound.version === "V2") {
-          if (!bound.ownerId) throw authFailure(loginMessage());
-          if ((ownerId && ownerId !== bound.ownerId) || (options.sessionKey && options.sessionKey !== bound.epoch)) throw ownerChangedError();
-          return root.STBuff.adapt(url, options, bound);
-        }
-        if (ownerId) throw ownerChangedError();
+      // 旧站请求不能借用设备凭证。新版业务只走后台核验过的固定动作
+      if (root.STBuff && url.startsWith(root.STConfig.urls.steamBuffBase + "/")) {
+        if (ownerId.startsWith("V2:") || !ownerId && (await root.STBuff.scope()).version === "V2") throw ownerChangedError();
       }
       let auth = await readyAuth(diagnostics);
       if (!auth?.access_token) {

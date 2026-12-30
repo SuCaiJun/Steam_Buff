@@ -112,7 +112,9 @@
         for (const id of ["store-title-custom-name", "game-notes", "search-suggestions"]) {
           if (!current.has(id)) continue;
           ids.add(id);
-          if (switched) restart.add(id);
+          // 同一账号的私人来源权限变化时，清理仍带有旧名称或别名的搜索结果
+          if (switched || (id === "search-suggestions" && membership.version === "V2"
+              && previousMember && previousMember.permissions.customNames !== membership.permissions.customNames)) restart.add(id);
         }
         continue;
       }

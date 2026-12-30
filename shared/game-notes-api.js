@@ -16,17 +16,19 @@
     return new TypeError(root.STI18n.text("store.gameNotes.invalidResponse", "游戏备注响应格式错误"));
   }
 
-  function read(appids, body) {
-    if (!Array.isArray(body.data) || body.data.some(row => !appids.includes(Number(row?.appid)) || typeof row.note !== "string")) {
+  function view(row) {
+    return { note: row?.note || "", steamName: row?.steam_name || "", updatedAt: row?.updated_at || "",
+      ...(row?.localUsage && { localUsage: row.localUsage }) };
+  }
+
+  function read(appids, list, missingIds) {
+    if (!Array.isArray(list) || list.some(row => !appids.includes(Number(row?.appid)) || typeof row.note !== "string")) {
       throw error();
     }
-    const rows = new Map(body.data.map(row => [Number(row.appid), row]));
-    const missing = new Set(body.missing_appids);
+    const rows = new Map(list.map(row => [Number(row.appid), row]));
+    const missing = new Set(missingIds);
     if (appids.some(id => !rows.has(id) && !missing.has(id))) throw error();
-    return new Map(appids.map(appid => {
-      const row = rows.get(appid);
-      return [appid, { note: row?.note || "", steamName: row?.steam_name || "", updatedAt: row?.updated_at || "" }];
-    }));
+    return new Map(appids.map(appid => [appid, view(rows.get(appid))]));
   }
 
   function change(appid, steamName, note) {
@@ -35,8 +37,9 @@
   }
 
   root.STGameNotesApi = Object.freeze({
-    queryUrl: root.STConfig.steamBuff("/wishlist-notes/query"),
-    saveUrl: root.STConfig.steamBuff("/wishlist-notes"),
+    get queryUrl() { return root.STConfig.steamBuff("/wishlist-notes/query"); },
+    get saveUrl() { return root.STConfig.steamBuff("/wishlist-notes"); },
+    view,
     read,
     change,
   });

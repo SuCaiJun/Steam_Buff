@@ -7814,7 +7814,7 @@
     "message": "コミュニティ名がない場合に AI 翻訳名をフォールバック表示します。"
   },
   "store_titleCustomName_aliasHint": {
-    "message": "Enter またはスペースで追加。ゲームごとに最大 10 件"
+    "message": "Enter またはスペースで追加"
   },
   "steam_independentName_timeout": {
     "message": "名称サービスの応答がタイムアウトしました"
@@ -7863,7 +7863,7 @@
     }
   },
   "steam_independentName_aliasEditorHint": {
-    "message": "タグをクリックして編集。各ゲームは最大10件。確認後、行の保存をクリックしてください。"
+    "message": "タグをクリックして編集し、確認後に行を保存してください。"
   },
   "steam_independentName_aliasDuplicate": {
     "message": "この別名は既に存在します"
@@ -8053,6 +8053,21 @@
   },
   "steam_independentName_compare": {
     "message": "名前を比較"
+  },
+  "steam_independentName_resolveUnknown": {
+    "message": "処理結果が未確認です。再確認してください"
+  },
+  "steam_independentName_compareFailed": {
+    "message": "名前の差分を読み込めませんでした"
+  },
+  "steam_independentName_recheck": {
+    "message": "再確認"
+  },
+  "steam_independentName_reread": {
+    "message": "再読み込み"
+  },
+  "steam_independentName_resolvedRefreshFailed": {
+    "message": "名前の競合は解決済みです。表示を更新するには開き直してください"
   },
   "steam_independentName_later": {
     "message": "後で決める"
@@ -18328,11 +18343,17 @@
   "buff_ackConflict": {
     "message": "確認状態が変わりました"
   },
-  "buff_notDelivered": {
-    "message": "未受信です。監視ルールをご確認ください"
+  "buff_noDelivery": {
+    "message": "監視設定を保存しました。現在、選択した通知先には送信できません。"
+  },
+  "buff_templateInvalid": {
+    "message": "通知内容を生成できませんでした"
+  },
+  "buff_aliasInvalid": {
+    "message": "別名は 100 文字以内で、山括弧や制御文字は使用できません。"
   },
   "buff_partialInbox": {
-    "message": "一部の通知が未確認です"
+    "message": "一部の通知を受信できませんでした"
   },
   "buff_checkInbox": {
     "message": "以下の通知の受信状況をご確認ください。受信済みのメッセージは保持されます。"
@@ -18444,8 +18465,23 @@
   "buff_proposed": {
     "message": "送信する変更"
   },
-  "buff_badUrl": {
-    "message": "素材君のサービス URL が無効です"
+  "buff_nameSyncFailed": {
+    "message": "名前を読み込めませんでした。エディターを開き直してください。"
+  },
+  "buff_nameCached": {
+    "message": "ローカルのデータを表示しています"
+  },
+  "buff_nameCatalogUnavailable": {
+    "message": "ゲーム情報を取得できません。登録を待っています。"
+  },
+  "buff_nameQuotaDenied": {
+    "message": "現在のプランではカスタム名を利用できません。"
+  },
+  "buff_nameQuotaFull": {
+    "message": "カスタム名の上限に達しました。"
+  },
+  "buff_nameRejected": {
+    "message": "名前は保存されていません。クラウドの内容を確認してから編集してください。"
   },
   "buff_waiting": {
     "message": "ゲームの登録待ちです。送信内容は保持されています"

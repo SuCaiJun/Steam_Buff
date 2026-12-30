@@ -25,7 +25,6 @@
   const productId = row => `${row.item_type} #${row.item_id} · ${row.region} · ${row.product_id}`;
   const monitorTarget = row => row.target_mode === "amount"
     ? row.target_amount + " " + row.currency : t("discount", "降价 $value$%", { value: row.target_discount });
-  const monitorChannels = row => [row.notify_client && root.STI18n.text("buff_client", "客户端"), row.notify_lightsns && root.STI18n.text("buff_site", "站内信"), row.notify_qq && "QQ", row.notify_email && t("email", "邮件")].filter(Boolean).join(" / ");
   const editLabel = () => t("editColumn", "操作");
 
   function headers(id) {
@@ -37,7 +36,7 @@
   function display(id, row, time) {
     if (id === "my-names") return [row.appid, row.steam_name, row.custom_name, row.aliases.join("、")];
     if (id === "my-notes") return [row.appid, row.steam_name, row.note, time(row.updated_at)];
-    return [productId(row), row.item_name, (row.enabled === false ? root.STI18n.text("buff_prefix", "已暂停 · ") : "") + monitorTarget(row), monitorChannels(row)];
+    return [productId(row), row.item_name, (row.enabled === false ? root.STI18n.text("buff_prefix", "已暂停 · ") : "") + monitorTarget(row), root.STBuffPrices.channelLabels(row.rule.channels).join(" / ")];
   }
 
   function recordTitle(id, row) {
@@ -77,7 +76,7 @@
     return { input, caption };
   }
 
-  function nameEditor(form, row) {
+  function nameEditor(form, row, device) {
     const name = field(form, customName(), row.custom_name).input;
     const aliasList = field(form, aliases(), row.aliases.join("\n"), "textarea").input;
     aliasList.placeholder = t("aliasLines", "每行一个别名");
@@ -106,7 +105,7 @@
       return {
         appid: row.appid,
         custom_name: customName,
-        aliases: aliasList.value.split("\n").map(value => value.trim()).filter(Boolean),
+        aliases: root.STBuff.aliases(aliasList.value.split("\n"), device),
         mnemonic: mnemonic.value.trim(),
         pinyin: pinyin.value.trim(),
         mnemonic_locked: mnemonicLocked,
@@ -115,8 +114,8 @@
     };
   }
 
-  function editor(id, row, form, signal, readOnly) {
-    const read = buildEditor(id, row, form, signal);
+  function editor(id, row, form, signal, readOnly, device) {
+    const read = buildEditor(id, row, form, signal, device);
     if (readOnly) {
       for (const control of form.querySelectorAll("input, textarea, select")) {
         if (control.matches("select, input[type=checkbox]")) control.disabled = true;
@@ -126,8 +125,8 @@
     return read;
   }
 
-  function buildEditor(id, row, form, signal) {
-    if (id === "my-names") return nameEditor(form, row);
+  function buildEditor(id, row, form, signal, device) {
+    if (id === "my-names") return nameEditor(form, row, device);
     if (id === "my-price-monitors") return root.STBuffPrices.editor(form, row, signal);
     const input = field(form, note(), row.note, "textarea").input;
     return () => ({ appid: row.appid, steam_name: row.steam_name, note: input.value.trim() });

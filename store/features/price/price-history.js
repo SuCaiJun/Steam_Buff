@@ -173,17 +173,25 @@
       const request = ++generation;
       const current = () => host.isConnected && request === generation;
       try {
-        const { auth, priceMonitor, version } = await storage.getAuthIdentity({ withPriceMonitor: true });
+        const { auth, priceMonitor, version, pricesEnabled, unavailable, usage } =
+          await storage.getAuthIdentity({ withPriceMonitor: true, withEditor: true });
+        const unconfigured = usage === null;
         const bound = version === "V2" ? await window.STBuff.scope() : null;
         if (!current()) return;
         if (bound && (bound.version !== version || bound.ownerId !== auth?.ownerId || (auth && bound.epoch !== auth.epoch)))
           throw window.STBuff.ownerChanged();
         const prior = context.identity;
-        if (prior && bound && prior.epoch === bound.epoch && prior.ownerId === bound.ownerId && prior.priceMonitor === priceMonitor) return;
+        if (prior && bound && prior.epoch === bound.epoch && prior.ownerId === bound.ownerId && prior.priceMonitor === priceMonitor
+            && prior.pricesEnabled === pricesEnabled && prior.unavailable === unavailable && prior.unconfigured === unconfigured) return;
         window.STBuffHistory.close(context);
-        context.identity = bound && { ...bound, priceMonitor };
+        context.identity = bound && { ...bound, priceMonitor, pricesEnabled, unavailable, unconfigured };
         slot.hidden = !bound;
         host.replaceChildren();
+        if (bound && (pricesEnabled === false || unavailable)) {
+          host.textContent = pricesEnabled === false ? t("settings.account.device.pausedPrice", "价格服务暂时停用")
+            : unavailable === "api_disabled" ? t("buff_apiDisabled", "账号 API 已停用") : t("settings.account.device.unverified", "已登录，尚未核实当前权益");
+          return;
+        }
         if (bound) host.append(monitorTrigger(t("buff_trigger", "Steam Buff 价格历史 · 价格监控"),
           t("buff_triggerHint", "按市场和销售版本查看价格"), () => window.STBuffHistory.open(context)));
       } catch (error) {

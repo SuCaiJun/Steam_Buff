@@ -84,7 +84,8 @@
     if (bound.version === "V2") {
       return root.STBuff.invoke(bound, "names/store", { ...options, sources, body: { appids } });
     }
-    return authedPost(titleNames.url(sources), { appids }, options);
+    const legacy = await authedPost(titleNames.url(sources), { appids }, options);
+    return { list: legacy.data };
   }
 
   async function authedPost(url, body, diagnostics = {}) {
@@ -258,8 +259,9 @@
   }
 
   async function editorIdentity() {
-    const { auth, userId, permissions } = await storage().getAuthIdentity({ strict: true, withEditor: true });
-    return { ownerId: userId, sessionKey: root.STAuthSession.authKey(auth),
+    const { auth, userId, permissions, usage, unavailable } = await storage().getAuthIdentity({ strict: true, withEditor: true });
+    if (unavailable) throw new Error(root.STI18n.t(unavailable === "api_disabled" ? "buff_apiDisabled" : "settings.account.device.unverified"));
+    return { ownerId: userId, sessionKey: root.STAuthSession.authKey(auth), usage,
       canName: permissions.customNames, canNote: permissions.gameNotes };
   }
 
@@ -287,21 +289,22 @@
       const identity = await editorIdentity();
       if (seq !== editorSeq || routeSeq !== refreshSeq) return;
       if (!identity.sessionKey || !identity.ownerId) throw new Error(i18n("store.gameNotes.loginRequired", "请先在设置中登录"));
-      if (!(initialTab === "note" ? identity.canNote : identity.canName)) {
+      if (!identity.ownerId.startsWith("V2:") && !(initialTab === "note" ? identity.canNote : identity.canName)) {
         throw new Error(i18n("settings.account.deniedRight", "当前账号暂无此权益"));
       }
       editor ||= root.STGameInfoEditor.create({
         domain: "store",
         feature: "search",
         log,
-        async post(url, body, diagnostics, edit) {
+        async post(action, body, diagnostics, edit) {
           if (edit.ownerId.startsWith("V2:")) {
             const bound = { version: "V2", epoch: edit.sessionKey, ownerId: edit.ownerId };
-            return root.STBuff.invoke(bound, root.STBuff.actionFor(url), { ...editorOptions(edit, diagnostics), body });
+            return root.STBuff.invoke(bound, action, { ...editorOptions(edit, diagnostics), body });
           }
-          const data = await authedPost(url, body, editorOptions(edit, diagnostics));
-          if (url === root.STConfig.steamBuff("/aliases/query")) await guardEditor(edit);
-          return data;
+          const read = action === "names/get";
+          const data = await authedPost(titleNames.legacyEditUrl(action), body, editorOptions(edit, diagnostics));
+          if (read) await guardEditor(edit);
+          return data.data;
         },
         loadName,
         async getNote(appid, edit) {
@@ -366,7 +369,7 @@
     try {
       const body = await titles([appid], edit);
       if (edit) await guardEditor(edit);
-      const data = decorateName(Array.isArray(body?.data) ? body.data[0] : null);
+      const data = decorateName(body.list[0]);
       log.info("title-custom-name-load-success", "商店标题中文名读取完成", {
         appid,
         hasName: !!data?.name,
@@ -406,7 +409,7 @@
           break;
         }
         const found = new Set();
-        for (const item of body?.data || []) {
+        for (const item of body.list) {
           const appid = Number(item.appid) || 0;
           if (!appid) continue;
           found.add(appid);
@@ -786,7 +789,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : window, titleNames => {
   "use strict";
 
-  const { text, nameEqual, shouldShowName, splitAliasDraft, keepAliases } = titleNames;
+  const { text, nameEqual, shouldShowName, splitAliasDraft } = titleNames;
   const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff]/;
 
   function officialByTitle(value) {
@@ -800,6 +803,5 @@
     nameEqual,
     officialByTitle,
     splitAliasDraft,
-    keepAliases,
   };
 });

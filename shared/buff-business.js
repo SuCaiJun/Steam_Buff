@@ -12,7 +12,12 @@
 ((root) => {
   "use strict";
 
-  const { account, urls } = root.STConfig;
+  const { account } = root.STConfig;
+  // 与公开契约的单次请求上限一致，不能用来截断整个本地任务
+  const limits = Object.freeze({
+    appids: 100, notes: 80, regions: 41, pricePairs: 100, monitorTargets: 100,
+    nameEdits: 100, jobIds: 50, notifications: 50, syncPage: 500,
+  });
   const locale = "zh-CN"; // 原自定义名称和社区候选所属语言，切换界面语言不改业务记录
   const ownerChanged = () => Object.assign(new Error(root.STI18n.text("buff_switched", "账号或接口已切换")), { code: "owner-changed" });
   const validRevision = value => typeof value === "string" && /^(0|[1-9]\d*)$/.test(value);
@@ -111,15 +116,15 @@
     const input = { epoch: bound.epoch, ownerId: bound.ownerId, action, data, operationId };
     if (guard) await guard();
     const reply = await send(input);
-    if (reply.data.partial === true && !["submissions/status", "prices/current", "prices/history", "markets", "messages/inbox", "messages/ack"].includes(action))
+    if (reply.data.partial === true && !["names/job-result", "names/job-results", "prices/current", "prices/history", "prices/app-history", "markets", "notifications/claim", "notifications/ack"].includes(action))
       throw Object.assign(new Error(root.STI18n.text("buff_partial", "请求仅完成一部分，请重新核对")), { code: "partial", requestId: reply.request_id });
     traces.set(reply.data, reply.request_id);
     return reply.data;
   }
 
   function rows(value, action) {
-    ensure(Array.isArray(value.items), action, value);
-    return value.items;
+    ensure(Array.isArray(value.list), action, value);
+    return value.list;
   }
 
   function nameRecord(row, value) {
@@ -129,25 +134,40 @@
     return { ...namePatch(row), appid: row.appid, aliases: row.aliases, steam_name: row.steam_name ?? "", updatedAt: row.updated_at };
   }
 
-  /** 指定编号按请求集合核对。同步游标只在所有页、变更与删除都核对通过后交给存储层 */
+  /** 每批独立走完游标。所有批次核对通过后，才将合并结果交给本地快照 */
   async function query(bound, action, input, guard) {
+    if (action === "names/sync") return pages(bound, action, input, guard);
+    ensure(Array.isArray(input.appids) && input.appids.length, action);
+    const size = action === "notes/batch" ? limits.notes : limits.appids;
+    const ids = [...new Set(input.appids)];
+    const result = { list: [], missing_appids: [] };
+    for (let start = 0; start < ids.length; start += size) {
+      const appids = ids.slice(start, start + size);
+      const part = await pages(bound, action, { limit: size, ...input, appids }, guard);
+      result.list.push(...part.list);
+      result.missing_appids.push(...part.missing_appids);
+    }
+    return result;
+  }
+
+  async function pages(bound, action, input, guard) {
     const sync = action === "names/sync";
-    const notes = action === "notes/query";
+    const notes = action === "notes/batch";
     const page = { ...input };
-    if (notes) page.page_size = 80;
     const remaining = sync ? null : new Set(input.appids);
     const items = [], missing = [], cursors = new Set(), received = new Set();
-    let result, mode, revision, quota;
+    let result, mode, revision, quota, used;
     do {
       result = await call(bound, action, page, undefined, guard);
       if (sync) {
-        ensure(validRevision(result.revision) && Number.isSafeInteger(result.quota) && result.quota >= -1, action, result);
-        if (page.after && result.quota !== quota)
+        ensure(validRevision(result.revision) && Number.isSafeInteger(result.quota) && result.quota >= -1
+          && Number.isSafeInteger(result.used) && result.used >= 0, action, result);
+        if (page.cursor && (result.quota !== quota || result.used !== used))
           throw Object.assign(new Error(root.STI18n.text("buff_quotaChanged", "名称额度已变化，请重新同步")), { code: "stale-read", requestId: traces.get(result) });
-        if (page.after) ensure(result.revision === revision && result.mode === mode, action, result);
-        ({ mode, revision, quota } = result);
+        if (page.cursor) ensure(result.revision === revision && result.mode === mode, action, result);
+        ({ mode, revision, quota, used } = result);
         ensure(input.since === undefined ? mode === "full" : mode === "unchanged"
-          ? revision === input.since && !page.after && result.next === null
+          ? revision === input.since && !page.cursor && !result.has_more
           : mode === "incremental" && BigInt(revision) > BigInt(input.since), action, result);
       }
       const deleted = sync ? result.deleted_appids : result.missing_appids;
@@ -166,33 +186,33 @@
         accept(id);
         missing.push(id);
       }
-      if (result.next === null) break;
-      ensure(typeof result.next === "string" && result.next && !cursors.has(result.next), action, result);
-      cursors.add(result.next);
-      page.after = result.next;
+      if (!result.has_more) break;
+      ensure(typeof result.next_cursor === "string" && result.next_cursor && !cursors.has(result.next_cursor), action, result);
+      cursors.add(result.next_cursor);
+      page.cursor = result.next_cursor;
     } while (true);
     if (guard) await guard();
     if (!sync) {
       ensure(!remaining.size, action, result);
-      return { data: items, missing_appids: missing };
+      return { list: items, missing_appids: missing };
     }
     ensure(mode !== "unchanged" || !items.length, action, result);
-    return { data: items, deleted_appids: missing, revision, quota, mode };
+    return { list: items, deleted_appids: missing, revision, quota, used, mode };
   }
 
   /** 只读原提交编号。每个编号必须恰好对应一份回执或明确缺失，缺失不能触发自动重交 */
   async function statuses(bound, ids, operationId) {
     const results = new Map();
-    const action = "submissions/status";
-    for (let i = 0; i < ids.length; i += 50) {
-      const operation_ids = ids.slice(i, i + 50);
+    const action = "names/job-results";
+    for (let i = 0; i < ids.length; i += limits.jobIds) {
+      const operation_ids = ids.slice(i, i + limits.jobIds);
       const remaining = new Set(operation_ids);
       const cursors = new Set();
-      let after, value;
+      let cursor, value;
       do {
-        value = await call(bound, action, { operation_ids, ...(after && { after }) }, operationId);
-        ensure(Array.isArray(value.jobs) && Array.isArray(value.missing_operation_ids), action, value);
-        for (const job of value.jobs) {
+        value = await call(bound, action, { operation_ids, ...(cursor && { cursor }) }, operationId);
+        ensure(Array.isArray(value.list) && Array.isArray(value.missing_operation_ids), action, value);
+        for (const job of value.list) {
           ensure(remaining.delete(job.operation_id) && Array.isArray(job.items), action, value);
           traces.set(job, traces.get(value));
           results.set(job.operation_id, job);
@@ -201,42 +221,42 @@
           ensure(remaining.delete(id), action, value);
           results.set(id, null);
         }
-        if (value.next === null) break;
-        ensure(typeof value.next === "string" && value.next && !cursors.has(value.next), action, value);
-        cursors.add(value.next);
-        after = value.next;
+        if (!value.has_more) break;
+        ensure(typeof value.next_cursor === "string" && value.next_cursor && !cursors.has(value.next_cursor), action, value);
+        cursors.add(value.next_cursor);
+        cursor = value.next_cursor;
       } while (true);
       ensure(!remaining.size, action, value);
     }
     return results;
   }
 
-  function namePatch(row) {
-    const fields = ["appid", "custom_name", "aliases", "mnemonic", "pinyin", "mnemonic_locked", "pinyin_locked"];
-    return Object.fromEntries(fields.filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]));
+  /** 输入框、设置和自动化共用别名规则。V1 的数量约束来自旧站，不丢弃超出的输入 */
+  // 仅 V1 插件限制每款游戏的别名总数。V2 按 Unicode 码点校验每条原文和去重键
+  function aliases(values, device) {
+    const invalid = message => Object.assign(new TypeError(message), { code: "invalid-alias" });
+    const names = new Map();
+    for (const value of values) {
+      const name = value.trim();
+      if (!name) continue;
+      const key = name.replace(/\p{White_Space}/gu, "").toLowerCase();
+      if (Array.from(name).length > 100 || Array.from(key).length > 128 || /[<>\p{Cc}]/u.test(name))
+        throw invalid(root.STI18n.text("buff_aliasInvalid", "别名最多 100 个字符，不能含尖括号或控制字符"));
+      if (!names.has(key)) names.set(key, name);
+    }
+    if (!device && names.size > 10) throw invalid(root.STI18n.text("nameImport.limit", "每个游戏最多 10 个别名"));
+    return [...names.values()];
   }
 
-  // 仍通过旧路径调用的入口只做动作翻译，V2 的请求和响应校验与直接调用共用
-  const actions = new Map([
-    ["/store/names", "names/store"], ["/names/resolve", "names/resolve"],
-    ["/aliases/query", "aliases/query"], ["/submit", "names/save"],
-    ["/wishlist-notes/query", "notes/query"], ["/wishlist-notes", "notes/save"],
-    ["/user/names/list", "names/list"], ["/wishlist-notes/list", "notes/list"],
-  ]);
-
-  function actionFor(url) {
-    const base = urls.steamBuffBase;
-    if (!url.startsWith(base + "/")) throw new Error(root.STI18n.text("buff_badUrl", "业务地址不属于素材君"));
-    return actions.get(new URL(url).pathname.slice(new URL(base).pathname.length));
-  }
-
-  async function adapt(url, options, bound) {
-    const target = new URL(url);
-    const action = actionFor(url);
-    const params = target.searchParams;
-    const body = await invoke(bound, action, { ...options, sources: params.get("sources"),
-      page: Number(params.get("page")), search: params.get("search") ?? "" });
-    return { response: { status: 200, ok: true }, code: 200, body: { ...body, code: 200 } };
+  /** 单条编辑以打开时的数据为准。未改字段不发送，主动清空的空串、空数组和 false 保留 */
+  function namePatch(row, base, fields) {
+    const patch = { appid: row.appid };
+    for (const key of ["custom_name", "aliases", "mnemonic", "pinyin", "mnemonic_locked", "pinyin_locked"]) {
+      if (!Object.hasOwn(row, key) || (fields && !fields.includes(key))) continue;
+      if (base && (key === "aliases" ? JSON.stringify(row[key].slice().sort()) === JSON.stringify(base[key].slice().sort()) : row[key] === base[key])) continue;
+      patch[key] = row[key];
+    }
+    return patch;
   }
 
   /** V2 业务动作直接接收调用方绑定的身份、参数及页面守卫，不从地址解析身份 */
@@ -250,17 +270,18 @@
       const appids = body.appids ?? [body.appid];
       // 页面与旧站沿用 mine，只有新版名称接口使用 user_custom
       const sources = options.sources.split(",").map(source => source === "mine" ? "user_custom" : source);
-      const info = await run(action, { appids, locale, sources });
+      // 游戏库和商店只绘制名称，别名在社区页按需加载
+      const info = await run(action, { appids, locale, sources, ...(sources.includes("community") ? { alias_limit: 0 } : {}) });
       const data = rows(info, action);
       const ids = new Set(appids);
       ensure(data.every(row => ids.delete(row.appid) && typeof row.name === "string"
-        && (row.source === "none" || sources.includes(row.source))) && !ids.size, action, info);
-      result = { data: data.map(item => item.source === "user_custom" ? { ...item, source: "mine" } : item), processing: info.processing };
-    } else if (action === "aliases/query") {
-      const value = await run("names/get", { appid: body.appid, locale });
+        && (row.source === "none" ? row.status === "missing" : row.status === "ok" && sources.includes(row.source))) && !ids.size, action, info);
+      result = { list: data.map(item => item.source === "user_custom" ? { ...item, source: "mine" } : item), processing: info.processing };
+    } else if (action === "names/get") {
+      const value = await run(action, { appid: body.appid, locale });
       ensure(value.appid === body.appid, action, value);
       const data = value.missing ? { appid: body.appid, custom_name: "", aliases: [] } : nameRecord(value, value);
-      result = { data, previous: value.previous_submission };
+      result = { ...data, previous_submission: value.previous_submission };
     } else if (action === "names/save" || action === "names/delete") {
       const remove = action === "names/delete";
       const value = await run(action, remove ? { appid: body.appid, locale } : { locale, ...namePatch(body) });
@@ -270,30 +291,33 @@
           { code: "waiting_catalog", operationId: value.operation_id, requestId: traces.get(value) });
       }
       if (remove) {
-        ensure(value.deleted === true, action, value);
-        result = { deleted: true, appid: value.appid };
+        ensure(value.deleted === true && value.locale === locale, action, value);
+        result = { deleted: true, appid: value.appid, locale: value.locale };
       } else {
-        const data = nameRecord(value, value);
-        result = { data, confirmedName: data.custom_name };
+        result = nameRecord(value, value);
       }
-    } else if (action === "notes/query") {
-      result = await query(bound, "notes/query", { appids: body.appids }, guard);
+    } else if (action === "notes/get") {
+      const { appid } = body;
+      const note = await run(action, { appid });
+      ensure(note.appid === appid, action, note);
+      ensure(note.missing === true || typeof note.note === "string" && typeof note.updated_at === "string", action, note);
+      result = note;
     } else if (action === "notes/save") {
       const remove = options.method === "DELETE";
       const note = remove ? "" : body.note;
       ensure(remove || typeof note === "string" && note.length > 0, action);
       const saved = await run(action, { appid: body.appid, note });
       ensure(saved.appid === body.appid && (remove
-        ? saved.deleted === true && saved.updated_at === null
+        ? saved.deleted === true
         : saved.note === note && typeof saved.updated_at === "string"), action, saved);
-      result = { appid: saved.appid, data: { ...saved, note, steam_name: body.steam_name } };
-    } else if (["names/list", "notes/list", "monitors/page"].includes(action)) {
-      const info = await run(action, { page: options.page, limit: 50, search: options.search });
+      result = saved;
+    } else if (["names/list", "notes/list", "monitors/list"].includes(action)) {
+      const info = await run(action, { page: options.page, limit: 50, keyword: options.keyword });
       const items = rows(info, action);
-      const channels = action === "monitors/page" ? root.STBuffPrices.channelState(info) : null;
+      const channelState = action === "monitors/list" ? root.STBuffPrices.channelState(info) : null;
       const data = action === "names/list" ? items.map(row => nameRecord(row, info))
-        : action === "monitors/page" ? items.map(row => ({ ...root.STBuffPrices.monitor(row), channels })) : items;
-      result = { page: info.page, total: info.total, per_page: info.limit, data };
+        : action === "monitors/list" ? items.map(row => ({ ...root.STBuffPrices.monitor(row), channelState })) : items;
+      result = { ...info, list: data };
     } else {
       throw new Error(root.STI18n.text("buff_unsupported", "此操作未接入 V2"));
     }
@@ -301,5 +325,5 @@
     return result;
   }
 
-  root.STBuff = Object.freeze({ scope, call, invoke, actionFor, adapt, query, statuses, namePatch, validRevision, apiLimited, ensure, rows, choose, locale, ownerChanged });
+  root.STBuff = Object.freeze({ limits, scope, call, invoke, query, statuses, aliases, namePatch, validRevision, apiLimited, ensure, rows, choose, locale, ownerChanged });
 })(globalThis);

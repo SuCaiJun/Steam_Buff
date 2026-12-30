@@ -19,7 +19,7 @@
     ["my-notes", "/wishlist-notes/list"],
     ["my-price-monitors", null],
   ]);
-  const deviceLists = new Map([["my-names", "names/list"], ["my-notes", "notes/list"], ["my-price-monitors", "monitors/page"]]);
+  const deviceLists = new Map([["my-names", "names/list"], ["my-notes", "notes/list"], ["my-price-monitors", "monitors/list"]]);
   const deviceScope = account => ({ version: "V2", epoch: account.sessionKey, ownerId: account.userId });
   const t = (key, fallback, params) => root.STI18n.text("settings.myData." + key, fallback, params);
   const common = (key, fallback) => root.STI18n.text("common." + key, fallback);
@@ -30,7 +30,11 @@
     .my-data-bar input { flex:1 1 180px; min-width:0; }
     .my-data .btn { padding-inline:12px; text-decoration:none; }
     .my-data .btn:disabled { opacity:.55; cursor:default; }
-    .my-data-status { color:var(--st-color-text-muted); margin:10px 0; min-height:1.2em; }
+    .my-data-status { color:var(--st-color-text-muted); margin:10px 0; min-height:1.2em; display:flex; align-items:center; flex-wrap:wrap; gap:4px 16px; }
+    .my-data-status .my-data-access { color:var(--st-color-text-secondary); margin-inline-start:auto; }
+    .my-data-monitors .my-data-table { min-width:680px; }
+    .my-data-monitors .my-data-table th:first-child { width:202px; }
+    .my-data-monitors .my-data-table th:last-child { width:calc(var(--st-control-height-compact) * 4 + 28px); }
     .my-data-list { display:grid; margin:0; padding:0; list-style:none; }
     .my-data-list li { padding:12px 0; border-top:1px solid var(--st-dialog-border); overflow-wrap:anywhere; }
     .my-data-list summary { cursor:pointer; }
@@ -59,10 +63,13 @@
     ${root.STComponents.css.button(".my-data-action", { variant: "ghost", density: "compact", padding: "0" })}
     .my-data-actions { white-space:nowrap; }
     .my-data-action { inline-size:var(--st-control-height-compact); vertical-align:middle; }
+    .my-data-action:disabled { cursor:not-allowed; opacity:.5; }
     .my-data-action + .my-data-action { margin-inline-start:4px; }
     .my-data-action::before { content:""; width:16px; height:16px; background:currentColor; mask:var(--my-data-action-icon) center / contain no-repeat; forced-color-adjust:none; }
     .my-data-action[data-record-action=view] { --my-data-action-icon:url(${JSON.stringify(chrome.runtime.getURL("images/tabler/eye.svg"))}); }
     .my-data-action[data-record-action=edit] { --my-data-action-icon:url(${JSON.stringify(chrome.runtime.getURL("images/tabler/pencil.svg"))}); }
+    .my-data-action[data-record-action=pause] { --my-data-action-icon:url(${JSON.stringify(chrome.runtime.getURL("images/tabler/player-pause.svg"))}); }
+    .my-data-action[data-record-action=resume] { --my-data-action-icon:url(${JSON.stringify(chrome.runtime.getURL("images/tabler/player-play.svg"))}); }
     .my-data-action[data-record-action=delete] {
       --my-data-action-icon:url(${JSON.stringify(chrome.runtime.getURL("images/tabler/trash.svg"))});
       color:var(--st-color-danger-text);
@@ -141,12 +148,20 @@
     return reply.value;
   }
 
-  async function cloudAccount(ctx, monitors) {
-    const { userId, auth, version, priceMonitor } = await ctx.storage.getAuthIdentity({ strict: true, withPriceMonitor: monitors });
+  async function cloudAccount(ctx, id) {
+    const monitors = id === "my-price-monitors";
+    const { userId, auth, version, priceMonitor, pricesEnabled, permissions, unavailable, usage } =
+      await ctx.storage.getAuthIdentity({ strict: true, withPriceMonitor: monitors, withEditor: true });
     if (monitors && version !== "V2") return null;
+    if (unavailable) throw new Error(root.STI18n.t(unavailable === "api_disabled" ? "buff_apiDisabled" : "settings.account.device.unverified"));
     const sessionKey = root.STAuthSession.authKey(auth);
     if (!sessionKey || !userId) throw Object.assign(new Error(t("login", "请先登录 Steam Buff。")), { code: 401 });
-    return { userId, sessionKey, priceMonitor };
+    if (version !== "V2") return { userId, sessionKey, canEdit: true };
+    if (monitors && !pricesEnabled) throw new Error(root.STI18n.t("settings.account.device.pausedPrice"));
+    if (usage === null) throw new Error(root.STI18n.t("settings.account.device.pending"));
+    if (id === "my-names" && !permissions.customNames)
+      throw new Error(root.STI18n.t("settings.account.deniedRight"));
+    return { userId, sessionKey, canEdit: monitors ? priceMonitor : id !== "my-notes" || permissions.gameNotes };
   }
 
   async function checkAccount(ctx, account, signal) {
@@ -182,7 +197,7 @@
       const saved = await root.STBuffPrices.save({ version: "V2", epoch: account.sessionKey, ownerId: account.userId }, row, remove ? null : values,
         () => checkAccount(ctx, account, signal));
       await checkAccount(ctx, account, signal);
-      return saved.useRemote ? "remote" : true;
+      return saved;
     }
     if (id === "my-names") {
       const auth = await checkAccount(ctx, account, signal);
@@ -194,7 +209,7 @@
       // 删除整条记录时用户也确认了清空别名。有别名需显式提交空列表
       const reply = await root.STMessageBus.request({
         type: "USER_NAMES_COMMIT", ownerId: account.userId, session, operationId,
-        op: { op: "cloud-edit", item, remove: device && remove && !row.aliases.length },
+        op: { op: "cloud-edit", item, ...(device && !remove && { base: row }), remove: device && remove && !row.aliases.length },
       }, { expectSuccess: true, logFailures: false });
       await checkAccount(ctx, account, signal);
       if (reply?.success !== true || typeof reply.localSynced !== "boolean") throw new TypeError(t("invalidReceipt", "记录操作回执异常，请刷新核对。"));
@@ -207,7 +222,7 @@
       const reply = device
         ? await root.STBuff.invoke(deviceScope(account), "notes/save", { ...options, beforeSend: () => checkAccount(ctx, account, signal) })
         : await cloudRequest(ctx, account, "/wishlist-notes", signal, options);
-      if ((remove ? reply.appid : reply.data?.appid) !== row.appid) throw new TypeError(t("invalidReceipt", "记录操作回执异常，请刷新核对。"));
+      if ((device || remove ? reply.appid : reply.data?.appid) !== row.appid) throw new TypeError(t("invalidReceipt", "记录操作回执异常，请刷新核对。"));
     }
     return true;
   }
@@ -234,7 +249,8 @@
     if (id === "my-price-monitors") {
       const pending = node("a", t("pending", "待处理监控"), "btn btn-secondary");
       root.STConfig.externalNavigation.applyToLink(pending, root.STConfig.urls.pendingMonitors);
-      form.after(pending);
+      section.classList.add("my-data-monitors");
+      form.append(pending);
     }
     if (chats) {
       const hint = section.querySelector("[data-retention]");
@@ -315,11 +331,21 @@
         tr.append(td);
       });
       const actions = node("td", "", "my-data-actions");
-      actions.append(
-        iconButton("view", root.STI18n.text("messageCenter.view", "查看")),
-        ...(!monitors || shownAccount.priceMonitor ? [iconButton("edit", t("modify", "修改"))] : []),
-        iconButton("delete", common("delete", "删除")),
-      );
+      const restriction = shownAccount.canEdit ? "" : root.STI18n.t(monitors
+        ? "settings.account.device.monitorsReadOnly" : "settings.account.device.notesReadOnly");
+      const modify = t("modify", "修改");
+      const editor = iconButton("edit", shownAccount.canEdit ? modify : modify + " · " + restriction);
+      editor.disabled = !shownAccount.canEdit;
+      actions.append(iconButton("view", root.STI18n.text("messageCenter.view", "查看")), editor);
+      if (monitors && !shownAccount.canEdit) {
+        if (row.enabled) actions.append(iconButton("pause", common("pause", "暂停")));
+        else {
+          const resume = iconButton("resume", root.STI18n.t("settings.account.device.resumeMonitor") + " · " + restriction);
+          resume.disabled = true;
+          actions.append(resume);
+        }
+      }
+      actions.append(iconButton("delete", common("delete", "删除")));
       tr.append(actions);
       return tr;
     }
@@ -351,7 +377,12 @@
         edit.mark();
         try {
           const synced = await saveRecord(ctx, id, account, row, values, remove, signal);
-          notice = synced === "remote" ? "已重新读取云端数据。" : synced ? (remove ? t("recordDeleted", "已删除。") : t("recordSaved", "已保存。"))
+          if (monitors && synced.unchanged) {
+            edit.clear();
+            errorLine.textContent = root.STBuffPrices.savedNotice(synced);
+            return false;
+          }
+          notice = monitors ? root.STBuffPrices.savedNotice(synced) : synced ? (remove ? t("recordDeleted", "已删除。") : t("recordSaved", "已保存。"))
             : t("savedCloudOnly", "云端记录已更新，本地名称同步失败。");
           return true;
         } catch (error) {
@@ -365,7 +396,14 @@
 
       try {
         let closed;
-        if (action === "delete") {
+        if (action === "pause") {
+          closed = await ctx.dialog(shadow, {
+            native: true, signal, title: common("pause", "暂停"), message: title + " · " + subtitle,
+            actions: [{ id: "cancel", label: common("cancel", "取消") }, { id: "pause", label: common("pause", "暂停"), primary: true }],
+            render(host) { host.append(errorLine); },
+            onAction: selected => selected !== "pause" || write({ pause: true }, false),
+          });
+        } else if (action === "delete") {
           closed = await ctx.dialog(shadow, {
             ...deleteOptions(row, signal), className: "my-data-dialog",
             render(host) { host.append(errorLine); },
@@ -385,15 +423,20 @@
             initial: readOnly ? body => body.parentElement.querySelector('[data-dialog-action="close"]') : undefined,
             render(host) {
               const form = node("div", "", "my-data-form");
-              read = records.editor(id, row, form, signal, readOnly);
+              read = records.editor(id, row, form, signal, readOnly, account.userId.startsWith("V2:"));
               host.append(form, detailFields(records.metadata(id, row, ctx.timeText)));
               host.append(errorLine);
               if (readOnly) return;
               const fields = Array.from(form.querySelectorAll("input, textarea, select"));
+              const monitorDraft = monitors ? root.STBuffPrices.draft(fields) : null;
+              const valueOf = input => input.type === "checkbox" ? input.checked : input.value;
+              // 恢复名称草稿时只回填用户改过的控件，其他字段保留本次云端值
+              const original = id === "my-names" && account.userId.startsWith("V2:") ? fields.map(valueOf) : null;
               const draft = edit.value?.fields;
               if (draft) {
-                fields.forEach((input, index) => {
-                  if (monitors && (index >= draft.length || input.disabled)) return;
+                if (monitors) monitorDraft.restore(draft);
+                else fields.forEach((input, index) => {
+                  if (original && draft[index] === null) return;
                   if (input.type === "checkbox") input.checked = draft[index];
                   else input.value = draft[index];
                   if (input.tagName === "SELECT") input.dispatchEvent(new Event("change"));
@@ -403,7 +446,7 @@
               form.addEventListener("input", edit.mark, { signal });
               signal.addEventListener("abort", () => {
                 if (edit.dirty) edit.keep({
-                  fields: fields.map(input => input.type === "checkbox" ? input.checked : input.value),
+                  fields: monitors ? monitorDraft.capture() : fields.map(valueOf).map((value, i) => original && original[i] === value ? null : value),
                 });
               }, { once: true });
             },
@@ -425,7 +468,7 @@
             },
           });
         }
-        if (!signal.aborted && action !== "view") edit.clear();
+        if (!signal.aborted && action !== "view" && action !== "pause") edit.clear();
         if ((closed === "save" || closed === "delete" || closed === "pause") && !signal.aborted) {
           await load({ keepRows: true, notice });
           if (!signal.aborted) {
@@ -488,7 +531,7 @@
       }
       status.textContent = common("loading", "正在加载…");
       try {
-        const account = cloud ? await cloudAccount(ctx, monitors) : null;
+        const account = cloud ? await cloudAccount(ctx, id) : null;
         if (signal.aborted) return;
         if (monitors && !account) {
           list.replaceChildren();
@@ -497,27 +540,33 @@
           return;
         }
         let result;
+        const device = cloud && account.userId.startsWith("V2:");
         if (!cloud) {
           result = await local(chats ? "chat-list" : "achievements", { page, search, ...(game && { appId: game }) });
-        } else if (account.userId.startsWith("V2:")) {
+        } else if (device) {
           result = await root.STBuff.invoke(deviceScope(account), deviceLists.get(id),
-            { page, search, beforeSend: () => checkAccount(ctx, account, signal) });
+            { page, keyword: search, beforeSend: () => checkAccount(ctx, account, signal) });
         } else {
           const query = new URLSearchParams({ page: String(page), ...(search && { search }) });
           result = await cloudRequest(ctx, account, paths.get(id) + "?" + query, signal);
         }
         if (signal.aborted) return;
-        if (!Array.isArray(result?.data) || result.page !== page ||
-            !Number.isSafeInteger(result.total) || result.total < 0 || result.per_page !== 50)
+        const rows = device ? result.list : result.data;
+        const limit = device ? result.limit : result.per_page;
+        if (!Array.isArray(rows) || result.page !== page ||
+            !Number.isSafeInteger(result.total) || result.total < 0 || limit !== 50)
           throw new TypeError(t("invalid", "列表响应格式异常。"));
-        const last = Math.max(1, Math.ceil(result.total / result.per_page));
+        const last = Math.max(1, Math.ceil(result.total / limit));
         if (page > last) { page = last; return load({ keepRows, notice }); }
         shownAccount = account;
-        render(result.data);
+        render(rows);
         const summary = result.total
           ? t("pageCount", "第 $page$ / $last$ 页，共 $total$ 条", { page, last, total: result.total })
           : search ? t("noMatch", "没有符合搜索条件的记录。") : t("empty", "暂无记录。");
+        const readOnly = device && !account.canEdit
+          ? root.STI18n.t(monitors ? "settings.account.device.monitorsReadOnly" : "settings.account.device.notesReadOnly") : "";
         status.textContent = [notice, summary].filter(Boolean).join(" ");
+        if (readOnly) status.append(node("span", readOnly, "my-data-access"));
         prev.disabled = page <= 1;
         next.disabled = page >= last;
         nav.hidden = last <= 1;
@@ -548,7 +597,7 @@
       const button = event.target.closest("[data-record-action]");
       const tr = button?.closest("tr");
       const row = tableRows.get(tr);
-      if (row && shownAccount && !recordDialog) void openRecord(row, button.dataset.recordAction, shownAccount, tr.sectionRowIndex);
+      if (row && !button.disabled && shownAccount && !recordDialog) void openRecord(row, button.dataset.recordAction, shownAccount, tr.sectionRowIndex);
     }, options);
     form.addEventListener("submit", event => { event.preventDefault(); page = 1; search = searchField.value.trim(); void load(); }, options);
     back.addEventListener("click", () => { game = undefined; page = groupPage; searchField.value = search = groupSearch; void load(); }, options);
@@ -560,13 +609,19 @@
       const auth = changes.steam_buff_auth, membership = changes[root.STSettingsMembership.KEY];
       const key = root.STAuthSession.authKey;
       const owner = value => value?.version === "V2" ? value.current?.owner : value?.userId;
-      if (changes[root.STConfig.account.stateKey] || (auth && key(auth.oldValue) !== key(auth.newValue)) ||
-          (membership && (owner(membership.oldValue) !== owner(membership.newValue) ||
-            monitors && membership.oldValue?.current?.permissions.priceMonitor !== membership.newValue?.current?.permissions.priceMonitor))) {
+      const switched = changes[root.STConfig.account.stateKey] || (auth && key(auth.oldValue) !== key(auth.newValue))
+        || membership && owner(membership.oldValue) !== owner(membership.newValue);
+      const before = membership?.oldValue?.current, after = membership?.newValue?.current;
+      const feature = monitors ? "priceMonitor" : id === "my-names" ? "customNames" : "gameNotes";
+      if (switched || (cloud && membership && (before?.permissions[feature] !== after?.permissions[feature]
+          || (monitors && before?.pricesEnabled !== after?.pricesEnabled)
+          || before?.entitlementId !== after?.entitlementId || membership.oldValue?.unavailable !== membership.newValue?.unavailable))) {
         recordDialog?.abort();
-        game = undefined;
-        page = groupPage = 1;
-        searchField.value = search = groupSearch = "";
+        if (switched) {
+          game = undefined;
+          page = groupPage = 1;
+          searchField.value = search = groupSearch = "";
+        }
         void load();
       }
     };

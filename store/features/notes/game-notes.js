@@ -165,10 +165,10 @@
       if (ticket !== loadSeq) return;
       const startedAt = Date.now();
       const body = bound.version === "V2"
-        ? await root.STBuff.query(bound, "notes/query", { appids: part })
+        ? await root.STBuff.query(bound, "notes/batch", { appids: part })
         : await authedPost(notesApi.queryUrl, { appids: part });
       if (ticket !== loadSeq) return;
-      for (const [appid, note] of notesApi.read(part, body)) cache.set(appid, note);
+      for (const [appid, note] of notesApi.read(part, bound.version === "V2" ? body.list : body.data, body.missing_appids)) cache.set(appid, note);
       log.info("game-notes-query-success", "游戏备注查询完成", {
         count: part.length, durationMs: Date.now() - startedAt,
       });
@@ -470,12 +470,12 @@
       body = await root.STBuff.invoke(bound, "notes/save", { ...change, operationId, beforeSend: diagnostics.beforeSend });
     } else {
       const request = change.method === "POST" ? authedPost : authedDelete;
-      body = await request(notesApi.saveUrl, change.body, { ...diagnostics, operationId });
+      body = (await request(notesApi.saveUrl, change.body, { ...diagnostics, operationId })).data;
     }
     const saved = {
-      note: String(body.data?.note || ""),
-      steamName: String(body.data?.steam_name || steamName || ""),
-      updatedAt: String(body.data?.updated_at || ""),
+      note: String(body?.note || ""),
+      steamName: String(body?.steam_name || steamName || ""),
+      updatedAt: String(body?.updated_at || ""),
     };
     if ((!diagnostics.canCommit || await diagnostics.canCommit()) && ticket === loadSeq) {
       cache.set(Number(appid), saved);
@@ -498,9 +498,9 @@
     if (diagnostics.beforeSend) {
       const body = diagnostics.ownerId?.startsWith("V2:")
         ? await root.STBuff.invoke({ version: "V2", epoch: diagnostics.sessionKey, ownerId: diagnostics.ownerId },
-          "notes/query", { ...diagnostics, body: { appids: [id] } })
+          "notes/get", { ...diagnostics, body: { appid: id } })
         : await authedPost(notesApi.queryUrl, { appids: [id] }, diagnostics);
-      return notesApi.read([id], body).get(id);
+      return diagnostics.ownerId?.startsWith("V2:") ? notesApi.view(body) : notesApi.read([id], body.data, body.missing_appids).get(id);
     }
     const ticket = loadSeq;
     if (!cache.has(id)) await fetchNotes([id]);

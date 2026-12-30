@@ -7814,7 +7814,7 @@
     "message": "커뮤니티 이름이 없을 때 AI 번역 이름을 대체 표시합니다."
   },
   "store_titleCustomName_aliasHint": {
-    "message": "Enter 또는 스페이스로 추가, 게임당 최대 10개"
+    "message": "Enter 또는 스페이스로 추가"
   },
   "steam_independentName_timeout": {
     "message": "이름 서비스 응답 시간이 초과되었습니다"
@@ -7863,7 +7863,7 @@
     }
   },
   "steam_independentName_aliasEditorHint": {
-    "message": "태그를 클릭하여 편집하세요. 게임당 최대 10개입니다. 확인 후 해당 행을 저장하세요."
+    "message": "태그를 클릭하여 편집하세요. 확인 후 해당 행을 저장하세요."
   },
   "steam_independentName_aliasDuplicate": {
     "message": "이미 존재하는 별칭입니다"
@@ -8053,6 +8053,21 @@
   },
   "steam_independentName_compare": {
     "message": "이름 비교"
+  },
+  "steam_independentName_resolveUnknown": {
+    "message": "처리 결과를 확인할 수 없습니다. 다시 확인하세요"
+  },
+  "steam_independentName_compareFailed": {
+    "message": "이름 차이를 불러올 수 없습니다"
+  },
+  "steam_independentName_recheck": {
+    "message": "다시 확인"
+  },
+  "steam_independentName_reread": {
+    "message": "다시 불러오기"
+  },
+  "steam_independentName_resolvedRefreshFailed": {
+    "message": "이름 충돌을 해결했습니다. 다시 열어 표시를 새로 고치세요"
   },
   "steam_independentName_later": {
     "message": "나중에 결정"
@@ -18328,11 +18343,17 @@
   "buff_ackConflict": {
     "message": "확인 상태 변경됨"
   },
-  "buff_notDelivered": {
-    "message": "아직 받지 못했습니다. 모니터링 규칙을 확인하세요."
+  "buff_noDelivery": {
+    "message": "가격 알림을 저장했습니다. 현재 선택한 채널로 알림을 보낼 수 없습니다."
+  },
+  "buff_templateInvalid": {
+    "message": "알림 내용을 생성하지 못했습니다"
+  },
+  "buff_aliasInvalid": {
+    "message": "별칭은 100자 이내로 입력하세요. 꺾쇠괄호와 제어 문자는 사용할 수 없습니다."
   },
   "buff_partialInbox": {
-    "message": "일부 알림이 확인되지 않았습니다"
+    "message": "일부 알림 수신이 완료되지 않았습니다"
   },
   "buff_checkInbox": {
     "message": "아래 알림의 수신 상태를 확인하세요. 이미 받은 메시지는 유지됩니다."
@@ -18444,8 +18465,23 @@
   "buff_proposed": {
     "message": "제출할 변경 사항"
   },
-  "buff_badUrl": {
-    "message": "잘못된 소재군 서비스 주소"
+  "buff_nameSyncFailed": {
+    "message": "이름을 불러올 수 없습니다. 편집기를 다시 열어 주세요."
+  },
+  "buff_nameCached": {
+    "message": "로컬에 저장된 데이터를 표시합니다"
+  },
+  "buff_nameCatalogUnavailable": {
+    "message": "게임 정보를 가져올 수 없습니다. 게임 등록을 기다리고 있습니다."
+  },
+  "buff_nameQuotaDenied": {
+    "message": "현재 이용 권한에는 사용자 지정 이름이 포함되지 않습니다."
+  },
+  "buff_nameQuotaFull": {
+    "message": "사용자 지정 이름 한도에 도달했습니다."
+  },
+  "buff_nameRejected": {
+    "message": "이름이 저장되지 않았습니다. 클라우드 기록을 확인한 후 편집하세요."
   },
   "buff_waiting": {
     "message": "게임 정보 등록을 기다리는 동안 제출 내역이 보관됩니다"

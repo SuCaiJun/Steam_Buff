@@ -11,14 +11,15 @@
 
 ((root) => {
   "use strict";
-  const reads = new Set(["markets", "prices/current", "prices/history", "festivals", "names/resolve",
-    "names/store", "names/list", "names/get", "names/query", "notes/list", "notes/query", "community/list", "monitors/query",
-    "monitors/page", "submissions/status"]);
+  const { limits } = root.STBuff;
+  const reads = new Set(["markets", "prices/current", "prices/history", "prices/offers", "prices/app-history", "festivals", "names/resolve",
+    "names/store", "names/list", "names/get", "names/batch", "notes/list", "notes/get", "notes/batch", "community/list", "community/names", "community/aliases", "monitors/batch",
+    "monitors/list", "names/job-result", "names/job-results"]);
   const writes = new Map([
-    ["names/save", ["names", "submissions", "snapshot"]], ["names/delete", ["names", "submissions", "snapshot"]],
-    ["submissions/submit", ["names", "submissions", "snapshot"]], ["notes/save", ["notes"]],
+    ["names/save", ["names", "snapshot"]], ["names/delete", ["names", "snapshot"]],
+    ["names/create-job", ["names", "snapshot"]], ["notes/save", ["notes"]],
     ["community/vote", ["community", "names"]], ["community/contribute", ["community", "names"]],
-    ["monitors/save", ["monitors"]], ["monitors/delete", ["monitors"]],
+    ["monitors/create", ["monitors"]], ["monitors/update", ["monitors"]], ["monitors/delete", ["monitors"]],
   ]);
   const exact = new Map(), batches = new Map(), versions = new Map();
   let generation = 0;
@@ -49,11 +50,12 @@
     if (!Array.isArray(data.appids) || !data.appids.length ||
         !data.appids.every(id => Number.isSafeInteger(id) && id > 0 && id <= 0xffffffff)) return;
     const { appids, ...rest } = data;
-    if (action === "notes/query") {
-      if (data.after !== undefined || data.page_size !== 80 || appids.length > 80) return;
+    if (action === "notes/batch") {
+      if (data.cursor !== undefined || data.limit !== limits.notes || appids.length > limits.notes) return;
     } else if (action === "prices/current") {
       if (!Array.isArray(data.regions) || !data.regions.length || !data.regions.every(v => typeof v === "string")) return;
       rest.regions = [...new Set(data.regions)].sort();
+      if (rest.regions.length > limits.regions) return;
     } else if (action !== "names/resolve" && action !== "names/store") return;
     return rest;
   }
@@ -85,16 +87,16 @@
     const { data, request_id: requestId } = response;
     const expected = new Set(ids);
     const byId = new Map();
-    const prices = action === "prices/current", notes = action === "notes/query";
+    const prices = action === "prices/current", notes = action === "notes/batch";
     const valid = ok => {
       if (!ok) throw Object.assign(new TypeError(root.STI18n.text("buff_batch", "批量响应不完整 · ") + action), { requestId, code: "invalid-response", buffLabel: { key: "buff_batch", suffix: action } });
     };
-    valid(Array.isArray(data.items) && (prices || data.partial !== true));
+    valid(Array.isArray(data.list) && (prices || data.partial !== true));
     if (notes) {
-      valid(data.next === null && Array.isArray(data.missing_appids));
+      valid(!data.has_more && Array.isArray(data.missing_appids));
       for (const id of data.missing_appids) valid(expected.delete(id));
     }
-    for (const item of data.items) {
+    for (const item of data.list) {
       if (prices) {
         valid(expected.has(item.appid) && regions.includes(item.region));
         if (!byId.has(item.appid)) byId.set(item.appid, new Map());
@@ -112,12 +114,18 @@
   }
 
   async function batch(key, action, data, rest, send, check) {
-    if (!batches.has(key)) batches.set(key, { key, byId: new Map(), size: action.startsWith("names/") ? 100 : 80 });
-    const pool = batches.get(key);
+    // 相同市场集合共用一批。按组合数计算容量，大请求逐批推进，避免同时发出所有分片
+    const size = action === "prices/current" ? Math.floor(limits.pricePairs / rest.regions.length)
+      : action === "notes/batch" ? limits.notes : limits.appids;
     const ids = [...new Set(data.appids)];
     const load = async appids => indexPart(action, await send({ ...rest, appids }), appids, rest.regions);
-    const jobs = ids.map(id => enqueue(pool, id, load, check));
-    const parts = await Promise.all(jobs.map(job => job.promise));
+    const parts = [];
+    for (let start = 0; start < ids.length; start += size) {
+      if (!batches.has(key)) batches.set(key, { key, byId: new Map(), size });
+      const pool = batches.get(key);
+      const jobs = ids.slice(start, start + size).map(id => enqueue(pool, id, load, check));
+      parts.push(...await Promise.all(jobs.map(job => job.promise)));
+    }
     const items = [], missing = [], processing = {};
     const regions = action === "prices/current" ? new Set(data.regions) : null;
     for (const [i, id] of ids.entries()) {
@@ -130,11 +138,27 @@
         if (states && Object.hasOwn(states, id)) processing[id] = states[id];
       } else missing.push(id);
     }
-    const result = { items };
-    if (action === "notes/query") Object.assign(result, { next: null, missing_appids: missing });
+    const result = { list: items };
+    if (action === "notes/batch") Object.assign(result, { has_more: false, limit: rest.limit, missing_appids: missing });
     if (Object.keys(processing).length) result.processing = processing;
     const partial = action === "prices/current" && items.some(item => !["available", "unavailable"].includes(item.status));
     return { ...parts[0].response, data: { ...result, partial } };
+  }
+
+  // 不同目标可能命中同一条监控。按规则编号合并，保留最后一次读取的渠道状态
+  async function monitorBatch(data, send, check) {
+    const rows = new Map();
+    let reply;
+    for (let i = 0; i < data.items.length; i += limits.monitorTargets) {
+      await check();
+      reply = await send({ ...data, items: data.items.slice(i, i + limits.monitorTargets) });
+      root.STBuff.ensure(reply.data.partial !== true, "monitors/batch", reply.data);
+      for (const row of reply.data.list) {
+        root.STBuff.ensure(root.STBuff.validRevision(row.monitor_id), "monitors/batch", reply.data);
+        rows.set(row.monitor_id, row);
+      }
+    }
+    return { ...reply, data: { ...reply.data, list: [...rows.values()] } };
   }
 
   /** 只接入后台已核对归属的动作。写入、扣量及会改变状态的查询各自保留独立回执 */
@@ -158,7 +182,8 @@
     const key = JSON.stringify(["V2", epoch, ownerId, profile, start, before, action, rest || data]);
     const result = rest
       ? await batch(key, action, data, rest, send, check)
-      : await shared(key, () => send(data));
+      : await shared(key, () => action === "monitors/batch" && Array.isArray(data.items) && data.items.length > limits.monitorTargets
+        ? monitorBatch(data, send, check) : send(data));
     await check();
     return result;
   }

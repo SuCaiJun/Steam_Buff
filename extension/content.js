@@ -103,7 +103,7 @@
   const CFG = globalThis.STConfig;
   const MATCH = CFG.matchers;
   const AUTH_REFRESH = CFG.loginAuth("/auth/refresh");
-  const API_GET = `${CFG.steamBuff("/names/resolve")}?sources=mine%2Ccommunity%2Cai`;
+  const API_GET = "cloud";
   const NAME_REQ_ATTR = "data-steam-buff-name-request";
   const NAME_RES_ATTR = "data-steam-buff-name-response";
   const PLAYER_STATS_ID = "player-stats";
@@ -139,8 +139,8 @@
   const USER_NAMES_RES_ATTR = "data-steam-buff-user-names-response";
   const USER_NAMES_PROGRESS_ATTR = "data-steam-buff-user-names-reference-progress";
   const USER_NAMES_SYNC_STATUS_EVENT = "steam-buff-user-name-sync-status";
-  const API_NAME_REFERENCE = `${CFG.steamBuff("/store/names")}?sources=community`;
-  const API_FREE_NAME_REFERENCE = `${CFG.steamBuff("/names/resolve")}?sources=community`;
+  const API_NAME_REFERENCE = "store";
+  const API_FREE_NAME_REFERENCE = "community";
   const AI_SERVICE = "steam-buff.ai";
   const NEWS_AI_MODE = "steam-news-popup";
   const NEWS_AI_CHUNK_CHARS = 1600;
@@ -248,8 +248,6 @@
   let watchNames = false;
   let watchUserNames = false;
   let userNamesSyncTask = null;
-  let namesImportId = "";
-  const IMPORT_CHUNK = 200;
   let watchLogs = false;
   let watchNewsTranslate = false;
   let bootTries = 0;
@@ -1517,19 +1515,23 @@
     throw error;
   }
 
-  async function authedBridge(url, options, diagnostics = {}) {
+  async function authedBridge(source, options, diagnostics = {}) {
     const client = nameAuthClient();
     try {
+      const store = source === API_NAME_REFERENCE;
+      const sources = source === API_GET ? "mine,community,ai" : "community";
       if (options.ownerId?.startsWith("V2:")) {
         const api = globalThis.STBuff;
         const bound = await api.scope();
         if (bound.version !== "V2" || bound.ownerId !== options.ownerId) throw api.ownerChanged();
-        const body = await api.invoke(bound, url === API_NAME_REFERENCE ? "names/store" : "names/resolve", {
-          body: options.body, sources: url === API_GET ? "mine,community,ai" : "community",
+        const result = await api.invoke(bound, store ? "names/store" : "names/resolve", {
+          body: options.body, sources,
           operationId: diagnostics.operationId,
         });
-        return { body, code: 200 };
+        // Steam 主上下文的名称桥接协议与网络响应独立
+        return { body: { data: result.list, processing: result.processing }, code: 200 };
       }
+      const url = CFG.steamBuff(store ? "/store/names" : "/names/resolve") + "?sources=" + encodeURIComponent(sources);
       return await client.authedRequest(url, {
         method: options.method,
         body: options.body,
@@ -2160,6 +2162,8 @@
         revision: snapshot.revision,
         pending: !!snapshot.pending[appid],
         rejection: snapshot.syncErrors[appid]?.message,
+        rejectionCode: snapshot.syncErrors[appid]?.code,
+        quota: snapshot.quota,
         waitingCatalog: snapshot.syncErrors[appid]?.waitingCatalog,
         conflict: snapshot.syncErrors[appid]?.conflict,
         saved: !!snapshot.items[appid],
@@ -2231,6 +2235,8 @@
       return null;
     }
     if (response?.success === true && response.snapshot) {
+      // 核对冲突时，后续重读或重绘失败不能再次提交已经确认的选择
+      if (op.op === "resolve") options.confirmResolution();
       const current = boundAuth ? await readNameState() : null;
       // 后台已校验写入权限，页面只需防止账号或名称权益变更后回填旧回执
       if (accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR) ||
@@ -2244,6 +2250,8 @@
     }
     const error = new Error(response?.error || "名称本地保存失败");
     error.code = response?.code || "write-failed";
+    error.requestId = response?.requestId;
+    error.status = response?.status;
     if (error.code === "write-failed" || response == null) {
       log({
         level: "error",
@@ -2253,7 +2261,7 @@
         message: "独立名称本地保存失败",
         error,
         operationId: diagnostics.operationId || "",
-        requestId: diagnostics.requestId || "",
+        requestId: error.requestId || diagnostics.requestId || "",
       });
     }
     throw error;
@@ -2303,9 +2311,10 @@
     if (!state) return { skipped: true, reason: "access-changed" };
     const { ownerId, snapshot: local } = state;
     if (!ownerId) return { skipped: true, reason: "signed-out" };
-    if (local.syncHold) return local;
+    const reopen = options.reason === "page-open" && ownerId.startsWith("V2:") && !local.synced && local.syncHold === "read";
+    if (local.syncHold && !reopen) return local;
     try {
-      const saved = await commitNameSnapshot(ownerId, { op: "pull" }, diagnostics, {
+      const saved = await commitNameSnapshot(ownerId, { op: "pull", reopen }, diagnostics, {
         boundAuth: state.auth,
         accessRevision: access,
         timeoutMs: 50_000,
@@ -2327,9 +2336,10 @@
         event: "user-names-snapshot-failed",
         message: "独立版名称快照同步失败",
         error,
+        requestId: error.requestId,
         meta: { reason: options.reason || "" },
       });
-      return { ok: false, error: error?.message || String(error) };
+      return { ok: false, error };
     }
   }
 
@@ -2377,7 +2387,7 @@
     return nativeNameOwner();
   }
 
-  async function commitIndependentEdit(op, diagnostics, expectedOwner, expectedAccess) {
+  async function commitIndependentEdit(op, diagnostics, expectedOwner, expectedAccess, confirmResolution) {
     const accessRevision = root().getAttribute(USER_NAMES_ACCESS_ATTR);
     if (expectedAccess !== undefined && expectedAccess !== accessRevision) throw ownerChangedError();
     const ownerId = await independentNameOwner();
@@ -2385,13 +2395,13 @@
     const boundAuth = authSession.businessAuth(rt[MEMBERSHIP_KEY], rt[AUTH_KEY]);
     if ((expectedOwner !== undefined && expectedOwner !== ownerId) || accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)
       || !userNamesStore.sameUser(userNamesStore.signedInUserId(rt[MEMBERSHIP_KEY], boundAuth), ownerId)) throw ownerChangedError();
-    const saved = await commitNameSnapshot(ownerId, op, diagnostics, { boundAuth, accessRevision });
+    const saved = await commitNameSnapshot(ownerId, op, diagnostics, { boundAuth, accessRevision, confirmResolution });
     if (!saved) throw ownerChangedError();
     return saved;
   }
 
-  async function saveIndependentName(item, diagnostics = {}, expectedOwner, expectedAccess) {
-    const saved = await commitIndependentEdit({ op: "apply", item, offline: navigator.onLine === false }, diagnostics, expectedOwner, expectedAccess);
+  async function saveIndependentName(item, diagnostics = {}, expectedOwner, expectedAccess, base) {
+    const saved = await commitIndependentEdit({ op: "apply", item, base, offline: navigator.onLine === false }, diagnostics, expectedOwner, expectedAccess);
     log({
       level: "info",
       domain: "extension",
@@ -2575,6 +2585,7 @@
     }
     const rid = data.rid || "";
     const diagnostics = { requestId: rid, operationId: data.operationId || "" };
+    let resolutionConfirmed = false;
     try {
       if (data.type === "table-settings-get" || data.type === "table-settings-save") {
         const value = await tableSettings(data, globalThis.STNameTable);
@@ -2620,11 +2631,20 @@
           reason: "page-open",
           ...diagnostics,
         });
-        const local = snapshot?.items ? snapshot : (await readNameState()).snapshot;
+        if (snapshot.skipped || snapshot.reason === "owner-changed") throw ownerChangedError();
+        const local = snapshot.ok === false ? (await readNameState()).snapshot : snapshot;
         const ownerId = await independentNameOwner();
         if (root().getAttribute(USER_NAMES_ACCESS_ATTR) !== access || (local.userId && local.userId !== ownerId)) throw ownerChangedError();
-        // 名册可保留撤权时的同步暂停状态；当前编辑权限由刚核实的登录账号和会员权益决定。
+        // 首次加载失败不能把空白表单当作已确认记录。已有完整快照可离线编辑并明确显示读取失败
+        const device = ownerId.startsWith("V2:");
+        if (device && !local.synced) {
+          if (snapshot.ok === false) throw snapshot.error;
+          throw new Error(globalThis.STI18n.text("buff_nameSyncFailed", "名称读取未完成，请重新打开"));
+        }
         const view = { ...local, userId: ownerId, allowed: true };
+        if (device && snapshot.ok === false) {
+          view.readError = globalThis.STI18n.text("buff_nameCached", "正在使用本地快照") + " · " + snapshot.error.message;
+        }
         postUserNames({ type: "snapshot-result", rid, ok: true, data: view });
         return;
       }
@@ -2637,14 +2657,14 @@
         if (!pending || !snapshot.syncErrors[appid]?.conflict) throw new Error(globalThis.STI18n.text("buff_recovered", "请刷新核对云端名称"));
         const fingerprint = userNamesStore.payloadFingerprint(pending);
         if (data.type === "compare-name") {
-          const reply = await globalThis.STBuff.invoke(auth, "aliases/query", { body: { appid }, operationId: diagnostics.operationId });
+          const reply = await globalThis.STBuff.invoke(auth, "names/get", { body: { appid }, operationId: diagnostics.operationId });
           if (!await namesOwnerStill(ownerId) || accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) throw ownerChangedError();
-          postUserNames({ type: "compare-name-result", rid, ok: true, pending: globalThis.STBuff.namePatch(pending),
-            cloud: reply.data, fingerprint, remote: userNamesStore.payloadFingerprint(reply.data) });
+          postUserNames({ type: "compare-name-result", rid, ok: true, pending: { ...reply, ...globalThis.STBuff.namePatch(pending, undefined, pending.fields) },
+            cloud: reply, fingerprint, remote: userNamesStore.payloadFingerprint(reply) });
         } else {
           if (fingerprint !== data.fingerprint) throw new Error(globalThis.STI18n.text("buff_recovered", "请刷新核对云端名称"));
           const saved = await commitIndependentEdit({ op: "resolve", item: pending, choice, fingerprint, remote: data.remote },
-            diagnostics, ownerId, accessRevision);
+            diagnostics, ownerId, accessRevision, () => { resolutionConfirmed = true; });
           postUserNames({ type: "resolve-name-result", rid, ok: true, data: saved });
         }
         return;
@@ -2661,75 +2681,13 @@
         return;
       }
       if (data.type === "save") {
-        const saved = await saveIndependentName(data.item || {}, diagnostics, data.ownerId, data.accessRevision);
+        const saved = await saveIndependentName(data.item, diagnostics, data.ownerId, data.accessRevision, data.base);
         postUserNames({ type: "save-result", rid, ok: true, data: saved });
         return;
       }
       if (data.type === "save-all") {
         const saved = await saveIndependentNames(data.items, diagnostics, data.ownerId, data.accessRevision);
         postUserNames({ type: "save-all-result", rid, ok: true, data: saved });
-        return;
-      }
-      if (data.type === "cancel-import") {
-        if (namesImportId && namesImportId === rid) {
-          namesImportId = "";
-        }
-        return;
-      }
-      if (data.type === "import") {
-        const items = Array.isArray(data.items) ? data.items : [];
-        const ownerId = await readSignedOwner();
-        if (!ownerId) {
-          const error = new Error("请先在设置中登录");
-          error.code = 401;
-          throw error;
-        }
-        const settings = steamSettingsFrom(await loadSettings(true), await loadMembership());
-        if (!independentModeOn(settings)) {
-          const error = new Error("当前权益不包含自定义名称");
-          error.code = 403;
-          throw error;
-        }
-        namesImportId = rid;
-        // 分块只让取消能在落盘前生效，后台按最新槽套用同一批 items，不用这里的临时副本
-        const working = userNamesStore.beginLocalApply(userNamesStore.emptySnapshot());
-        for (let index = 0; index < items.length; index += 1) {
-          if (namesImportId !== rid) {
-            const error = new Error("导入已取消");
-            error.code = "cancelled";
-            throw error;
-          }
-          userNamesStore.applyInto(working, items[index]);
-          if ((index + 1) % IMPORT_CHUNK === 0) {
-            await new Promise((resolve) => setTimeout(resolve, 0));
-          }
-        }
-        if (namesImportId !== rid) {
-          const error = new Error("导入已取消");
-          error.code = "cancelled";
-          throw error;
-        }
-        const saved = await commitNameSnapshot(ownerId, {
-          op: "apply-many",
-          items,
-        }, diagnostics);
-        if (namesImportId === rid) {
-          namesImportId = "";
-        }
-        if (!saved) {
-          throw ownerChangedError();
-        }
-        log({
-          level: "info",
-          domain: "extension",
-          feature: "library-independent-name",
-          event: "user-names-import-saved",
-          message: "独立名称导入已写入本地",
-          operationId: diagnostics.operationId || "",
-          requestId: diagnostics.requestId || "",
-          meta: { count: items.length },
-        });
-        postUserNames({ type: "import-result", rid, ok: true, data: saved, count: items.length });
         return;
       }
     } catch (error) {
@@ -2756,6 +2714,7 @@
         error: detail,
         code: Number(error?.status ?? error?.code) || 0,
         ...(error?.requestId && { requestId: error.requestId, errorCode: error.code }),
+        ...(resolutionConfirmed && error?.code !== "owner-changed" && { resolutionConfirmed: true }),
         ...(data.type === "ai-generate" && data.accessRevision !== undefined && error?.code === "AI_GAME_NAME_INVALID" ? { invalidName: true } : {}),
       });
     }

@@ -734,12 +734,12 @@
     }
   }
 
-  const publicReads = new Set(["markets", "prices/current", "prices/history", "festivals"]);
+  const publicReads = new Set(["markets", "prices/current", "prices/history", "prices/offers", "prices/app-history", "festivals"]);
   const operations = new Set([
-    "names/resolve", "names/store", "names/query", "names/sync", "names/get", "names/save", "names/delete", "names/list", "notes/list", "notes/query",
-    "notes/save", "community/list", "community/contribute", "community/vote", "search/query", "search/click",
-    "monitors/query", "monitors/page", "monitors/save", "monitors/delete", "submissions/submit", "submissions/status",
-    "messages/inbox", "messages/ack",
+    "names/resolve", "names/store", "names/batch", "names/sync", "names/get", "names/save", "names/delete", "names/list", "notes/list", "notes/get", "notes/batch",
+    "notes/save", "community/list", "community/contribute", "community/vote", "search/suggestions", "search/click",
+    "monitors/batch", "monitors/list", "monitors/create", "monitors/update", "monitors/delete", "names/create-job", "names/job-result", "names/job-results",
+    "notifications/claim", "notifications/ack",
   ]);
   // 先核对开放接口信封，再依据错误码换发或清理会话，避免异常响应触发账号副作用
   function standard(reply) {
@@ -760,7 +760,7 @@
     return result;
   }
 
-  function unpack(reply) {
+  function unpack(reply, action) {
     const result = reply.body;
     if (reply.ok) return result;
     if (reply.status === 429 && result.error_code === "api_rate_limited") {
@@ -772,9 +772,47 @@
       throw Object.assign(failure(result.error_code, message),
         { status: 429, requestId: result.request_id, retryAfter: retry_after, limitType: limit_type });
     }
-    throw Object.assign(failure(result.error_code, result.error_code === "invalid_credential"
-      ? label("settings_account_loginExpired", "登录已过期，请重新登录") : result.error_code === "api_disabled" ? label("buff_apiDisabled", "账号 API 已停用") : result.msg),
-      { status: result.code, requestId: result.request_id });
+    let message = result.msg;
+    switch (result.error_code) {
+      case "invalid_credential": message = label("settings_account_loginExpired", "登录已过期，请重新登录"); break;
+      case "api_disabled": message = label("buff_apiDisabled", "账号 API 已停用"); break;
+      case "search_quota_exhausted": message = label("settings_account_device_searchFull", "今日搜索联想次数已用完"); break;
+      case "quota_exhausted":
+        message = action === "notes/save" ? label("settings_account_device_notesFull", "游戏备注额度已用完")
+          : label("settings_account_device_namesFull", "自定义名称额度已用完");
+        break;
+      case "profile_changed": message = label("settings_account_device_refreshRights", "权益已变化，请在账号页刷新后重试"); break;
+      case "rate_limited":
+        if (action === "search/click") message = label("settings_account_device_retryLater", "操作过于频繁，请在下一整点重试");
+        break;
+    }
+    throw Object.assign(failure(result.error_code, message), { status: result.code, requestId: result.request_id });
+  }
+
+  // 只更新当前登录代次的用量，不延长会员核验有效期，也不推进名册同步游标
+  async function nameUsage(input, reply) {
+    const { used, quota } = reply.data;
+    if (!Number.isSafeInteger(used) || used < 0 || !Number.isSafeInteger(quota) || quota < -1)
+      throw invalid(reply.request_id);
+    await client.exclusive(async () => {
+      const live = await current({ version: "V2", epoch: input.epoch }, [SNAPSHOT]);
+      const card = view(live).card;
+      if (!card || card.usage === null || auth.deviceOwner(card) !== input.ownerId) throw changed();
+      const updates = {};
+      const usage = card.usage;
+      if (usage.customNames.used !== used || usage.customNames.quota !== quota) {
+        updates[MEMBER] = { ...live.local[MEMBER], current: { ...card, usage: { ...usage, customNames: { used, quota } } } };
+      }
+      const book = live.local[SNAPSHOT];
+      const slot = book?.byUser?.[input.ownerId];
+      // 权益重新生效后，同值写回的用量也能解除此前的权益拒绝
+      if (slot && (slot.used !== used || slot.quota !== quota ||
+          (quota !== 0 && Object.values(slot.syncErrors).some(error => error.code === "not_allowed")))) {
+        const next = root.STUserNamesSnapshot.withQuota(slot, quota, used);
+        updates[SNAPSHOT] = { ...book, byUser: { ...book.byUser, [input.ownerId]: next } };
+      }
+      if (Object.keys(updates).length) await write(updates);
+    });
   }
 
   // 单条写入没有可重放的提交号。结果未知只回读该游戏，待入库时保留服务器返回的任务号
@@ -795,7 +833,7 @@
       if (action === "names/get" || prior?.unknown) {
         let previous;
         if (prior?.operation_id) {
-          const result = await business({ ...input, action: "submissions/status", data: { operation_id: prior.operation_id } });
+          const result = await business({ ...input, action: "names/job-result", data: { operation_id: prior.operation_id } });
           if (result.data.operation_id !== prior.operation_id || result.data.items?.length !== 1 ||
               result.data.items[0].appid !== appid) throw invalid(result.request_id);
           previous = result.data.items[0];
@@ -835,7 +873,8 @@
         if (typeof reply.data.operation_id !== "string" || !reply.data.operation_id) throw invalid(reply.request_id);
         await write({ [key]: { operation_id: reply.data.operation_id } });
       } else {
-        if (action === "names/delete" ? reply.data.deleted !== true : reply.data.locale !== locale) throw invalid(reply.request_id);
+        if (reply.data.locale !== locale || (action === "names/delete" && reply.data.deleted !== true)) throw invalid(reply.request_id);
+        await nameUsage(input, reply);
         await clear();
       }
       return reply;
@@ -850,6 +889,11 @@
     if (!epoch || !data || typeof data !== "object" || Array.isArray(data)) throw invalid();
     const bound = await current({ version: "V2", epoch });
     const card = view(bound).card;
+    if (!card && bound.session) {
+      const disabled = bound.local[MEMBER]?.unavailable === "api_disabled";
+      throw disabled ? failure("api_disabled", label("buff_apiDisabled", "账号 API 已停用"))
+        : failure("unverified", label("settings_account_device_unverified", "已登录，尚未核实当前权益"));
+    }
     if (publicReads.has(action) && !card) {
       throw failure("login-required", label("buff_required", "请在设置 → 账号登录素材君或刷新登录状态后使用"));
     }
@@ -859,12 +903,35 @@
       const live = view(await current(bound)).card;
       if (!live || auth.deviceOwner(live) !== ownerId) throw changed();
     };
+    // 混合查询保留可用来源，只有私人来源时给出明确原因，不替用户改选公共来源
+    let selected = data;
+    if ((action === "names/resolve" || action === "search/suggestions") && !card.permissions.customNames) {
+      const sources = data.sources.filter(key => key !== "user_custom" && key !== "user_alias");
+      if (sources.length !== data.sources.length) {
+        if (!sources.length) throw Object.assign(failure("entitlement_denied",
+          label("settings_account_device_privateOnly", "所选来源需要自定义名称权益，可改选公共来源。")), { status: 403 });
+        selected = { ...data, sources };
+      }
+    }
+    if (!card.pricesEnabled && (action === "markets" || action.startsWith("prices/") ||
+        action.startsWith("monitors/") || action.startsWith("notifications/"))) {
+      throw failure("feature_disabled", label("settings_account_device_pausedPrice", "价格服务暂时停用"));
+    }
     const send = (op, values) => root.STBuffRequests.run({ ...input, action: op, data: values }, card.archive,
-      payload => deviceRequest(bound, op, payload, operationId), guard);
+      payload => op === "notes/save" ? writeNote(bound, payload, operationId)
+        : deviceRequest(bound, op, payload, operationId), guard);
     if (["names/get", "names/save", "names/delete"].includes(action)) return single(input, send, guard);
-    const result = await send(action, data);
-    if (action === "submissions/status" || action === "submissions/submit") {
-      const jobs = Array.isArray(data.operation_ids) ? result.data.jobs : [result.data];
+    const result = await send(action, selected);
+    // 复用编辑器已有的读取，不额外请求概览，也不改写缓存中的会员资料
+    if (action === "notes/get") {
+      const count = counters.get("gameNotes");
+      if (count && count.epoch === epoch && count.verifiedAt === bound.local[MEMBER].updatedAt) {
+        const localUsage = count.pending ? { pending: true } : { used: count.used, quota: count.quota };
+        return { ...result, data: { ...result.data, localUsage } };
+      }
+    }
+    if (action === "names/job-result" || action === "names/job-results") {
+      const jobs = action === "names/job-results" ? result.data.list : [result.data];
       for (const job of jobs) {
         if (job.error_code === "index_failed") {
           await guard();
@@ -882,7 +949,7 @@
       if (!/^[1-9]\d*$/.test(String(value))) throw invalid();
       return String(value);
     };
-    const route = (method, path, fields, key) => {
+    const route = (method, path, fields, idempotencyKey) => {
       const url = new URL(urls.resource(path));
       const query = method === "GET" || method === "DELETE";
       if (query && fields) {
@@ -890,39 +957,43 @@
           if (value !== undefined) url.searchParams.set(name, value);
         }
       }
-      return { url: url.href, method, body: query ? undefined : fields, key };
-    };
-    const batch = (path, input) => {
-      const { after, page_size, ...body } = input;
-      if (after !== undefined) body.cursor = after;
-      if (page_size !== undefined) body.limit = page_size;
-      return route("POST", path, body);
+      return { url: url.href, method, body: query ? undefined : fields, idempotencyKey };
     };
     switch (action) {
-      case "markets": case "festivals": case "prices/history": return route("GET", action, data);
-      case "prices/current": return route("POST", action, data);
+      case "markets": case "festivals": return route("GET", action, data);
+      case "prices/current": return route("POST", "apps/prices/current", data);
+      case "prices/history": {
+        const { product_id, ...query } = data;
+        return route("GET", "products/" + id(product_id) + "/prices/history", query);
+      }
+      case "prices/offers": case "prices/app-history": {
+        const { appid, ...query } = data;
+        const resource = action === "prices/offers" ? "offers" : "prices/history";
+        return route("GET", "apps/" + id(appid) + "/" + resource, query);
+      }
       case "names/store": case "names/resolve": return route("POST", "names/resolve", { ...data, purpose: action === "names/store" ? "store" : "cloud" });
       case "names/get": case "names/save": case "names/delete": {
         const { appid, ...fields } = data;
-        return route(action === "names/get" ? "GET" : action === "names/save" ? "PUT" : "DELETE",
+        return route(action === "names/get" ? "GET" : action === "names/save" ? "PATCH" : "DELETE",
           "me/names/" + id(appid), fields);
       }
       case "names/sync":
-        return route("GET", "me/names/sync", { locale: data.locale, since: data.since, cursor: data.after, limit: data.page_size });
-      case "names/query": return batch("me/names/batch", data);
-      case "notes/query": return batch("me/notes/batch", data);
-      case "names/list": case "notes/list": case "monitors/page": {
+        return route("GET", "me/names/sync", data);
+      case "names/batch": return route("POST", "me/names/batch", data);
+      case "notes/get": return route("GET", "me/notes/" + id(data.appid));
+      case "notes/batch": return route("POST", "me/notes/batch", data);
+      case "names/list": case "notes/list": case "monitors/list": {
         const target = action === "names/list" ? "names" : action === "notes/list" ? "notes" : "price-monitors";
-        return route("GET", "me/" + target, { page: data.page, limit: data.limit, keyword: data.search, include: action === "monitors/page" ? "channels" : undefined });
+        return route("GET", "me/" + target, { page: data.page, limit: data.limit, keyword: data.keyword, include: action === "monitors/list" ? "channels" : undefined });
       }
-      case "submissions/submit": {
+      case "names/create-job": {
         const { operation_id, ...body } = data;
         return route("POST", "me/names/jobs", body, operation_id);
       }
-      case "submissions/status":
-        if (Array.isArray(data.operation_ids)) return batch("me/names/jobs/batch", data);
+      case "names/job-results": return route("POST", "me/names/jobs/batch", data);
+      case "names/job-result":
         if (!/^[A-Za-z0-9_-]{1,64}$/.test(data.operation_id)) throw invalid();
-        return route("GET", "me/names/jobs/" + data.operation_id);
+        return route("GET", "me/names/jobs/" + data.operation_id + "/result");
       case "notes/save": {
         const path = "me/notes/" + id(data.appid);
         if (typeof data.note !== "string") throw invalid();
@@ -935,60 +1006,52 @@
       }
       case "community/vote":
         return route(data.support ? "PUT" : "DELETE", "community/candidates/" + id(data.name_id) + "/vote");
-      case "search/query": case "search/click": {
-        const { request_id, ...body } = data;
-        return route("POST", action === "search/query" ? "me/search" : "me/search/clicks", body, request_id);
+      case "search/suggestions": case "search/click": {
+        const { idempotencyKey, ...body } = data;
+        return route("POST", action === "search/suggestions" ? "me/search/suggestions" : "me/search/clicks", body, idempotencyKey);
       }
-      case "monitors/query":
+      case "monitors/batch":
         return route("POST", "me/price-monitors/batch", { items: data.items ?? [data], include: "channels" });
-      case "monitors/save": {
+      case "monitors/create": case "monitors/update": {
+        const update = action === "monitors/update";
+        if (update !== Object.hasOwn(data, "monitor_id") || (!update && data.pause)) throw invalid();
         if (data.pause) return route("PATCH", "me/price-monitors/" + id(data.monitor_id),
           { enabled: false }, uuid());
-        const fields = { ...data.rule, channels: [] };
-        for (const channel of monitorChannels) {
-          const key = "notify_" + channel;
-          if (fields[key]) fields.channels.push(channel);
-          delete fields[key];
-        }
+        const fields = { ...data.rule };
         if (fields.target_mode === "amount") delete fields.target_discount;
         if (fields.target_mode === "discount") delete fields.target_amount;
-        return data.monitor_id ? route("PATCH", "me/price-monitors/" + id(data.monitor_id), fields, uuid())
+        return update ? route("PATCH", "me/price-monitors/" + id(data.monitor_id), fields, uuid())
           : route("POST", "me/price-monitors", fields, uuid());
       }
       case "monitors/delete": return route("DELETE", "me/price-monitors/" + id(data.monitor_id));
-      case "messages/inbox": return route("POST", "me/notifications/claim", data.after ? { cursor: data.after } : {}, uuid());
-      case "messages/ack": return route("POST", "me/notifications/ack", data);
+      case "notifications/claim": return route("POST", "me/price-notifications/client/claim", data, uuid());
+      case "notifications/ack": return route("POST", "me/price-notifications/client/ack", data);
       default: throw invalid();
     }
   }
 
-  // 网络列表集中转为扩展内部消息。任务内的逐项回执不受分页字段影响
-  const numbered = new Set(["names/list", "notes/list", "monitors/page", "community/list"]);
-  const cursored = new Set(["names/query", "names/sync", "notes/query", "messages/inbox", "prices/history"]);
+  // 列表和游标保留公开字段，任务内的 items 只代表单项回执
+  const numbered = new Set(["names/list", "notes/list", "monitors/list", "community/list"]);
+  const cursored = new Set(["names/batch", "names/sync", "notes/batch", "notifications/claim", "prices/history", "prices/offers", "prices/app-history"]);
   function present(action, result, input) {
     const { data, request_id: id } = result;
-    const jobs = action === "submissions/status" && Array.isArray(input.operation_ids);
-    if (Object.hasOwn(data, "list")) {
-      if (!Array.isArray(data.list)) throw invalid(id);
-      data[jobs ? "jobs" : action === "markets" ? "markets" : "items"] = data.list;
-      delete data.list;
-    }
+    if (Object.hasOwn(data, "list") && !Array.isArray(data.list)) throw invalid(id);
     if (numbered.has(action)) {
       if (data.page !== (input.page ?? 1) || !integer(data.limit) || !Number.isSafeInteger(data.total)
           || data.total < 0 || data.has_more !== (data.page * data.limit < data.total)) throw invalid(id);
-    } else if (cursored.has(action) || jobs) {
+    } else if (cursored.has(action) || action === "names/job-results") {
       if (!integer(data.limit) || typeof data.has_more !== "boolean" || (data.has_more
           ? typeof data.next_cursor !== "string" || !data.next_cursor : Object.hasOwn(data, "next_cursor"))) throw invalid(id);
-      data[action === "prices/history" ? "cursor" : "next"] = data.has_more ? data.next_cursor : null;
     }
-    if (action === "monitors/query" || action === "monitors/page" || action === "monitors/save") {
-      const rules = action === "monitors/save" ? [data] : data.items;
+    const saving = action === "monitors/create" || action === "monitors/update";
+    if (action === "monitors/batch" || action === "monitors/list" || saving) {
+      const rules = saving ? [data] : data.list;
       if (!Array.isArray(rules)) throw invalid(id);
       for (const row of rules) {
         const selected = row?.rule?.channels;
         // 读取和保存使用相同的监控对象，缺测时不能以规则快照或已下架报价代替现价
         const quote = row?.current_price;
-        if (!Array.isArray(selected) || !selected.every(k => monitorChannels.includes(k))
+        if (!Array.isArray(selected) || selected.length !== new Set(selected).size || !selected.every(k => monitorChannels.includes(k))
             || typeof row.region !== "string" || !row.region || !Number.isInteger(row.amount_scale) || row.amount_scale < 0
             || typeof row.created_at !== "string" || !row.created_at
             || !(row.snapshot_regular_amount === null || root.STBuff.validRevision(row.snapshot_regular_amount))
@@ -996,21 +1059,34 @@
               : !quote || quote.currency !== row.rule.currency || quote.amount_scale !== row.amount_scale
                 || !(quote.original_price === null || root.STBuff.validRevision(quote.original_price))
                 || !(quote.final_price === null || root.STBuff.validRevision(quote.final_price)))) throw invalid(id);
-        for (const channel of monitorChannels) row.rule["notify_" + channel] = selected.includes(channel);
       }
-      if (action !== "monitors/save") {
-        if (!Array.isArray(data.channels)) throw invalid(id);
-        const states = {};
+      if (saving) {
+        if (!Array.isArray(data.available_channels)
+            || !data.available_channels.every(k => data.rule.channels.includes(k))
+            || data.delivery_available !== (data.available_channels.length > 0)) throw invalid(id);
+      } else {
+        if (!Array.isArray(data.channels) || data.channels.length !== monitorChannels.length) throw invalid(id);
+        const seen = new Set();
         for (const row of data.channels) {
-          if (!monitorChannels.includes(row?.channel) || Object.hasOwn(states, row.channel)
-              || typeof row.enabled !== "boolean" || (row.channel === "email" && typeof row.bound !== "boolean")) throw invalid(id);
-          states[row.channel] = row.enabled;
-          if (row.channel === "email") states.has_email = row.bound;
+          if (!monitorChannels.includes(row?.channel) || seen.has(row.channel)
+              || typeof row.enabled !== "boolean" || typeof row.bound !== "boolean"
+              || row.available !== (row.enabled && row.bound)
+              || row.reason !== (!row.enabled ? "disabled" : !row.bound ? "unbound" : null)) throw invalid(id);
+          seen.add(row.channel);
         }
-        data.channels = states;
       }
     }
     return result;
+  }
+
+  // 只撤下被服务端明确否定的那份快照，后来的主动核验和其他登录会话不受影响
+  function invalidateCard(bound, reason, ticket) {
+    return client.exclusive(async () => {
+      const active = await current();
+      if (active.epoch !== bound.epoch || !active.session || ticket !== published
+          || active.local[MEMBER]?.updatedAt !== bound.local[MEMBER]?.updatedAt) return;
+      await write({ [MEMBER]: { ...idle(active.session), unavailable: reason } });
+    });
   }
 
   function sameUsageScope(old, current, key) {
@@ -1022,13 +1098,55 @@
   const newerDayCount = (date, used, previousDate, previousUsed) =>
     date > previousDate || date === previousDate && used > previousUsed;
 
-  async function deviceRequest(bound, action, data, operationId) {
+  // 多个游戏同时增删，发起顺序和收包顺序都不能证明数据库提交顺序。只标记显示待核，不阻塞或重放写操作
+  async function writeNote(bound, data, operationId) {
+    if (!noteBatch || noteBatch.epoch !== bound.epoch) noteBatch = { epoch: bound.epoch, active: 0, overlap: false };
+    const batch = noteBatch;
+    if (++batch.active > 1) batch.overlap = true;
+    try { return await deviceRequest(bound, "notes/save", data, operationId, batch); }
+    finally { if (--batch.active === 0 && noteBatch === batch) noteBatch = undefined; }
+  }
+
+  // 每个功能独立接收同一份权益核验后的回执，其他接口的先后顺序不影响计数
+  function recordUsage(bound, active, action, reply, input, batch) {
+    const { card, verifiedAt } = view(active);
+    if (!card?.usage) return;
+    const search = action === "search/suggestions";
+    const feature = search ? "searchSuggestions" : "gameNotes";
+    const initial = bound.local[MEMBER];
+    const refreshed = verifiedAt !== initial.updatedAt;
+    if (refreshed && (!sameUsageScope(initial.current, card, feature) ||
+        search && initial.current.usage.searchSuggestions.dailyQuota !== card.usage.searchSuggestions.dailyQuota)) return;
+    const { data, request_id } = reply.body;
+    const usage = data.usage;
+    const used = search ? usage?.daily_used : usage?.used;
+    const quota = search ? usage?.daily_quota : usage?.quota;
+    if (!Number.isSafeInteger(used) || used < 0 || !Number.isSafeInteger(quota) || quota < -1 ||
+        (search ? !/^\d{4}-\d{2}-\d{2}$/.test(usage.usage_date) : data.appid !== input.appid ||
+          (input.note ? data.note !== input.note : data.deleted !== true))) {
+      // 用量异常不能把已提交的备注当作失败再次写入
+      log.warn("account-usage-invalid", "功能用量回执无效，保留上次读数", { requestId: request_id, feature });
+      return;
+    }
+    const last = counters.get(feature);
+    if (search) {
+      const previous = card.usage.searchSuggestions;
+      if (quota !== previous.dailyQuota || !newerDayCount(usage.usage_date, used,
+          last ? last.date : previous.date, last ? last.used : previous.dailyUsed)) return;
+    } else if (quota !== card.usage.gameNotes.quota || last && reply.ticket <= last.ticket) return;
+    const counter = { epoch: active.epoch, verifiedAt, ticket: reply.ticket, feature, used, quota,
+      ...(search ? { date: usage.usage_date } : { pending: batch.overlap || refreshed }) };
+    counters.set(feature, counter);
+    for (const port of meters) notify(port, counter);
+  }
+
+  async function deviceRequest(bound, action, data, operationId, batch) {
     let session = bound.session;
     const endpoint = resource(action, data);
     const send = async () => {
       await current(bound);
-      return standard(await request(endpoint.url, endpoint.method, endpoint.body, session.access_token, operationId,
-        client.DEFAULT_TIMEOUT_MS, publicReads.has(action) ? undefined : session.archive, endpoint.key));
+      return metered(() => request(endpoint.url, endpoint.method, endpoint.body, session.access_token, operationId,
+        client.DEFAULT_TIMEOUT_MS, publicReads.has(action) ? undefined : session.archive, endpoint.idempotencyKey));
     };
     let reply = await send();
     // 只有鉴权阶段明确未进入业务的拒绝能重放一次，未知结果沿用原操作编号查账
@@ -1038,6 +1156,9 @@
     }
     const latest = await current(bound);
     const code = reply.body.error_code;
+    // 同一代次刷新权益不会重置账号计量，只有停用等权限变化需要核对原快照
+    recordMeter(bound, reply);
+    if (reply.status === 403 && code === "api_disabled") await invalidateCard(bound, code, reply.ticket);
     if ((reply.status === 401 && code === "invalid_credential") || (reply.status === 403 && denied.has(code))) {
       await client.exclusive(async () => {
         const active = await current(bound);
@@ -1045,21 +1166,28 @@
           await write({ [V2]: null, [MEMBER]: idle(), [STATE]: state(code) });
       });
     } else if ((reply.status === 0 && code === "profile_changed" || reply.status === 403 && (code === "entitlement_denied"
-        || (code === "forbidden" && (action === "messages/inbox" || action === "messages/ack"))))
+        || (code === "forbidden" && (action === "notifications/claim" || action === "notifications/ack"))))
         && latest.local[MEMBER]?.updatedAt === bound.local[MEMBER]?.updatedAt) {
       // 档案冲突或本机仍显示已收回的权益时只刷新一次，不重放业务。额度用尽不触发刷新
       const permission = action === "names/resolve" ? "cloudNameFetch"
-        : (action.startsWith("names/") || action === "submissions/submit") ? "customNames"
-        : action.startsWith("monitors/") || action.startsWith("messages/") ? "priceMonitor" : action.startsWith("search/") ? "searchSuggestions"
+        : action.startsWith("names/") ? "customNames"
+        : action.startsWith("monitors/") || action.startsWith("notifications/") ? "priceMonitor" : action.startsWith("search/") ? "searchSuggestions"
         : action === "notes/save" ? "gameNotes" : null;
       if (code === "profile_changed" || permission && view(latest).card?.permissions[permission]) {
         try { await inspect(latest, operationId); }
         catch (error) {
+          // 已经收到权益拒绝或档案变更，复核再遇限流不能继续展示被否定的旧权益
+          if (error.code === "api_rate_limited") await invalidateCard(bound, "unverified", published);
           log.warn("account-rights-refresh-failed", "权益变化后未能核实账号", { error, operationId, requestId: error.requestId });
         }
       }
     }
-    return present(action, unpack(reply), data);
+    // 未保存的备注可以直接新建，保留请求编号并继续通过同一会话和读取版本检查
+    if (action === "notes/get" && reply.status === 404 && code === "not_found")
+      return { data: { appid: data.appid, missing: true }, request_id: reply.body.request_id };
+    const result = present(action, unpack(reply, action), data);
+    if (action === "notes/save" || action === "search/suggestions") recordUsage(bound, latest, action, reply, data, batch);
+    return result;
   }
 
   /** 仅由后台路由接入，设备操作不接收自定义 URL、站点身份或服务密钥 */

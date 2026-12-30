@@ -263,6 +263,7 @@
     return {
       mode,
       ownerId,
+      sessionKey: data.steam_buff_membership?.version === "V2" ? data.steam_buff_membership.epoch : undefined,
       independent,
       sortEnabled,
       customNamesAllowed: !!ownerId && membership.permissions.customNames === true,
@@ -524,21 +525,21 @@
     }
     return native("game-field", { appid, field });
   }
-  function personalNameValue(field, value) {
+  function personalNameValue(field, value, device) {
     const validate = (text, max) => {
       if (typeof text !== "string" || Array.from(text).length > max || /[<>\r\n]/.test(text))
         throw actionError("名称字段需要不超过 " + max + " 字的单行文本，且不能含尖括号", "ACTION_INPUT_INVALID");
       return text.trim();
     };
     if (field !== "aliases") return validate(value, 200);
-    const unique = new Map();
-    for (const item of value) {
-      const text = validate(item, 100), key = root.STUserNamesSnapshot.aliasKey(text);
-      if (key && !unique.has(key)) unique.set(key, text);
+    if (!Array.isArray(value) || value.some(item => typeof item !== "string"))
+      throw actionError("别名需要文本列表", "ACTION_INPUT_INVALID");
+    try {
+      return root.STBuff.aliases(value, device);
+    } catch (error) {
+      if (error.code !== "invalid-alias") throw error;
+      throw actionError(error.message, "ACTION_INPUT_INVALID", error);
     }
-    if (unique.size > root.STUserNamesSnapshot.ALIAS_MAX)
-      throw actionError("游戏别名最多可设置 " + root.STUserNamesSnapshot.ALIAS_MAX + " 个", "ACTION_INPUT_INVALID");
-    return [...unique.values()];
   }
   const personalNameRecord = (snapshot, key) => snapshot.pending?.[key] || snapshot.items[key];
   async function commitPersonalName(state, binding, appid, field, input, official, check, expected) {
@@ -558,20 +559,34 @@
       if (field === "custom_name" && !input) Object.assign(patch, {
         mnemonic: "", pinyin: "", mnemonic_locked: false, pinyin_locked: false,
       });
+      if (state.sessionKey) {
+        // 指令只写用户指定的字段及其关联锁。未写的字段可能已在另一终端改变
+        if (!item && (field === "aliases" ? !input.length : !input)) return current;
+        const changes = root.STBuff.namePatch(patch, item);
+        if (Object.keys(changes).length === 1) return current;
+        return root.STUserNamesSnapshot.applyLocal(current, patch, changes);
+      }
       return root.STUserNamesSnapshot.applyLocal(current, patch);
     };
-    const result = await root.STBackgroundUserNamesSync.commitOwner(state.ownerId, mutate, { requireCustomNames: true });
+    const result = await root.STBackgroundUserNamesSync.commitOwner(state.ownerId, mutate, { requireCustomNames: true, sessionKey: state.sessionKey });
     if (result.ok) return input;
     const messages = { "read-failed": "读取独立名称失败，未提交写入", "owner-changed": "Steam Buff 账号已变化，未保存独立名称",
       "entitlement-denied": "当前权益不包含独立自定义名称，未提交写入" };
     if (Object.hasOwn(messages, result.reason)) throw actionError(messages[result.reason], "ACTION_NOT_WRITTEN");
     throw new Error("独立名称保存失败，未确认写入");
   }
-  async function setPersonalName(job, appid, field, value, { native, beforeWrite, signal, expected }) {
+  async function writableNames() {
     const state = await customNameState();
+    if (state.sessionKey && !state.snapshot.synced) {
+      state.snapshot = await root.STBackgroundUserNamesSync.initialSnapshot(state.ownerId, state.sessionKey, state.snapshot);
+    }
+    return state;
+  }
+  async function setPersonalName(job, appid, field, value, { native, beforeWrite, signal, expected }) {
+    const state = await writableNames();
     const binding = await taskIdentity();
     await guard(job, binding);
-    const input = personalNameValue(field, value), existing = personalNameRecord(state.snapshot, String(appid));
+    const input = personalNameValue(field, value, !!state.sessionKey), existing = personalNameRecord(state.snapshot, String(appid));
     const official = existing?.steam_name || await native("game-field", { appid, field: "official" });
     if (typeof official !== "string" || !official.trim())
       throw actionError("未取得 Steam 原名称，未提交写入", "ACTION_NOT_WRITTEN");
@@ -593,7 +608,7 @@
     }
   }
   async function planPersonalName(appid, name, official, checkOwner, signal) {
-    const state = await customNameState();
+    const state = await writableNames();
     const binding = await taskIdentity();
     await checkOwner();
     const expected = personalNameRecord(state.snapshot, String(appid))?.custom_name ?? "";

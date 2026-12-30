@@ -4395,13 +4395,13 @@
     },
     async BUFF_BUSINESS(request, sender, sendResponse) {
       if (sender?.id !== chrome.runtime.id || !isStoreFetchSender(request, sender)) throw new Error("业务操作来源无效");
-      if (["messages/inbox", "messages/ack"].includes(request.action)) throw new Error("价格提醒由后台接收");
+      if (["notifications/claim", "notifications/ack"].includes(request.action)) throw new Error("价格提醒由后台接收");
       const settings = isSettingsSender(sender);
-      if (["names/list", "notes/list", "monitors/page"].includes(request.action) && !settings)
+      if (["names/list", "notes/list", "monitors/list"].includes(request.action) && !settings)
         throw new Error("请在设置中心查看个人数据");
       const value = await accounts.business(request);
       sendResponse({ success: true, value });
-      if (request.action === "monitors/save" || request.action === "monitors/delete")
+      if (["monitors/create", "monitors/update", "monitors/delete"].includes(request.action))
         void globalThis.STBuffInbox.receive(true);
     },
     async BUFF_ACCOUNT(request, sender, sendResponse) {

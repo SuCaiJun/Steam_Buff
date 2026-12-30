@@ -33,7 +33,7 @@
   const ROW_HEIGHT = 64;
   const VIEWPORT_HEIGHT = 420;
   const OVERSCAN = 8;
-  const ALIAS_MAX = 10;
+  const V1_ALIAS_MAX = 10;
   const SEARCH_MS = 180;
   const READINGS_MS = 300;
   const BULK_LABELS = Object.freeze({
@@ -106,7 +106,7 @@
   }
 
   function sameNameDraft(left, right) {
-    const aliases = (value) => JSON.stringify(Array.isArray(value?.aliases) ? value.aliases : []);
+    const aliases = (value) => JSON.stringify(Array.isArray(value?.aliases) ? value.aliases.slice().sort() : []);
     return String(left?.custom_name || "") === String(right?.custom_name || "")
       && String(left?.mnemonic || "") === String(right?.mnemonic || "")
       && String(left?.pinyin || "") === String(right?.pinyin || "")
@@ -115,9 +115,16 @@
       && aliases(left) === aliases(right);
   }
 
-  // 编辑界面沿用精确文本去重；保存层的大小写和空白归一化保持现有契约。
+  const aliasKey = value => value.replace(/\p{White_Space}/gu, "").toLowerCase();
+  function aliasError(value) {
+    if (Array.from(value).length > 100 || Array.from(aliasKey(value)).length > 128 || /[<>\p{Cc}]/u.test(value))
+      return i18n("buff.aliasInvalid", "别名最多 100 个字符，不能含尖括号或控制字符");
+    return "";
+  }
+
   function hasAlias(aliases, value, except = -1) {
-    return aliases.some((item, index) => index !== except && item === value);
+    const key = aliasKey(value);
+    return aliases.some((item, index) => index !== except && aliasKey(item) === key);
   }
 
   function adoptDrafts(drafts, cloudFor) {
@@ -166,6 +173,8 @@
         if (ok) resolve(payload);
         else reject(Object.assign(new Error(payload?.error || i18n("steam.independentName.requestFailed", "名称请求失败")), {
           code: type === "ai-generate" && payload?.invalidName === true ? "AI_GAME_NAME_INVALID" : payload?.code,
+          requestId: payload?.requestId, errorCode: payload?.errorCode,
+          ...(type === "resolve-name" && payload?.resolutionConfirmed === true && { resolutionConfirmed: true }),
         }));
       }
       function read(attribute) {
@@ -547,6 +556,10 @@
       };
     }
 
+    function aliasLimitReached(aliases) {
+      return !state.snapshot.userId.startsWith("V2:") && aliases.length >= V1_ALIAS_MAX;
+    }
+
     function draftOf(appid) {
       const draft = state.drafts.get(appid);
       if (draft?.edited) {
@@ -813,7 +826,7 @@
       return `
         <div class="st-lin-single-aliases">
           ${chips}
-          <input data-lin-single-alias type="text" maxlength="40" value="${esc(pending)}" placeholder="${esc(i18n("steam.independentName.aliasHint", "回车或空格添加"))}" ${aliases.length >= ALIAS_MAX || state.singleBusy ? "disabled" : ""}>
+          <input data-lin-single-alias type="text" value="${esc(pending)}" placeholder="${esc(i18n("steam.independentName.aliasHint", "回车或空格添加"))}" ${state.singleBusy || !state.currentGame.owner || aliasLimitReached(aliases) ? "disabled" : ""}>
         </div>
       `;
     }
@@ -824,7 +837,7 @@
       if (live && BigInt(live.revision) >= BigInt(state.snapshot.revision ?? 0)) {
         // 清除名称时云端不会回传该行，待上传被清掉同样算确认
         const saved = live.saved || (!live.pending && !!state.snapshot.pending?.[game.appid]);
-        return nameSyncStatus(live.pending, live.rejection, saved, live.waitingCatalog, live.conflict);
+        return nameSyncStatus(live.pending, live, saved, live.quota);
       }
       return syncStatus(game.appid);
     }
@@ -844,7 +857,9 @@
       game.syncStatus = {
         revision: change.revision,
         pending,
-        rejection: typeof change.rejection === "string" ? change.rejection : "",
+        message: typeof change.rejection === "string" ? change.rejection : "",
+        code: change.rejectionCode,
+        quota: change.quota,
         waitingCatalog: change.waitingCatalog === true,
         conflict: change.conflict === true,
         saved: !pending && (change.saved === true || game.syncStatus?.saved || game.syncStatus?.pending),
@@ -1144,7 +1159,7 @@
         currentGame.owner = snap.data.userId;
         adoptSnapshot(snap.data);
         state.singleBusy = false;
-        state.singleMessage = "";
+        state.singleMessage = snap.data.readError || "";
         renderSingleModal();
         state.singleSession?.focusInitial?.();
         void loadSingleReference(currentGame);
@@ -1281,7 +1296,7 @@
 
     function aliasSummaryHtml(aliases) {
       const summary = aliases.length ? aliases.join("、") : i18n("steam.independentName.aliasAdd", "添加别名");
-      return `<span class="st-lin-alias-text">${esc(summary)}</span><span class="st-lin-alias-count">${aliases.length > ALIAS_MAX ? aliases.length : aliases.length + '/' + ALIAS_MAX}</span>`;
+      return `<span class="st-lin-alias-text">${esc(summary)}</span><span class="st-lin-alias-count">${state.snapshot.userId.startsWith('V2:') ? aliases.length : aliases.length + '/' + V1_ALIAS_MAX}</span>`;
     }
 
     function readingBase(appid) {
@@ -1633,9 +1648,9 @@
         }
         if (value && !error) {
           if (field === "aliases") {
-            if (value.length > 40) error = bulkText("tooLong");
-            else if (!hasAlias(base.aliases, value)) {
-              if (base.aliases.length >= ALIAS_MAX) error = bulkText("aliasLimit");
+            error = aliasError(value);
+            if (!error && !hasAlias(base.aliases, value)) {
+              if (aliasLimitReached(base.aliases)) error = bulkText("aliasLimit");
               else patch.aliases = [...base.aliases, value];
             }
           } else { patch[field] = value; patch[`${field}_locked`] = true; }
@@ -1892,7 +1907,7 @@
       const reset = modal.querySelector("[data-lin-table-reset]");
       if (reset) reset.disabled = !state.tableReady || state.busy || state.batchSaving;
       const quota = Number(state.snapshot.quota);
-      const quotaText = quota === -1 ? i18n("steam.independentName.quotaUnlimited", "额度不限") : i18n("steam.independentName.quotaUsed", "已用 $count$ / $quota$", { count: state.snapshot.count, quota });
+      const quotaText = quota === -1 ? i18n("steam.independentName.quotaUnlimited", "额度不限") : i18n("steam.independentName.quotaUsed", "已用 $count$ / $quota$", { count: state.snapshot.userId.startsWith("V2:") ? state.snapshot.used : state.snapshot.count, quota });
       modal.querySelector("[data-lin-stats]").textContent = batchOwner ? `${i18n("steam.independentName.batchStats", "总 $total$ 款 · 筛选后 $filtered$ 款 · 已勾选 $selected$ 款 · 未保存修改 $dirty$ 款", { total: state.rows.length, filtered: state.filtered.length, selected: state.selected.size, dirty: state.dirtyRows.size })} · ${i18n("steam.independentName.nameQuota", "名称额度：")} ${quotaText}` : "";
       modal.querySelector("[data-lin-selected-count]").textContent = batchOwner ? i18n("steam.independentName.selectedCount", "已选 $n$ 款", { n: state.selected.size }) : "";
       modal.querySelector("[data-lin-export]").disabled = locked || state.batchSaving;
@@ -1988,11 +2003,11 @@
           <p class="st-lin-alias-game">${esc(official)} <span>AppID ${appid}</span></p>
           <div class="st-lin-alias-tags" data-lin-alias-tags></div>
           <div class="st-lin-alias-entry">
-            <input data-lin-alias-editor-input type="text" maxlength="40" aria-label="${esc(i18n("steam.independentName.colAlias", "别名"))}" placeholder="${esc(i18n("steam.independentName.aliasHint", "回车或空格添加"))}">
+            <input data-lin-alias-editor-input type="text" aria-label="${esc(i18n("steam.independentName.colAlias", "别名"))}" placeholder="${esc(i18n("steam.independentName.aliasHint", "回车或空格添加"))}">
             <button class="st-lin-btn" type="button" data-lin-alias-commit></button>
             <button class="st-lin-btn" type="button" data-lin-alias-edit-cancel hidden>${esc(i18n("common.cancel", "取消"))}</button>
           </div>
-          <p class="st-lin-alias-hint">${esc(i18n("steam.independentName.aliasEditorHint", "点击标签修改，每游戏最多 10 个；确认后点击该行保存。"))}</p>
+          <p class="st-lin-alias-hint">${esc(i18n("steam.independentName.aliasEditorHint", "点击标签修改，确认后点击该行保存。"))}</p>
           <p class="st-lin-msg" data-lin-alias-msg role="status"></p>
           <footer class="st-lin-alias-actions">
             <button class="st-lin-btn" type="button" data-lin-alias-cancel>${esc(i18n("common.cancel", "取消"))}</button>
@@ -2024,7 +2039,7 @@
       `).join(""), "library-independent-name-alias-tags");
       const input = editor.querySelector("[data-lin-alias-editor-input]");
       input.value = draft.input;
-      input.disabled = draft.editing < 0 && draft.aliases.length >= ALIAS_MAX;
+      input.disabled = draft.editing < 0 && aliasLimitReached(draft.aliases);
       const commit = editor.querySelector("[data-lin-alias-commit]");
       commit.textContent = i18n(draft.editing < 0 ? "common.add" : "common.save", draft.editing < 0 ? "添加" : "保存");
       commit.disabled = input.disabled || !text(draft.input);
@@ -2038,12 +2053,17 @@
       if (!draft) return false;
       const alias = text(draft.input);
       if (!alias) return draft.editing < 0;
+      draft.message = aliasError(alias);
+      if (draft.message) {
+        renderAliasEditor();
+        return false;
+      }
       if (hasAlias(draft.aliases, alias, draft.editing)) {
         resultNotice(i18n("steam.independentName.aliasDuplicate", "这个别名已存在"));
         renderAliasEditor();
         return false;
       }
-      if (draft.editing < 0 && draft.aliases.length >= ALIAS_MAX) return false;
+      if (draft.editing < 0 && aliasLimitReached(draft.aliases)) return false;
       if (draft.editing < 0) draft.aliases.push(alias);
       else draft.aliases[draft.editing] = alias;
       draft.input = "";
@@ -2101,19 +2121,27 @@
     function syncStatus(appid) {
       const key = String(appid);
       const result = state.snapshot.syncErrors?.[key];
-      return nameSyncStatus(!!state.snapshot.pending?.[key], result?.message, !!state.snapshot.items?.[key], result?.waitingCatalog, result?.conflict);
+      return nameSyncStatus(!!state.snapshot.pending?.[key], result, !!state.snapshot.items?.[key], state.snapshot.quota);
     }
 
-    function nameSyncStatus(pending, rejection, saved, waitingCatalog, conflict) {
-      if (pending && conflict) return { kind: "rejected", conflict: true, text: i18n("buff_nameConflict", "云端名称已变化") };
-      if (pending && waitingCatalog) return { kind: "waiting", text: rejection };
-      if (pending && rejection) {
-        return {
-          kind: "rejected",
-          text: i18n("steam.independentName.syncBlocked", "云端拒绝：$message$", {
-            message: rejection,
-          }),
-        };
+    function nameSyncStatus(pending, result, saved, quota) {
+      if (pending && result?.conflict) return { kind: "rejected", conflict: true, text: i18n("buff_nameConflict", "云端名称已变化") };
+      if (pending && result?.waitingCatalog) {
+        const text = result.code === "catalog_unavailable"
+          ? i18n("buff_nameCatalogUnavailable", "暂未获取到游戏资料，等待入库")
+          : i18n("buff_waiting", "等待游戏资料入库，已保留提交");
+        return { kind: "waiting", text };
+      }
+      if (pending && result?.message) {
+        // 本地预留名额暂满时尚未提交，不能显示为云端拒绝
+        if (result.code === "quota_local" || result.code === "quota_exhausted" || result.code === "not_allowed") {
+          const text = quota === 0 || result.code === "not_allowed"
+            ? i18n("buff_nameQuotaDenied", "当前权益不包含自定义名称")
+            : i18n("buff_nameQuotaFull", "自定义名称额度已用完");
+          return { kind: "rejected", text };
+        }
+        const message = result.code ? i18n("buff_nameRejected", "名称未保存，请核对云端记录后编辑") : result.message;
+        return { kind: "rejected", text: i18n("steam.independentName.syncBlocked", "云端拒绝：$message$", { message }) };
       }
       if (pending) {
         return {
@@ -2509,7 +2537,7 @@
         if (batchAccess !== document.documentElement.getAttribute(ACCESS_ATTR) || snapshot.userId !== state.snapshot.userId || state.snapshot.allowed !== true) { endBatchAccess(); return; }
         batchOwner = snapshot.userId;
         applySearch();
-        state.message = "";
+        state.message = snapshot.readError || "";
         state.busy = false;
         refreshSyncHold();
         renderTable();
@@ -2526,7 +2554,7 @@
       const row = state.rowsByAppid.get(appid)
         || (state.currentGame?.appid === appid ? state.currentGame : null);
       const draft = { ...value, aliases: value.aliases.slice() };
-      const cloud = cloudOf(appid);
+      const cloud = value.base ?? cloudOf(appid);
       // 导入或显式生成的读音已经就绪；保存不能覆盖结果，也不把同名的新读音误判为手工输入
       const prepared = value.importPrepared || value.readingsPrepared;
       if (!prepared) fillGenerated(draft, cloud.custom_name, draft.custom_name);
@@ -2554,7 +2582,9 @@
       await loadLibs();
       if (state.currentGame !== game || !game?.owner || game.owner !== state.snapshot.userId || game.access !== document.documentElement.getAttribute(ACCESS_ATTR)) throw new Error(accessMessage());
       const saved = savedItem(appid);
-      const result = await request("save", { item: saved, ownerId: game.owner, accessRevision: game.access });
+      const base = state.drafts.get(appid).base;
+      const result = await request("save", { item: saved, ownerId: game.owner, accessRevision: game.access,
+        ...(game.owner.startsWith("V2:") && { base }) });
       if (state.currentGame !== game || game.access !== document.documentElement.getAttribute(ACCESS_ATTR)) return;
       if (!result.data?.items || typeof result.data.items !== "object" || Array.isArray(result.data.items)) {
         throw new TypeError(i18n("steam.independentName.saveSnapshotMissing", "名称保存结果异常，请重新打开确认。"));
@@ -2645,14 +2675,26 @@
       const items = [], native = [];
       for (const appid of state.selected) {
         const draft = syncSelectedDraft(appid);
-        if (draft) items.push(savedItem(appid, draft));
+        if (draft) {
+          const item = savedItem(appid, draft);
+          if (ownerId.startsWith("V2:") && !draft.importPrepared) {
+            if (sameNameDraft(item, draft.base)) {
+              state.drafts.delete(appid);
+              syncSelectedDraft(appid);
+            } else {
+              items.push({ ...item, base: draft.base });
+            }
+          } else {
+            items.push(item);
+          }
+        }
         const sort = state.nativeSort.get(appid);
         if (sort?.edited) {
           if (!sort.ready || sort.loading) { resultNotice(sort.error, false); renderTable(); return; }
           native.push({ appid, name: sort.value, expected: sort.initial });
         }
       }
-      if (!items.length && !native.length) return;
+      if (!items.length && !native.length) { reportEdits(); renderTable(); return; }
       const total = new Set([...items, ...native].map(item => item.appid)).size;
       const operationId = `batch-names-${Date.now()}`;
       let namesSaved = false, sortDone = 0, sortSaved = 0, sortFailed = 0, stopping = false;
@@ -2956,6 +2998,8 @@
             for(let index=0;index<rows.length;index++){
               if(!valid()||!sameTransfer(transferBase(rows[index].appid),rows[index].before))throw new Error(i18n("steam.independentName.transfer.updated","目标游戏的内容已更新，请重新选择文件预览。"));
               const row=rows[index],{native_sort_name,native_sort_ready,native_sort_initial,saved,...name}=row.next;
+              if (!state.snapshot.userId.startsWith("V2:") && name.aliases.length > V1_ALIAS_MAX)
+                throw new Error(i18n("nameImport.limit", "每个游戏最多 10 个别名"));
               if(!sameNameDraft(name,draftOf(row.appid)))names.set(row.appid,{...name,aliases:name.aliases.slice(),edited:true,importPrepared:true,base:state.drafts.get(row.appid)?.base||saved,...draftBase(row.appid)});
               if(native_sort_name!==row.before.native_sort_name){const current=state.nativeSort.get(row.appid);sorts.set(row.appid,{...current,value:native_sort_name,edited:native_sort_name!==current.initial});}
               selected.add(row.appid);if((index+1)%16===0)await yieldUI();
@@ -2975,14 +3019,13 @@
 
     function addSingleAlias(appid, value) {
       const alias = text(value);
-      if (!alias) {
-        return;
-      }
-      const draft = ensureEdited(appid);
-      if (draft.aliases.length >= ALIAS_MAX || hasAlias(draft.aliases, alias)) {
-        return;
-      }
-      draft.aliases.push(alias);
+      if (!alias) return;
+      const aliases = draftOf(appid).aliases;
+      const message = aliasError(alias) || (aliasLimitReached(aliases) ? bulkText("aliasLimit")
+        : hasAlias(aliases, alias) ? i18n("steam.independentName.aliasDuplicate", "这个别名已存在") : "");
+      if (message) return resultNotice(message, true);
+      state.aliasPending.delete(appid);
+      ensureEdited(appid).aliases.push(alias);
       renderSingleModal();
     }
 
@@ -3174,9 +3217,10 @@
       if (panel.querySelector("[data-choice]:disabled")) return;
       const appid = Number(button.dataset.linCompare);
       const generation = state.batchGeneration;
-      const current = () => panel.isConnected && !modal.hidden && state.snapshot.userId === ownerId &&
+      const sameEditor = () => modal.isConnected && !modal.hidden && state.snapshot.userId === ownerId &&
         accessRevision === document.documentElement.getAttribute(ACCESS_ATTR) &&
         (single ? game === state.currentGame : generation === state.batchGeneration);
+      const current = () => panel.isConnected && sameEditor();
       const target = { ownerId, appid, accessRevision };
       panel.hidden = false;
       panel.textContent = i18n("steam.independentName.loading", "正在加载...");
@@ -3186,11 +3230,33 @@
         panel.replaceChildren();
         if (button.isConnected) button.focus();
       };
-      const fail = error => {
-        if (!current()) return;
-        log.warn("independent-name-conflict-failed", "名称差异核对失败", { error, appid });
-        panel.textContent = error.message;
-      };
+      // 结果不确定时撤下写操作，保留双方内容。重新核对只读待办和云端，不能沿用之前的指纹
+      function recovery(error, resolving) {
+        panel.querySelector("footer")?.remove();
+        const doc = panel.ownerDocument;
+        const title = resolving ? i18n("steam.independentName.resolveUnknown", "处理结果尚未确认，请重新核对") :
+          i18n("steam.independentName.compareFailed", "读取名称差异失败");
+        const notice = doc.createElement("p");
+        notice.setAttribute("role", "alert");
+        notice.textContent = [title, error.message, error.requestId].filter(Boolean).join(" · ");
+        const footer = doc.createElement("footer");
+        const close = doc.createElement("button");
+        const retry = doc.createElement("button");
+        close.type = retry.type = "button";
+        close.className = "st-lin-btn";
+        retry.className = "st-lin-btn st-lin-primary";
+        close.textContent = resolving ? i18n("steam.independentName.later", "稍后处理") : i18n("common.close", "关闭");
+        retry.textContent = resolving ? i18n("steam.independentName.recheck", "重新核对") :
+          i18n("steam.independentName.reread", "重新读取");
+        close.addEventListener("click", dismiss);
+        retry.addEventListener("click", () => {
+          if (current() && retry.isConnected) void compareName(button, single);
+        });
+        footer.append(close, retry);
+        if (!resolving) panel.textContent = "AppID " + appid;
+        panel.append(notice, footer);
+        retry.focus();
+      }
       try {
         const result = await request("compare-name", target);
         if (!current() || panel.firstChild !== marker) return;
@@ -3208,14 +3274,15 @@
         const choices = panel.querySelectorAll("[data-choice]");
         choices[0].focus();
         for (const control of choices) control.addEventListener("click", async () => {
+          if (!current() || !control.isConnected) return;
           if (control.dataset.choice === "later") return dismiss();
-          if (!current()) return;
           for (const item of choices) item.disabled = true;
+          let confirmed = false;
           try {
             const { data } = await request("resolve-name", { ...target, choice: control.dataset.choice,
               fingerprint: result.fingerprint, remote: result.remote }, 52_000);
+            confirmed = true;
             if (!current() || !control.isConnected) return;
-            dismiss();
             adoptSnapshot(data);
             if (single) {
               game.syncStatus = null;
@@ -3226,12 +3293,22 @@
               applySearch();
               renderTable();
             }
+            if (panel.isConnected) dismiss();
           } catch (error) {
-            if (control.isConnected) fail(error);
+            confirmed ||= error.resolutionConfirmed === true;
+            log.error("independent-name-resolve-failed", confirmed ? "名称差异已处理，刷新失败" : "名称差异处理未确认",
+              { error, appid, confirmed, requestId: error.requestId });
+            if (confirmed) {
+              // 单游戏重绘会替换整个面板，仍需让当前编辑窗口收到已确认的结果
+              if (!sameEditor()) return;
+              if (control.isConnected) dismiss();
+              resultNotice(i18n("steam.independentName.resolvedRefreshFailed", "名称差异已处理，显示刷新失败，请重新打开"), single);
+            } else if (current() && control.isConnected) recovery(error, true);
           }
         });
       } catch (error) {
-        if (panel.firstChild === marker) fail(error);
+        log.error("independent-name-comparison-failed", "读取名称差异失败", { error, appid, requestId: error.requestId });
+        if (current() && panel.firstChild === marker) recovery(error, false);
       }
     }
 
@@ -3290,10 +3367,7 @@
         return;
       }
       event.preventDefault();
-      const value = input.value;
-      input.value = "";
-      state.aliasPending.delete(state.currentGame.appid);
-      addSingleAlias(state.currentGame.appid, value);
+      addSingleAlias(state.currentGame.appid, input.value);
     }
 
     function onSingleInput(event) {
@@ -3580,7 +3654,7 @@
         if (before.userId !== snap.data.userId || snap.data.allowed !== true) { endBatchAccess(); return; }
         adoptSnapshot(snap.data);
         // 新快照到达后丢掉上一次操作提示，横幅改看当前拒绝或额度
-        state.message = "";
+        state.message = snap.data.readError || "";
         renderTable();
       });
       batchRefresh = refresh;

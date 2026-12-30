@@ -7814,7 +7814,7 @@
     "message": "社区名称不存在时，允许使用 AI 翻译名称兜底显示。"
   },
   "store_titleCustomName_aliasHint": {
-    "message": "回车或空格添加，每游戏最多 10 个"
+    "message": "回车或空格添加"
   },
   "steam_independentName_timeout": {
     "message": "名称服务响应超时"
@@ -7863,7 +7863,7 @@
     }
   },
   "steam_independentName_aliasEditorHint": {
-    "message": "点击标签修改，每游戏最多 10 个；确认后点击该行保存。"
+    "message": "点击标签修改，确认后点击该行保存。"
   },
   "steam_independentName_aliasDuplicate": {
     "message": "这个别名已存在"
@@ -8053,6 +8053,21 @@
   },
   "steam_independentName_compare": {
     "message": "核对名称"
+  },
+  "steam_independentName_resolveUnknown": {
+    "message": "处理结果尚未确认，请重新核对"
+  },
+  "steam_independentName_compareFailed": {
+    "message": "读取名称差异失败"
+  },
+  "steam_independentName_recheck": {
+    "message": "重新核对"
+  },
+  "steam_independentName_reread": {
+    "message": "重新读取"
+  },
+  "steam_independentName_resolvedRefreshFailed": {
+    "message": "名称差异已处理，显示刷新失败，请重新打开"
   },
   "steam_independentName_later": {
     "message": "稍后处理"
@@ -18328,11 +18343,17 @@
   "buff_ackConflict": {
     "message": "确认状态已变化"
   },
-  "buff_notDelivered": {
-    "message": "暂未入箱，请核对监控规则"
+  "buff_noDelivery": {
+    "message": "监控已保存，所选渠道暂时无法发送提醒"
+  },
+  "buff_templateInvalid": {
+    "message": "提醒内容生成失败"
+  },
+  "buff_aliasInvalid": {
+    "message": "别名最多 100 个字符，不能含尖括号或控制字符"
   },
   "buff_partialInbox": {
-    "message": "部分提醒未确认"
+    "message": "部分提醒接收未完成"
   },
   "buff_checkInbox": {
     "message": "请查看以下提醒的接收状态，已收到的消息会保留。"
@@ -18444,8 +18465,23 @@
   "buff_proposed": {
     "message": "将提交的修改"
   },
-  "buff_badUrl": {
-    "message": "业务地址不属于素材君"
+  "buff_nameSyncFailed": {
+    "message": "名称读取未完成，请重新打开"
+  },
+  "buff_nameCached": {
+    "message": "正在使用本地快照"
+  },
+  "buff_nameCatalogUnavailable": {
+    "message": "暂未获取到游戏资料，等待入库"
+  },
+  "buff_nameQuotaDenied": {
+    "message": "当前权益不包含自定义名称"
+  },
+  "buff_nameQuotaFull": {
+    "message": "自定义名称额度已用完"
+  },
+  "buff_nameRejected": {
+    "message": "名称未保存，请核对云端记录后编辑"
   },
   "buff_waiting": {
     "message": "等待游戏资料入库，已保留提交"

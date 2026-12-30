@@ -44,6 +44,13 @@
     return settings[AI] === true ? "mine,community,ai" : "mine,community";
   }
 
+  // 旧站只有别名查询和名称提交两个入口，新版由业务动作直接调用
+  function legacyEditUrl(action) {
+    if (action === "names/get") return root.STConfig.steamBuff("/aliases/query");
+    if (action === "names/save") return root.STConfig.steamBuff("/submit");
+    throw new TypeError("未知名称操作");
+  }
+
   function url(sourceList) {
     return `${root.STConfig.steamBuff("/store/names")}?sources=${encodeURIComponent(sourceList)}`;
   }
@@ -53,15 +60,6 @@
       .split(/[\s,，]+/)
       .map(item => item.trim())
       .filter(Boolean);
-  }
-
-  function keepAliases(aliases, extra, max) {
-    const out = [];
-    for (const value of [...(aliases || []), ...(extra || [])]) {
-      const name = String(value || "").trim();
-      if (name && !out.includes(name) && out.length < max) out.push(name);
-    }
-    return out;
   }
 
   const buttonCss = `
@@ -85,8 +83,8 @@
   `;
 
   const api = Object.freeze({
-    FEATURE, COMMUNITY, AI, text, nameEqual, shouldShowName, decorateName, sources, url,
-    splitAliasDraft, keepAliases, buttonCss,
+    FEATURE, COMMUNITY, AI, text, nameEqual, shouldShowName, decorateName, sources, url, legacyEditUrl,
+    splitAliasDraft, buttonCss,
   });
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.STAppTitleNames = api;

@@ -7814,7 +7814,7 @@
     "message": "沒有社群名稱時，允許使用 AI 翻譯名稱作為兜底顯示。"
   },
   "store_titleCustomName_aliasHint": {
-    "message": "Enter 或空白鍵新增，每款遊戲最多 10 個"
+    "message": "按 Enter 或空白鍵新增"
   },
   "steam_independentName_timeout": {
     "message": "名稱服務回應逾時"
@@ -7863,7 +7863,7 @@
     }
   },
   "steam_independentName_aliasEditorHint": {
-    "message": "點擊標籤修改，每款遊戲最多 10 個；確認後點擊該列儲存。"
+    "message": "點擊標籤修改，確認後點擊該列儲存。"
   },
   "steam_independentName_aliasDuplicate": {
     "message": "這個別名已存在"
@@ -8053,6 +8053,21 @@
   },
   "steam_independentName_compare": {
     "message": "核對名稱"
+  },
+  "steam_independentName_resolveUnknown": {
+    "message": "處理結果尚未確認，請重新核對"
+  },
+  "steam_independentName_compareFailed": {
+    "message": "讀取名稱差異失敗"
+  },
+  "steam_independentName_recheck": {
+    "message": "重新核對"
+  },
+  "steam_independentName_reread": {
+    "message": "重新讀取"
+  },
+  "steam_independentName_resolvedRefreshFailed": {
+    "message": "名稱差異已處理，顯示更新失敗，請重新開啟"
   },
   "steam_independentName_later": {
     "message": "稍後處理"
@@ -18328,11 +18343,17 @@
   "buff_ackConflict": {
     "message": "確認狀態已變更"
   },
-  "buff_notDelivered": {
-    "message": "尚未收到，請檢查監控規則"
+  "buff_noDelivery": {
+    "message": "監控已儲存，所選管道暫時無法傳送提醒"
+  },
+  "buff_templateInvalid": {
+    "message": "提醒內容產生失敗"
+  },
+  "buff_aliasInvalid": {
+    "message": "別名最多 100 個字元，不能含尖括號或控制字元"
   },
   "buff_partialInbox": {
-    "message": "部分提醒尚未確認"
+    "message": "部分提醒尚未接收完成"
   },
   "buff_checkInbox": {
     "message": "請查看下列提醒的接收狀態，已收到的訊息會保留。"
@@ -18444,8 +18465,23 @@
   "buff_proposed": {
     "message": "將送出的修改"
   },
-  "buff_badUrl": {
-    "message": "服務網址不屬於素材君"
+  "buff_nameSyncFailed": {
+    "message": "名稱讀取未完成，請重新開啟"
+  },
+  "buff_nameCached": {
+    "message": "正在使用本機快照"
+  },
+  "buff_nameCatalogUnavailable": {
+    "message": "暫時無法取得遊戲資料，等候加入資料庫"
+  },
+  "buff_nameQuotaDenied": {
+    "message": "目前的權益不含自訂名稱"
+  },
+  "buff_nameQuotaFull": {
+    "message": "自訂名稱額度已用完"
+  },
+  "buff_nameRejected": {
+    "message": "名稱未儲存，請核對雲端紀錄後再編輯"
   },
   "buff_waiting": {
     "message": "等候遊戲資料入庫，已保留送出內容"

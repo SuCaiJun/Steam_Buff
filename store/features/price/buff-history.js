@@ -95,29 +95,52 @@
       : root.STI18n.text("buff_noEditions", "该市场暂无可核实的销售版本");
   }
 
+  // 每种查询沿用同一组条件读到末页。关闭弹窗、改选版本或市场时中止这轮读取
+  async function* pages(bound, action, params, current) {
+    const seen = new Set();
+    let cursor;
+    while (current()) {
+      const page = await api.call(bound, action, { ...params, cursor });
+      if (!current()) return;
+      yield page;
+      if (!page.has_more) return;
+      cursor = page.next_cursor;
+      api.ensure(typeof cursor === "string" && cursor && !seen.has(cursor), action, page);
+      seen.add(cursor);
+    }
+  }
+
   async function history(bound, market, offer, days, end, current) {
-    const start = days ? end - days * 86400000 : 0;
-    const data = { product_id: offer.product_id, market_id: market.market_id,
-      from: new Date(start).toISOString(), to: new Date(end).toISOString() };
+    const period = offer.valid_to;
+    const start = period ? Date.parse(offer.valid_from) : days ? end - days * 86400000 : 0;
+    const action = period ? "prices/app-history" : "prices/history";
+    // 存档按原始关联起止时间查询，保留微秒边界，不能把停售期间其他游戏的报价接在同一条线上
+    const params = period
+      ? { appid: offer.appid, market_id: offer.market_id, from: offer.valid_from, to: period }
+      : { product_id: offer.product_id, market_id: market.market_id, from: new Date(start).toISOString(), to: new Date(end).toISOString() };
     let first;
-    const seen = new Set(), events = [];
-    do {
-      if (!current()) return;
-      const page = await api.call(bound, "prices/history", data);
-      if (!current()) return;
-      const coverage = page.coverage;
-      api.ensure(page.product_id === data.product_id && page.market_id === data.market_id && Array.isArray(page.events)
-        && coverage?.mode === "events_only" && typeof coverage.has_gaps === "boolean"
-        && (first ? !Object.hasOwn(coverage, "missed") : Array.isArray(coverage.missed) && coverage.has_gaps === (coverage.missed.length > 0)) && typeof coverage.initial_verified === "boolean"
-        && api.validRevision(page.highest_revision), "prices/history", page);
-      first ??= page;
-      api.ensure(first.highest_revision === page.highest_revision && first.coverage.has_gaps === coverage.has_gaps, "prices/history", page);
-      events.push(...page.events);
-      if (page.cursor === null) break;
-      api.ensure(typeof page.cursor === "string" && page.cursor && !seen.has(page.cursor), "prices/history");
-      seen.add(page.cursor);
-      data.cursor = page.cursor;
-    } while (true);
+    const events = [];
+    for await (const result of pages(bound, action, params, current)) {
+      if (period) api.ensure(Array.isArray(result.series), action, result);
+      for (const page of period ? result.series : [result]) {
+        if (period) {
+          api.ensure(page.appid === offer.appid && page.region === offer.region && page.market_id === offer.market_id
+            && Array.isArray(page.association_periods) && page.association_periods.length === 1, action, result);
+          const link = page.association_periods[0];
+          if (page.product_id !== offer.product_id || link.valid_from !== offer.valid_from || link.valid_to !== period) continue;
+        }
+        const coverage = page.coverage;
+        api.ensure(page.product_id === offer.product_id && page.market_id === params.market_id && Array.isArray(page.events)
+          && coverage?.mode === "events_only" && typeof coverage.has_gaps === "boolean"
+          && (first ? !Object.hasOwn(coverage, "missed") : Array.isArray(coverage.missed) && coverage.has_gaps === (coverage.missed.length > 0))
+          && typeof coverage.initial_verified === "boolean" && api.validRevision(page.highest_revision), action, result);
+        first ??= page;
+        api.ensure(first.highest_revision === page.highest_revision && first.coverage.has_gaps === coverage.has_gaps, action, result);
+        events.push(...page.events);
+      }
+    }
+    if (!current()) return;
+    api.ensure(first, action);
     return { first, events, start, end };
   }
 
@@ -237,10 +260,25 @@
       } catch (error) { if (valid()) reportFailure(chart, error); }
     }
 
+    function lockedMonitor(label) {
+      const action = node("button", label);
+      action.type = "button";
+      action.disabled = true;
+      action.title = root.STI18n.t("buff_denied");
+      return action;
+    }
+
     async function monitor(token, available) {
       const valid = () => visible() && generation === token;
       if (!bound.ownerId) {
         controls.textContent = root.STI18n.text("buff_login", "登录素材君后可设置价格提醒");
+        return;
+      }
+      if (bound.unconfigured) {
+        const pending = root.STI18n.t("settings.account.device.pending");
+        const create = lockedMonitor(root.STI18n.t("buff_create"));
+        create.title = pending;
+        controls.replaceChildren(create, node("small", pending));
         return;
       }
       controls.textContent = root.STI18n.text("buff_loadingAlerts", "正在读取价格监控…");
@@ -249,7 +287,7 @@
         if (!valid()) return;
         controls.replaceChildren();
         if (!existing.length && !bound.priceMonitor) {
-          controls.textContent = root.STI18n.text("buff_denied", "当前账号未开通价格监控");
+          controls.append(lockedMonitor(root.STI18n.t("buff_create")), node("small", root.STI18n.t("buff_denied")));
           return;
         }
         if (!existing.length && !available) return;
@@ -275,21 +313,17 @@
         status.setAttribute("role", "alert");
         const heading = node("strong", prior ? (prior.enabled ? root.STI18n.text("buff_enabled", "价格监控已启用") : root.STI18n.text("buff_disabled", "价格监控已暂停")) : root.STI18n.text("buff_create", "新建价格监控"));
         panel.append(heading, form);
-        const read = prices.editor(form, { ...row, channels }, signal);
+        const read = prices.editor(form, { ...row, channelState: channels }, signal);
         const fields = Array.from(form.querySelectorAll("select, input"));
+        const draft = prices.draft(fields);
         if (!bound.priceMonitor) fields.forEach(field => { field.disabled = true; });
         else if (edit.value) {
-          fields.forEach((field, index) => {
-            if (index >= edit.value.fields.length || field.disabled) return;
-            if (field.type === "checkbox") field.checked = edit.value.fields[index];
-            else field.value = edit.value.fields[index];
-          });
-          fields[0].dispatchEvent(new Event("change"));
+          draft.restore(edit.value.fields);
           status.textContent = root.STI18n.text("buff_restored", "已恢复草稿，请核对后保存。");
         }
         form.addEventListener("input", () => {
           edit.mark();
-          edit.keep({ fields: fields.map(input => input.type === "checkbox" ? input.checked : input.value) });
+          edit.keep({ fields: draft.capture() });
         });
         async function submit(remove) {
           const pause = !remove && !bound.priceMonitor;
@@ -313,8 +347,13 @@
             const saved = await prices.save(bound, row, rule, guard);
             edit.clear();
             if (!valid()) return;
+            const notice = prices.savedNotice(saved);
+            if (saved.unchanged) {
+              status.textContent = notice;
+              return;
+            }
             await monitor(token, available);
-            if (valid()) controls.prepend(node("strong", saved.useRemote ? root.STI18n.text("buff_reloaded", "已重新读取云端规则") : remove ? root.STI18n.text("buff_deleted", "监控已删除") : root.STI18n.text("buff_saved", "监控已保存")));
+            if (valid()) controls.prepend(node("strong", notice));
           } catch (error) {
             if (valid()) reportFailure(status, error, readingForm && error instanceof TypeError);
           } finally {
@@ -329,8 +368,15 @@
         }));
         if (prior) footer.append(button(root.STI18n.text("buff_delete", "删除"), () => submit(true)));
         if (bound.priceMonitor) footer.append(button(root.STI18n.text("buff_save", "保存监控"), () => submit(false)));
-        else if (row.enabled) footer.append(button(root.STI18n.text("common.pause", "暂停"), () => submit(false)));
-        form.addEventListener("submit", event => { event.preventDefault(); void submit(false); });
+        else {
+          status.textContent = root.STI18n.t("settings.account.device.monitorsReadOnly");
+          if (row.enabled) footer.append(button(root.STI18n.text("common.pause", "暂停"), () => submit(false)));
+          footer.append(lockedMonitor(root.STI18n.t(row.enabled ? "buff_save" : "settings.account.device.resumeMonitor")));
+        }
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          if (bound.priceMonitor) void submit(false);
+        });
         form.append(status, footer);
       }
     }
@@ -395,7 +441,7 @@
       try {
         const data = await api.call(bound, "markets", {});
         if (!visible()) return;
-        list = data.markets;
+        list = data.list;
         api.ensure(Array.isArray(list) && Array.isArray(data.unverified), "markets");
         markets.append(new Option(root.STI18n.text("buff_pickMarket", "选择市场"), ""));
         const regions = new Intl.DisplayNames(root.STI18n.intlLocale(), { type: "region" });

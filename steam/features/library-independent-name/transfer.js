@@ -66,12 +66,13 @@
     if (!Array.isArray(values)) throw new TypeError(uiText("nameImport.array", "JSON 别名必须是数组"));
     const result = [], seen = new Set();
     for (const value of values) {
-      const alias = clean(value, uiText("nameImport.alias", "别名"), 100);
+      const alias = fileText(value, uiText("nameImport.alias", "别名")).trim();
       const key = root.STUserNamesSnapshot.aliasKey(alias);
+      if (Array.from(alias).length > 100 || Array.from(key).length > 128 || /[<>\p{Cc}]/u.test(alias))
+        throw new Error(uiText("buff.aliasInvalid", "别名最多 100 个字符，不能含尖括号或控制字符"));
       if (!key || seen.has(key)) continue;
       seen.add(key); result.push(alias);
     }
-    if (result.length > 10) throw new Error(uiText("nameImport.limit", "每个游戏最多 10 个别名"));
     return result;
   }
 

@@ -11,11 +11,8 @@
 ((root) => {
   "use strict";
 
-  const { text, splitAliasDraft, keepAliases } = root.STAppTitleNames;
-  const API_SUBMIT = root.STConfig.steamBuff("/submit");
-  const ALIAS_QUERY = root.STConfig.steamBuff("/aliases/query");
+  const { text, splitAliasDraft } = root.STAppTitleNames;
   const NOTE_MAX = 2000;
-  const ALIAS_MAX = 10;
   const MODAL_ID = "st-title-custom-name-modal";
   const EDITOR_CSS = `
       #st-title-custom-name-modal {
@@ -87,6 +84,17 @@
         font-size: 13px;
         font-weight: 500;
       }
+      #st-title-custom-name-modal .st-title-custom-name-tabs button[data-locked]::before {
+        content: ""; display:inline-block; width:14px; height:14px; margin-inline-end:5px;
+        vertical-align:-2px; background:currentColor;
+        mask:var(--st-tab-lock) center / contain no-repeat;
+      }
+      #st-title-custom-name-modal .st-title-custom-name-lock {
+        display:grid; gap:12px; padding:36px 12px; justify-items:center; text-align:center;
+        color:var(--st-color-text-muted); font-size:14px;
+      }
+      #st-title-custom-name-modal .st-title-custom-name-lock strong { color:var(--st-color-white); font-size:16px; }
+      #st-title-custom-name-modal .st-title-custom-name-lock a { color:var(--st-color-primary); }
       #st-title-custom-name-modal .st-title-custom-name-tabs button.active {
         color: var(--st-color-white);
         border-bottom-color: var(--st-color-primary);
@@ -355,7 +363,7 @@
       }
       #st-title-custom-name-modal button.primary {
         border-color: transparent;
-        color: var(--st-color-white);
+        color: var(--st-dialog-primary-color, var(--st-color-white));
         background: var(--st-gradient-primary-vertical);
         box-shadow: var(--st-shadow-button-primary);
       }
@@ -429,10 +437,17 @@
       context.edit.mark();
     }
 
+    // 暂时不能编辑的字段不回填，也不随另一标签的保存或取消清除
+    function lockedDraft(ctx) {
+      if (!ctx.edit.value || (ctx.canName && ctx.canNote)) return {};
+      return Object.fromEntries(Object.entries(ctx.edit.value).filter(([field]) =>
+        field === "note" ? !ctx.canNote : !ctx.canName));
+    }
+
     function preserveDraft() {
       const modal = document.getElementById(MODAL_ID);
       if (modal && context?.edit.dirty) {
-        const draft = {};
+        const draft = lockedDraft(context);
         for (const name of ["input", "alias-input", "note", "alias"]) {
           const input = modal.querySelector("[data-title-custom-name-" + name + "]");
           if (input.hasAttribute("data-title-custom-name-user-touched")) {
@@ -450,7 +465,7 @@
     }
 
     function setMsg(message) {
-      const el = document.querySelector(`#${MODAL_ID} .st-title-custom-name-msg`);
+      const el = document.querySelector(`#${MODAL_ID} [data-editor-status]`);
       if (el) el.textContent = message || "";
     }
 
@@ -459,16 +474,54 @@
       return root.STFeedback.show(document.body, { message });
     }
 
+    function prepareTabs(modal, ctx) {
+      const device = ctx.ownerId.startsWith("V2:");
+      for (const [key, allowed, feature] of [["base", ctx.canName, "customNames"], ["note", ctx.canNote, "gameNotes"]]) {
+        const tab = modal.querySelector('[data-title-custom-name-tab="' + key + '"]');
+        tab.hidden = !device && !allowed;
+        if (!device) continue;
+        tab.textContent = root.STI18n.t("settings.account.feature." + feature + ".name");
+        if (allowed) continue;
+        tab.dataset.locked = "";
+        tab.style.setProperty("--st-tab-lock", 'url("' + root.chrome.runtime.getURL("images/tabler/lock.svg") + '")');
+        tab.title = root.STI18n.t(ctx.usage === null ? "settings.account.device.pending" : "settings.account.deniedRight");
+        tab.setAttribute("aria-label", tab.textContent + " · " + tab.title);
+        const panel = document.createElement("div");
+        panel.className = "st-title-custom-name-lock";
+        panel.dataset.titleCustomNamePanel = key + "-locked";
+        const title = document.createElement("strong");
+        title.textContent = tab.textContent;
+        panel.append(title, tab.title);
+        if (ctx.usage !== null) {
+          const link = document.createElement("a");
+          link.href = root.STConfig.urls.buffAccount;
+          link.rel = "noopener noreferrer";
+          link.target = "_blank";
+          link.textContent = root.STI18n.t("settings.account.benefits.ways");
+          panel.append(link);
+        }
+        modal.querySelector("[data-editor-status]").before(panel);
+      }
+    }
+
+    function updateSave(modal) {
+      const tab = modal.dataset.activeTab;
+      const save = modal.querySelector("[data-title-custom-name-save]");
+      save.hidden = tab === "community" || tab.endsWith("-locked");
+      save.disabled = save.hidden || modal._stSaving || (tab === "base" && context.ownerId.startsWith("V2:") && !modal._stAliasesReady)
+        || (tab === "note" && modal.querySelector("[data-title-custom-name-note]").disabled);
+    }
+
     function setTab(modal, tab) {
       modal.querySelectorAll("[data-title-custom-name-tab]").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.titleCustomNameTab === tab);
       });
+      if (modal.querySelector(".st-title-custom-name-tabs .active").hasAttribute("data-locked")) tab += "-locked";
       modal.querySelectorAll("[data-title-custom-name-panel]").forEach(panel => {
         panel.hidden = panel.dataset.titleCustomNamePanel !== tab;
       });
       modal.dataset.activeTab = tab;
-      modal.querySelector("[data-title-custom-name-save]").hidden = tab === "community";
-      modal.querySelector("[data-title-custom-name-save]").disabled = modal._stSaving || (tab === "base" && context.ownerId.startsWith("V2:") && !modal._stAliasesReady) || (tab === "note" && modal.querySelector("[data-title-custom-name-note]").disabled);
+      updateSave(modal);
       setMsg("");
     }
 
@@ -481,7 +534,7 @@
       if (!modal) {
         return;
       }
-      modal._stAliases = keepAliases(aliases, [], aliases.length);
+      modal._stAliases = aliases.slice();
       renderAliasTags(modal);
     }
 
@@ -507,7 +560,7 @@
         chip.append(label, del);
         host.appendChild(chip);
       }
-      if (input) input.disabled = !modal._stAliasesReady || aliases.length >= ALIAS_MAX;
+      if (input) input.disabled = !modal._stAliasesReady;
     }
 
     function updateCount(modal) {
@@ -560,7 +613,7 @@
             <span class="st-title-custom-name-control">
               <span class="st-title-custom-name-alias-box">
                 <span class="st-title-custom-name-alias-tags" data-title-custom-name-alias-host></span>
-                <input type="text" data-title-custom-name-alias-input maxlength="40" placeholder="${attr(i18n("store.titleCustomName.aliasHint", "回车或空格添加，每游戏最多 10 个"))}">
+                <input type="text" data-title-custom-name-alias-input placeholder="${attr(i18n("store.titleCustomName.aliasHint", "回车或空格添加"))}">
                 <input type="hidden" value="${attr(field.value)}" ${common}>
               </span>
               ${field.desc ? `<span class="st-title-custom-name-desc">${esc(field.desc)}</span>` : ""}
@@ -594,6 +647,20 @@
       `;
     }
 
+    // 其他设备可能已经腾出名额，概览仅用于提示。实际新增由服务端判定，旧记录与别名仍能维护
+    function quotaText(key, { used, quota }) {
+      if (quota <= 0 || used < quota) return "";
+      return key === "customNames"
+        ? i18n("settings.account.device.namesFull", "自定义名称已达上限，仍可编辑已有名称或单独修改别名。")
+        : i18n("settings.account.device.notesFull", "备注已达上限，仍可修改和删除已有备注。");
+    }
+
+    function quotaHint(ctx, key) {
+      if (!ctx.ownerId.startsWith("V2:")) return "";
+      const message = quotaText(key, ctx.usage[key]);
+      return `<div class="st-title-custom-name-msg" data-capacity ${message ? "" : "hidden"}>${esc(message)}</div>`;
+    }
+
     function modalTemplate(ctx, currentName, currentAlias = "") {
       const fields = baseFields(ctx, currentName, currentAlias);
       const remaining = i18n("store.titleCustomName.remaining", "剩余 $remaining$ / $limit$", {
@@ -617,6 +684,7 @@
             </div>
             <div class="st-title-custom-name-card" data-title-custom-name-panel="base">
               ${fields.filter((field) => !field.readonly).map(baseFieldHtml).join("")}
+              ${ctx.canName ? quotaHint(ctx, "customNames") : ""}
             </div>
             <div class="st-title-custom-name-card" data-title-custom-name-panel="note" hidden>
               <label>
@@ -632,9 +700,10 @@
                   </span>
                 </span>
               </label>
+              ${ctx.canNote ? quotaHint(ctx, "gameNotes") : ""}
             </div>
             <div class="st-title-custom-name-card" data-title-custom-name-panel="community" hidden></div>
-            <div class="st-title-custom-name-msg"></div>
+            <div class="st-title-custom-name-msg" role="status" data-editor-status></div>
           </div>
           <div class="st-title-custom-name-actions">
             <button type="button" data-title-custom-name-close>${esc(i18n("common.cancel", "取消"))}</button>
@@ -665,7 +734,7 @@
       const openSeq = ++modalSeq;
       const errors = new Set();
       let nameReadError = null;
-      let item = source.item || null;
+      let item = source.canName ? source.item : null;
       if (source.canName && !item && !source.ownerId.startsWith("V2:")) {
         try {
           item = await loadName(source.appid, source);
@@ -702,6 +771,7 @@
       const draft = edit.value;
       context = { ...source, edit, steamTitle, trigger: source.trigger || document.activeElement };
       modal._stAliasesReady = false;
+      modal._stNameBase = null;
       modal._stNameReadError = nameReadError;
       modal._stSaving = false;
       modal.dataset.appid = String(source.appid);
@@ -713,7 +783,7 @@
       setTrustedTemplate(modal, modalTemplate({ ...source, steamTitle }, current, ""), "title-custom-name-modal-static-template");
       populateModalValues(modal, { ...source, steamTitle }, current, "");
       renderAliasTags(modal);
-      if (draft) {
+      if (draft && source.canName) {
         markEdit();
         for (const name of ["input", "alias-input"]) {
           if (!Object.hasOwn(draft, name)) continue;
@@ -723,16 +793,13 @@
         }
         setMsg(i18n("settings.account.draft", "已恢复本页草稿，请核对云端记录后再保存。"));
       }
+      prepareTabs(modal, source);
+      setTab(modal, activeTab);
       modal.hidden = false;
       if (!modal.open) modal.showModal();
-      modal.querySelector('[data-title-custom-name-tab="base"]').hidden = !source.canName;
-      modal.querySelector('[data-title-custom-name-tab="note"]').hidden = !source.canNote;
-      setTab(modal, activeTab);
-      const focusSelector = activeTab === "note"
-        ? "[data-title-custom-name-note]"
-        : "[data-title-custom-name-input]";
-      const initialFocus = modal.querySelector(focusSelector);
-      (initialFocus?.disabled ? modal.querySelector('[data-title-custom-name-tab="note"]') : initialFocus)?.focus?.();
+      const initialFocus = modal.querySelector(activeTab === "note" ? "[data-title-custom-name-note]" : "[data-title-custom-name-input]");
+      (initialFocus.disabled || modal.dataset.activeTab !== activeTab
+        ? modal.querySelector(".st-title-custom-name-tabs .active") : initialFocus).focus();
       log.info("title-custom-name-modal-open-success", "游戏信息弹窗已打开", {
         appid: source.appid,
         mode: source.mode || "detail",
@@ -744,6 +811,8 @@
       await Promise.all([source.canName && modalAlias(source.appid, source).then(({ aliases, name, previous }) => {
         if (!modalLoadCurrent(modal, source.appid, loadSeq)) return;
         if (source.ownerId.startsWith("V2:")) {
+          // 保留真实原值，打开期间输入的草稿和撤销操作都不能替代它
+          modal._stNameBase = { custom_name: name, aliases };
           const field = modal.querySelector("[data-title-custom-name-input]");
           if (!field.hasAttribute("data-title-custom-name-user-touched")) field.value = name;
           if (previous && modal.dataset.activeTab === "base") {
@@ -769,6 +838,12 @@
         modal.querySelector("[data-title-custom-name-clear-note]").disabled = false;
         modal.querySelector("[data-note-load-status]").textContent = "";
         if (modal.dataset.activeTab === "note" && !modal._stSaving) modal.querySelector("[data-title-custom-name-save]").disabled = false;
+        // 只处理本次加载所属的 V2 编辑器，并发写入未核实时不提示名额已满
+        if (source.ownerId.startsWith("V2:") && note.localUsage) {
+          const hint = modal.querySelector('[data-title-custom-name-panel="note"] [data-capacity]');
+          hint.textContent = note.localUsage.pending ? "" : quotaText("gameNotes", note.localUsage);
+          hint.hidden = !hint.textContent;
+        }
         textarea.value = draft?.note ?? note.note;
         if (draft?.note !== undefined) textarea.setAttribute("data-title-custom-name-user-touched", "1");
         updateCount(modal);
@@ -801,7 +876,11 @@
     }
 
     function discardDraft() {
-      context?.edit.clear();
+      if (context) {
+        const kept = lockedDraft(context);
+        if (Object.keys(kept).length) context.edit.keep(kept);
+        else context.edit.clear();
+      }
       closeModal();
     }
     // 候选和投票仅在用户打开社区页签后读取，私人编辑不会触发公开操作
@@ -962,7 +1041,7 @@
         modal.querySelector("[data-title-custom-name-alias]")?.setAttribute("data-title-custom-name-user-touched", "1");
         return;
       }
-      if (event.target.closest("[data-title-custom-name-save]") && !modal._stSaving) {
+      if (event.target.closest("[data-title-custom-name-save]:enabled")) {
         const appid = context?.appid;
         const loadSeq = modal.dataset.loadSeq;
         modal._stSaving = true;
@@ -970,12 +1049,15 @@
         const task = modal.dataset.activeTab === "note" ? saveNoteFromModal(false) : submitName();
         void task.catch(error => {
           root.STLoggerFactory.reportError(error, { domain, feature, event: "on-modal-click-failed", message: "处理名称编辑操作失败", level: "error", phase: "onModalClick" });
-          if (modalLoadCurrent(modal, appid, loadSeq)) return toast(error?.message || String(error));
+          if (!modalLoadCurrent(modal, appid, loadSeq)) return;
+          if (["api_rate_limited", "quota_exhausted", "entitlement_denied", "api_disabled"].includes(error.code)) {
+            return setMsg(error.message);
+          }
+          return toast(error?.message || String(error));
         }).finally(() => {
           if (!modalLoadCurrent(modal, appid, loadSeq)) return;
           modal._stSaving = false;
-          const noteTab = modal.dataset.activeTab === "note";
-          modal.querySelector("[data-title-custom-name-save]").disabled = !noteTab && context.ownerId.startsWith("V2:") && !modal._stAliasesReady || noteTab && modal.querySelector("[data-title-custom-name-note]").disabled;
+          updateSave(modal);
         });
       }
     }
@@ -998,21 +1080,23 @@
       if (event.key !== "Enter" && event.key !== " ") {
         return;
       }
+      if (event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       const modal = document.getElementById(MODAL_ID);
-      const draft = splitAliasDraft(event.target.value);
-      event.target.value = "";
-      const next = aliasList(modal);
-      const before = next.length;
-      for (const alias of draft) {
-        if (next.includes(alias) || next.length >= ALIAS_MAX) {
-          continue;
-        }
-        next.push(alias);
-      }
-      if (next.length === before) {
+      const ctx = currentModalContext(modal);
+      if (!ctx) return;
+      const saved = aliasList(modal);
+      let next;
+      try {
+        next = root.STBuff.aliases([...saved, ...splitAliasDraft(event.target.value)], ctx.ownerId.startsWith("V2:"));
+      } catch (error) {
+        if (error.code !== "invalid-alias") throw error;
+        setMsg(error.message);
         return;
       }
+      event.target.value = "";
+      if (next.length === saved.length) return;
+      setMsg("");
       event.target.setAttribute("data-title-custom-name-user-touched", "1");
       modal.querySelector("[data-title-custom-name-alias]")?.setAttribute("data-title-custom-name-user-touched", "1");
       setAliasList(modal, next);
@@ -1022,7 +1106,7 @@
     function acceptField(modal, ctx, name) {
       modal.querySelector("[data-title-custom-name-" + name + "]").removeAttribute("data-title-custom-name-user-touched");
       if (ctx.edit.value) delete ctx.edit.value[name];
-      if (!modal.querySelector("[data-title-custom-name-user-touched]")) ctx.edit.clear();
+      if (!modal.querySelector("[data-title-custom-name-user-touched]") && !Object.keys(lockedDraft(ctx)).length) ctx.edit.clear();
     }
 
     async function saveNoteFromModal(clear) {
@@ -1052,6 +1136,7 @@
       try {
         await saveNote(ctx.appid, ctx.steamTitle, note, { operationId }, ctx);
         if (!modalLoadCurrent(modal, ctx.appid, loadSeq)) return;
+        if (!note) modal.querySelector('[data-title-custom-name-panel="note"] [data-capacity]')?.remove();
         if (textarea.value === draft) {
           textarea.value = note;
           acceptField(modal, ctx, "note");
@@ -1074,12 +1159,11 @@
     }
 
     async function modalAlias(appid, source) {
-      const body = await post(ALIAS_QUERY, { appid }, {}, source);
-      const data = body?.data;
+      const data = await post("names/get", { appid }, {}, source);
       if (data?.appid !== appid || !Array.isArray(data.aliases) || data.aliases.some(alias => typeof alias !== "string")) {
         throw new TypeError("游戏别名响应格式无效");
       }
-      return { name: data.custom_name, aliases: data.aliases, previous: body.previous };
+      return { name: data.custom_name, aliases: data.aliases, previous: data.previous_submission };
     }
 
     async function submitName() {
@@ -1093,8 +1177,11 @@
       const aliasesEdited = modal.querySelector("[data-title-custom-name-alias]").hasAttribute("data-title-custom-name-user-touched");
       const aliases = modal._stAliasesReady && aliasesEdited ? aliasList(modal) : undefined;
       const device = ctx.ownerId.startsWith("V2:");
-      const changedName = input.hasAttribute("data-title-custom-name-user-touched");
-      if (device && !changedName && !aliasesEdited) {
+      if (device && !modal._stNameBase) throw new Error(i18n("buff_nameSyncFailed", "名称读取未完成，请重新打开"));
+      const values = { appid: ctx.appid, custom_name: custom, ...(aliases ? { aliases } : {}) };
+      const patch = device ? root.STBuff.namePatch(values, modal._stNameBase)
+        : { type: "Game", steam_name: ctx.steamTitle, ...values };
+      if (device && Object.keys(patch).length === 1) {
         setMsg(i18n("buff_unchanged", "没有需要提交的修改"));
         return;
       }
@@ -1108,21 +1195,22 @@
         steamNameLength: ctx.steamTitle.length,
       });
       try {
-        const receipt = await post(API_SUBMIT, {
-          type: "Game",
-          appid: ctx.appid,
-          steam_name: ctx.steamTitle,
-          // 只改别名时，保留仍在等待游戏入库的名称
-          ...(!device || changedName ? { custom_name: custom } : {}),
-          ...(aliases ? { aliases } : {}),
-        }, { operationId }, ctx);
-        await onNameSaved(ctx, { custom: device ? receipt.confirmedName : custom, aliases: device ? receipt.data.aliases : aliases });
+        const receipt = await post("names/save", patch, { operationId }, ctx);
+        await onNameSaved(ctx, { custom: device ? receipt.custom_name : custom, aliases: device ? receipt.aliases : aliases });
         if (!modalLoadCurrent(modal, ctx.appid, loadSeq)) return;
-        if (device && !input.hasAttribute("data-title-custom-name-user-touched")) {
-          input.value = receipt.confirmedName;
+        if (device) {
+          if (modal._stNameBase.custom_name && !receipt.custom_name)
+            modal.querySelector('[data-title-custom-name-panel="base"] [data-capacity]')?.remove();
+          modal._stNameBase = receipt;
         }
-        if ((!device || changedName) && input.value.trim() === custom) acceptField(modal, ctx, "input");
-        if (aliases && JSON.stringify(aliases) === JSON.stringify(aliasList(modal))) {
+        if (input.value.trim() === custom) {
+          if (device) input.value = receipt.custom_name;
+          acceptField(modal, ctx, "input");
+        }
+        const aliasField = modal.querySelector("[data-title-custom-name-alias]");
+        if (aliases ? JSON.stringify(aliases) === JSON.stringify(aliasList(modal))
+          : device && !aliasField.hasAttribute("data-title-custom-name-user-touched")) {
+          if (device) setAliasList(modal, receipt.aliases);
           acceptField(modal, ctx, "alias");
           if (!modal.querySelector("[data-title-custom-name-alias-input]").value) acceptField(modal, ctx, "alias-input");
         }

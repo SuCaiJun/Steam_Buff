@@ -7814,7 +7814,7 @@
     "message": "Allow the AI translation name as a fallback when no community name exists."
   },
   "store_titleCustomName_aliasHint": {
-    "message": "Press Enter or Space to add, up to 10 per game"
+    "message": "Press Enter or Space to add"
   },
   "steam_independentName_timeout": {
     "message": "Name service timed out"
@@ -7863,7 +7863,7 @@
     }
   },
   "steam_independentName_aliasEditorHint": {
-    "message": "Click a tag to edit. Up to 10 aliases per game. Confirm, then save the row."
+    "message": "Click a tag to edit. Confirm, then save the row."
   },
   "steam_independentName_aliasDuplicate": {
     "message": "This alias already exists"
@@ -8053,6 +8053,21 @@
   },
   "steam_independentName_compare": {
     "message": "Review names"
+  },
+  "steam_independentName_resolveUnknown": {
+    "message": "Result unconfirmed. Check again."
+  },
+  "steam_independentName_compareFailed": {
+    "message": "Could not compare names"
+  },
+  "steam_independentName_recheck": {
+    "message": "Check again"
+  },
+  "steam_independentName_reread": {
+    "message": "Reload"
+  },
+  "steam_independentName_resolvedRefreshFailed": {
+    "message": "Name conflict resolved. Reopen to update the display."
   },
   "steam_independentName_later": {
     "message": "Decide later"
@@ -18328,11 +18343,17 @@
   "buff_ackConflict": {
     "message": "Confirmation status changed"
   },
-  "buff_notDelivered": {
-    "message": "Not delivered yet. Check your monitor."
+  "buff_noDelivery": {
+    "message": "Monitor saved. The selected channels cannot deliver alerts right now."
+  },
+  "buff_templateInvalid": {
+    "message": "Could not generate alert content"
+  },
+  "buff_aliasInvalid": {
+    "message": "Use up to 100 characters per alias, without angle brackets or control characters."
   },
   "buff_partialInbox": {
-    "message": "Some alerts are unconfirmed"
+    "message": "Some alerts could not be processed"
   },
   "buff_checkInbox": {
     "message": "Check the status of the alerts below. Messages already received have been kept."
@@ -18444,8 +18465,23 @@
   "buff_proposed": {
     "message": "Changes to submit"
   },
-  "buff_badUrl": {
-    "message": "Invalid Sucaijun service URL"
+  "buff_nameSyncFailed": {
+    "message": "Names could not be loaded. Reopen the editor to try again."
+  },
+  "buff_nameCached": {
+    "message": "Showing the local copy"
+  },
+  "buff_nameCatalogUnavailable": {
+    "message": "Game details are unavailable. Waiting for the game to enter the catalog."
+  },
+  "buff_nameQuotaDenied": {
+    "message": "Your plan does not include custom names."
+  },
+  "buff_nameQuotaFull": {
+    "message": "Custom name limit reached."
+  },
+  "buff_nameRejected": {
+    "message": "Name not saved. Check the cloud record before editing."
   },
   "buff_waiting": {
     "message": "Submission kept until the game enters the catalog."

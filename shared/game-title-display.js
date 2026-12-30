@@ -28,14 +28,16 @@
     const account = membership.normalize(stored[membership.KEY], stored[AUTH_KEY]);
     const sessionKey = auth.authKey(auth.businessAuth(stored[membership.KEY], stored[AUTH_KEY]));
     if (!sessionKey || !account.userId) return { reason: "signed-out" };
-    if (!membership.permission("customNames", account)) return { reason: "entitlement-denied" };
+    const canName = membership.permission("customNames", account);
+    const canNote = membership.permission("gameNotes", account);
+    if (!canName && account.version !== "V2") return { reason: "entitlement-denied" };
     return { appid, sessionKey, ownerId: account.userId, sources: names.sources(settings),
-      canNote: membership.permission("gameNotes", account) };
+      canName, canNote, usage: account.usage };
   }
 
   function sameAccount(current, pending) {
     return current.appid === pending.appid && current.ownerId === pending.ownerId
-      && current.sessionKey === pending.sessionKey && current.canNote === pending.canNote;
+      && current.sessionKey === pending.sessionKey && current.canName === pending.canName && current.canNote === pending.canNote;
   }
 
   function sameBinding(current, pending) {
@@ -47,7 +49,7 @@
     if (bound.ownerId.startsWith("V2:")) {
       const device = { version: "V2", ownerId: bound.ownerId, epoch: bound.sessionKey };
       const result = await root.STBuff.invoke(device, "names/store", { body, sources: bound.sources, beforeSend });
-      return names.decorateName(result.data[0]);
+      return names.decorateName(result.list[0]);
     }
     const result = await client.authedPost(names.url(bound.sources), body, {
       ownerId: bound.ownerId,
@@ -154,7 +156,6 @@
           button = document.createElement("button");
           button.className = `st-title-custom-name-btn ${labelClass}-edit`;
           button.type = "button";
-          button.textContent = root.STI18n.text("store.titleCustomName.edit", "编辑");
           button.addEventListener("click", openEditor);
           if (editAfter) {
             button.classList.add(`${labelClass}-edit-after-link`);
@@ -162,6 +163,9 @@
           }
           else host.append(button);
         }
+        const buttonText = identity.canName || !identity.canNote ? root.STI18n.text("store.titleCustomName.edit", "编辑")
+          : root.STI18n.text("store.titleCustomName.gameNote", "游戏备注");
+        if (button.textContent !== buttonText) button.textContent = buttonText;
         displayed = { page, identity };
         if (error && !retry) {
           retry = document.createElement("button");
@@ -209,13 +213,14 @@
         throw Object.assign(new Error("游戏或登录状态已变化"), { code: "request-obsolete" });
       }
 
-      async function requestEdit(method, url, body, diagnostics, { bound }) {
+      async function requestEdit(method, action, body, diagnostics, { bound }) {
         const { ownerId, sessionKey } = bound.identity;
         if (ownerId.startsWith("V2:")) {
-          const action = root.STBuff.actionFor(url);
           return root.STBuff.invoke({ version: "V2", ownerId, epoch: sessionKey }, action,
             { method, body, operationId: diagnostics.operationId, beforeSend: () => guardEdit(bound) });
         }
+        const url = action.startsWith("names/") ? names.legacyEditUrl(action)
+          : action === "notes/get" ? root.STGameNotesApi.queryUrl : root.STGameNotesApi.saveUrl;
         const result = await getAuthClient().authedRequest(url, {
           method, body, operationId: diagnostics.operationId, ownerId, sessionKey,
           throwOnMissingAuth: true,
@@ -228,7 +233,7 @@
         }
         if (result.body?.code !== 200) throw new TypeError("游戏信息接口响应缺少成功状态");
         await guardEdit(bound);
-        return result.body;
+        return action.startsWith("names/") ? result.body.data : result.body;
       }
 
       async function openEditor(event) {
@@ -245,7 +250,7 @@
           await guardEdit(bound);
           editor ||= module.create({
             domain, feature: id, log,
-            post: (url, body, diagnostics, ctx) => requestEdit("POST", url, body, diagnostics, ctx),
+            post: (action, body, diagnostics, ctx) => requestEdit("POST", action, body, diagnostics, ctx),
             async loadName(_appid, ctx) {
               const item = await readName(getAuthClient(), { ...ctx.bound.identity, sources: "mine" }, () => guardEdit(ctx.bound));
               await guardEdit(ctx.bound);
@@ -253,13 +258,15 @@
             },
             async getNote(appid, ctx) {
               const notes = root.STGameNotesApi;
-              const body = await requestEdit("POST", notes.queryUrl, { appids: [appid] }, {}, ctx);
-              return notes.read([appid], body).get(appid);
+              const { ownerId } = ctx.bound.identity;
+              const device = ownerId.startsWith("V2:");
+              const body = await requestEdit("POST", "notes/get", device ? { appid } : { appids: [appid] }, {}, ctx);
+              return device ? notes.view(body) : notes.read([appid], body.data, body.missing_appids).get(appid);
             },
             async saveNote(appid, title, note, diagnostics, ctx) {
               const notes = root.STGameNotesApi;
               const change = notes.change(appid, title, note);
-              await requestEdit(change.method, notes.saveUrl, change.body, diagnostics, ctx);
+              await requestEdit(change.method, "notes/save", change.body, diagnostics, ctx);
             },
             onNameSaved(ctx) {
               if (edit !== ctx.bound || target()?.title !== ctx.bound.page.title) return;
@@ -269,7 +276,8 @@
             onClose() { edit = null; },
           });
           await editor.open({ appid: bound.identity.appid, ownerId: bound.identity.ownerId,
-            canName: true, canNote: bound.identity.canNote, steamTitle: steamTitle(bound.page.title), mode: surface, trigger, bound });
+            canName: bound.identity.canName, canNote: bound.identity.canNote, usage: bound.identity.usage,
+            steamTitle: steamTitle(bound.page.title), mode: surface, trigger, bound }, bound.identity.canName || !bound.identity.canNote ? "base" : "note");
         } catch (error) {
           if (edit !== bound) return;
           closeEditor();
@@ -315,6 +323,12 @@
           request = null;
           clear();
           mark("skipped", identity.reason);
+          return;
+        }
+        if (!identity.canName) {
+          request = null;
+          render(page, identity, null);
+          mark("started");
           return;
         }
         // 同一绑定共享读取。失败保留明确的重试入口，卡片重绘和页面可见性变化不自动重放

@@ -106,14 +106,14 @@
       if (bound.version === "V2") {
         const api = root.STBuff;
         const selected = Object.keys(sources).filter(key => sources[key]);
-        const reply = await api.call(bound, "search/query", {
+        const reply = await api.call(bound, "search/suggestions", {
           keyword, locale: api.locale, sources: selected, limit: options.limit,
-          pinyin: modes.pinyin, mnemonic: modes.mnemonic, request_id: crypto.randomUUID(),
+          pinyin: modes.pinyin, mnemonic: modes.mnemonic, idempotencyKey: crypto.randomUUID(),
         }, undefined, guard);
         api.ensure(typeof reply.query_id === "string" && /^[1-9]\d*$/.test(reply.query_id)
-          && api.rows(reply, "search/query").every(row => selected.includes(row.source)
-            && Number.isSafeInteger(row.appid) && typeof row.label === "string" && typeof row.steam_name === "string"), "search/query");
-        return core.mergeByApp(reply.items, options.limit).map(item => ({ ...item, queryId: reply.query_id, bound }));
+          && api.rows(reply, "search/suggestions").every(row => selected.includes(row.source)
+            && Number.isSafeInteger(row.appid) && typeof row.label === "string" && typeof row.steam_name === "string"), "search/suggestions");
+        return core.mergeByApp(reply.list, options.limit).map(item => ({ ...item, queryId: reply.query_id, bound }));
       }
       // URL 查询契约：keyword、sources、modes、limit 放在查询参数中；JSON 请求体保持为空。
       const query = new URLSearchParams({
@@ -171,7 +171,7 @@
     });
     if (item.bound) {
       const result = await root.STBuff.call(item.bound, "search/click", {
-        request_id: crypto.randomUUID(), query_id: item.queryId, appid: item.appid, source: item.source,
+        idempotencyKey: crypto.randomUUID(), query_id: item.queryId, appid: item.appid, source: item.source,
       });
       root.STBuff.ensure(typeof result.counted === "boolean", "search/click");
     } else {
@@ -280,7 +280,8 @@
     if (!native) {
       return;
     }
-    const mode = options.nativeMode;
+    // 本代查询失败时显示 Steam 原始候选，换号、重启或查询成功后恢复原偏好
+    const mode = !started || states.get(input)?.failedGeneration === generation ? "default" : options.nativeMode;
     nativeCandidates(native).forEach((el, idx) => {
       setNativeHidden(el, mode === "hide" || (mode === "one" && idx > 0));
     });
@@ -433,6 +434,8 @@
   function render(input, keyword, items, tries = 0, seq = states.get(input)?.seq, ticket = generation) {
     if (!started || ticket !== generation || !input.isConnected || states.get(input)?.seq !== seq
       || core.readyKeyword(input.value) !== keyword) return;
+    // 请求恢复（包括零结果）后恢复用户原有的 Steam 结果显示设置
+    states.get(input).failedGeneration = null;
     if (!items.length) {
       clear(input);
       return;
@@ -520,16 +523,15 @@
     state.seq = seq;
     const current = () => ticket === generation && queryLimit === options.limit && state.seq === seq
       && core.readyKeyword(input.value) === keyword && input.isConnected;
-    const bound = await root.STBuff.scope();
-    if (!current()) return;
-    const hit = cached(keyword, src, mode, bound.epoch);
-    if (hit) {
-      render(input, keyword, hit);
-      return;
-    }
-
-    let items;
+    let bound, items;
     try {
+      bound = await root.STBuff.scope();
+      if (!current()) return;
+      const hit = cached(keyword, src, mode, bound.epoch);
+      if (hit) {
+        render(input, keyword, hit);
+        return;
+      }
       items = await requestSuggestions(keyword, src, mode, bound, () => {
         if (!current()) throw Object.assign(new Error("搜索已更新"), { code: "request-obsolete" });
       });
@@ -537,7 +539,20 @@
       if (!current()) return;
       clear(input);
       if (["cancelled", "request-obsolete", "owner-changed"].includes(error.code)) return;
-      log.error("search-suggestions-query-failed", "搜索联想失败", { error });
+      log.error("search-suggestions-query-failed", "搜索联想失败", { error, requestId: error.requestId });
+      if (bound?.version === "V2") {
+        state.failedGeneration = generation;
+        applyNativeResults(input);
+        const layer = host(input);
+        if (layer) {
+          const message = document.createElement("div");
+          message.className = "st-search-suggestion-head";
+          message.setAttribute("role", "status");
+          message.textContent = error.message;
+          layer.replaceChildren(message);
+          return;
+        }
+      }
       await root.STFeedback.show(document.body, { message: error.message });
       return;
     }

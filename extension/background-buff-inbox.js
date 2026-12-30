@@ -11,7 +11,7 @@
 
 ((root) => {
   "use strict";
-  const { ensure, validRevision, call, rows } = root.STBuff;
+  const { ensure, validRevision, call, rows, limits } = root.STBuff;
   const log = root.STLoggerFactory.createLogger("extension", "buff-inbox");
   const account = root.STBackgroundAccount;
   const IDLE = "st.buff.inbox.idle";
@@ -51,7 +51,7 @@
   async function notification(item, owner, user, text) {
     ensure(["app", "sub", "bundle"].includes(item.item_type) && Number.isSafeInteger(item.item_id)
       && validRevision(item.notification_id) && typeof item.title === "string" && item.title.trim()
-      && typeof item.body === "string" && item.body.trim(), "messages/inbox");
+      && typeof item.body === "string" && item.body.trim(), "notifications/claim");
     return {
       id: "buff-price:" + await root.STAuthSession.hashText(user + ":" + item.notification_id),
       scope: "buff-account", buffOwner: owner, kind: "interactive", level: "success",
@@ -91,29 +91,35 @@
     const id = await root.STAuthSession.hashText(JSON.stringify([bound.ownerId, failures]));
     const text = await notificationText();
     const labels = {
+      template_invalid: text("templateInvalid", "提醒内容生成失败"),
       not_found: text("noNotification", "提醒不存在"),
       conflict: text("ackConflict", "确认状态已变化"),
-      unconfirmed: text("notDelivered", "暂未入箱，请核对监控规则"),
     };
     await guard(bound);
     await messages.send({
       id: "buff-incomplete:" + id, scope: "buff-account", buffOwner: bound.ownerId,
-      kind: "interactive", level: "warning", title: text("partialInbox", "部分提醒未确认"),
+      kind: "interactive", level: "warning", title: text("partialInbox", "部分提醒接收未完成"),
       body: text("checkInbox", "请查看以下提醒的接收状态，已收到的消息会保留。"),
       details: failures.map(row => ({ label: labels[row.code], value: row.notification_id })),
       actions: [{ id: "manage", kind: "command", target: "manage", icon: "view", label: text("manage", "管理监控") }],
     });
-    log.warn("buff-inbox-partial", "部分价格提醒尚未确认", { count: failures.length });
+    log.warn("buff-inbox-partial", "部分价格提醒接收未完成", { count: failures.length });
   }
 
   async function confirm(bound, ids) {
-    const ack = await call(bound, "messages/ack", { notification_ids: ids });
-    const remaining = new Set(ids);
-    ensure(Array.isArray(ack.received) && Array.isArray(ack.failed)
-      && ack.received.every(id => remaining.delete(id))
-      && ack.failed.every(row => remaining.delete(row.notification_id) && ["not_found","conflict"].includes(row.code))
-      && !remaining.size, "messages/ack", ack);
-    return ack.failed;
+    const failures = [];
+    for (let start = 0; start < ids.length; start += limits.notifications) {
+      const notification_ids = ids.slice(start, start + limits.notifications);
+      await guard(bound);
+      const ack = await call(bound, "notifications/ack", { notification_ids });
+      const remaining = new Set(notification_ids);
+      ensure(Array.isArray(ack.received) && Array.isArray(ack.failed)
+        && ack.received.every(id => remaining.delete(id))
+        && ack.failed.every(row => remaining.delete(row.notification_id) && ["not_found","conflict"].includes(row.code))
+        && !remaining.size, "notifications/ack", ack);
+      failures.push(...ack.failed);
+    }
+    return failures;
   }
 
   async function collect(force) {
@@ -125,47 +131,47 @@
     if (idle) await chrome.storage.session.remove(IDLE);
     const cursors = new Set();
     let incomplete = 0;
-    let after, active = false;
+    let cursor, active = false;
     const started = Date.now();
     do {
-      const page = await call(bound, "messages/inbox", after ? { after } : {});
-      const items = rows(page, "messages/inbox");
-      ensure(Array.isArray(page.unconfirmed) && page.unconfirmed.every(validRevision) && typeof page.idle === "boolean", "messages/inbox", page);
+      const page = await call(bound, "notifications/claim", cursor ? { cursor } : {});
+      const items = rows(page, "notifications/claim");
+      ensure(Array.isArray(page.failed) && page.failed.every(item => validRevision(item.notification_id)
+        && item.code === "template_invalid") && typeof page.idle === "boolean", "notifications/claim", page);
       if (page.profile_id === null) {
-        ensure(bound.card.archive === null && !items.length && page.next === null && !page.unconfirmed.length, "messages/inbox", page);
+        ensure(bound.card.archive === null && !items.length && !page.has_more && !page.failed.length, "notifications/claim", page);
       } else {
         ensure(validRevision(page.profile_id) && page.profile_id !== "0"
-          && (bound.card.archive === null || page.profile_id === bound.card.archive), "messages/inbox", page);
+          && (bound.card.archive === null || page.profile_id === bound.card.archive), "notifications/claim", page);
       }
       let failures = [];
       if (items.length) {
         const ids = items.map(item => item.notification_id);
         const unique = new Set(ids);
-        ensure(unique.size === ids.length && page.unconfirmed.every(id => !unique.has(id)), "messages/inbox", page);
+        ensure(unique.size === ids.length && page.failed.every(item => !unique.has(item.notification_id)), "notifications/claim", page);
         const text = await notificationText();
         const batch = await Promise.all(items.map(item => notification(item, bound.ownerId, page.profile_id, text)));
         await guard(bound);
         await messages.sendMany(batch);
-        await guard(bound);
         failures = await confirm(bound, ids);
         active = true;
       }
-      if (failures.length || page.unconfirmed.length) {
+      if (page.failed.length || failures.length) {
         active = true;
-        const issues = failures.concat(page.unconfirmed.map(notification_id => ({ notification_id, code: "unconfirmed" })));
-        await reportIncomplete(bound, issues);
-        incomplete += issues.length;
+        // 模板失败的消息不在确认集合中。将两种失败合成一条按账号和失败明细去重的警告
+        await reportIncomplete(bound, [...page.failed, ...failures]);
+        incomplete += page.failed.length + failures.length;
       }
-      if (page.next === null) {
+      if (!page.has_more) {
         if (page.idle && !active && !requested) {
           await guard(bound);
           await chrome.storage.session.set({ [IDLE]: { key, until: started + IDLE_MS } });
         }
         break;
       }
-      ensure(!page.idle && typeof page.next === "string" && page.next && !cursors.has(page.next), "messages/inbox", page);
-      cursors.add(page.next);
-      after = page.next;
+      ensure(!page.idle && typeof page.next_cursor === "string" && page.next_cursor && !cursors.has(page.next_cursor), "notifications/claim", page);
+      cursors.add(page.next_cursor);
+      cursor = page.next_cursor;
     } while (true);
     if (incomplete) return { ok: false, reason: "partial", count: incomplete };
   }

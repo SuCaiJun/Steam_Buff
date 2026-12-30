@@ -23,7 +23,6 @@
   }
 
   const BATCH_MAX = 2000;
-  const ALIAS_MAX = 10;
   const QUOTA_EXHAUSTED = "自定义名称额度已用完";
   const QUOTA_DENIED = "当前权益不包含自定义名称";
   const SYNC_HOLDS = new Set(["upload", "read", "read-pending"]);
@@ -85,7 +84,7 @@
 
   // 按服务端规则忽略大小写和空白。快照必须保留已有全部别名，新增数量只由对应编辑入口控制
   function aliasKey(value) {
-    return text(value).toLowerCase().replace(/\s+/g, "");
+    return text(value).replace(/\p{White_Space}/gu, "").toLowerCase();
   }
 
   function aliasesOf(value) {
@@ -119,9 +118,10 @@
     };
   }
 
+  // 去重使用规范化键，保存确认和冲突预览必须保留大小写、内部空格等实际显示差异
   function sameAliases(left, right) {
-    const a = aliasesOf(left).map(aliasKey).sort();
-    const b = aliasesOf(right).map(aliasKey).sort();
+    const a = aliasesOf(left).sort();
+    const b = aliasesOf(right).sort();
     if (a.length !== b.length) {
       return false;
     }
@@ -135,9 +135,11 @@
 
   function payloadFingerprint(payload) {
     const row = rowFrom(payload);
+    // 相同显示值也可能来自局部编辑或整条导入，旧回执只能确认原提交范围
     return JSON.stringify({
+      ...(payload?.fields && { fields: payload.fields.slice().sort() }),
       custom_name: row.custom_name,
-      aliases: row.aliases.map(aliasKey).sort(),
+      aliases: row.aliases.slice().sort(),
       mnemonic: row.mnemonic,
       pinyin: row.pinyin,
       mnemonic_locked: row.mnemonic_locked === true,
@@ -160,7 +162,7 @@
       if (!appid || !message || !fingerprint) {
         continue;
       }
-      out[String(appid)] = { message, fingerprint, ...(value.waitingCatalog === true && { waitingCatalog: true }), ...(value.conflict === true && { conflict: true }) };
+      out[String(appid)] = { message, fingerprint, ...(value.code && { code: value.code }), ...(value.waitingCatalog === true && { waitingCatalog: true }), ...(value.conflict === true && { conflict: true }) };
     }
     // 没有对应待上传，或指纹已经不是这份内容时，旧拒绝不再有效
     if (pending) {
@@ -200,8 +202,9 @@
     return Number.isInteger(revision) && revision > 0 ? revision : 0;
   }
 
-  function isQuotaReason(message) {
-    return message === QUOTA_EXHAUSTED || message === QUOTA_DENIED;
+  function quotaError(current, error) {
+    if (current.userId.startsWith("V2:")) return error.code === "quota_exhausted" || error.code === "not_allowed" || error.code === "quota_local";
+    return error.message === QUOTA_EXHAUSTED || error.message === QUOTA_DENIED;
   }
 
   function normalize(raw) {
@@ -227,12 +230,19 @@
       if (!appid) {
         continue;
       }
-      pending[String(appid)] = { ...rowFrom(row), appid, type: "Game" };
-      // 旧开发版待办只有所属名册的同步位置，必须在第一次合并新快照前固定它
+      const values = rowFrom(row);
+      const entry = { ...values, appid, type: "Game" };
+      pending[String(appid)] = entry;
       if (account.startsWith("V2:")) {
-        const base = row.baseRevision ?? String(raw.revision);
+        const base = row.baseRevision;
         if (typeof base !== "string" || !/^(0|[1-9]\d*)$/.test(base)) throw new TypeError("离线名称同步起点无效");
-        pending[String(appid)].baseRevision = base;
+        entry.baseRevision = base;
+        if (row.fields !== undefined) {
+          if (!Array.isArray(row.fields) || !row.fields.length || !row.fields.every(k =>
+            typeof k === "string" && k !== "steam_name" && Object.hasOwn(values, k)))
+            throw new TypeError("离线名称修改字段无效");
+          entry.fields = row.fields;
+        }
       }
     }
     const quota = Number(raw.quota);
@@ -244,6 +254,7 @@
     return {
       userId: account,
       revision: revisionOf(raw.revision),
+      ...(Number.isSafeInteger(raw.used) && raw.used >= 0 && { used: raw.used }),
       ...(raw.synced === true && { synced: true }),
       ...(raw.submission && { submission: raw.submission }),
       updatedAt: String(raw.updatedAt || ""),
@@ -325,9 +336,9 @@
     return next;
   }
 
-  function compactCloud(body = {}) {
+  function compactCloud(body = {}, rows = body.data) {
     const items = {};
-    for (const row of Array.isArray(body.data) ? body.data : []) {
+    for (const row of Array.isArray(rows) ? rows : []) {
       const appid = Number(row?.appid) || 0;
       const next = rowFrom(row);
       if (!appid || !hasNameData(next)) {
@@ -338,6 +349,7 @@
     const quota = Number(body.quota);
     return {
       revision: revisionOf(body.revision),
+      ...(body.used !== undefined && { used: body.used }),
       updatedAt: String(body.updatedAt || ""),
       count: Object.values(items).filter((row) => !!row.custom_name).length,
       quota: Number.isInteger(quota) ? quota : -1,
@@ -391,7 +403,7 @@
     };
   }
 
-  function applyInto(current, item) {
+  function applyInto(current, item, changes) {
     const appid = Number(item?.appid) || 0;
     if (!appid) {
       const error = new Error("无效的 AppID");
@@ -425,6 +437,11 @@
       if (typeof base !== "string" || !/^(0|[1-9]\d*)$/.test(base) || BigInt(base) > BigInt(current.revision))
         throw new TypeError("名称编辑起点无效");
       payload.baseRevision = base;
+      // 局部编辑合并原待办的改动范围，已有完整导入则保留整条意图
+      const prior = current.pending[key];
+      if (changes && (!prior || prior.fields)) {
+        payload.fields = [...new Set([...(prior?.fields ?? []), ...changes])];
+      }
     }
     current.pending[key] = payload;
     // 内容和上次被拒绝的提交一样时保留拒绝。只有内容变了才去掉，避免原样再存把旧错误清掉后又上传
@@ -441,25 +458,39 @@
     return current;
   }
 
-  function applyLocal(snapshot, item) {
-    return finishApply(applyInto(normalize(snapshot), item));
-  }
-
-  // 一批导入只规范化一次，再逐条改同一份快照，避免每条都复制全部名称
-  function applyLocalMany(snapshot, items) {
+  function applyLocal(snapshot, item, patch) {
     const current = normalize(snapshot);
-    for (const item of Array.isArray(items) ? items : []) {
+    if (patch) {
+      const change = { ...patch, steam_name: item.steam_name, baseRevision: item.baseRevision };
+      applyInto(current, change, Object.keys(patch).filter(k => k !== "appid"));
+    } else {
       applyInto(current, item);
     }
     return finishApply(current);
   }
 
-  function beginLocalApply(snapshot) {
-    return normalize(snapshot);
+  // 一批导入只规范化一次，再逐条改同一份快照，避免每条都复制全部名称
+  function applyLocalMany(snapshot, items) {
+    const current = normalize(snapshot);
+    for (const item of items) {
+      // 独立编辑以打开时的记录为基准。完整导入没有 base，保留整条替换语义
+      if (current.userId.startsWith("V2:") && item.base) {
+        const patch = root.STBuff.namePatch(item, item.base);
+        const fields = Object.keys(patch).filter(k => k !== "appid");
+        if (fields.length) applyInto(current, { ...patch, steam_name: item.steam_name, baseRevision: item.baseRevision }, fields);
+      } else {
+        applyInto(current, item);
+      }
+    }
+    return finishApply(current);
   }
 
   function cloudHasPending(payload, cloudItems) {
     const cloud = cloudItems[String(payload.appid)];
+    if (payload.fields) {
+      const loaded = cloud ?? rowFrom("");
+      return payload.fields.every(k => k === "aliases" ? sameAliases(loaded.aliases, payload.aliases) : loaded[k] === payload[k]);
+    }
     if (!hasNameData(payload)) {
       return !cloud;
     }
@@ -500,11 +531,13 @@
     }
     current.revision = remote.revision;
     current.confirmedRevision = remote.revision;
+    const usageChanged = current.quota !== remote.quota || current.used !== remote.used;
     current.quota = remote.quota;
+    if (remote.used !== undefined) current.used = remote.used;
     current.allowed = true;
     current.updatedAt = remote.updatedAt;
     if (current.userId.startsWith("V2:") && deleted === null) current.synced = true;
-    return applyQuotaHold(current);
+    return applyQuotaHold(current, usageChanged, true);
   }
 
   /** 单条云端写入已有回执。全量同步游标保留，防止漏掉同一批 revision 中的其他变更 */
@@ -535,7 +568,7 @@
   // 整批回执只整理一次名册，逐行核对上传时和当前待办的指纹
   function blockPendingBatch(snapshot, failures) {
     const current = normalize(snapshot);
-    for (const { payload, message, waitingCatalog, conflict } of failures) {
+    for (const { payload, message, code, waitingCatalog, conflict } of failures) {
       const reason = text(message) || "云端没有收下这项名称";
       const appid = Number(payload?.appid) || 0;
       const key = String(appid);
@@ -549,10 +582,10 @@
         continue;
       }
       const prev = current.syncErrors[key];
-      if (prev && prev.fingerprint === fingerprint && prev.message === reason && !!prev.conflict === !!conflict) {
+      if (prev && prev.fingerprint === fingerprint && prev.message === reason && prev.code === code && !!prev.conflict === !!conflict) {
         continue;
       }
-      current.syncErrors[key] = { message: reason, fingerprint, ...(waitingCatalog && { waitingCatalog }), ...(conflict && { conflict }) };
+      current.syncErrors[key] = { message: reason, fingerprint, ...(code && { code }), ...(waitingCatalog && { waitingCatalog }), ...(conflict && { conflict }) };
     }
     return current;
   }
@@ -578,12 +611,16 @@
       }
       return held;
     }
-    let used = Object.keys(current.confirmed).length;
+    // V2 账号跨语言计数。尚未取得同步用量时不能据中文记录解除服务端拒绝
+    let used = current.userId.startsWith("V2:") ? current.used : Object.keys(current.confirmed).length;
     for (const payload of Object.values(current.pending)) {
       const key = String(payload.appid);
+      // 已阻断的冲突和未入库项不占用本轮可以分配的名额
+      if (current.userId.startsWith("V2:") && current.syncErrors[key] && !quotaError(current, current.syncErrors[key])) continue;
       if (!payload.custom_name || current.confirmed[key]) {
         continue;
       }
+      if (used === undefined) continue;
       if (used >= current.quota) {
         held.set(key, QUOTA_EXHAUSTED);
         continue;
@@ -593,16 +630,22 @@
     return held;
   }
 
-  function applyQuotaHold(snapshot) {
+  function applyQuotaHold(snapshot, usageChanged = false, verified = false) {
     const current = normalize(snapshot);
-    rememberConfirmed(current);
+    if (!current.userId.startsWith("V2:")) rememberConfirmed(current);
     const held = quotaHolds(current);
+    // 本地排队占用可以随待办撤销而释放，不能和服务器已拒绝的条目共用恢复条件
+    const code = current.userId.startsWith("V2:") ? "quota_local" : undefined;
     for (const [key, error] of Object.entries(current.syncErrors)) {
-      if (!isQuotaReason(error.message)) {
+      if (!quotaError(current, error)) {
         continue;
       }
       const reason = held.get(key);
       const pending = current.pending[key];
+      // 权益恢复时额度数值可能和停用前相同。只有重新核实可用权益，才能解除任务拒绝
+      if (pending && current.userId.startsWith("V2:") && error.code !== "quota_local") {
+        if (current.used === undefined || (error.code === "not_allowed" ? !verified || current.quota === 0 : !usageChanged)) continue;
+      }
       if (!reason || !pending) {
         delete current.syncErrors[key];
         held.delete(key);
@@ -610,7 +653,7 @@
       }
       const fingerprint = payloadFingerprint(pending);
       if (error.message !== reason || error.fingerprint !== fingerprint) {
-        current.syncErrors[key] = { message: reason, fingerprint };
+        current.syncErrors[key] = { message: reason, fingerprint, code: error.code };
       }
       held.delete(key);
     }
@@ -620,20 +663,19 @@
         continue;
       }
       current.syncErrors[key] = {
-        message: reason,
+        message: reason, ...(code && { code }),
         fingerprint: payloadFingerprint(pending),
       };
     }
     return current;
   }
 
-  function withQuota(snapshot, quota) {
+  function withQuota(snapshot, quota, used) {
     const current = normalize(snapshot);
-    if (!Number.isInteger(quota) || current.quota === quota) {
-      return current;
-    }
+    const changed = current.quota !== quota || (used !== undefined && current.used !== used);
     current.quota = quota;
-    return applyQuotaHold(current);
+    if (used !== undefined) current.used = used;
+    return applyQuotaHold(current, changed, used !== undefined);
   }
 
   function quotaBlocked(snapshot) {
@@ -641,7 +683,7 @@
     return Object.values(current.pending).some((payload) => {
       const blocked = current.syncErrors[String(payload.appid)];
       return !!blocked
-        && isQuotaReason(blocked.message)
+        && quotaError(current, blocked)
         && blocked.fingerprint === payloadFingerprint(payload);
     });
   }
@@ -655,6 +697,7 @@
     }).slice(0, size).map(item => {
       const payload = payloadOf(item);
       if (current.userId.startsWith("V2:")) payload.baseRevision = item.baseRevision;
+      if (item.fields) payload.fields = item.fields;
       return payload;
     });
   }
@@ -662,7 +705,6 @@
   root.STUserNamesSnapshot = Object.freeze({
     ready: true,
     BATCH_MAX,
-    ALIAS_MAX,
     aliasKey,
     emptySnapshot,
     emptyIndex,
@@ -679,8 +721,6 @@
     searchMap,
     applyLocal,
     applyLocalMany,
-    beginLocalApply,
-    applyInto,
     finishApply,
     mergeCloud,
     confirmCloudItem,
