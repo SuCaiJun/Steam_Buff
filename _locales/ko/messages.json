@@ -8083,6 +8083,120 @@
   "steam_independentName_search": {
     "message": "이름 / AppID / 별칭 검색"
   },
+  "steam_independentName_convert_title": {
+    "message": "무료 버전 이름을 후원 버전으로 전환"
+  },
+  "steam_independentName_convert_raw": {
+    "message": "무료 버전 원본"
+  },
+  "steam_independentName_convert_after": {
+    "message": "전환 후 정렬"
+  },
+  "steam_independentName_convert_status": {
+    "message": "상태"
+  },
+  "steam_independentName_convert_all": {
+    "message": "전체"
+  },
+  "steam_independentName_convert_ready": {
+    "message": "전환 가능"
+  },
+  "steam_independentName_convert_existing": {
+    "message": "기존 이름"
+  },
+  "steam_independentName_convert_empty": {
+    "message": "데이터 없음"
+  },
+  "steam_independentName_convert_invalid": {
+    "message": "확인 필요"
+  },
+  "steam_independentName_convert_draft": {
+    "message": "저장하지 않은 수정 사항 있음"
+  },
+  "steam_independentName_convert_missing": {
+    "message": "이름 입력 필요"
+  },
+  "steam_independentName_convert_bad": {
+    "message": "필드 길이 또는 문자 오류"
+  },
+  "steam_independentName_convert_error": {
+    "message": "정렬 이름 다시 읽기"
+  },
+  "steam_independentName_convert_mode": {
+    "message": "정렬 이름 처리"
+  },
+  "steam_independentName_convert_keep": {
+    "message": "그대로 유지"
+  },
+  "steam_independentName_convert_prefix": {
+    "message": "정렬 접두사만 유지"
+  },
+  "steam_independentName_convert_clear": {
+    "message": "모두 지우기"
+  },
+  "steam_independentName_convert_cleared": {
+    "message": "삭제 예정"
+  },
+  "steam_independentName_convert_overwrite": {
+    "message": "기존 이름 덮어쓰기"
+  },
+  "steam_independentName_convert_keepExisting": {
+    "message": "후원 버전 값 사용"
+  },
+  "steam_independentName_convert_quota": {
+    "message": "추가 사용 예상"
+  },
+  "steam_independentName_convert_checked": {
+    "message": "선택"
+  },
+  "steam_independentName_convert_confirm": {
+    "message": "전환 확인"
+  },
+  "steam_independentName_convert_wait": {
+    "message": "동기화 대기"
+  },
+  "steam_independentName_convert_saving": {
+    "message": "이름 제출 중…"
+  },
+  "steam_independentName_convert_working": {
+    "message": "정렬 이름 처리 중…"
+  },
+  "steam_independentName_convert_done": {
+    "message": "전환 완료"
+  },
+  "steam_independentName_convert_failed": {
+    "message": "미완료"
+  },
+  "steam_independentName_convert_mismatch": {
+    "message": "이름 변경으로 원본 유지"
+  },
+  "steam_independentName_convert_cleanFail": {
+    "message": "동기화 완료, 정렬 미변경"
+  },
+  "steam_independentName_convert_retry": {
+    "message": "정렬 업데이트 재시도"
+  },
+  "steam_independentName_convert_check": {
+    "message": "동기화 확인"
+  },
+  "steam_independentName_convert_notice": {
+    "message": "게임별 클라우드 동기화 성공 후 Steam 정렬 이름을 변경합니다."
+  },
+  "steam_independentName_convert_waiting": {
+    "message": "백그라운드 동기화 대기 중입니다. 닫으면 미확인 게임의 정렬 이름이 유지됩니다."
+  },
+  "steam_independentName_convert_stop": {
+    "message": "중지"
+  },
+  "steam_independentName_convert_retryHint": {
+    "message": "동기화가 중단되어 원본을 유지했습니다. 미리보기를 닫고 목록에서 동기화를 다시 시도하세요."
+  },
+  "steam_independentName_convert_paused": {
+    "message": "동기화 중단, 원본 유지"
+  },
+  "steam_independentName_convert_select": {
+    "message": "이름 또는 AppID 검색"
+  },
   "steam_independentName_export": {
     "message": "내보내기"
   },

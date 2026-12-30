@@ -8083,6 +8083,120 @@
   "steam_independentName_search": {
     "message": "搜尋名稱 / AppID / 別名"
   },
+  "steam_independentName_convert_title": {
+    "message": "免費版轉為捐贈版"
+  },
+  "steam_independentName_convert_raw": {
+    "message": "免費版原文"
+  },
+  "steam_independentName_convert_after": {
+    "message": "轉換後排序"
+  },
+  "steam_independentName_convert_status": {
+    "message": "狀態"
+  },
+  "steam_independentName_convert_all": {
+    "message": "全部"
+  },
+  "steam_independentName_convert_ready": {
+    "message": "可轉換"
+  },
+  "steam_independentName_convert_existing": {
+    "message": "已有名稱"
+  },
+  "steam_independentName_convert_empty": {
+    "message": "無資料"
+  },
+  "steam_independentName_convert_invalid": {
+    "message": "需檢查"
+  },
+  "steam_independentName_convert_draft": {
+    "message": "請先處理主表草稿"
+  },
+  "steam_independentName_convert_missing": {
+    "message": "請填寫名稱"
+  },
+  "steam_independentName_convert_bad": {
+    "message": "欄位過長或含非法字元"
+  },
+  "steam_independentName_convert_error": {
+    "message": "請重新讀取排序名稱"
+  },
+  "steam_independentName_convert_mode": {
+    "message": "清空模式"
+  },
+  "steam_independentName_convert_keep": {
+    "message": "不清空"
+  },
+  "steam_independentName_convert_prefix": {
+    "message": "僅保留排序"
+  },
+  "steam_independentName_convert_clear": {
+    "message": "全部清空"
+  },
+  "steam_independentName_convert_cleared": {
+    "message": "將清空"
+  },
+  "steam_independentName_convert_overwrite": {
+    "message": "將覆蓋已有名稱"
+  },
+  "steam_independentName_convert_keepExisting": {
+    "message": "沿用捐贈版"
+  },
+  "steam_independentName_convert_quota": {
+    "message": "預計新增占額"
+  },
+  "steam_independentName_convert_checked": {
+    "message": "已選"
+  },
+  "steam_independentName_convert_confirm": {
+    "message": "確認轉換"
+  },
+  "steam_independentName_convert_wait": {
+    "message": "等待雲端"
+  },
+  "steam_independentName_convert_saving": {
+    "message": "正在提交名稱…"
+  },
+  "steam_independentName_convert_working": {
+    "message": "正在處理排序名稱…"
+  },
+  "steam_independentName_convert_done": {
+    "message": "轉換成功"
+  },
+  "steam_independentName_convert_failed": {
+    "message": "未完成"
+  },
+  "steam_independentName_convert_mismatch": {
+    "message": "名稱已變更，保留原文"
+  },
+  "steam_independentName_convert_cleanFail": {
+    "message": "已同步，排序未更新"
+  },
+  "steam_independentName_convert_retry": {
+    "message": "重試排序處理"
+  },
+  "steam_independentName_convert_check": {
+    "message": "檢查同步"
+  },
+  "steam_independentName_convert_notice": {
+    "message": "雲端同步成功後，才會處理對應遊戲的 Steam 自訂排序名稱。"
+  },
+  "steam_independentName_convert_waiting": {
+    "message": "正在等待背景同步。關閉後，尚未確認的遊戲將保留原排序名稱。"
+  },
+  "steam_independentName_convert_stop": {
+    "message": "停止處理"
+  },
+  "steam_independentName_convert_retryHint": {
+    "message": "同步受阻，已保留原文。請關閉預覽後在主表點選「重試同步」。"
+  },
+  "steam_independentName_convert_paused": {
+    "message": "同步受阻，已保留原文"
+  },
+  "steam_independentName_convert_select": {
+    "message": "搜尋名稱 / AppID"
+  },
   "steam_independentName_export": {
     "message": "匯出"
   },

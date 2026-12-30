@@ -305,7 +305,7 @@
     };
     let painted = null;
     let syncHoldObserver = null;
-    let readingPopup = null;
+    let conversion = null, readingPopup = null;
     let batchAccess = null, batchOwner = "", draftOwner = "", batchRefresh = null;
     let libsTask = null;
     let tableTask = null, prefsQueued = null, prefsSaving = null;
@@ -487,7 +487,12 @@
         if (generation === state.batchGeneration && state.started) renderTable();
       }
     }
-    function saveNativeBatch(items, operationId, onProgress) {
+    function nativeCommand(action) {
+      const job = state.nativeJob;
+      if (job) state.ch.postMessage({ script: ID, side: "ui", type: "sort-batch-" + action, rid: job.rid });
+    }
+
+    function saveNativeBatch(items, operationId, onProgress, converting = false) {
       const rid = `sort-batch-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const controller = new AbortController();
       const targets = new Map(items.map(item => [item.appid, item]));
@@ -536,10 +541,12 @@
             const target = targets.get(result.appid), sort = state.nativeSort.get(result.appid);
             if (!target || !sort) continue;
             if (result.status === "success") {
+              // 转换清理不预先写主表草稿，逐项收到成功回执才更新输入框
+              if (converting && !sort.edited && sort.value === target.expected) sort.value = target.name;
               sort.initial = target.name;
               sort.edited = sort.value !== sort.initial;
               sort.error = "";
-            } else if (result.status === "failed") sort.error = result.error;
+            } else if (result.status === "failed" && !converting) sort.error = result.error;
             syncNativeDirty(result.appid);
           }
           updatePaused(data.paused === true);
@@ -702,7 +709,7 @@
       }
       state.nativeReads.clear();
       if (state.nativeJob) {
-        state.ch.postMessage({ script: ID, side: "ui", type: "sort-batch-cancel", rid: state.nativeJob.rid });
+        nativeCommand("cancel");
         state.nativeJob.controller.abort();
       }
       closeTransfer();
@@ -722,6 +729,7 @@
       state.batchReadings.clear();
       closeAliasEditor();
       closeReadingPopup();
+      closeConversion(true);
       state.aliasPending.clear();
       state.filters = [];
       state.filterAppids = null;
@@ -741,6 +749,7 @@
       if(state.tableControl?.cancelGesture())return true;
       if (readingPopup) closeReadingPopup(true);
       else if (state.aliasEditor) closeAliasEditor();
+      else if (conversion) closeConversion();
       else if (state.transfer) closeTransfer();
       else if (state.bulk) closeBulkEditor();
       else if (state.filterPicker) closeFilterPicker();
@@ -1660,7 +1669,7 @@
           `<button class="st-lin-btn" type="button" data-lin-${key}-many disabled>${esc(label)}</button>`).join("") + ["generate-mnemonic", "generate-pinyin"].map(action).join(""))
         + group("clear", ["clear-name", "clear-aliases", "clear-mnemonic", "clear-pinyin"].map(action).join(""))
         + group("selection", `<button class="st-lin-btn" type="button" data-lin-selection="all">${esc(i18n("steam.independentName.selectAll", "全选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="invert">${esc(i18n("steam.independentName.invertSelection", "反选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="clear">${esc(bulkText("cancelSelection"))}</button>`)
-        + group("other", `<button class="st-lin-btn" type="button" data-lin-import>${esc(i18n("steam.independentName.import", "导入"))}</button><button class="st-lin-btn" type="button" data-lin-export disabled>${esc(i18n("steam.independentName.export", "导出"))}</button>`);
+        + group("other", `<button class="st-lin-btn" type="button" data-lin-import>${esc(i18n("steam.independentName.import", "导入"))}</button><button class="st-lin-btn" type="button" data-lin-export disabled>${esc(i18n("steam.independentName.export", "导出"))}</button><button class="st-lin-btn" type="button" data-lin-convert disabled>${esc(i18n("steam.independentName.convert.title", "免费版转为捐赠版"))}</button>`);
     }
 
     function closeActionsMenu(restore = true) {
@@ -2058,7 +2067,7 @@
       const modal = state.batchElement;
       const button = modal?.querySelector("[data-lin-save-all]");
       if (!button) return;
-      const locked = !batchOwner || state.busy || !!state.nameRun || !!state.bulk || !!state.transfer;
+      const locked = !batchOwner || state.busy || !!state.nameRun || !!state.bulk || !!state.transfer || !!conversion;
       // 输入和滚动复用已维护的筛选内计数，三态同步不遍历整库或重建列表
       const selectAll = modal.querySelector("[data-lin-select-all]");
       selectAll.checked = state.filtered.length > 0 && state.filteredSelected === state.filtered.length;
@@ -2079,6 +2088,7 @@
       const reference = modal.querySelector("[data-lin-reference-many]");
       reference.disabled = locked || state.batchSaving || !state.selected.size;
       reference.textContent = state.nameRun?.rid ? i18n("steam.independentName.fetchingCommunity", "正在获取社区名称...") : i18n("steam.independentName.fetchCommunity", "获取社区名称");
+      modal.querySelector("[data-lin-convert]").disabled = reference.disabled;
       modal.querySelector("[data-lin-ai-many]").disabled = reference.disabled;
       modal.querySelector("[data-lin-index-many]").disabled = reference.disabled;
       modal.querySelector("[data-lin-microsoft-many]").disabled = reference.disabled;
@@ -2148,19 +2158,22 @@
       state.aliasEditor = null;
       const modal = state.batchElement;
       const editor = modal?.querySelector("[data-lin-alias-editor]");
-      if (editor) editor.hidden = true;
+      if (editor) {
+        editor.hidden = true;
+        if (conversion) editor.inert = true;
+      }
       session?.close?.();
-      if (appid) modal?.querySelector(`tr[data-appid="${appid}"] [data-lin-alias-edit]`)?.focus?.({ preventScroll: true });
+      if (appid && !conversion) modal?.querySelector(`tr[data-appid="${appid}"] [data-lin-alias-edit]`)?.focus?.({ preventScroll: true });
     }
 
     // 编辑区只维护当前游戏的别名副本，确认后写回待统一保存的草稿。
-    function openAliasEditor(appid, opener) {
+    function openAliasEditor(appid, opener, preview = null) {
       const modal = state.batchElement;
       const editor = modal?.querySelector("[data-lin-alias-editor]");
       if (!editor || !appid) return;
-      const aliases = draftOf(appid).aliases.slice();
-      state.aliasEditor = { appid, aliases, base: aliases.slice(), editing: -1, input: "", message: "" };
-      const official = opener.closest("tr")?.querySelector(".st-lin-official .st-lin-clip")?.textContent || "";
+      const aliases = (preview ? preview.draft : draftOf(appid)).aliases.slice();
+      state.aliasEditor = { appid, preview, aliases, base: aliases.slice(), editing: -1, input: "", message: "" };
+      const official = preview ? preview.official : opener.closest("tr")?.querySelector(".st-lin-official .st-lin-clip")?.textContent || "";
       setHtml(editor, `
         <div class="st-lin-alias-dialog">
           <header class="st-lin-head">
@@ -2182,6 +2195,8 @@
           </footer>
         </div>
       `, "library-independent-name-alias-editor");
+      // 转换层打开时同级面板已被置为 inert，进入别名子弹窗时将焦点交给它
+      if (preview) editor.inert = false;
       editor.hidden = false;
       renderAliasEditor();
       const life = window.STDialogLifecycle;
@@ -2249,6 +2264,14 @@
         closeAliasEditor();
       } else if (event.target.closest("[data-lin-alias-confirm]")) {
         if (!commitAliasInput()) return true;
+        if (draft.preview) {
+          draft.preview.draft.aliases = draft.aliases.slice();
+          const button = conversion.root.querySelector(`[data-convert-id="${draft.appid}"] [data-lin-alias-edit]`);
+          setHtml(button, aliasSummaryHtml(draft.aliases), "library-independent-name-alias-summary");
+          conversion.aliasChanged(draft.preview, button);
+          closeAliasEditor();
+          return true;
+        }
         const current = draftOf(draft.appid).aliases;
         if (JSON.stringify(current) !== JSON.stringify(draft.base)) {
           resultNotice(i18n("steam.independentName.aliasChanged", "别名已更新，请关闭后重新打开编辑区"));
@@ -2525,6 +2548,7 @@
             </div>
           </div>
         </section>
+        <section class="st-lin-alias-layer" data-lin-conversion role="dialog" aria-modal="true" aria-labelledby="st-lin-convert-title" hidden></section>
         <section class="st-lin-alias-layer" data-lin-alias-editor role="dialog" aria-modal="true" aria-labelledby="st-lin-alias-title" hidden></section>
         <section class="st-lin-alias-layer" data-lin-bulk-editor role="dialog" aria-modal="true" aria-labelledby="st-lin-bulk-title" hidden></section>
         <dialog class="st-lin-transfer-layer" data-lin-transfer aria-labelledby="st-lin-transfer-title"></dialog>
@@ -2895,15 +2919,11 @@
         const status = tableText("batchProgress", "Steam 排序名称：已处理 $done$ / $total$", { done: sortDone, total: native.length });
         return `${namesSaved ? `${localSaved}\n` : ""}${status}${phase ? ` · ${phase}` : ""}`;
       };
-      const command = action => {
-        const job = state.nativeJob;
-        if (job) state.ch.postMessage({ script: ID, side: "ui", type: "sort-batch-" + action, rid: job.rid });
-      };
       const pause = batchDocument().createElement("button");
       pause.type = "button";
       pause.hidden = true;
       pause.textContent = tableText("pause", "暂停");
-      pause.addEventListener("click", () => command(state.nativeJob?.paused ? "resume" : "pause"));
+      pause.addEventListener("click", () => nativeCommand(state.nativeJob?.paused ? "resume" : "pause"));
       function finishPartial(message) {
         const detail = [message];
         if (namesSaved) detail.push(localSaved);
@@ -2930,7 +2950,7 @@
           },
           onCancel() {
             stopping = true;
-            command("cancel");
+            nativeCommand("cancel");
             pause.disabled = true;
             progress.setCancellable(false);
             progress.update(sortDone, i18n("steam.nameBatch.stoppingSave", "正在停止保存…"));
@@ -3141,6 +3161,84 @@
           }
         }
       }
+    }
+
+    function closeConversion(force = false) {
+      const task = conversion;
+      if (!task || (!force && task.busy)) return;
+      conversion = null;
+      closeReadingPopup();
+      task.controller.abort();
+      task.root.hidden = true;
+      task.root.replaceChildren();
+      if (!force) {
+        if (task.submitted) { applySearch(); renderTable(); }
+        refreshBatchSave();
+      }
+      task.session.close();
+    }
+
+    function openConversion() {
+      if (conversion || !state.selected.size || state.busy || state.nameRun || state.batchSaving) return;
+      closeActionsMenu(false);
+      const root = state.batchElement.querySelector("[data-lin-conversion]");
+      const task = conversion = {
+        root, controller: new AbortController(), busy: false, submitted: false,
+        operationId: `convert-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      };
+      const valid = captureBatchAccess();
+      const current = () => conversion === task && valid();
+      const close = () => closeConversion();
+      const cancel = () => {
+        if (readingPopup) closeReadingPopup(true);
+        else close();
+      };
+      setHtml(root, `<div class="st-lin-bulk-dialog"><header class="st-lin-head"><h3 id="st-lin-convert-title">${esc(i18n("steam.independentName.convert.title", "免费版转为捐赠版"))}</h3><button class="st-lin-btn" type="button">${esc(i18n("common.close", "关闭"))}</button></header><p role="status">${esc(bulkText("calculating"))}</p></div>`, "library-independent-name-conversion");
+      root.hidden = false;
+      root.querySelector("button").onclick = close;
+      task.session = window.STDialogLifecycle.open({
+        root, restore: state.batchElement.querySelector("[data-lin-actions-toggle]"),
+        initial: () => root.querySelector("button"), onEscape: cancel, isActive: () => !state.aliasEditor,
+      });
+      task.session.focusInitial();
+      refreshBatchSave();
+      void prepareConversion(task, current, close).catch(error => {
+        log.error("independent-name-conversion-open-failed", "生成转换预览失败", { error, operationId: task.operationId });
+        if (current()) root.querySelector('[role="status"]').textContent = error.message;
+      });
+    }
+
+    async function prepareConversion(task, current, close) {
+      if (!window.SteamBuff.nameConversion) await loadEditorScript("steam/features/library-independent-name/conversion.js");
+      if (batchRefresh) await batchRefresh;
+      if (!current()) return;
+      const ownerId = batchOwner, accessRevision = batchAccess;
+      const { operationId, controller } = task;
+      const source = appid => {
+        const sort = state.nativeSort.get(appid);
+        return {
+          appid, official: state.rowsByAppid.get(appid).official_name, base: cloudOf(appid),
+          raw: sort?.initial, unavailable: !sort?.ready || sort.loading || !!sort.error,
+          edited: state.drafts.has(appid) || sort?.edited, ...draftBase(appid),
+        };
+      };
+      // 本机保存回执只更新表格。是否允许清理一律由随后读取的账号快照逐款判定
+      const exchange = async (type, extra) => {
+        const { data } = await request(type, { ...extra, ownerId, accessRevision, operationId }, extra?.verifyCloud ? 52_000 : undefined, controller.signal);
+        if (!current()) return;
+        if (data.userId !== ownerId || data.allowed !== true) { endBatchAccess(); return; }
+        if (!data.items || !data.pending || !data.syncErrors || !data.confirmed) throw new TypeError("名称同步快照不完整");
+        adoptSnapshot(data);
+        return data;
+      };
+      await window.SteamBuff.nameConversion.open({
+        task, current, close, esc, i18n, setHtml, log, bulkText, virtual: VIRTUAL,
+        aliasHtml, openAliasEditor, makeReading, readingCell, readingChoices, fillGenerated, regenerateMnemonic,
+        showReadingChoices, closeReadingPopup, selectReadingChoice, sameNameDraft, cloudOf, syncStatus,
+        source, selected: state.selected, snapshot: state.snapshot, exchange,
+        clean: (items, progress) => saveNativeBatch(items, operationId, progress, true),
+        nativeCommand,
+      });
     }
 
     let transferUI=null, transferUITask=null;
@@ -3823,6 +3921,7 @@
       }
       const toggle = target.closest("[data-lin-actions-toggle]");
       if (toggle) { toggleActionsMenu(toggle); return; }
+      if (target.closest("[data-lin-convert]")) { openConversion(); return; }
       const action = target.closest("[data-lin-bulk-action]");
       if (action) {
         if (action.disabled) return;
@@ -4045,7 +4144,7 @@
         return;
       }
       const modal = state.batchElement;
-      if (!modal || modal.hidden !== false || state.busy || batchRefresh) {
+      if (!modal || modal.hidden !== false || state.busy || batchRefresh || conversion) {
         return;
       }
       const generation = state.batchGeneration, before = state.snapshot;

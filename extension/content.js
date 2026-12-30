@@ -2707,6 +2707,22 @@
         postUserNames({ type: "reference-result", rid, ok: true, name });
         return;
       }
+      // 同值转换没有新提交回执，须主动读云端。等待新提交期间只读取本机同步结果，避免刷新触发循环
+      if (data.type === "conversion-status") {
+        const owner = await independentNameOwner();
+        if (data.ownerId !== owner || data.accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) throw ownerChangedError();
+        if (data.verifyCloud === true) {
+          const result = await syncUserNamesSnapshot({ ...diagnostics, reason: "conversion" });
+          if (result.skipped || result.reason === "owner-changed") throw ownerChangedError();
+          if (result.ok === false) throw result.error;
+          if (result.syncHold) throw new Error(globalThis.STI18n.text("buff_nameSyncFailed", "名称读取未完成，请重新打开"));
+        }
+        const { ownerId, snapshot } = await readNameState();
+        if (owner !== ownerId || (snapshot.userId && snapshot.userId !== owner) ||
+          data.accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) throw ownerChangedError();
+        postUserNames({ type: "conversion-status-result", rid, ok: true, data: { ...snapshot, userId: ownerId, allowed: true } });
+        return;
+      }
       if (data.type === "snapshot") {
         const access = root().getAttribute(USER_NAMES_ACCESS_ATTR);
         const snapshot = await syncUserNamesSnapshot({

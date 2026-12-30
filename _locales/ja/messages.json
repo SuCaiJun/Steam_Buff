@@ -8083,6 +8083,120 @@
   "steam_independentName_search": {
     "message": "名前 / AppID / エイリアスを検索"
   },
+  "steam_independentName_convert_title": {
+    "message": "無料版の名前を寄付版に移行"
+  },
+  "steam_independentName_convert_raw": {
+    "message": "無料版の元データ"
+  },
+  "steam_independentName_convert_after": {
+    "message": "移行後の並び順"
+  },
+  "steam_independentName_convert_status": {
+    "message": "状態"
+  },
+  "steam_independentName_convert_all": {
+    "message": "すべて"
+  },
+  "steam_independentName_convert_ready": {
+    "message": "移行可能"
+  },
+  "steam_independentName_convert_existing": {
+    "message": "登録済み"
+  },
+  "steam_independentName_convert_empty": {
+    "message": "データなし"
+  },
+  "steam_independentName_convert_invalid": {
+    "message": "要確認"
+  },
+  "steam_independentName_convert_draft": {
+    "message": "未保存の編集あり"
+  },
+  "steam_independentName_convert_missing": {
+    "message": "名前を入力"
+  },
+  "steam_independentName_convert_bad": {
+    "message": "文字数超過または無効な文字"
+  },
+  "steam_independentName_convert_error": {
+    "message": "並び替え用の名前を再読み込み"
+  },
+  "steam_independentName_convert_mode": {
+    "message": "並び替え用の名前"
+  },
+  "steam_independentName_convert_keep": {
+    "message": "変更しない"
+  },
+  "steam_independentName_convert_prefix": {
+    "message": "先頭の並び順のみ残す"
+  },
+  "steam_independentName_convert_clear": {
+    "message": "すべて消去"
+  },
+  "steam_independentName_convert_cleared": {
+    "message": "消去予定"
+  },
+  "steam_independentName_convert_overwrite": {
+    "message": "上書き予定"
+  },
+  "steam_independentName_convert_keepExisting": {
+    "message": "寄付版の値を使用"
+  },
+  "steam_independentName_convert_quota": {
+    "message": "追加使用枠"
+  },
+  "steam_independentName_convert_checked": {
+    "message": "選択中"
+  },
+  "steam_independentName_convert_confirm": {
+    "message": "移行を確定"
+  },
+  "steam_independentName_convert_wait": {
+    "message": "同期待ち"
+  },
+  "steam_independentName_convert_saving": {
+    "message": "名前を送信中…"
+  },
+  "steam_independentName_convert_working": {
+    "message": "並び替え用の名前を更新中…"
+  },
+  "steam_independentName_convert_done": {
+    "message": "移行完了"
+  },
+  "steam_independentName_convert_failed": {
+    "message": "未完了"
+  },
+  "steam_independentName_convert_mismatch": {
+    "message": "名前が変更されたため元データを保持"
+  },
+  "steam_independentName_convert_cleanFail": {
+    "message": "同期済み、並び順未更新"
+  },
+  "steam_independentName_convert_retry": {
+    "message": "並び順の更新を再試行"
+  },
+  "steam_independentName_convert_check": {
+    "message": "同期を確認"
+  },
+  "steam_independentName_convert_notice": {
+    "message": "各ゲームのクラウド同期が完了してから Steam の並び替え用の名前を変更します。"
+  },
+  "steam_independentName_convert_waiting": {
+    "message": "バックグラウンドで同期待ちです。閉じると未確認の並び順は変更されません。"
+  },
+  "steam_independentName_convert_stop": {
+    "message": "停止"
+  },
+  "steam_independentName_convert_retryHint": {
+    "message": "同期が停止したため元データを保持しました。プレビューを閉じ、一覧で同期を再試行してください。"
+  },
+  "steam_independentName_convert_paused": {
+    "message": "同期中断、元データを保持"
+  },
+  "steam_independentName_convert_select": {
+    "message": "名前または AppID で検索"
+  },
   "steam_independentName_export": {
     "message": "エクスポート"
   },

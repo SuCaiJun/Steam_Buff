@@ -995,6 +995,8 @@
               break;
             }
             startBatch(rt, q);
+            // 恰好剩一项时从这里跨批次，等待中收到的核对暂停也必须在写入前生效
+            if (options.checked && q.paused) continue;
           }
 
           const fast = await processFastBatch(rt, q);

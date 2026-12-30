@@ -2130,6 +2130,7 @@
         background: var(--st-color-bg-input);
         color: var(--st-color-text-primary);
       }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-convert] { grid-column: 1 / -1; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-edit { display: flex; align-items: center; min-width: 0; gap: 2px; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-edit input[type="text"] { flex: 1 1 auto; min-width: 0; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-action {
@@ -2444,6 +2445,55 @@
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-bulk-row small.st-lin-bulk-error:not(:empty) { color: var(--st-color-text-primary); }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-bulk-dialog .st-lin-msg { flex: 0 0 auto; margin: 0; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-bulk-dialog .st-lin-msg:empty { display: none; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} [data-lin-conversion] { padding: 12px; font-size: 13px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-dialog {
+        width: min(1300px, 100%); max-height: calc(100vh - 24px); min-height: 0; overflow: auto;
+        overscroll-behavior: contain; gap: 12px;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-dialog .st-lin-head { gap: 8px; flex-wrap: wrap; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-dialog [data-convert-search] { width: min(232px, 45%); }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-dialog :is(button,div,small)[hidden] { display: none; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-bar, #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-bar > :is(div:not([hidden]), label) {
+        display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-bar { flex: none; justify-content: space-between; gap: 8px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-bar [data-convert-mode] { width: auto; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-dialog :is([aria-pressed="true"].st-lin-btn, [data-convert-action="confirm"]) {
+        background: var(--st-color-steam-blue-alpha-38); border-color: var(--st-color-border-primary);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-dialog [role="status"] { flex: 1 1 200px; color: var(--st-color-text-secondary); overflow-wrap: anywhere; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-scroll {
+        min-height: 120px; height: 412px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+        border-block: 1px solid var(--st-color-border-normal);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid {
+        display: grid; grid-template-columns: 20px 1fr 1.32fr 1.4fr 1fr 1fr 1.24fr 1fr;
+        align-items: start; gap: 10px; min-width: 958px; box-sizing: border-box; height: 76px; padding: 10px 6px;
+        border-bottom: 1px solid var(--st-color-white-alpha-06);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid:hover { background: var(--st-color-white-alpha-06); }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid > div { min-width: 0; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid[data-state="empty"] { color: var(--st-color-text-secondary-alt); }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid [data-convert-pending="true"] { color: var(--st-color-danger-soft); }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid:not(.st-lin-convert-head) { padding-block: 12px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-scroll::-webkit-scrollbar-thumb { background: var(--st-color-text-secondary-alt); border: 2px solid var(--st-color-steam-property-window); border-radius: 6px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid > input { margin: 7px 2px; align-self: start; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid input[type="text"] { height: 28px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid :is(b, small, [data-convert-status]), #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-head span {
+        display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid b { line-height: 28px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid small { color: var(--st-color-text-secondary-alt); margin-top: 5px; font-size: 12px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid [data-convert-target], #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid[data-state="done"] [data-convert-status] { color: var(--st-color-steam-blue); }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid [data-convert-status] { line-height: 22px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid:is([data-state="invalid"], [data-state="failed"], [data-state="cleanFail"]) [data-convert-status] { color: var(--st-color-danger); }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid [data-convert-action] { height: 24px; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-grid.st-lin-convert-head {
+        position: sticky; z-index: 1; top: 0; align-items: center; padding-block: 0; height: 36px;
+        background: var(--st-color-steam-property-window); box-shadow: inset 0 -1px 0 var(--st-color-border-normal);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-convert-head > input { align-self: center; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-alias-dialog {
         box-sizing: border-box;
         color-scheme: dark;
