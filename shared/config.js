@@ -514,6 +514,7 @@
     vip: join(ORIGINS.legacy, "/user/vip/"),
     helpSearch,
     aiTranslateProxy: join(ORIGINS.aiProxy, "/"),
+    indexTranslate: "https://index-translate.bilibili.com/v1/chat/completions",
     microsoftTranslate: "https://edge.microsoft.com/translate/translatetext",
     onboardingOrigin: ORIGINS.onboarding,
     onboardingPath,

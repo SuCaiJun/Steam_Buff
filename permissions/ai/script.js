@@ -127,6 +127,12 @@
       context.origin = nextOrigin;
       context.expiresAt = Number(response.expiresAt) || 0;
       origin.textContent = nextOrigin;
+      if (response.purpose === "index-translate") {
+        doc.title = "Steam Buff · Index-Translate";
+        labels.product.textContent = "Index-Translate";
+        labels.title.textContent = text("indexPermissionHeading", "允许使用 Index-Translate 翻译");
+        labels.copy.textContent = text("indexPermissionDescription", "仅在选择此翻译时，将游戏原名称和目标语言发送至以下站点。");
+      }
       if (response.purpose === "workflow-http") {
         doc.title = text("aiPermissionHttp.title", "Steam Buff - HTTP 请求授权");
         labels.product.textContent = text("aiPermissionHttp.section", "HTTP 请求授权");

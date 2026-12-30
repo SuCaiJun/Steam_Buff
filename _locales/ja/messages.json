@@ -7777,6 +7777,15 @@
   "settings_feature_library_name_mode_option_steam_sort": {
     "message": "無料版"
   },
+  "translate_index": {
+    "message": "Index-Translate 翻訳"
+  },
+  "indexPermissionHeading": {
+    "message": "Index-Translate による翻訳を許可"
+  },
+  "indexPermissionDescription": {
+    "message": "この翻訳を選択した場合のみ、元のゲーム名と翻訳先の言語を以下のサイトに送信します。"
+  },
   "settings_libraryNameMode_restartConfirmTitle": {
     "message": "モード切替"
   },

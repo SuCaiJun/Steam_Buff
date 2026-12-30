@@ -7777,6 +7777,15 @@
   "settings_feature_library_name_mode_option_steam_sort": {
     "message": "무료 버전"
   },
+  "translate_index": {
+    "message": "Index-Translate 번역"
+  },
+  "indexPermissionHeading": {
+    "message": "Index-Translate 번역 허용"
+  },
+  "indexPermissionDescription": {
+    "message": "이 번역을 선택할 때만 게임 원제와 대상 언어를 아래 사이트로 보냅니다."
+  },
   "settings_libraryNameMode_restartConfirmTitle": {
     "message": "모드 전환"
   },

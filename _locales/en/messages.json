@@ -7777,6 +7777,15 @@
   "settings_feature_library_name_mode_option_steam_sort": {
     "message": "Free Edition"
   },
+  "translate_index": {
+    "message": "Index-Translate"
+  },
+  "indexPermissionHeading": {
+    "message": "Allow Index-Translate"
+  },
+  "indexPermissionDescription": {
+    "message": "Only when you select this service, the original game title and target language are sent to the site below."
+  },
   "settings_libraryNameMode_restartConfirmTitle": {
     "message": "Switch mode"
   },

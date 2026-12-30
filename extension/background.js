@@ -36,6 +36,7 @@
   importScripts(chrome.runtime.getURL("shared/settings-bus.js"));
   importScripts(chrome.runtime.getURL("shared/utils/network-request.js"));
   importScripts(chrome.runtime.getURL("translate/microsoft.js"));
+  importScripts(chrome.runtime.getURL("translate/index-translate.js"));
   importScripts(chrome.runtime.getURL("shared/utils/steam-protobuf.js"));
   importScripts(chrome.runtime.getURL("extension/background-cart.js"));
   importScripts(chrome.runtime.getURL("shared/lifecycle-prompt-contract.js"));
@@ -1742,6 +1743,12 @@
   }
 
   function isAiGatewayPermissionSender(request, sender) {
+    // Steam 名称弹窗只可为固定翻译端点打开现有授权页，不能把该入口用作任意站点授权
+    if (request.purpose === "index-translate") {
+      return sender.id === chrome.runtime.id && isSteamRuntimeSender(sender)
+        && request.host === globalThis.STConfig.urls.indexTranslate
+        && [AI_GATEWAY_PERMISSION_CHECK, AI_GATEWAY_PERMISSION_OPEN, AI_GATEWAY_PERMISSION_CANCEL].includes(request.type);
+    }
     return isSettingsSender(sender) || (request.purpose === undefined && isTopOnboardingSender(sender));
   }
 
@@ -2127,7 +2134,7 @@
       requestId,
       operationId,
       origin,
-      ...(request.purpose === "workflow-http" ? { purpose: "workflow-http" } : {}),
+      ...(["workflow-http", "index-translate"].includes(request.purpose) ? { purpose: request.purpose } : {}),
       sourceTabId,
       sourceFrameId,
       authTabId: null,
@@ -4116,24 +4123,32 @@
     globalThis.STBackgroundUserNamesSync.handleMessage(request, sendResponse);
   }
 
-  async function microsoftNameTranslation(request, sender, respond) {
+  async function translateGameNames(request, sender, respond) {
+    const index = request.type === "INDEX_NAME_TRANSLATIONS";
     if (sender.id !== chrome.runtime.id || !isSteamRuntimeSender(sender)) throw new Error("游戏名称翻译只允许 Steam 客户端访问");
     try {
       const to = request.to ?? (await globalThis.STSettings.storage.getTranslate()).to;
-      const texts = await globalThis.STMicrosoftTranslate.translate(request.texts, { from: "auto", to, signal: request.signal });
+      let texts;
+      if (index) {
+        if (!Array.isArray(request.texts) || request.texts.length !== 1) throw new TypeError("Index-Translate 需要单个游戏原名称");
+        if (!await hasAiGatewayPermission(globalThis.STConfig.urls.indexTranslate)) throw new Error("尚未授权 Index-Translate 翻译");
+        texts = [await globalThis.STIndexTranslate.translate(request.texts[0], { to, signal: request.signal })];
+      } else {
+        texts = await globalThis.STMicrosoftTranslate.translate(request.texts, { from: "auto", to, signal: request.signal });
+      }
       respond({ success: true, texts, to });
     } catch (error) {
       if (!request.signal?.aborted) {
         globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "translate",
-          event: "microsoft-name-translation-failed", message: "游戏名称微软翻译失败",
+          event: index ? "index-name-translation-failed" : "microsoft-name-translation-failed", message: "游戏名称翻译失败",
           requestId: request.requestId, operationId: request.operationId });
       }
-      const detail = error.message;
+      const detail = index && error instanceof SyntaxError ? "Index-Translate 返回数据格式错误" : error.message;
       respond({ success: false, error: detail, code: error.code, status: error.status });
     }
   }
 
-  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS", "MICROSOFT_NAME_TRANSLATIONS"]);
+  const NETWORK_REQUEST_TYPES = new Set(["STORE_FETCH", "AI_CHAT_COMPLETIONS", "AI_SEARCH_TEST", globalThis.STCartRestore.ITEMS_TYPE, "ACHIEVEMENT_TRANSLATIONS", "MICROSOFT_NAME_TRANSLATIONS", "INDEX_NAME_TRANSLATIONS"]);
   const networkRequests = new Map();
 
   function networkRequestKey(request, sender, type = request.type) {
@@ -4344,7 +4359,8 @@
     AI_TRANSLATE_CACHE_GET: cacheGet,
     AI_TRANSLATE_CACHE_SET: cacheSet,
     ACHIEVEMENT_TRANSLATIONS: networkRoute(achievementTranslations),
-    MICROSOFT_NAME_TRANSLATIONS: networkRoute(microsoftNameTranslation),
+    MICROSOFT_NAME_TRANSLATIONS: networkRoute(translateGameNames),
+    INDEX_NAME_TRANSLATIONS: networkRoute(translateGameNames),
     MESSAGE_CENTER: messageCenter,
     AUTOMATION: automationRoute,
     [ONBOARDING_OPEN_LOCAL_MESSAGE]: openOnboardingLocalPage,
