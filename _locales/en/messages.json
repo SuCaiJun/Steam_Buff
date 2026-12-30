@@ -5450,6 +5450,67 @@
   "steam_nameBatch_aiMissingOriginal": {
     "message": "Some games are missing their original Steam name."
   },
+  "steam_nameBatch_statusTitle": {
+    "message": "Name status"
+  },
+  "steam_nameBatch_local": {
+    "message": "Local save"
+  },
+  "steam_nameBatch_cloud": {
+    "message": "Cloud sync"
+  },
+  "steam_nameBatch_sort": {
+    "message": "Sort name"
+  },
+  "steam_nameBatch_unsaved": {
+    "message": "Unsaved"
+  },
+  "steam_nameBatch_saveFailed": {
+    "message": "Save failed"
+  },
+  "steam_nameBatch_saved": {
+    "message": "Saved"
+  },
+  "steam_nameBatch_notSubmitted": {
+    "message": "Not submitted"
+  },
+  "steam_nameBatch_waitingCatalog": {
+    "message": "Waiting for catalog entry"
+  },
+  "steam_nameBatch_syncFailed": {
+    "message": "Sync failed"
+  },
+  "steam_nameBatch_previous": {
+    "message": "Last save · $status$",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_reason": {
+    "message": "$summary$. Reason: $reason$",
+    "placeholders": {
+      "summary": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_abnormal": {
+    "message": "Needs attention"
+  },
+  "steam_nameBatch_normal": {
+    "message": "OK"
+  },
+  "steam_nameBatch_skipped": {
+    "message": "Skipped"
+  },
+  "steam_nameBatch_steamSaved": {
+    "message": "Saved to Steam"
+  },
   "steam_nameBatch_savingLocal": {
     "message": "Saving custom names for $n$ games…",
     "placeholders": {

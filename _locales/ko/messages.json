@@ -5450,6 +5450,67 @@
   "steam_nameBatch_aiMissingOriginal": {
     "message": "일부 게임에 Steam 원래 이름이 없습니다."
   },
+  "steam_nameBatch_statusTitle": {
+    "message": "이름 상태"
+  },
+  "steam_nameBatch_local": {
+    "message": "로컬 저장"
+  },
+  "steam_nameBatch_cloud": {
+    "message": "클라우드 동기화"
+  },
+  "steam_nameBatch_sort": {
+    "message": "정렬 이름"
+  },
+  "steam_nameBatch_unsaved": {
+    "message": "저장되지 않음"
+  },
+  "steam_nameBatch_saveFailed": {
+    "message": "저장 실패"
+  },
+  "steam_nameBatch_saved": {
+    "message": "저장됨"
+  },
+  "steam_nameBatch_notSubmitted": {
+    "message": "제출되지 않음"
+  },
+  "steam_nameBatch_waitingCatalog": {
+    "message": "등록 대기 중"
+  },
+  "steam_nameBatch_syncFailed": {
+    "message": "동기화 실패"
+  },
+  "steam_nameBatch_previous": {
+    "message": "마지막 저장 · $status$",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_reason": {
+    "message": "$summary$. 사유: $reason$",
+    "placeholders": {
+      "summary": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_abnormal": {
+    "message": "문제 발생"
+  },
+  "steam_nameBatch_normal": {
+    "message": "정상"
+  },
+  "steam_nameBatch_skipped": {
+    "message": "건너뜀"
+  },
+  "steam_nameBatch_steamSaved": {
+    "message": "Steam에 저장됨"
+  },
   "steam_nameBatch_savingLocal": {
     "message": "게임 $n$개의 사용자 지정 이름을 저장하는 중…",
     "placeholders": {

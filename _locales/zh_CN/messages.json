@@ -5450,6 +5450,67 @@
   "steam_nameBatch_aiMissingOriginal": {
     "message": "部分游戏缺少 Steam 原名称。"
   },
+  "steam_nameBatch_statusTitle": {
+    "message": "名称状态"
+  },
+  "steam_nameBatch_local": {
+    "message": "本地保存"
+  },
+  "steam_nameBatch_cloud": {
+    "message": "云端同步"
+  },
+  "steam_nameBatch_sort": {
+    "message": "排序名称"
+  },
+  "steam_nameBatch_unsaved": {
+    "message": "未保存"
+  },
+  "steam_nameBatch_saveFailed": {
+    "message": "保存失败"
+  },
+  "steam_nameBatch_saved": {
+    "message": "已保存"
+  },
+  "steam_nameBatch_notSubmitted": {
+    "message": "未提交"
+  },
+  "steam_nameBatch_waitingCatalog": {
+    "message": "等待入库"
+  },
+  "steam_nameBatch_syncFailed": {
+    "message": "同步失败"
+  },
+  "steam_nameBatch_previous": {
+    "message": "上次保存 · $status$",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_reason": {
+    "message": "$summary$，原因：$reason$",
+    "placeholders": {
+      "summary": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_abnormal": {
+    "message": "异常"
+  },
+  "steam_nameBatch_normal": {
+    "message": "正常"
+  },
+  "steam_nameBatch_skipped": {
+    "message": "已跳过"
+  },
+  "steam_nameBatch_steamSaved": {
+    "message": "已写入 Steam"
+  },
   "steam_nameBatch_savingLocal": {
     "message": "正在保存 $n$ 款自定义名称…",
     "placeholders": {

@@ -28,7 +28,7 @@
   const SAVE_STATUS_MS = 3000;
   const SAVE_STATUS_MAX_MISSES = 3;
   const QUERY_MAX = 100;
-  const VIRTUAL_ROW_HEIGHT = 54;
+  const VIRTUAL_ROW_HEIGHT = 44;
   const VIRTUAL_VIEWPORT_HEIGHT = 360;
   const VIRTUAL_OVERSCAN = 12;
   const VIRTUAL_REBUFFER = 4;
@@ -57,6 +57,7 @@
   const styles = window.SteamBuff?.styles;
   const DATA_INDEX = window.SteamBuff?.dataIndex || window.STDataIndex;
   const VIRTUAL_LIST = window.SteamBuff?.virtualList || window.STVirtualList;
+  let rowStatus = null;
   const batch = {
     element: null,
     progressElement: null,
@@ -380,6 +381,7 @@
       if (event.key === "Escape") readings.close();
       return;
     }
+    if (event.key === "Escape" && rowStatus?.close(true)) { event.preventDefault(); event.stopPropagation(); return; }
     if(event.key==="Escape"&&batch.tableControl?.cancelGesture()){event.preventDefault();event.stopPropagation();return;}
     if(batch.transfer){if(event.key==="Escape"){event.preventDefault();event.stopPropagation();transferUI?.close();}return;}
     const one = visibleDialog(ONE);
@@ -2229,7 +2231,46 @@
     return row.split.reading;
   }
 
-  function simpleCell(row, id, disabled) {
+  // 简单与高级视图都以 Steam 上一次确认的完整排序名称为基准，校验失败的输入另行保留
+  function rowState(row) {
+    const fields = {};
+    const changed = text(row.want) !== row.custom;
+    const failed = row.state === "failed";
+    if (row.invalid) fields.sort = "error";
+    else if (changed) fields.sort = "dirty";
+    if (batch.mode === "simple") {
+      if (changed) {
+        const base = window.SteamBuff.libraryCustomNameMnemonic.sortFields(row.custom);
+        for (const id of ["custom", "mnemonic", "pinyin", "prefix"]) {
+          if (columnValue(row, id) !== base[id === "custom" ? "custom_name" : id]) fields[id] = "dirty";
+        }
+      }
+      for (const id of Object.keys(row.invalid || {})) fields[id] = "error";
+    }
+    // Steam 写入没有素材君云端回执。普通草稿仅用边框提示，查询无结果不覆盖后续编辑或保存
+    const missing = row.syncStatus === "none" && !changed && !row.custom && row.state !== "success";
+    let tone = "";
+    if (failed) tone = "error";
+    else if (row.invalid || row.conflict || row.state === "skipped" || missing) tone = "warning";
+    return { tone, fields };
+  }
+
+  function describeRow(appid) {
+    const row = batch.rowMap.get(appid);
+    const details = Object.keys(row.invalid || {}).map(fieldError);
+    if (row.conflict) details.push(i18n("steam.nativeSortName.conflict", "Steam 排序名称已在其他位置修改，请重新读取后再保存。"));
+    details.push(row.error);
+    if (row.syncStatus === "none") details.push(i18n("steam.independentName.noReference", "未找到社区名称"));
+    const local = row.state === "failed" ? i18n("steam.nameBatch.saveFailed", "保存失败")
+      : row.state === "skipped" ? i18n("steam.nameBatch.skipped", "已跳过")
+      : row.invalid || text(row.want) !== row.custom ? i18n("steam.nameBatch.unsaved", "未保存")
+      : row.custom || row.state === "success" ? i18n("steam.nameBatch.steamSaved", "已写入 Steam") : "—";
+    const sort = row.invalid || row.conflict || row.state === "failed" ? i18n("steam.nameBatch.abnormal", "异常")
+      : i18n("steam.nameBatch.normal", "正常");
+    return { local, sort, details };
+  }
+
+  function simpleCell(row, id, disabled, status) {
     const invalid = row.invalid?.[id] !== undefined;
     const value = row.invalid?.[id] ?? columnValue(row, id);
     const title = invalid ? fieldError(id) : value;
@@ -2242,23 +2283,19 @@
       const icon = regenerate ? "M20 11a8 8 0 1 0-2.3 6.6M20 4v7h-7" : "M6 9l6 6 6-6";
       control = `<button type="button" class="st-lcn-cell-action" data-lcn-${regenerate ? "regenerate" : "readings"}="${row.appid}" aria-label="${attr(label)} ${row.appid}" title="${attr(reading.error || label)}" ${hidden ? "hidden" : ""} ${regenerate && !reading.error && !reading.mnemonic ? "disabled" : disabled}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}"></path></svg></button>`;
     }
-    return `<td data-lin-col="${id}"><div class="st-lcn-field"><input class="st-lcn-input" data-lcn-cell="${row.appid}-${id}" data-lcn-field="${id}" aria-label="${row.appid} ${attr(columnTitle(id))}" title="${attr(title)}" aria-invalid="${invalid}" value="${attr(value)}" ${disabled}>${control}</div>${id === "custom" ? rowErrorHtml(row) : ""}</td>`;
-  }
-
-  function rowErrorHtml(row) {
-    const message = rowError(row);
-    return `<small class="st-lcn-row-error" title="${attr(message)}" ${message ? "" : "hidden"}>${esc(message)}</small>`;
+    return `<td data-lin-col="${id}" data-name-change="${status.fields[id] || ""}"><div class="st-lcn-field"><input class="st-lcn-input" data-lcn-cell="${row.appid}-${id}" data-lcn-field="${id}" aria-label="${row.appid} ${attr(columnTitle(id))}" title="${attr(title)}" aria-invalid="${invalid}" value="${attr(value)}" ${disabled}>${control}</div></td>`;
   }
 
   function virtualRowHtml(row) {
+    const status = rowState(row);
     const disabled = batchLocked() ? "disabled" : "";
     const cells = {
       appid: `<td data-lin-col="appid"><span>${row.appid}</span></td>`,
-      official: `<td data-lin-col="official" class="st-lcn-name-cell" title="${attr(row.official)}"><span class="st-lcn-cell-text">${esc(row.official)}</span></td>`,
+      official: `<td data-lin-col="official" class="st-lcn-name-cell"><div class="st-name-original"><span class="st-lcn-cell-text" title="${attr(row.official)}">${esc(row.official)}</span>${rowStatus.icon(row.appid, status.tone)}</div></td>`,
       current: `<td data-lin-col="current" class="st-lcn-name-cell" data-lcn-current-name title="${attr(currentName(row))}"><span class="st-lcn-cell-text">${esc(currentName(row))}</span></td>`,
-      sort: `<td data-lin-col="sort"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${disabled}>${rowErrorHtml(row)}</td>`,
+      sort: `<td data-lin-col="sort" data-name-change="${status.fields.sort || ""}"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${disabled}></td>`,
     };
-    return `<tr data-appid="${row.appid}" class="st-lcn-data-row ${row.state === "success" ? "ok" : row.state === "failed" ? "fail" : ""}"><td><input type="checkbox" data-lcn-check="${row.appid}" aria-label="${attr(i18n("common.select", "选择"))} ${row.appid}" ${row.checked ? "checked" : ""} ${disabled}></td>${batch.tablePrefs.order.map(id => cells[id] ?? simpleCell(row, id, disabled)).join("")}</tr>`;
+    return `<tr data-appid="${row.appid}" class="st-lcn-data-row"><td><input type="checkbox" data-lcn-check="${row.appid}" aria-label="${attr(i18n("common.select", "选择"))} ${row.appid}" ${row.checked ? "checked" : ""} ${disabled}></td>${batch.tablePrefs.order.map(id => cells[id] ?? simpleCell(row, id, disabled, status)).join("")}</tr>`;
   }
 
   function virtualRowsHtml(rows, range) {
@@ -2623,6 +2660,7 @@
       batch.filterView?.closeFilterEditor();
       closeBatchMenu();
       batch.tableControl?.stop(); batch.tableControl = null;
+      rowStatus.close();
       setTrustedTemplate(modal.querySelector("[data-lcn-content]"), modalHtml(), "library-custom-name-batch-modal-template");
       if (keepSearch) {
         const next = modal.querySelector("[data-lcn-search]");
@@ -2784,6 +2822,7 @@
     const selectionStart = key && "selectionStart" in active ? active.selectionStart : null;
     const selectionEnd = key && "selectionEnd" in active ? active.selectionEnd : null;
     batch.virtualRange = nextRange;
+    rowStatus.close();
     setTrustedTemplate(body, virtualRowsHtml(rows, nextRange), "library-custom-name-virtual-rows-template");
     applyVirtualSpacerSizes(body);
     batch.tableControl?.update(batch.tablePrefs);
@@ -2814,6 +2853,7 @@
   }
 
   function onVirtualTableScroll(event) {
+    rowStatus.scroll();
     const table = event.currentTarget;
     batch.virtualScrollTop = Math.max(0, Number(table?.scrollTop) || 0);
     virtualWindow()?.update?.({ scrollTop: batch.virtualScrollTop });
@@ -2893,8 +2933,6 @@
     if (!tr) {
       return;
     }
-    tr.classList.toggle("ok", row.state === "success");
-    tr.classList.toggle("fail", row.state === "failed");
     syncRowFields(tr, row);
     const currentCell = tr.querySelector("[data-lcn-current-name]");
     if (currentCell) {
@@ -2912,10 +2950,7 @@
   }
 
   function syncRowFields(tr, row, active) {
-    const error = tr.querySelector(".st-lcn-row-error");
-    const message = rowError(row);
-    error.textContent = error.title = message;
-    error.hidden = !message;
+    rowStatus.update(tr, rowState(row));
     if (batch.mode !== "simple") return;
     for (const input of tr.querySelectorAll("[data-lcn-field]")) {
       const id = input.dataset.lcnField;
@@ -3160,6 +3195,7 @@
         return { title: i18n("steam.libraryCustomName.batchTitle", "Steam Buff · 批量设置自定义排序名称"), modal: false, dimensions: { width: size.width, height: size.height, left: screenX + size.x, top: screenY + size.y } };
       },
       onResize() {
+        rowStatus.close();
         batch.tableControl?.beforeRender();
         const table = batch.element.querySelector(".st-lcn-table-wrap");
         if (table) scheduleVirtualRows(table);
@@ -3203,6 +3239,7 @@
       modal.addEventListener("compositionstart", onModalCompositionStart);
       modal.addEventListener("compositionend", onModalCompositionEnd);
       batch.element = modal;
+      rowStatus = window.SteamBuff.nameBatch.createRowStatus(modal, i18n, attr, describeRow, { cloudSync: false });
     }
     batch.element.hidden = false;
     // 旧布局读完以前不能用两个默认值覆盖本地配置，读取失败后仍提供手动恢复入口
@@ -3263,6 +3300,7 @@
   }
 
   function finishBatchClose() {
+    rowStatus?.close();
     const wasLoadingLocal = batch.loadingLocal;
     const wasBusy = batch.busy;
     batch.filterView?.closeFilterEditor();

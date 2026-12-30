@@ -710,6 +710,176 @@
     });
   }
   /** 按 STNameTable 校验过的列顺序生成同宽的表头和表身，宽度随拖动更新 */
+  // Tabler Icons 3.52.0 outline/cloud.svg、alert-triangle.svg，授权见 images/tabler/LICENSE
+  const CLOUD_PATH = "M6.657 18c-2.572 0 -4.657 -2.007 -4.657 -4.483c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 1.927 -1.551 3.487 -3.465 3.487h-11.878";
+
+  const ALERT_PATH = "M12 9v4M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0M12 16h.01";
+
+  // 同一批量窗口只挂一个详情面板。表格负责提供当前行的保存回执及可用操作
+  function createRowStatus(root, i18n, esc, describe, { cloudSync }) {
+    const path = cloudSync ? CLOUD_PATH : ALERT_PATH;
+    const title = i18n("steam.nameBatch.statusTitle", "名称状态");
+    let anchor = null, panel = null, timer = 0, restoring = false;
+    function icon(appid, tone) {
+      return `<button type="button" class="st-name-status" data-name-status="${tone}" title="${esc(title)}" aria-label="${esc(title)} ${appid}" aria-expanded="false" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"></path></svg></button>`;
+    }
+    function cancelTimer() {
+      window.clearTimeout(timer);
+      timer = 0;
+    }
+    function focus(appid) {
+      const trigger = root.querySelector(`tr[data-appid="${appid}"] [data-name-status]`);
+      if (!trigger?.dataset.nameStatus) return;
+      restoring = true;
+      trigger.focus({ preventScroll: true });
+      restoring = false;
+    }
+    function close(restore = false) {
+      cancelTimer();
+      if (!anchor) return false;
+      const trigger = anchor;
+      // 仅在窗口内操作过详情时还焦，悬停另一行后按 Esc 保持原输入框光标
+      const returnFocus = restore && panel.contains(root.ownerDocument.activeElement);
+      trigger.title = title;
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.removeAttribute("aria-controls");
+      anchor = null;
+      panel.remove();
+      panel = null;
+      if (returnFocus) focus(trigger.closest("tr").dataset.appid);
+      return true;
+    }
+    function contains(target) {
+      return target && (anchor.contains(target) || panel.contains(target));
+    }
+    function position() {
+      const view = root.ownerDocument.defaultView;
+      const rect = anchor.getBoundingClientRect();
+      const { width, height } = panel.getBoundingClientRect();
+      const left = rect.right + width <= view.innerWidth - 8 ? rect.right : rect.left - width;
+      panel.style.left = Math.max(8, Math.min(left, view.innerWidth - width - 8)) + "px";
+      panel.style.top = Math.max(8, Math.min(rect.top - 8, view.innerHeight - height - 8)) + "px";
+    }
+    function show(trigger) {
+      cancelTimer();
+      if (trigger === anchor) return;
+      close();
+      const appid = Number(trigger.closest("tr").dataset.appid);
+      const info = describe(appid);
+      const doc = root.ownerDocument;
+      anchor = trigger;
+      panel = doc.createElement("section");
+      panel.id = root.id + "-name-status";
+      panel.className = "st-name-status-panel";
+      panel.setAttribute("popover", "manual");
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-label", title);
+      panel.tabIndex = -1;
+      function append(parent, tag, text) {
+        const node = doc.createElement(tag);
+        node.textContent = text;
+        parent.appendChild(node);
+        return node;
+      }
+      append(panel, "strong", title);
+      const list = append(panel, "dl", "");
+      function item(label, value) {
+        append(list, "dt", label);
+        append(list, "dd", value);
+      }
+      item(i18n("steam.nameBatch.local", "本地保存"), info.local);
+      if (cloudSync) item(i18n("steam.nameBatch.cloud", "云端同步"), info.cloud);
+      item(i18n("steam.nameBatch.sort", "排序名称"), info.sort);
+      // 完整保留可见的错误正文，来自云端或 Steam 的字符串只作为文本放入面板
+      for (const detail of new Set(info.details.filter(Boolean))) append(panel, "p", detail);
+      if (info.compare || info.reload) {
+        const footer = append(panel, "footer", "");
+        function action(key, label) {
+          const button = append(footer, "button", label);
+          button.type = "button";
+          button.className = "st-lin-btn";
+          button.dataset[key] = appid;
+        }
+        if (info.compare) action("linCompare", i18n("steam.independentName.compare", "核对名称"));
+        if (info.reload) action("linNativeRetry", i18n("steam.nativeSortName.reload", "重新读取"));
+      }
+      trigger.removeAttribute("title");
+      trigger.setAttribute("aria-controls", panel.id);
+      trigger.setAttribute("aria-expanded", "true");
+      root.appendChild(panel);
+      panel.showPopover();
+      position();
+    }
+    function enter(event) {
+      if (restoring) return;
+      if (panel?.contains(event.target)) { cancelTimer(); return; }
+      const trigger = event.target.closest("[data-name-status]");
+      if (!trigger?.dataset.nameStatus) return;
+      if (event.type !== "pointerover" || anchor === trigger) {
+        show(trigger);
+        return;
+      }
+      // 横穿表格去编辑相邻字段时不挡住输入框，点击和键盘聚焦仍立即展开
+      cancelTimer();
+      timer = window.setTimeout(() => {
+        if (trigger.matches(":hover") && trigger.dataset.nameStatus) show(trigger);
+        else close();
+      }, 160);
+    }
+    function leave(event) {
+      if (!anchor) {
+        if (timer && event.target.matches("[data-name-status]")) cancelTimer();
+        return;
+      }
+      if (!contains(event.target) || contains(event.relatedTarget)) return;
+      cancelTimer();
+      // 给鼠标从云朵斜向移入详情留出余量，面板内部选字、滚动和按钮之间移动不会触发收起
+      timer = window.setTimeout(() => {
+        if (anchor && !panel.matches(":hover, :focus-visible, :has(:focus-visible)") && !anchor.matches(":hover, :focus-visible")) close();
+      }, 220);
+    }
+    function outside(event) {
+      if (anchor && !contains(event.target)) close();
+    }
+    function keydown(event) {
+      if (!anchor || event.key !== "Tab") return;
+      if (event.target === anchor && !event.shiftKey) {
+        event.preventDefault();
+        (panel.querySelector("button") || panel).focus({ preventScroll: true });
+      } else if (event.target === panel || panel.contains(event.target)) {
+        const buttons = panel.querySelectorAll("button");
+        if (event.shiftKey && (event.target === panel || event.target === buttons[0])) {
+          event.preventDefault();
+          close(true);
+        } else if (!event.shiftKey && (!buttons.length || event.target === buttons[buttons.length - 1])) close(true);
+      }
+    }
+    // 监听与原生窗口根节点同寿命，虚拟行重建不重复绑定
+    root.addEventListener("pointerover", enter);
+    root.addEventListener("pointerout", leave);
+    root.addEventListener("pointerdown", outside);
+    root.addEventListener("focusin", enter);
+    root.addEventListener("focusout", leave);
+    root.addEventListener("click", enter);
+    root.addEventListener("keydown", keydown);
+    function update(tr, status) {
+      const trigger = tr.querySelector("[data-name-status]");
+      if (anchor === trigger) close();
+      trigger.dataset.nameStatus = status.tone;
+      for (const cell of tr.querySelectorAll("[data-lin-col]")) {
+        const change = status.fields[cell.dataset.linCol] || "";
+        if (cell.dataset.nameChange !== change) cell.dataset.nameChange = change;
+      }
+    }
+    function scroll() {
+      // 横向滚动把图标移到鼠标下时，scroll 事件可能晚于 pointerover
+      if (!anchor) return;
+      if (anchor.matches(":hover")) position();
+      else close();
+    }
+    return { icon, update, close, scroll, focus };
+  }
+
   function colgroupHtml(order) {
     return `<colgroup data-lin-colgroup><col>${order.map(id => `<col data-lin-col="${id}" style="width:var(--st-lin-col-${id})">`).join("")}</colgroup>`;
   }
@@ -1219,6 +1389,7 @@
     createFilters,
     actionGroupsHtml,
     create,
+    createRowStatus,
     colgroupHtml,
     toolbarHtml,
     openProgress,

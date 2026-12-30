@@ -5450,6 +5450,67 @@
   "steam_nameBatch_aiMissingOriginal": {
     "message": "Steam の元の名前がないゲームがあります。"
   },
+  "steam_nameBatch_statusTitle": {
+    "message": "名前の状態"
+  },
+  "steam_nameBatch_local": {
+    "message": "ローカル保存"
+  },
+  "steam_nameBatch_cloud": {
+    "message": "クラウド同期"
+  },
+  "steam_nameBatch_sort": {
+    "message": "並べ替え用の名前"
+  },
+  "steam_nameBatch_unsaved": {
+    "message": "未保存"
+  },
+  "steam_nameBatch_saveFailed": {
+    "message": "保存失敗"
+  },
+  "steam_nameBatch_saved": {
+    "message": "保存済み"
+  },
+  "steam_nameBatch_notSubmitted": {
+    "message": "未送信"
+  },
+  "steam_nameBatch_waitingCatalog": {
+    "message": "登録待ち"
+  },
+  "steam_nameBatch_syncFailed": {
+    "message": "同期失敗"
+  },
+  "steam_nameBatch_previous": {
+    "message": "前回の保存 · $status$",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_nameBatch_reason": {
+    "message": "$summary$。理由：$reason$",
+    "placeholders": {
+      "summary": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "steam_nameBatch_abnormal": {
+    "message": "問題あり"
+  },
+  "steam_nameBatch_normal": {
+    "message": "正常"
+  },
+  "steam_nameBatch_skipped": {
+    "message": "スキップ済み"
+  },
+  "steam_nameBatch_steamSaved": {
+    "message": "Steam に保存済み"
+  },
   "steam_nameBatch_savingLocal": {
     "message": "$n$ 件のカスタム名を保存しています…",
     "placeholders": {

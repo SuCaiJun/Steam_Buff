@@ -41,7 +41,72 @@
   `;
   const nameBatchCss = `
       ${nameComparisonCss}
-    ${NAME_BATCH_SELECTOR} [data-lin-colgroup] > col:first-child { width: 40px; }
+      ${NAME_BATCH_SELECTOR} {
+        --st-name-edited: color-mix(in srgb, var(--st-color-warning) 82%, var(--st-color-text-secondary-alt));
+      }
+      /* 原名称末端的图标与本列排序按钮同轴，表头和列宽使用原布局 */
+      ${NAME_BATCH_SELECTOR} .st-name-original {
+        display: flex; align-items: center; gap: 4px; min-width: 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-name-original > span { flex: 1 1 auto; min-width: 0; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-name-original > .st-name-status { flex-basis: 24px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} td.st-lin-official .st-lin-slot { padding-right: 4px; }
+      ${NAME_BATCH_SELECTOR} td .st-name-status {
+        display: grid; place-items: center; flex: 0 0 20px; height: 28px; padding: 0;
+        color: var(--st-color-text-secondary-alt); cursor: help; background: transparent;
+        border: 0; border-radius: 4px;
+      }
+      ${NAME_BATCH_SELECTOR} .st-name-status svg { width: 17px; height: 17px; pointer-events: none; }
+      ${NAME_BATCH_SELECTOR} td .st-name-status[data-name-status=""] { visibility: hidden; }
+      ${NAME_BATCH_SELECTOR} td .st-name-status[data-name-status="saved"] { color: var(--st-color-steam-blue); }
+      ${NAME_BATCH_SELECTOR} td .st-name-status[data-name-status="warning"] { color: var(--st-color-warning); }
+      ${NAME_BATCH_SELECTOR} td .st-name-status[data-name-status="error"] { color: var(--st-color-danger-soft-text); }
+      ${NAME_BATCH_SELECTOR} td .st-name-status[aria-expanded="true"],
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel button:hover { background: var(--st-color-white-alpha-10); }
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel {
+        box-sizing: border-box; position: fixed; inset: auto; margin: 0; padding: 16px;
+        width: min(320px, 100vw - 16px); max-height: calc(100vh - 16px); overflow: auto;
+        overscroll-behavior: contain; border: 1px solid var(--st-color-border-normal); border-radius: 6px;
+        box-shadow: var(--st-shadow-panel-large); background: var(--st-color-steam-property-window);
+        color: var(--st-color-text-primary); font: 13px/1.55 var(--st-name-batch-font);
+        text-align: left; user-select: text; white-space: normal; overflow-wrap: anywhere;
+      }
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel * { user-select: text; }
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel strong { font-size: 14px; }
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel dl {
+        display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 6px 12px; margin: 12px 0 0;
+      }
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel dt { color: var(--st-color-text-secondary-alt); }
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel dd { margin: 0; }
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel p {
+        margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere;
+      }
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel dl + p {
+        margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--st-color-border-normal);
+      }
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel footer {
+        display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; margin-top: 12px;
+      }
+      ${NAME_BATCH_SELECTOR} td[data-name-change="dirty"] :is(input, .st-lin-alias-summary) {
+        border-color: var(--st-name-edited);
+        background: color-mix(in srgb, var(--st-name-edited) 7%, var(--st-color-bg-input));
+      }
+      ${NAME_BATCH_SELECTOR} td[data-name-change="error"] input[type],
+      ${NAME_BATCH_SELECTOR} td[data-name-change="error"] input.st-lcn-input {
+        border-color: var(--st-color-danger-soft-text);
+      }
+      ${NAME_BATCH_SELECTOR} td[data-name-change] :is(input, .st-lin-alias-summary):focus-visible,
+      ${NAME_BATCH_SELECTOR} .st-name-status:focus-visible,
+      ${NAME_BATCH_SELECTOR} .st-name-status-panel :focus-visible {
+        outline: 2px solid var(--st-color-steam-blue); outline-offset: 1px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        ${NAME_BATCH_SELECTOR} td[data-name-change] :is(input, .st-lin-alias-summary, .st-name-status) {
+          transition: border-color 120ms, background-color 120ms, color 120ms;
+        }
+      }
+      ${NAME_BATCH_SELECTOR} [data-lin-colgroup] > col:first-child { width: 40px; }
       ${NAME_BATCH_SELECTOR} .st-lin-filter-shell, ${NAME_BATCH_SELECTOR} .st-lin-toolbar { font-family: var(--st-name-batch-font); }
       ${NAME_BATCH_SELECTOR} .st-lin-filter-shell { font-size: 14px; }
       ${NAME_BATCH_SELECTOR} .st-lin-top {
@@ -837,8 +902,6 @@
       "--st-lcn-tip-bg-hover": cssVar("--st-color-steam-blue-alpha-28"),
       "--st-lcn-popover-shadow": cssVar("--st-shadow-panel-menu"),
       "--st-lcn-empty-border": cssVar("--st-color-white-alpha-12"),
-      "--st-lcn-row-ok": cssVar("--st-color-success-alpha-12"),
-      "--st-lcn-row-fail": cssVar("--st-color-danger-alpha-12"),
     };
   }
 
@@ -1222,7 +1285,8 @@
       #${LIBRARY_CUSTOM_NAME_MODAL} [data-lin-col-resize] { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; touch-action: none; }
       #${LIBRARY_CUSTOM_NAME_MODAL} [data-lin-col-resize]:hover { background: var(--st-color-white-alpha-10); }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-table-wrap { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
-      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-data-row { height: 54px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-data-row { height: 44px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-data-row td { padding-block: 4px; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-data-row:hover td { background: var(--st-color-white-alpha-06); }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-cell-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-input { width: 100%; box-sizing: border-box; background: var(--st-color-bg-input); border-radius: 4px; }
@@ -1234,7 +1298,7 @@
         cursor: pointer; padding: 0; border: 0; background: transparent; color: var(--st-color-text-secondary);
       }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-cell-action svg { width: 16px; height: 16px; }
-      #${LIBRARY_CUSTOM_NAME_MODAL} :is(.st-lcn-row-error,.st-lcn-cell-action)[hidden] { display: none; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-cell-action[hidden] { display: none; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-readings {
         position: fixed; width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px);
         box-sizing: border-box; margin: 0; padding: 12px; border: 1px solid var(--st-color-border-normal);
@@ -1252,8 +1316,6 @@
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-virtual-spacer, #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-virtual-spacer td {
         height: var(--st-lcn-virtual-size, 0); min-height: 0; padding: 0; border: 0; line-height: 0;
       }
-      #${LIBRARY_CUSTOM_NAME_MODAL} tr.ok td { background: var(--st-lcn-row-ok); }
-      #${LIBRARY_CUSTOM_NAME_MODAL} tr.fail td { background: var(--st-lcn-row-fail); }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk [hidden] { display: none; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-bulk {
         width: min(880px, calc(100vw - 48px)); max-height: calc(100vh - 48px); box-sizing: border-box; margin: auto; padding: 16px;
@@ -2248,7 +2310,6 @@
         position: sticky; left: 0; z-index: 2; background: var(--st-color-steam-property-window);
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-check .st-lin-slot { align-items: center; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} td.st-lin-check input { margin-top: 7px; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}.st-lin-dragging,
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}.st-lin-resizing { user-select: none; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-column-moving { transition: transform 160ms cubic-bezier(.2,.8,.2,1); }
@@ -2261,9 +2322,6 @@
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-column-copy { position: absolute; left: 0; width: 100%; box-sizing: border-box; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-column-copy:first-child { display: flex; align-items: center; padding: 8px; font-weight: 600; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-native-note { display: flex; align-items: center; gap: 8px; min-height: 18px; color: var(--st-color-text-secondary-alt); }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-native-note small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-native-note button { flex: 0 0 auto; border: 0; padding: 0; background: none; color: var(--st-color-text-primary); font: inherit; cursor: pointer; }
       @media (prefers-reduced-motion: reduce) {
         #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-column-moving { transition: none; }
       }
@@ -2286,12 +2344,12 @@
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-slot {
         box-sizing: border-box;
-        height: 64px;
+        height: 44px;
         padding: 4px 8px;
         overflow: hidden;
         display: flex;
         flex-direction: column;
-        justify-content: flex-start;
+        justify-content: center;
         box-shadow: inset 0 -1px 0 var(--st-color-white-alpha-06);
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-slot > * {
@@ -2627,10 +2685,7 @@
         white-space: nowrap;
         text-overflow: ellipsis;
       }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-sync-error,
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-sync-note,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-sync-error,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-sync-note {
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-sync-error {
         flex: 0 0 12px;
         margin: 0;
         height: 12px;
@@ -2639,14 +2694,7 @@
         line-height: 12px;
         white-space: nowrap;
         text-overflow: ellipsis;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-sync-error,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-sync-error {
         color: var(--st-color-danger-soft-text, #ffb8b8);
-      }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-sync-note,
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-sync-note {
-        color: var(--st-color-text-secondary-alt);
       }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-msg {
         margin: 0;

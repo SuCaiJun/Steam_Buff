@@ -30,7 +30,7 @@
   const MNEMONIC_CORE = "steam/features/library-custom-name/mnemonic.js";
   const TABLE_LIB = "steam/shared/name-table.js";
   const TABLE = window.STNameTable;
-  const ROW_HEIGHT = 64;
+  const ROW_HEIGHT = 44;
   const VIEWPORT_HEIGHT = 420;
   const OVERSCAN = 8;
   const V1_ALIAS_MAX = 10;
@@ -105,14 +105,18 @@
     }));
   }
 
-  function sameNameDraft(left, right) {
+  function sameAliases(left, right) {
     const aliases = (value) => JSON.stringify(Array.isArray(value?.aliases) ? value.aliases.slice().sort() : []);
+    return aliases(left) === aliases(right);
+  }
+
+  function sameNameDraft(left, right) {
     return String(left?.custom_name || "") === String(right?.custom_name || "")
       && String(left?.mnemonic || "") === String(right?.mnemonic || "")
       && String(left?.pinyin || "") === String(right?.pinyin || "")
       && (left?.mnemonic_locked === true) === (right?.mnemonic_locked === true)
       && (left?.pinyin_locked === true) === (right?.pinyin_locked === true)
-      && aliases(left) === aliases(right);
+      && sameAliases(left, right);
   }
 
   const aliasKey = value => value.replace(/\p{White_Space}/gu, "").toLowerCase();
@@ -304,7 +308,7 @@
       closedMenuBox: null,
     };
     let painted = null;
-    let syncHoldObserver = null;
+    let syncHoldObserver = null, syncHoldText = "", rowStatus = null;
     let conversion = null, readingPopup = null;
     let batchAccess = null, batchOwner = "", draftOwner = "", batchRefresh = null;
     let libsTask = null;
@@ -457,9 +461,7 @@
     }
     function nativeCell(appid) {
       const sort = state.nativeSort.get(appid);
-      const error = sort?.error || "";
-      const note = error ? `<div class="st-lin-native-note"><small title="${esc(error)}">${esc(error)}</small><button type="button" data-lin-native-retry="${appid}" ${sort?.loading ? "disabled" : ""}>${esc(i18n("steam.nativeSortName.reload", "重新读取"))}</button></div>` : "";
-      return `<input class="st-lin-native-sort" data-lin-native-sort type="text" value="${esc(sort?.value ?? "")}" ${sort?.ready && !sort.loading ? "" : "disabled"}>${note}`;
+      return `<input class="st-lin-native-sort" data-lin-native-sort type="text" value="${esc(sort?.value ?? "")}" ${sort?.ready && !sort.loading ? "" : "disabled"}>`;
     }
     async function reloadNative(appid) {
       const sort = state.nativeSort.get(appid), generation = state.batchGeneration;
@@ -692,6 +694,7 @@
       else finishBatchClose();
     }
     function finishBatchClose() {
+      rowStatus?.close();
       state.batchGeneration++;
       state.batchOpening=false;
       batchOwner = "";
@@ -699,6 +702,7 @@
       state.batchSaving = false;
       syncHoldObserver?.disconnect();
       syncHoldObserver = null;
+      syncHoldText = "";
       state.syncRetry?.abort();
       state.syncRetry = null;
       state.tableControl?.stop(); state.tableControl = null;
@@ -746,6 +750,7 @@
     }
 
     function escapeBatch() {
+      if (rowStatus?.close(true)) return true;
       if(state.tableControl?.cancelGesture())return true;
       if (readingPopup) closeReadingPopup(true);
       else if (state.aliasEditor) closeAliasEditor();
@@ -781,7 +786,7 @@
         },
         geometry,
         params() { const size=geometry(); return {title:i18n("steam.independentName.batchTitle","Steam Buff · 批量设置自定义名称"),modal:false,dimensions:{width:size.width,height:size.height,left:screenX+size.x,top:screenY+size.y}}; },
-        onResize() { state.tableControl?.beforeRender(); closeActionsMenu(false); renderTable("scroll"); },
+        onResize() { rowStatus?.close(); state.tableControl?.beforeRender(); closeActionsMenu(false); renderTable("scroll"); },
         onEscape: escapeBatch,
         beforeClose: finishBatchClose,
         onClosed(_kind,reason) { if(reason==='native-close'&&state.batchSaving) log.info("independent-name-window-closed","名称批量原生窗口已关闭",{saving:state.batchSaving}); },
@@ -1987,6 +1992,7 @@
       for (const {row, base} of prepared) {
         const current = draftOf(row.appid);
         state.drafts.set(row.appid, { ...current, aliases: current.aliases.slice(), edited: true, base: current.base || base.saved, ...row.patch, ...draftBase(row.appid) });
+        finishNameEdit(row.appid);
       }
       syncSelectedDrafts();
       resultNotice(bulkText("applied", { n: bulk.changed }), false);
@@ -2034,6 +2040,14 @@
       const text = upload ? i18n("steam.independentName.syncUploadPaused", "名称已保存在本机，云端同步受阻")
         : read ? i18n("steam.independentName.syncReadPaused", "云端名称读取受阻") : "";
       if (message.textContent !== text) message.textContent = text;
+      // 仅更新当前账号已挂载的待同步行，不重绘表格或打断正在选取的错误正文
+      if (syncHoldText !== text) {
+        syncHoldText = text;
+        for (const tr of state.batchElement.querySelectorAll("[data-lin-body] tr[data-appid]")) {
+          const appid = Number(tr.dataset.appid);
+          if (state.snapshot.pending?.[appid]) tr.querySelector("[data-name-status]").dataset.nameStatus = rowState(appid, draftOf(appid)).tone;
+        }
+      }
       panel.querySelector("[data-lin-sync-retry]").disabled = state.busy || !!state.syncRetry;
     }
 
@@ -2129,7 +2143,11 @@
         : root.querySelector("[data-lin-single-mnemonic]");
       if (pinyin) pinyin.value = draft.pinyin;
       if (mnemonic) mnemonic.value = draft.mnemonic;
-      if (control.root) control.root.querySelector("[data-lin-reading-preview]").hidden = true;
+      if (control.root) {
+        control.root.querySelector("[data-lin-reading-preview]").hidden = true;
+        finishNameEdit(control.appid);
+        refreshRowState(pinyin?.closest("tr"), control.appid);
+      }
       refreshBatchSave();
     }
 
@@ -2278,10 +2296,14 @@
           renderAliasEditor();
           return true;
         }
-        if (JSON.stringify(draft.aliases) !== JSON.stringify(current)) ensureEdited(draft.appid).aliases = draft.aliases.slice();
-        const summary = state.batchElement?.querySelector(`tr[data-appid="${draft.appid}"] [data-lin-alias-edit]`);
-        if (summary) setHtml(summary, aliasSummaryHtml(draft.aliases), "library-independent-name-alias-summary");
-        refreshBatchSave();
+        if (JSON.stringify(draft.aliases) !== JSON.stringify(current)) {
+          ensureEdited(draft.appid).aliases = draft.aliases.slice();
+          const summary = state.batchElement?.querySelector(`tr[data-appid="${draft.appid}"] [data-lin-alias-edit]`);
+          if (summary) setHtml(summary, aliasSummaryHtml(draft.aliases), "library-independent-name-alias-summary");
+          finishNameEdit(draft.appid);
+          refreshRowState(summary?.closest("tr"), draft.appid);
+          refreshBatchSave();
+        }
         closeAliasEditor();
       } else if (event.target.closest("[data-lin-alias-commit]")) {
         commitAliasInput();
@@ -2352,14 +2374,90 @@
       return `<div class="st-lin-slot">${html}</div>`;
     }
 
-    function statusLine(status, appid) {
-      if (status.conflict) return `<button type="button" class="st-lin-btn" data-lin-compare="${appid}">${esc(i18n("steam.independentName.compare", "核对名称"))}</button>`;
-      if (!status?.text) {
-        return "";
+    // 独立名称和 Steam 排序名称分开确认，只有对应字段收到回执才撤销改动标记
+    function rowState(appid, draft) {
+      const fields = {};
+      if (draft.edited) {
+        const base = draft.base;
+        if (draft.custom_name !== base.custom_name) fields.custom = "dirty";
+        if (!sameAliases(draft, base)) fields.alias = "dirty";
+        for (const key of ["mnemonic", "pinyin"]) {
+          if (draft[key] !== base[key] || draft[key + "_locked"] !== base[key + "_locked"]) fields[key] = "dirty";
+        }
       }
-      const value = esc(status.text);
-      const cls = status.kind === "rejected" ? "st-lin-sync-error" : "st-lin-sync-note";
-      return `<div class="${cls}" title="${value}">${value}</div>`;
+      const sort = state.nativeSort.get(appid);
+      if (sort?.error) fields.sort = "error";
+      else if (sort?.edited) fields.sort = "dirty";
+      const status = syncStatus(appid);
+      const issue = state.snapshot.pending?.[appid] && state.snapshot.syncErrors?.[appid];
+      const waiting = issue?.waitingCatalog || issue?.code === "quota_local";
+      let tone = "";
+      if (draft.conflict || draft.saveError || sort?.error || (status.kind === "rejected" && !waiting)) tone = "error";
+      else if (waiting || (syncHoldText && status.kind === "waiting")) tone = "warning";
+      else if (draft.edited || sort?.edited || sort?.loading || status.kind === "waiting") tone = "pending";
+      else if (status.kind === "saved" || sort?.value) tone = "saved";
+      return { fields, tone, sort, status, issue };
+    }
+
+    function describeRow(appid) {
+      const draft = draftOf(appid);
+      const { sort, status, issue } = rowState(appid, draft);
+      const unsaved = i18n("steam.nameBatch.unsaved", "未保存");
+      const failed = i18n("steam.nameBatch.saveFailed", "保存失败");
+      const local = draft.saveError ? failed : draft.edited ? unsaved
+        : status.kind ? i18n("steam.nameBatch.saved", "已保存")
+        : sort?.initial ? i18n("steam.nameBatch.steamSaved", "已写入 Steam") : "—";
+      const details = [draft.saveError];
+      let cloud = status.text || "—";
+      const held = syncHoldText && state.snapshot.pending?.[appid];
+      if (held) cloud = syncHoldText;
+      if (issue) {
+        const quotaLocal = issue.code === "quota_local";
+        cloud = status.conflict ? i18n("buff_nameConflict", "云端名称已变化")
+          : quotaLocal ? i18n("steam.nameBatch.notSubmitted", "未提交")
+          : issue.waitingCatalog ? i18n("steam.nameBatch.waitingCatalog", "等待入库")
+          : i18n("steam.nameBatch.syncFailed", "同步失败");
+        // 部分回执只有错误码，快照中的 message 此时与本地化摘要相同
+        const summary = status.text;
+        const reason = summary.endsWith(issue.message) ? issue.code : issue.message;
+        const message = issue.code && reason
+          ? i18n("steam.nameBatch.reason", "$summary$，原因：$reason$", { summary, reason })
+          : issue.message;
+        details.push(issue.code && reason !== issue.code ? `${message}\n${issue.code}` : message);
+        if (held) details.push(syncHoldText);
+      }
+      // 新草稿尚未提交，待办和拒绝回执只代表上一次本地保存
+      if (draft.edited) cloud = state.snapshot.pending?.[appid]
+        ? i18n("steam.nameBatch.previous", "上次保存 · $status$", { status: cloud })
+        : i18n("steam.nameBatch.notSubmitted", "未提交");
+      if (draft.conflict) details.push(i18n("steam.independentName.draftConflict", "云端名称已更新，这行还有未保存的修改"));
+      if (sort?.error) details.push(sort.error);
+      const sortText = sort?.loading ? i18n("steam.independentName.loading", "正在加载...")
+        : sort?.error ? i18n("steam.nameBatch.abnormal", "异常") : sort?.edited ? unsaved
+        : sort?.ready ? i18n("steam.nameBatch.normal", "正常") : "—";
+      return { local, cloud, sort: sortText, details, compare: status.conflict, reload: !!sort?.error && !sort.loading };
+    }
+
+    // 名称变更后手填旧读音或主动清空也属于手工选择，保存时不能再自动覆盖
+    function editReading(draft, key, value) {
+      draft[key] = value;
+      const lock = key + "_locked";
+      draft[lock] = draft.custom_name !== draft.base.custom_name || value !== draft.base[key] || draft.base[lock];
+    }
+
+    function finishNameEdit(appid) {
+      const draft = state.drafts.get(appid);
+      if (!draft) return;
+      delete draft.saveError;
+      if (!state.batchSaving && !draft.conflict && sameNameDraft(draft, draft.base)) {
+        state.drafts.delete(appid);
+        reportEdits();
+        syncSelectedDraft(appid);
+      }
+    }
+
+    function refreshRowState(tr, appid) {
+      if (tr) rowStatus.update(tr, rowState(appid, draftOf(appid)));
     }
 
     function rowsHtml(range) {
@@ -2370,21 +2468,18 @@
       }
       return list.map((row) => {
         const draft = draftOf(row.appid);
-        const conflict = draft.conflict
-          ? i18n("steam.independentName.draftConflict", "云端名称已更新，这行还有未保存的修改")
-          : "";
-        const status = syncStatus(row.appid);
+        const status = rowState(row.appid, draft);
         const official = esc(row.official_name);
         const cells = {
           appid: slot(String(row.appid)),
-          official: slot(`<span class="st-lin-clip" title="${official}">${official}</span>`),
-          custom: slot(`<input class="st-lin-name" type="text" maxlength="200" value="${esc(draft.custom_name)}" title="${esc(conflict)}">${conflict ? `<div class="st-lin-sync-error" title="${esc(conflict)}">${esc(conflict)}</div>` : statusLine(status, row.appid)}`),
+          official: slot(`<div class="st-name-original"><span class="st-lin-clip" title="${official}">${official}</span>${rowStatus.icon(row.appid, status.tone)}</div>`),
+          custom: slot(`<input class="st-lin-name" type="text" maxlength="200" value="${esc(draft.custom_name)}">`),
           alias: slot(aliasHtml(row.appid, draft.aliases)),
           mnemonic: slot(readingCell("mnemonic", draft.mnemonic, batchReading(row.appid))),
           pinyin: slot(readingCell("pinyin", draft.pinyin, batchReading(row.appid))),
           sort: slot(nativeCell(row.appid)),
         };
-        return `<tr data-appid="${row.appid}"><td class="st-lin-check">${slot(`<input type="checkbox" data-lin-select="${row.appid}" aria-label="${esc(i18n("steam.independentName.selectGame", "勾选 $name$", { name: row.official_name }))}" ${state.selected.has(row.appid) ? "checked" : ""} ${state.nameRun ? "disabled" : ""}>`)}</td>${state.tablePrefs.order.map(id => `<td class="st-lin-${id}" data-lin-col="${id}">${cells[id]}</td>`).join("")}</tr>`;
+        return `<tr data-appid="${row.appid}"><td class="st-lin-check">${slot(`<input type="checkbox" data-lin-select="${row.appid}" aria-label="${esc(i18n("steam.independentName.selectGame", "勾选 $name$", { name: row.official_name }))}" ${state.selected.has(row.appid) ? "checked" : ""} ${state.nameRun ? "disabled" : ""}>`)}</td>${state.tablePrefs.order.map(id => `<td class="st-lin-${id}" data-lin-col="${id}" data-name-change="${status.fields[id] || ""}">${cells[id]}</td>`).join("")}</tr>`;
       }).join("");
     }
 
@@ -2419,9 +2514,8 @@
           const key = kind === "name" ? "custom_name" : kind;
           if (input.value !== draftOf(appid)[key]) {
             const edited = ensureEdited(appid);
-            edited[key] = input.value;
-            if (kind === "mnemonic") edited.mnemonic_locked = true;
-            if (kind === "pinyin") edited.pinyin_locked = true;
+            if (kind === "name") edited.custom_name = input.value;
+            else editReading(edited, key, input.value);
           }
         }
         if (input === active) {
@@ -2476,6 +2570,7 @@
       }
       state.tableControl?.beforeRender();
       window.clearTimeout(state.batchReadingTimer);
+      rowStatus.close();
       const focus = rememberEditing(body);
       setHtml(body, `
         <div style="height:${range.before}px"></div>
@@ -2673,6 +2768,7 @@
         modal.addEventListener("compositionend", onBatchInput);
         modal.addEventListener("compositionend", scheduleBatchReadings);
         state.batchElement=modal;
+        rowStatus = api.nameBatch.createRowStatus(modal, i18n, esc, describeRow, { cloudSync: true });
       }
       const trigger=document.activeElement;
       state.aliasPending.clear();
@@ -2690,6 +2786,7 @@
 
       const scroller = modal.querySelector("[data-lin-scroll]");
       scroller?.addEventListener("scroll", () => {
+        rowStatus.scroll();
         closeReadingPopup();
         state.scrollTop = scroller.scrollTop;
         renderTable("scroll");
@@ -3000,7 +3097,18 @@
       } catch (error) {
         if (error.name === "AbortError" && generation !== state.batchGeneration) return;
         const detail = error.message;
-        if (generation === state.batchGeneration) finishPartial(detail);
+        if (generation === state.batchGeneration) {
+          // 整批本地提交未确认时只标记仍是本次提交内容的草稿，不把排序写入失败归到名称
+          if (!namesSaved && valid()) {
+            const codes = [...new Set([error.code, error.errorCode, error.requestId].filter(Boolean))];
+            const message = [detail, ...codes].join("\n");
+            for (const item of items) {
+              const draft = state.drafts.get(item.appid);
+              if (draft && sameNameDraft(draft, item)) draft.saveError = message;
+            }
+          }
+          finishPartial(detail);
+        }
         log.error("independent-name-save-all-failed", "独立版自定义名称批量保存未全部完成", { error, count: total, namesSaved, nativeCount: native.length, operationId });
       } finally {
         if (state.started && generation === state.batchGeneration) { state.batchSaving = false; renderTable(); }
@@ -3052,6 +3160,7 @@
             const next = { ...current, custom_name: name };
             fillGenerated(next, current.custom_name, name);
             Object.assign(ensureEdited(appid), next);
+            finishNameEdit(appid);
             return true;
           },
         });
@@ -3137,6 +3246,7 @@
             const previous = draft.custom_name;
             draft.custom_name = name;
             fillGenerated(draft, previous, name);
+            finishNameEdit(row.appid);
             filled += 1;
           }
           if ((index + 1) % 100 === 0) await new Promise(resolve => window.setTimeout(resolve, 0));
@@ -3518,7 +3628,8 @@
       const dismiss = () => {
         panel.hidden = true;
         panel.replaceChildren();
-        if (button.isConnected) button.focus();
+        if (!single) rowStatus.focus(appid);
+        else if (button.isConnected) button.focus();
       };
       // 结果不确定时撤下写操作，保留双方内容。重新核对只读待办和云端，不能沿用之前的指纹
       function recovery(error, resolving) {
@@ -3896,7 +4007,7 @@
 
     function onBatchClick(event) {
       const compare = event.target.closest("[data-lin-compare]");
-      if (compare) { void compareName(compare, false); return; }
+      if (compare) { rowStatus.close(true); void compareName(compare, false); return; }
       if (event.target.closest("[data-lin-table-reset]")) {
         if (!state.tableReady || state.busy || state.batchSaving) return;
         state.tablePrefs = TABLE.defaults(); state.tableControl?.update(state.tablePrefs);
@@ -3905,7 +4016,7 @@
         sortRows(); renderTable(); refreshTableHeaders(); saveTablePrefs(); return;
       }
       const reload = event.target.closest("[data-lin-native-retry]");
-      if (reload) { void reloadNative(Number(reload.dataset.linNativeRetry)); return; }
+      if (reload) { rowStatus.close(true); void reloadNative(Number(reload.dataset.linNativeRetry)); return; }
       if (state.transfer) return;
       const target = event.target;
       if (state.bulk) {
@@ -3963,6 +4074,8 @@
         if (!generated) return resultNotice(bulkText("noGeneration"));
         Object.assign(ensureEdited(appid), generated);
         tr.querySelector("input.st-lin-mnemonic").value = generated.mnemonic;
+        finishNameEdit(appid);
+        refreshRowState(tr, appid);
         refreshBatchReading(appid);
         refreshBatchSave();
         return;
@@ -4070,7 +4183,9 @@
         const appid = Number(event.target.closest("tr[data-appid]")?.dataset.appid), sort = state.nativeSort.get(appid);
         if (!sort?.ready || sort.loading) return;
         sort.value = event.target.value; sort.edited = sort.value !== sort.initial;
-        syncNativeDirty(appid); refreshBatchSave(); return;
+        syncNativeDirty(appid);
+        refreshRowState(event.target.closest("tr"), appid);
+        refreshBatchSave(); return;
       }
       const tr = event.target.closest("tr[data-appid]");
       const appid = Number(tr?.dataset.appid) || 0;
@@ -4087,12 +4202,12 @@
         if (mnemonic) mnemonic.value = draft.mnemonic;
         if (pinyin) pinyin.value = draft.pinyin;
       } else if (event.target.classList.contains("st-lin-mnemonic")) {
-        draft.mnemonic = event.target.value;
-        draft.mnemonic_locked = true;
+        editReading(draft, "mnemonic", event.target.value);
       } else if (event.target.classList.contains("st-lin-pinyin")) {
-        draft.pinyin = event.target.value;
-        draft.pinyin_locked = true;
+        editReading(draft, "pinyin", event.target.value);
       }
+      finishNameEdit(appid);
+      refreshRowState(tr, appid);
       refreshBatchSave();
       scheduleBatchReadings(event);
     }
