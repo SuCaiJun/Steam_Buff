@@ -308,7 +308,7 @@
       closedMenuBox: null,
     };
     let painted = null;
-    let syncHoldObserver = null, syncHoldText = "", rowStatus = null;
+    let syncHoldObserver = null, syncHoldText = "", rowStatus = null, singleStatus = null;
     let conversion = null, readingPopup = null;
     let batchAccess = null, batchOwner = "", draftOwner = "", batchRefresh = null;
     let libsTask = null;
@@ -461,7 +461,7 @@
     }
     function nativeCell(appid) {
       const sort = state.nativeSort.get(appid);
-      return `<input class="st-lin-native-sort" data-lin-native-sort type="text" value="${esc(sort?.value ?? "")}" ${sort?.ready && !sort.loading ? "" : "disabled"}>`;
+      return `<input class="st-lin-native-sort" aria-invalid="${!!sort?.error}" title="${esc(sort?.error)}" data-lin-native-sort type="text" value="${esc(sort?.value ?? "")}" ${sort?.ready && !sort.loading ? "" : "disabled"}>`;
     }
     async function reloadNative(appid) {
       const sort = state.nativeSort.get(appid), generation = state.batchGeneration;
@@ -812,6 +812,7 @@
     }
 
     function closeSingleModal() {
+      singleStatus?.close();
       state.currentGame?.prompt?.close();
       state.currentGame?.accessObserver.disconnect();
       state.currentGame?.controller.abort();
@@ -850,7 +851,7 @@
         initial: () => modal.querySelector("[data-lin-single-name]:enabled") || modal.querySelector("[data-lin-single-close]"),
         isActive: () => !state.currentGame?.prompt,
         onEscape() {
-          if (!hideSources(true)) cancelSingleModal();
+          if (!singleStatus.close(true) && !hideSources(true)) cancelSingleModal();
         },
       });
       state.singleSession.focusInitial?.();
@@ -868,20 +869,64 @@
       return `
         <div class="st-lin-single-aliases">
           ${chips}
-          <input data-lin-single-alias type="text" value="${esc(pending)}" placeholder="${esc(i18n("steam.independentName.aliasHint", "回车或空格添加"))}" ${state.singleBusy || !state.currentGame.owner || aliasLimitReached(aliases) ? "disabled" : ""}>
+          <input data-lin-single-alias data-lin-col="alias" type="text" value="${esc(pending)}" placeholder="${esc(i18n("steam.independentName.aliasHint", "回车或空格添加"))}" ${state.singleBusy || !state.currentGame.owner || aliasLimitReached(aliases) ? "disabled" : ""}>
         </div>
       `;
     }
 
-    function singleSyncStatus(game) {
-      if (!game.owner || game.owner !== state.snapshot.userId) return { kind: "", text: "" };
+    // 摘要和错误详情共用同一版本的回执，过期消息不覆盖新快照
+    function singleCloud(game) {
       const live = game.syncStatus;
-      if (live && BigInt(live.revision) >= BigInt(state.snapshot.revision ?? 0)) {
-        // 清除名称时云端不会回传该行，待上传被清掉同样算确认
-        const saved = live.saved || (!live.pending && !!state.snapshot.pending?.[game.appid]);
-        return nameSyncStatus(live.pending, live, saved, live.quota);
+      if (!live || BigInt(live.revision) < BigInt(state.snapshot.revision ?? 0)) return cloudState(game.appid);
+      const saved = live.saved || (!live.pending && !!state.snapshot.pending?.[game.appid]);
+      return {
+        status: nameSyncStatus(live.pending, live, saved, live.quota),
+        issue: live.pending && (live.message || live.conflict || live.waitingCatalog) ? live : null,
+      };
+    }
+
+    function singleState(game) {
+      const { appid, sort } = game;
+      if (!free) {
+        if (!game.owner || game.owner !== state.snapshot.userId) return { fields: {}, errors: {}, tone: "" };
+        return nameState(draftOf(appid), sort, singleCloud(game), text(state.aliasPending.get(appid)));
       }
-      return syncStatus(game.appid);
+      const errors = {}, fields = {};
+      if (game.editor) {
+        const invalid = { mnemonic: game.invalidCodes, pinyin: game.invalidPinyin, prefix: game.invalidPrefix };
+        Object.assign(fields, api.nameBatch.sortChanges(game.baseFields, game.editor.fields, invalid, sort.writeError));
+        for (const key of Object.keys(invalid)) {
+          if (invalid[key] !== undefined) errors[key] = api.nameBatch.sortFieldError(key, i18n);
+        }
+      }
+      const invalid = Object.keys(errors)[0];
+      if (sort.error || sort.writeError) {
+        for (const key of Object.keys(fields)) {
+          if (!errors[key]) errors[key] = sort.writeError || sort.error;
+        }
+        if (sort.error || !Object.keys(fields).length) {
+          fields.prefix = "error";
+          errors.prefix = sort.error || sort.writeError;
+        }
+      }
+      const tone = sort.error || sort.writeError ? "error" : invalid ? "warning" : "";
+      return { fields, errors, tone, sort, invalid };
+    }
+
+    function describeSingle() {
+      const game = state.currentGame;
+      const current = singleState(game);
+      if (!free) return describeName(draftOf(game.appid), current);
+      const failed = game.sort.error || game.sort.writeError;
+      const local = game.sort.error ? "—" : failed ? i18n("steam.nameBatch.saveFailed", "保存失败") : i18n("steam.nameBatch.unsaved", "未保存");
+      return { local, sort: i18n("steam.nameBatch.abnormal", "异常"), details: Object.values(current.errors), reload: !!failed && !game.sort.loading };
+    }
+
+    function refreshSingleState() {
+      const modal = document.getElementById(MODAL);
+      const status = singleState(state.currentGame);
+      singleStatus.update(modal, status);
+      modal.querySelector("[data-lin-compare]").hidden = !status.status?.conflict;
     }
 
     function onSingleSyncStatus(event) {
@@ -906,14 +951,8 @@
         conflict: change.conflict === true,
         saved: !pending && (change.saved === true || game.syncStatus?.saved || game.syncStatus?.pending),
       };
-      if (state.singleMessage) return;
-      const message = event.currentTarget.querySelector("[data-lin-single-msg]");
-      if (!message) return;
-      // 原位刷新状态，保留正在输入的控件、光标和读音编辑窗
-      const status = singleSyncStatus(game);
-      message.classList.toggle("st-lin-sync-error", status.kind === "rejected");
-      if (message.textContent !== status.text) message.textContent = status.text;
-      event.currentTarget.querySelector("[data-lin-compare]").hidden = !status.conflict;
+      // 回执只更新图标与详情，不替换输入节点或光标
+      if (game.owner) refreshSingleState();
     }
 
     function modeButtons() {
@@ -940,8 +979,7 @@
       const game = state.currentGame || {};
       const appid = Number(game.appid) || 0;
       const draft = free ? game.editor?.fields || {} : game.owner ? draftOf(appid) : {};
-      const status = singleSyncStatus(game);
-      const message = state.singleMessage || status.text || "";
+      const message = state.singleMessage;
       const disabled = state.singleBusy || !appid || (free && (!game.sort.ready || game.sort.loading)) ? "disabled" : "";
       const original = Array.from(game.official_name || "");
       const last = original.pop() || "";
@@ -949,7 +987,7 @@
       return `
         <div class="st-lin-single-dialog">
           <header class="st-lin-head">
-            <h2 id="st-lin-single-title">${esc(i18n("steam.independentName.title", "Steam Buff · 自定义名称"))}</h2>
+            <div class="st-lin-heading"><h2 id="st-lin-single-title">${esc(i18n("steam.independentName.title", "Steam Buff · 自定义名称"))}</h2>${singleStatus.icon(appid, "")}</div>
             ${modeButtons()}
             <button class="st-lin-close" type="button" data-lin-single-close aria-label="${esc(i18n("common.close", "关闭"))}">×</button>
           </header>
@@ -961,7 +999,7 @@
             ${sourceMenu()}
             <label for="st-lin-single-name">${esc(i18n("steam.independentName.colCustom", "自定义名称"))}</label>
             <div class="st-lin-single-name-field">
-              <input id="st-lin-single-name" data-lin-single-name type="text" ${free ? "" : `maxlength="200"`} value="${esc(draft.custom_name)}" ${disabled}>
+              <input id="st-lin-single-name" data-lin-single-name data-lin-col="custom" type="text" ${free ? "" : `maxlength="200"`} value="${esc(draft.custom_name)}" ${disabled}>
               <div class="st-lin-single-reference" data-lin-single-reference ${game.reference_name ? "" : "hidden"}>
                 <span>${esc(i18n("steam.independentName.referenceName", "参考名称："))}</span>
                 <button type="button" data-lin-single-use-reference aria-controls="st-lin-single-name" title="${esc(i18n("steam.independentName.referenceHint", "点击填入自定义名称"))}" ${disabled}>${esc(game.reference_name || "")}</button>
@@ -971,21 +1009,21 @@
             ${singleAliasHtml(appid, draft.aliases || [])}`}
             <label for="st-lin-single-mnemonic">${esc(i18n("steam.independentName.colMnemonic", "助记符"))}</label>
             <div class="st-lin-code-row">
-              <input id="st-lin-single-mnemonic" data-lin-single-mnemonic type="text" ${free ? "" : `maxlength="200"`} value="${esc(game.invalidCodes ?? draft.mnemonic)}" aria-invalid="${game.invalidCodes !== undefined}" ${disabled}>
+              <input id="st-lin-single-mnemonic" data-lin-single-mnemonic data-lin-col="mnemonic" type="text" ${free ? "" : `maxlength="200"`} value="${esc(game.invalidCodes ?? draft.mnemonic)}" ${disabled}>
               <button type="button" class="st-lin-btn" data-lin-regenerate ${disabled}>${esc(i18n("steam.libraryCustomName.regenerate", "重新生成"))}</button>
             </div>
             <label for="st-lin-single-pinyin">${esc(i18n("steam.independentName.colPinyin", "拼音全拼"))}</label>
-            <input id="st-lin-single-pinyin" data-lin-single-pinyin type="text" ${free ? "" : `maxlength="200"`} value="${esc(game.invalidPinyin ?? draft.pinyin)}" aria-invalid="${game.invalidPinyin !== undefined}" ${disabled}>
+            <input id="st-lin-single-pinyin" data-lin-single-pinyin data-lin-col="pinyin" type="text" ${free ? "" : `maxlength="200"`} value="${esc(game.invalidPinyin ?? draft.pinyin)}" ${disabled}>
             <div class="st-lin-readings st-lin-single-readings" data-lin-single-readings>${state.singleBusy ? "" : readingsHtml(singleReading(appid), "inline")}</div>
             <label for="st-lin-single-sort">${esc(free ? i18n("steam.libraryCustomName.sortPrefix", "显示排序") : i18n("steam.libraryCustomName.customSortName", "自定义排序名称"))}</label>
             <div class="st-lin-single-sort-field">
-              <input id="st-lin-single-sort" data-lin-single-sort type="text" value="${esc(free ? game.invalidPrefix ?? draft.prefix : sort.value)}" aria-invalid="${game.invalidPrefix !== undefined}" aria-describedby="st-lin-single-sort-status" ${state.singleBusy || !sort.ready || sort.loading ? "disabled" : ""}>
+              <input id="st-lin-single-sort" data-lin-single-sort data-lin-col="${free ? "prefix" : "sort"}" type="text" value="${esc(free ? game.invalidPrefix ?? draft.prefix : sort.value)}" aria-describedby="st-lin-single-sort-status" ${state.singleBusy || !sort.ready || sort.loading ? "disabled" : ""}>
               <small id="st-lin-single-sort-status" data-lin-single-sort-status role="status">${esc(sortStatus(sort))}</small>
               <button class="st-lin-btn" type="button" data-lin-single-sort-retry ${sort.error || sort.reload ? "" : "hidden"} ${state.singleBusy || sort.loading ? "disabled" : ""}>${esc(i18n("steam.nativeSortName.reload", "重新读取"))}</button>
             </div>
           </div>
-          <p class="st-lin-msg ${status.kind === "rejected" ? "st-lin-sync-error" : ""}" data-lin-single-msg role="status">${esc(message)}</p>
-          <button class="st-lin-btn" type="button" data-lin-compare="${appid}" ${status.conflict ? "" : "hidden"}>${esc(i18n("steam.independentName.compare", "核对名称"))}</button>
+          <p class="st-lin-msg" data-lin-single-msg role="status">${esc(message)}</p>
+          <button class="st-lin-btn" type="button" data-lin-compare="${appid}" hidden>${esc(i18n("steam.independentName.compare", "核对名称"))}</button>
           <div data-lin-comparison hidden></div>
           <footer class="st-lin-single-footer">
             <div class="st-lin-single-actions">
@@ -1011,7 +1049,9 @@
       const focusKey = active?.dataset ? Object.keys(active.dataset).find((key) => key.startsWith("linSingle")) : "";
       const start = active?.selectionStart;
       const end = active?.selectionEnd;
+      singleStatus.close();
       setHtml(modal, singleModalHtml(), "library-independent-name-single-modal");
+      refreshSingleState();
       if (!options.preserveFocus || !focusKey) {
         return;
       }
@@ -1113,6 +1153,7 @@
       const retry = modal.querySelector("[data-lin-single-sort-retry]");
       retry.hidden = !sort.error && !sort.reload;
       retry.disabled = state.singleBusy || sort.loading;
+      refreshSingleState();
     }
 
     async function loadSingleSort(game) {
@@ -1124,6 +1165,8 @@
         const result = await sortRequest("sort-read", { appid: game.appid }, game.controller.signal);
         if (state.currentGame !== game || !state.started) return;
         sort.initial = result.name;
+        if (free) game.baseFields = api.libraryCustomNameMnemonic.sortFields(result.name);
+        sort.writeError = "";
         if (!sort.edited) {
           sort.value = result.name;
           if (free) game.editor = api.libraryCustomNameMnemonic.sortDraft(result.name);
@@ -1226,6 +1269,7 @@
       if (!modal) {
         modal = document.createElement("section");
         modal.id = MODAL;
+        singleStatus = api.nameBatch.createRowStatus(modal, i18n, esc, describeSingle, { cloudSync: !free });
         modal.addEventListener("click", onSingleClick);
         modal.addEventListener("keydown", onSingleKey);
         modal.addEventListener("input", onSingleInput);
@@ -1240,16 +1284,17 @@
         appid, official_name: officialName, controller: new AbortController(),
         owner: "", access: document.documentElement.getAttribute(ACCESS_ATTR),
         accessObserver: new MutationObserver(() => {
-          if (state.currentGame === currentGame && currentGame.access !== document.documentElement.getAttribute(ACCESS_ATTR)) {
+          if (state.currentGame !== currentGame) return;
+          if (currentGame.access !== document.documentElement.getAttribute(ACCESS_ATTR)) {
             if (switchApplied(currentGame)) return;
             closeSingleModal();
             void window.STFeedback.show(document.body, { message: accessMessage() });
-          }
+          } else if (currentGame.owner) refreshSingleState();
         }),
         sort: { initial: null, value: "", edited: false, ready: false, loading: false, error: "", reload: false },
       };
       const currentGame = state.currentGame;
-      currentGame.accessObserver.observe(document.documentElement, { attributes: true, attributeFilter: [ACCESS_ATTR] });
+      currentGame.accessObserver.observe(document.documentElement, { attributes: true, attributeFilter: free ? [ACCESS_ATTR] : [ACCESS_ATTR, SYNC_HOLD_ATTR] });
       state.singleBusy = true;
       state.singleMessage = i18n("steam.independentName.loading", "正在加载...");
       state.aliasPending.delete(appid);
@@ -1607,11 +1652,11 @@
       return readingButton(false) + `<div class="st-lin-pronunciation" popover="auto">${content}</div>`;
     }
 
-    function readingCell(field, value, control, { disabled = false, preview = false } = {}) {
+    function readingCell(field, value, control, { disabled = false, preview = false, attributes = "" } = {}) {
       const suffix = field === "mnemonic" ? readingButton(true, disabled || !control.base.name)
         : `<div class="st-lin-batch-readings" data-lin-batch-readings>${disabled ? "" : readingChoices(control)}</div>`;
       const label = field === "mnemonic" ? i18n("steam.independentName.colMnemonic", "助记符") : i18n("steam.independentName.colPinyin", "拼音全拼");
-      return `<div class="st-lin-cell-edit"><input class="st-lin-${field}" type="text" ${preview ? "" : 'maxlength="200"'} aria-label="${esc(label)}" value="${esc(value)}" ${disabled ? "disabled" : ""}>${suffix}</div>`;
+      return `<div class="st-lin-cell-edit"><input class="st-lin-${field}" ${attributes} type="text" ${preview ? "" : 'maxlength="200"'} aria-label="${esc(label)}" value="${esc(value)}" ${disabled ? "disabled" : ""}>${suffix}</div>`;
     }
 
     function closeReadingPopup(restore = false) {
@@ -1836,6 +1881,10 @@
         }
       }
       if (Object.values(patch).some(value => typeof value === "string" && value.length > 200)) error = bulkText("tooLong");
+      if (!error && field !== "native_sort_name" && field !== "aliases" && Object.hasOwn(patch, field)) {
+        const errors = fieldErrors({ ...base, ...patch, base });
+        error = Object.values(errors)[0] || "";
+      }
       const changed = !error && Object.keys(patch).some(key => JSON.stringify(base[key]) !== JSON.stringify(patch[key]));
       return { appid: row.appid, original: row.official_name, before: ["name","sort"].includes(bulk.kind) ? source : base[field], next: patch[field] ?? (["name","sort"].includes(bulk.kind) ? source : base[field]), source, patch, changed, error, note };
     }
@@ -1861,7 +1910,7 @@
       const display = value => Array.isArray(value) ? value.join(" · ") : value || bulkText("unset");
       const active = batchDocument().activeElement;
       const focus = active?.matches("[data-lin-bulk-manual]") ? { appid: active.dataset.linBulkManual, start: active.selectionStart, end: active.selectionEnd } : null;
-      setHtml(root.querySelector("[data-lin-bulk-rows]"), `<div style="height:${range.before}px"></div>${bulk.preview.slice(range.start, range.end).map(row => `<div class="st-lin-bulk-row" ${row.changed ? 'data-changed="true"' : ""}><span title="${esc(row.original)}"><b>${row.appid}</b><small>${esc(row.original)}</small></span><span title="${esc(display(row.before))}">${esc(display(row.before))}</span><span>${["name","sort"].includes(bulk.kind) && bulk.tab === "manual" ? `<input type="text" maxlength="200" data-lin-bulk-manual="${row.appid}" value="${esc(bulk.manual.has(row.appid) ? bulk.manual.get(row.appid) : row.source)}" aria-label="${row.appid} ${esc(bulkText("next"))}">` : `<span title="${esc(display(row.next))}">${esc(display(row.next))}</span>`}<small class="st-lin-bulk-error">${esc(row.error || row.note)}</small></span></div>`).join("")}<div style="height:${range.after}px"></div>`, "library-independent-name-bulk-preview");
+      setHtml(root.querySelector("[data-lin-bulk-rows]"), `<div style="height:${range.before}px"></div>${bulk.preview.slice(range.start, range.end).map(row => `<div class="st-lin-bulk-row" ${row.changed ? 'data-changed="true"' : ""}><span title="${esc(row.original)}"><b>${row.appid}</b><small>${esc(row.original)}</small></span><span title="${esc(display(row.before))}">${esc(display(row.before))}</span><span>${["name","sort"].includes(bulk.kind) && bulk.tab === "manual" ? `<input type="text" maxlength="200" data-lin-bulk-manual="${row.appid}" aria-invalid="${!!row.error}" title="${esc(row.error)}" value="${esc(bulk.manual.has(row.appid) ? bulk.manual.get(row.appid) : row.source)}" aria-label="${row.appid} ${esc(bulkText("next"))}">` : `<span title="${esc(display(row.next))}">${esc(display(row.next))}</span>`}<small class="st-lin-bulk-error">${esc(row.error || row.note)}</small></span></div>`).join("")}<div style="height:${range.after}px"></div>`, "library-independent-name-bulk-preview");
       if (focus) {
         const input = root.querySelector(`[data-lin-bulk-manual="${focus.appid}"]`);
         input?.focus({ preventScroll: true });
@@ -1880,8 +1929,17 @@
       refreshBulkStatus();
       if (!bulk.ready || bulk.composing) return;
       const params = bulk.params[bulk.tab];
+      if (bulk.kind !== "sort") {
+        for (const input of bulkRoot().querySelectorAll('input[data-lin-bulk-param]:not([data-lin-bulk-param="find"]):not([data-lin-bulk-param="start"])')) {
+          const reason = bulk.kind === "aliases" ? aliasError(text(input.value))
+            : api.nameBatch.nameFieldError(input.value, bulkText(input.dataset.linBulkParam), i18n);
+          api.nameBatch.markInput(input, reason ? "error" : "", reason);
+        }
+      }
       if (["name","sort"].includes(bulk.kind) && (bulk.tab === "sequence" || bulk.tab === "insert" && params.insertType === "sequence") && (!/^[1-9]\d*$/.test(params.start) || !Number.isSafeInteger(Number(params.start) + bulk.rows.length - 1))) {
-        bulk.running = false; bulk.error = bulkText("invalidSequence"); refreshBulkStatus(); return;
+        bulk.running = false; bulk.error = bulkText("invalidSequence");
+        api.nameBatch.markInput(bulkRoot().querySelector('[data-lin-bulk-param="start"]'), "error", bulk.error);
+        refreshBulkStatus(); return;
       }
       const results = [];
       const step = () => {
@@ -1931,6 +1989,7 @@
         refreshBulkStatus();
       }
       if (field.matches("[data-lin-bulk-param]")) {
+        if (field.dataset.linBulkParam === "start") api.nameBatch.markInput(field, "", "");
         bulk.params[bulk.tab][field.dataset.linBulkParam] = field.value;
         if (field.dataset.linBulkParam === "insertType") { bulkParameters(); bulkRoot().querySelector('[data-lin-bulk-param="insertType"]').focus(); }
         if (!bulk.composing) scheduleBulkPreview();
@@ -1949,6 +2008,7 @@
         bulk.invalid += Number(!!next.error) - Number(!!previous.error);
         bulk.clearedNames += Number(next.changed && next.patch.custom_name === "") - Number(previous.changed && previous.patch.custom_name === "");
         field.closest(".st-lin-bulk-row").dataset.changed = String(next.changed);
+        api.nameBatch.markInput(field, next.error ? "error" : "", next.error);
         field.parentElement.querySelector("small").textContent = next.error;
         refreshBulkStatus();
       }
@@ -2031,14 +2091,9 @@
     function refreshSyncHold() {
       const panel = state.batchElement?.querySelector("[data-lin-sync-hold]");
       if (!panel) return;
-      const owner = state.snapshot.userId;
-      const hold = document.documentElement.getAttribute(SYNC_HOLD_ATTR);
-      const upload = owner && hold === `${owner}:upload`;
-      const read = owner && hold === `${owner}:read`;
-      panel.hidden = !upload && !read;
+      const text = syncPauseReason();
+      panel.hidden = !text;
       const message = panel.querySelector("[data-lin-sync-message]");
-      const text = upload ? i18n("steam.independentName.syncUploadPaused", "名称已保存在本机，云端同步受阻")
-        : read ? i18n("steam.independentName.syncReadPaused", "云端名称读取受阻") : "";
       if (message.textContent !== text) message.textContent = text;
       // 仅更新当前账号已挂载的待同步行，不重绘表格或打断正在选取的错误正文
       if (syncHoldText !== text) {
@@ -2049,6 +2104,15 @@
         }
       }
       panel.querySelector("[data-lin-sync-retry]").disabled = state.busy || !!state.syncRetry;
+    }
+
+    function syncPauseReason() {
+      const owner = state.snapshot.userId;
+      const hold = document.documentElement.getAttribute(SYNC_HOLD_ATTR);
+      const upload = owner && hold === `${owner}:upload`;
+      const read = owner && hold === `${owner}:read`;
+      return upload ? i18n("steam.independentName.syncUploadPaused", "名称已保存在本机，云端同步受阻")
+        : read ? i18n("steam.independentName.syncReadPaused", "云端名称读取受阻") : "";
     }
 
     async function retryNameSync() {
@@ -2147,7 +2211,7 @@
         control.root.querySelector("[data-lin-reading-preview]").hidden = true;
         finishNameEdit(control.appid);
         refreshRowState(pinyin?.closest("tr"), control.appid);
-      }
+      } else refreshSingleState();
       refreshBatchSave();
     }
 
@@ -2245,7 +2309,16 @@
       commit.disabled = input.disabled || !text(draft.input);
       editor.querySelector("[data-lin-alias-confirm]").disabled = draft.editing >= 0 && !text(draft.input);
       editor.querySelector("[data-lin-alias-edit-cancel]").hidden = draft.editing < 0;
-      editor.querySelector("[data-lin-alias-msg]").textContent = draft.message;
+      refreshAliasInput(editor, draft);
+    }
+
+    function refreshAliasInput(editor, draft) {
+      const input = editor.querySelector("[data-lin-alias-editor-input]");
+      const reason = pendingAliasError(draft.aliases, text(draft.input), draft.editing);
+      const changed = draft.input !== (draft.editing < 0 ? "" : draft.aliases[draft.editing]);
+      input.dataset.nameChange = reason ? "error" : changed ? "dirty" : "";
+      api.nameBatch.markInput(input, input.dataset.nameChange, reason);
+      editor.querySelector("[data-lin-alias-msg]").textContent = draft.message && reason;
     }
 
     function commitAliasInput() {
@@ -2331,9 +2404,14 @@
 
     // 只读快照模块留下的 syncErrors。指纹对不上的旧错误已在 normalize 丢掉
     function syncStatus(appid) {
+      return cloudState(appid).status;
+    }
+
+    function cloudState(appid) {
       const key = String(appid);
       const result = state.snapshot.syncErrors?.[key];
-      return nameSyncStatus(!!state.snapshot.pending?.[key], result, !!state.snapshot.items?.[key], state.snapshot.quota);
+      const pending = !!state.snapshot.pending?.[key];
+      return { status: nameSyncStatus(pending, result, !!state.snapshot.items?.[key], state.snapshot.quota), issue: pending && result };
     }
 
     function nameSyncStatus(pending, result, saved, quota) {
@@ -2376,7 +2454,30 @@
 
     // 独立名称和 Steam 排序名称分开确认，只有对应字段收到回执才撤销改动标记
     function rowState(appid, draft) {
-      const fields = {};
+      const sort = state.nativeSort.get(appid);
+      const result = nameState(draft, sort, cloudState(appid), "");
+      // 批量表格同时显示独立排序的处理进度，单条标题只标记名称同步和异常
+      if (!result.tone || result.tone === "saved") {
+        if (sort?.edited || sort?.loading) result.tone = "pending";
+        else if (sort?.value) result.tone = "saved";
+      }
+      return result;
+    }
+
+    function fieldErrors(draft) {
+      const errors = {};
+      for (const key of ["custom_name", "mnemonic", "pinyin"]) {
+        if (draft[key] === draft.base[key]) continue;
+        const label = key === "custom_name" ? i18n("steam.independentName.colCustom", "自定义名称")
+          : key === "mnemonic" ? i18n("steam.independentName.colMnemonic", "助记符") : i18n("steam.independentName.colPinyin", "拼音全拼");
+        const error = api.nameBatch.nameFieldError(draft[key], label, i18n);
+        if (error) errors[key === "custom_name" ? "custom" : key] = error;
+      }
+      return errors;
+    }
+
+    function nameState(draft, sort, { status, issue }, pendingAlias) {
+      const fields = {}, errors = draft.edited ? fieldErrors(draft) : {};
       if (draft.edited) {
         const base = draft.base;
         if (draft.custom_name !== base.custom_name) fields.custom = "dirty";
@@ -2385,32 +2486,39 @@
           if (draft[key] !== base[key] || draft[key + "_locked"] !== base[key + "_locked"]) fields[key] = "dirty";
         }
       }
-      const sort = state.nativeSort.get(appid);
-      if (sort?.error) fields.sort = "error";
+      if (pendingAlias) {
+        fields.alias = "dirty";
+        const error = pendingAliasError(draft.aliases, pendingAlias);
+        if (error) errors.alias = error;
+      }
+      const edited = Object.keys(fields).length > 0;
+      const invalid = Object.keys(errors)[0];
+      if (sort?.error || sort?.writeError) errors.sort = sort.error || sort.writeError;
       else if (sort?.edited) fields.sort = "dirty";
-      const status = syncStatus(appid);
-      const issue = state.snapshot.pending?.[appid] && state.snapshot.syncErrors?.[appid];
+      for (const key of Object.keys(errors)) fields[key] = "error";
       const waiting = issue?.waitingCatalog || issue?.code === "quota_local";
+      const held = status.kind === "waiting" && (state.currentGame ? syncPauseReason() : syncHoldText);
       let tone = "";
-      if (draft.conflict || draft.saveError || sort?.error || (status.kind === "rejected" && !waiting)) tone = "error";
-      else if (waiting || (syncHoldText && status.kind === "waiting")) tone = "warning";
-      else if (draft.edited || sort?.edited || sort?.loading || status.kind === "waiting") tone = "pending";
-      else if (status.kind === "saved" || sort?.value) tone = "saved";
-      return { fields, tone, sort, status, issue };
+      if (draft.conflict || draft.saveError || errors.sort || (status.kind === "rejected" && !waiting)) tone = "error";
+      else if (invalid || waiting || held) tone = "warning";
+      else if (edited || status.kind === "waiting") tone = "pending";
+      else if (status.kind === "saved") tone = "saved";
+      return { fields, errors, tone, sort, status, issue, edited, invalid, held };
     }
 
     function describeRow(appid) {
       const draft = draftOf(appid);
-      const { sort, status, issue } = rowState(appid, draft);
+      return describeName(draft, rowState(appid, draft));
+    }
+
+    function describeName(draft, { sort, status, issue, errors, edited, held }) {
       const unsaved = i18n("steam.nameBatch.unsaved", "未保存");
       const failed = i18n("steam.nameBatch.saveFailed", "保存失败");
-      const local = draft.saveError ? failed : draft.edited ? unsaved
+      const local = draft.saveError ? failed : edited ? unsaved
         : status.kind ? i18n("steam.nameBatch.saved", "已保存")
         : sort?.initial ? i18n("steam.nameBatch.steamSaved", "已写入 Steam") : "—";
       const details = [draft.saveError];
-      let cloud = status.text || "—";
-      const held = syncHoldText && state.snapshot.pending?.[appid];
-      if (held) cloud = syncHoldText;
+      let cloud = held || status.text || "—";
       if (issue) {
         const quotaLocal = issue.code === "quota_local";
         cloud = status.conflict ? i18n("buff_nameConflict", "云端名称已变化")
@@ -2424,18 +2532,18 @@
           ? i18n("steam.nameBatch.reason", "$summary$，原因：$reason$", { summary, reason })
           : issue.message;
         details.push(issue.code && reason !== issue.code ? `${message}\n${issue.code}` : message);
-        if (held) details.push(syncHoldText);
+        if (held) details.push(held);
       }
       // 新草稿尚未提交，待办和拒绝回执只代表上一次本地保存
-      if (draft.edited) cloud = state.snapshot.pending?.[appid]
+      if (edited) cloud = status.kind
         ? i18n("steam.nameBatch.previous", "上次保存 · $status$", { status: cloud })
         : i18n("steam.nameBatch.notSubmitted", "未提交");
       if (draft.conflict) details.push(i18n("steam.independentName.draftConflict", "云端名称已更新，这行还有未保存的修改"));
-      if (sort?.error) details.push(sort.error);
+      details.push(...Object.values(errors));
       const sortText = sort?.loading ? i18n("steam.independentName.loading", "正在加载...")
-        : sort?.error ? i18n("steam.nameBatch.abnormal", "异常") : sort?.edited ? unsaved
+        : errors.sort ? i18n("steam.nameBatch.abnormal", "异常") : sort?.edited ? unsaved
         : sort?.ready ? i18n("steam.nameBatch.normal", "正常") : "—";
-      return { local, cloud, sort: sortText, details, compare: status.conflict, reload: !!sort?.error && !sort.loading };
+      return { local, cloud, sort: sortText, details, compare: status.conflict, reload: !!errors.sort && !sort.loading };
     }
 
     // 名称变更后手填旧读音或主动清空也属于手工选择，保存时不能再自动覆盖
@@ -2470,13 +2578,14 @@
         const draft = draftOf(row.appid);
         const status = rowState(row.appid, draft);
         const official = esc(row.official_name);
+        const errorAttr = key => status.errors[key] ? `aria-invalid="true" title="${esc(status.errors[key])}"` : "";
         const cells = {
           appid: slot(String(row.appid)),
           official: slot(`<div class="st-name-original"><span class="st-lin-clip" title="${official}">${official}</span>${rowStatus.icon(row.appid, status.tone)}</div>`),
-          custom: slot(`<input class="st-lin-name" type="text" maxlength="200" value="${esc(draft.custom_name)}">`),
+          custom: slot(`<input ${errorAttr("custom")} class="st-lin-name" type="text" maxlength="200" value="${esc(draft.custom_name)}">`),
           alias: slot(aliasHtml(row.appid, draft.aliases)),
-          mnemonic: slot(readingCell("mnemonic", draft.mnemonic, batchReading(row.appid))),
-          pinyin: slot(readingCell("pinyin", draft.pinyin, batchReading(row.appid))),
+          mnemonic: slot(readingCell("mnemonic", draft.mnemonic, batchReading(row.appid), { attributes: errorAttr("mnemonic") })),
+          pinyin: slot(readingCell("pinyin", draft.pinyin, batchReading(row.appid), { attributes: errorAttr("pinyin") })),
           sort: slot(nativeCell(row.appid)),
         };
         return `<tr data-appid="${row.appid}"><td class="st-lin-check">${slot(`<input type="checkbox" data-lin-select="${row.appid}" aria-label="${esc(i18n("steam.independentName.selectGame", "勾选 $name$", { name: row.official_name }))}" ${state.selected.has(row.appid) ? "checked" : ""} ${state.nameRun ? "disabled" : ""}>`)}</td>${state.tablePrefs.order.map(id => `<td class="st-lin-${id}" data-lin-col="${id}" data-name-change="${status.fields[id] || ""}">${cells[id]}</td>`).join("")}</tr>`;
@@ -2901,24 +3010,19 @@
       const pending = text(state.aliasPending.get(appid));
       if (pending) {
         addSingleAlias(appid, pending);
-        if (state.aliasPending.has(appid)) return false;
+        if (state.aliasPending.has(appid)) {
+          document.getElementById(MODAL).querySelector("[data-lin-single-alias]").focus();
+          return false;
+        }
       }
       const draft = state.drafts.get(appid);
       const nameChanged = draft?.edited === true && !sameNameDraft(draft, cloudOf(appid));
       const sortChanged = sort.edited && sort.value !== sort.initial;
-      if (game.invalidPrefix !== undefined) {
-        resultNotice(i18n("steam.libraryCustomName.invalidPrefix", "请输入排序前缀，例如 01。"), true);
-        document.getElementById(MODAL).querySelector("[data-lin-single-sort]").focus();
-        return false;
-      }
-      if (game.invalidCodes !== undefined) {
-        resultNotice(i18n("nameImport.mnemonics", "助记符只能包含英文字母、数字，多个助记符用逗号分隔"), true);
-        document.getElementById(MODAL).querySelector("[data-lin-single-mnemonic]").focus();
-        return false;
-      }
-      if (game.invalidPinyin !== undefined) {
-        resultNotice(i18n("steam.libraryCustomName.invalidPinyin", "请直接填写拼音全拼，不要包含方括号。"), true);
-        document.getElementById(MODAL).querySelector("[data-lin-single-pinyin]").focus();
+      // Steam 读写问题仍走原有重试流程，仅阻止格式错误的输入
+      const { errors, invalid } = singleState(game);
+      if (invalid) {
+        resultNotice(errors[invalid], true);
+        document.getElementById(MODAL).querySelector(`[data-lin-col="${invalid}"]`).focus();
         return false;
       }
       if (!nameChanged && !sortChanged) {
@@ -2950,12 +3054,14 @@
           if (state.currentGame !== game || !state.started) return;
           if (result.name !== value) throw new TypeError(i18n("steam.nativeSortName.unverified", "Steam 排序名称保存结果未确认，请重新读取后再试。"));
           sort.initial = result.name;
+          if (free) game.baseFields = game.editor.fields;
+          sort.writeError = "";
           freeBatch?.acceptSaved(appid, value);
           sort.edited = false;
           sort.reload = false;
         }
         if (nameSaved && state.snapshot.syncErrors[appid]?.waitingCatalog) {
-          state.singleMessage = i18n("buff_waiting", "等待游戏资料入库，已保留提交");
+          state.singleMessage = "";
           return;
         }
         if (close) closeSingleModal();
@@ -2963,8 +3069,11 @@
         return true;
       } catch (error) {
         if (state.currentGame !== game || !state.started) return;
-        if (sortStarted) sort.reload = true;
         const detail = error.message || String(error);
+        if (sortStarted) {
+          sort.reload = true;
+          sort.writeError = detail;
+        } else if (draft) draft.saveError = detail;
         resultNotice(nameSaved
           ? i18n("steam.nativeSortName.partial", "自定义名称已保存，Steam 排序名称保存失败：$error$", { error: detail })
           : detail, true);
@@ -2989,6 +3098,19 @@
         if (retryIds && !retryIds.has(appid)) continue;
         const draft = retryIds ? null : syncSelectedDraft(appid);
         if (draft) {
+          const errors = fieldErrors(draft);
+          const field = Object.keys(errors)[0];
+          if (field) {
+            const index = state.filtered.findIndex(row => row.appid === appid);
+            if (index >= 0) {
+              const root = state.batchElement;
+              root.querySelector("[data-lin-scroll]").scrollTop = index * ROW_HEIGHT;
+              renderTable("scroll");
+              root.querySelector(`tr[data-appid="${appid}"] [data-lin-col="${field}"] input`)?.focus();
+            }
+            resultNotice(`${appid} · ${errors[field]}`);
+            return;
+          }
           const item = savedItem(appid, draft);
           if (ownerId.startsWith("V2:") && !draft.importPrepared) {
             if (sameNameDraft(item, draft.base)) {
@@ -3425,12 +3547,17 @@
     }
     function reportError(error,io=state.transfer){if(transferUI)transferUI.report(error,io);else{resultNotice(error.message, false);log.error("name-transfer-open-failed","名称文件弹窗打开失败",{error});renderTable();}}
 
+    function pendingAliasError(aliases, alias, editing = -1) {
+      if (!alias) return "";
+      return aliasError(alias) || (editing < 0 && aliasLimitReached(aliases) ? bulkText("aliasLimit")
+        : hasAlias(aliases, alias, editing) ? i18n("steam.independentName.aliasDuplicate", "这个别名已存在") : "");
+    }
+
     function addSingleAlias(appid, value) {
       const alias = text(value);
       if (!alias) return;
       const aliases = draftOf(appid).aliases;
-      const message = aliasError(alias) || (aliasLimitReached(aliases) ? bulkText("aliasLimit")
-        : hasAlias(aliases, alias) ? i18n("steam.independentName.aliasDuplicate", "这个别名已存在") : "");
+      const message = pendingAliasError(aliases, alias);
       if (message) return resultNotice(message, true);
       state.aliasPending.delete(appid);
       ensureEdited(appid).aliases.push(alias);
@@ -3638,6 +3765,7 @@
         panel.replaceChildren();
         if (!single) rowStatus.focus(appid);
         else if (button.isConnected) button.focus();
+        else singleStatus.focus(appid);
       };
       // 结果不确定时撤下写操作，保留双方内容。重新核对只读待办和云端，不能沿用之前的指纹
       function recovery(error, resolving) {
@@ -3733,11 +3861,10 @@
       const prefix = modal.querySelector("[data-lin-single-sort]");
       if (input !== name) name.value = editor.fields.custom_name;
       if (input !== prefix && game.invalidPrefix === undefined) prefix.value = editor.fields.prefix;
-      prefix.setAttribute("aria-invalid", String(game.invalidPrefix !== undefined));
       if (input !== codes && game.invalidCodes === undefined) codes.value = editor.fields.mnemonic;
       if (input !== pinyin && game.invalidPinyin === undefined) pinyin.value = editor.fields.pinyin;
-      codes.setAttribute("aria-invalid", String(game.invalidCodes !== undefined));
-      pinyin.setAttribute("aria-invalid", String(game.invalidPinyin !== undefined));
+      sort.writeError = "";
+      refreshSingleState();
     }
 
     function editSortField(game, input) {
@@ -3906,13 +4033,14 @@
         } else {
           Object.assign(ensureEdited(game.appid), generated);
           document.getElementById(MODAL).querySelector("[data-lin-single-mnemonic]").value = generated.mnemonic;
+          refreshSingleState();
         }
         current.base = readingBase(game.appid);
         scheduleSingleReadings();
         return;
       }
       const compare = event.target.closest("[data-lin-compare]");
-      if (compare) { void compareName(compare, true); return; }
+      if (compare) { singleStatus.close(true); void compareName(compare, true); return; }
       if (onSingleReadingPreviewClick(event)) return;
       if (onSingleReadingClick(event)) return;
       if (event.target.closest("[data-lin-single-close], [data-lin-single-cancel]")) {
@@ -3924,7 +4052,8 @@
         return;
       }
       if (state.singleAiRun) return;
-      if (event.target.closest("[data-lin-single-sort-retry]") && state.currentGame && !state.singleBusy) {
+      if (event.target.closest("[data-lin-single-sort-retry], [data-lin-native-retry]") && state.currentGame && !state.singleBusy) {
+        singleStatus.close(true);
         void loadSingleSort(state.currentGame);
         return;
       }
@@ -3983,11 +4112,14 @@
         if (!sort.ready || sort.loading) return;
         sort.value = event.target.value;
         sort.edited = sort.value !== sort.initial;
+        sort.writeError = "";
+        refreshSingleState();
         return;
       }
       if (event.target.matches("[data-lin-single-alias]")) {
         if (event.target.value) state.aliasPending.set(appid, event.target.value);
         else state.aliasPending.delete(appid);
+        refreshSingleState();
         return;
       }
       const draft = ensureEdited(appid);
@@ -4001,12 +4133,12 @@
         if (mnemonic && mnemonic !== document.activeElement) mnemonic.value = draft.mnemonic;
         if (pinyin && pinyin !== document.activeElement) pinyin.value = draft.pinyin;
       } else if (event.target.matches("[data-lin-single-mnemonic]")) {
-        draft.mnemonic = event.target.value;
-        draft.mnemonic_locked = true;
+        editReading(draft, "mnemonic", event.target.value);
       } else if (event.target.matches("[data-lin-single-pinyin]")) {
-        draft.pinyin = event.target.value;
-        draft.pinyin_locked = true;
+        editReading(draft, "pinyin", event.target.value);
       }
+      delete draft.saveError;
+      refreshSingleState();
       if (event.isComposing) {
         window.clearTimeout(state.readingTimer);
         state.readingTimer = 0;
@@ -4169,7 +4301,9 @@
       if (filterUI().input(event)) return;
       if (event.target.matches?.("[data-lin-alias-editor-input]") && state.aliasEditor) {
         state.aliasEditor.input = event.target.value;
+        state.aliasEditor.message = "";
         const editor = event.target.closest("[data-lin-alias-editor]");
+        refreshAliasInput(editor, state.aliasEditor);
         const hasValue = !!text(event.target.value);
         editor.querySelector("[data-lin-alias-commit]").disabled = !hasValue;
         editor.querySelector("[data-lin-alias-confirm]").disabled = state.aliasEditor.editing >= 0 && !hasValue;

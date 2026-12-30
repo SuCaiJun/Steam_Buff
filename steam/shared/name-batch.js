@@ -715,20 +715,55 @@
 
   const ALERT_PATH = "M12 9v4M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0M12 16h.01";
 
-  // 同一批量窗口只挂一个详情面板。表格负责提供当前行的保存回执及可用操作
+  // 两版排序名称都按 Steam 确认的原值比较。未完成的输入优先标红，修正时重新比较原值
+  function sortChanges(base, current, invalid, failure) {
+    const fields = {};
+    for (const key of ["custom_name", "mnemonic", "pinyin", "prefix"]) {
+      const id = key === "custom_name" ? "custom" : key;
+      if (invalid?.[id] !== undefined) fields[id] = "error";
+      else if (current[key] !== base[key]) fields[id] = failure ? "error" : "dirty";
+    }
+    return fields;
+  }
+
+  function sortFieldError(id, i18n) {
+    if (id === "mnemonic") return i18n("nameImport.mnemonics", "助记符只能包含英文字母、数字，多个助记符用逗号分隔");
+    if (id === "pinyin") return i18n("steam.libraryCustomName.invalidPinyin", "请直接填写拼音全拼，不要包含方括号。");
+    return i18n("steam.libraryCustomName.invalidPrefix", "请输入排序前缀，例如 01。");
+  }
+
+  // 名称服务校验适用于名称、助记符和全拼，不用于 Steam 原生排序名
+  function nameFieldError(value, field, i18n) {
+    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))
+      return i18n("nameImport.control", "$field$包含非法控制字符", { field });
+    if (/[<>]|&(?:lt|gt);|&#(?:0*(?:60|62)|x0*3[ce]);/i.test(value))
+      return i18n("nameImport.angles", "$field$不能包含尖括号", { field });
+    if (value.length > 200 && Array.from(value.trim().replace(/\s+/gu, " ")).length > 200)
+      return i18n("nameImport.length", "$field$长度超过 $max$ 个字符", { field, max: 200 });
+    return "";
+  }
+
+  function markInput(input, change, reason) {
+    const invalid = String(change === "error");
+    if (input.getAttribute("aria-invalid") !== invalid) input.setAttribute("aria-invalid", invalid);
+    if (reason && input.title !== reason) input.title = reason;
+    else if (!reason && input.title) input.removeAttribute("title");
+  }
+
+  // 单条和批量各自复用一个详情面板，调用方提供当前游戏的保存回执及可用操作
   function createRowStatus(root, i18n, esc, describe, { cloudSync }) {
     const path = cloudSync ? CLOUD_PATH : ALERT_PATH;
     const title = i18n("steam.nameBatch.statusTitle", "名称状态");
     let anchor = null, panel = null, timer = 0, restoring = false;
     function icon(appid, tone) {
-      return `<button type="button" class="st-name-status" data-name-status="${tone}" title="${esc(title)}" aria-label="${esc(title)} ${appid}" aria-expanded="false" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"></path></svg></button>`;
+      return `<button type="button" class="st-name-status" data-name-status="${tone}" data-name-id="${appid}" title="${esc(title)}" aria-label="${esc(title)} ${appid}" aria-expanded="false" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"></path></svg></button>`;
     }
     function cancelTimer() {
       window.clearTimeout(timer);
       timer = 0;
     }
     function focus(appid) {
-      const trigger = root.querySelector(`tr[data-appid="${appid}"] [data-name-status]`);
+      const trigger = root.querySelector(`[data-name-id="${appid}"]`);
       if (!trigger?.dataset.nameStatus) return;
       restoring = true;
       trigger.focus({ preventScroll: true });
@@ -746,7 +781,7 @@
       anchor = null;
       panel.remove();
       panel = null;
-      if (returnFocus) focus(trigger.closest("tr").dataset.appid);
+      if (returnFocus) focus(trigger.dataset.nameId);
       return true;
     }
     function contains(target) {
@@ -764,8 +799,6 @@
       cancelTimer();
       if (trigger === anchor) return;
       close();
-      const appid = Number(trigger.closest("tr").dataset.appid);
-      const info = describe(appid);
       const doc = root.ownerDocument;
       anchor = trigger;
       panel = doc.createElement("section");
@@ -775,6 +808,19 @@
       panel.setAttribute("role", "dialog");
       panel.setAttribute("aria-label", title);
       panel.tabIndex = -1;
+      fillPanel(trigger);
+      trigger.removeAttribute("title");
+      trigger.setAttribute("aria-controls", panel.id);
+      trigger.setAttribute("aria-expanded", "true");
+      root.appendChild(panel);
+      panel.showPopover();
+      position();
+    }
+    function fillPanel(trigger) {
+      const appid = Number(trigger.dataset.nameId);
+      const info = describe(appid);
+      const doc = root.ownerDocument;
+      panel.replaceChildren();
       function append(parent, tag, text) {
         const node = doc.createElement(tag);
         node.textContent = text;
@@ -803,12 +849,6 @@
         if (info.compare) action("linCompare", i18n("steam.independentName.compare", "核对名称"));
         if (info.reload) action("linNativeRetry", i18n("steam.nativeSortName.reload", "重新读取"));
       }
-      trigger.removeAttribute("title");
-      trigger.setAttribute("aria-controls", panel.id);
-      trigger.setAttribute("aria-expanded", "true");
-      root.appendChild(panel);
-      panel.showPopover();
-      position();
     }
     function enter(event) {
       if (restoring) return;
@@ -864,11 +904,23 @@
     root.addEventListener("keydown", keydown);
     function update(tr, status) {
       const trigger = tr.querySelector("[data-name-status]");
-      if (anchor === trigger) close();
-      trigger.dataset.nameStatus = status.tone;
+      if (anchor === trigger) {
+        if (!status.tone) close();
+        else {
+          const focused = panel.contains(root.ownerDocument.activeElement);
+          fillPanel(trigger);
+          position();
+          if (focused) panel.focus({ preventScroll: true });
+        }
+      }
+      if (trigger.dataset.nameStatus !== status.tone) trigger.dataset.nameStatus = status.tone;
       for (const cell of tr.querySelectorAll("[data-lin-col]")) {
         const change = status.fields[cell.dataset.linCol] || "";
         if (cell.dataset.nameChange !== change) cell.dataset.nameChange = change;
+        if (status.errors) {
+          const input = cell.matches("input") ? cell : cell.querySelector("input[type=text]");
+          if (input) markInput(input, change, status.errors[cell.dataset.linCol]);
+        }
       }
     }
     function scroll() {
@@ -1565,7 +1617,7 @@
     createFilters,
     actionGroupsHtml,
     create,
-    createRowStatus,
+    createRowStatus, markInput, sortChanges, sortFieldError, nameFieldError,
     colgroupHtml,
     toolbarHtml,
     openProgress,

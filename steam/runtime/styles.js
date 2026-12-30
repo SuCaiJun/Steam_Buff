@@ -18,6 +18,7 @@
   const LIBRARY_INDEPENDENT_NAME_BATCH_MODAL = "__RickyLibraryIndependentNameBatchModal";
   const NAME_BATCH_SELECTOR = `:is(#${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}, #${LIBRARY_CUSTOM_NAME_MODAL})`;
   const LIBRARY_INDEPENDENT_NAME_MODAL = "__RickyLibraryIndependentNameModal";
+  const NAME_EDITOR_SELECTOR = `:is(#${LIBRARY_INDEPENDENT_NAME_MODAL}, ${NAME_BATCH_SELECTOR})`;
   const nameComparisonCss = `
     :is(#${LIBRARY_INDEPENDENT_NAME_MODAL}, #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}) {
       & [data-lin-compare][hidden], & [data-lin-comparison][hidden] { display: none; }
@@ -41,7 +42,7 @@
   `;
   const nameBatchCss = `
       ${nameComparisonCss}
-      ${NAME_BATCH_SELECTOR} {
+      ${NAME_EDITOR_SELECTOR} {
         --st-name-edited: color-mix(in srgb, var(--st-color-warning) 82%, var(--st-color-text-secondary-alt));
       }
       /* 原名称末端的图标与本列排序按钮同轴，表头和列宽使用原布局 */
@@ -51,19 +52,19 @@
       ${NAME_BATCH_SELECTOR} .st-name-original > span { flex: 1 1 auto; min-width: 0; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-name-original > .st-name-status { flex-basis: 24px; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} td.st-lin-official .st-lin-slot { padding-right: 4px; }
-      ${NAME_BATCH_SELECTOR} td .st-name-status {
+      ${NAME_EDITOR_SELECTOR} .st-name-status {
         display: grid; place-items: center; flex: 0 0 20px; height: 28px; padding: 0;
         color: var(--st-color-text-secondary-alt); cursor: help; background: transparent;
         border: 0; border-radius: 4px;
       }
-      ${NAME_BATCH_SELECTOR} .st-name-status svg { width: 17px; height: 17px; pointer-events: none; }
-      ${NAME_BATCH_SELECTOR} td .st-name-status[data-name-status=""] { visibility: hidden; }
-      ${NAME_BATCH_SELECTOR} td .st-name-status[data-name-status="saved"] { color: var(--st-color-steam-blue); }
-      ${NAME_BATCH_SELECTOR} td .st-name-status[data-name-status="warning"] { color: var(--st-color-warning); }
-      ${NAME_BATCH_SELECTOR} td .st-name-status[data-name-status="error"] { color: var(--st-color-danger-soft-text); }
-      ${NAME_BATCH_SELECTOR} td .st-name-status[aria-expanded="true"],
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel button:hover { background: var(--st-color-white-alpha-10); }
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel {
+      ${NAME_EDITOR_SELECTOR} .st-name-status svg { width: 17px; height: 17px; pointer-events: none; }
+      ${NAME_EDITOR_SELECTOR} .st-name-status[data-name-status=""] { visibility: hidden; }
+      ${NAME_EDITOR_SELECTOR} .st-name-status[data-name-status="saved"] { color: var(--st-color-steam-blue); }
+      ${NAME_EDITOR_SELECTOR} .st-name-status[data-name-status="warning"] { color: var(--st-color-warning); }
+      ${NAME_EDITOR_SELECTOR} .st-name-status[data-name-status="error"] { color: var(--st-color-danger-soft-text); }
+      ${NAME_EDITOR_SELECTOR} .st-name-status[aria-expanded="true"],
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel button:hover { background: var(--st-color-white-alpha-10); }
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel {
         box-sizing: border-box; position: fixed; inset: auto; margin: 0; padding: 16px;
         width: min(320px, 100vw - 16px); max-height: calc(100vh - 16px); overflow: auto;
         overscroll-behavior: contain; border: 1px solid var(--st-color-border-normal); border-radius: 6px;
@@ -71,37 +72,43 @@
         color: var(--st-color-text-primary); font: 13px/1.55 var(--st-name-batch-font);
         text-align: left; user-select: text; white-space: normal; overflow-wrap: anywhere;
       }
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel * { user-select: text; }
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel strong { font-size: 14px; }
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel dl {
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel * { user-select: text; }
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel strong { font-size: 14px; }
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel dl {
         display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
         gap: 6px 12px; margin: 12px 0 0;
       }
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel dt { color: var(--st-color-text-secondary-alt); }
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel dd { margin: 0; }
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel p {
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel dt { color: var(--st-color-text-secondary-alt); }
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel dd { margin: 0; }
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel p {
         margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere;
       }
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel dl + p {
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel dl + p {
         margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--st-color-border-normal);
       }
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel footer {
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel footer {
         display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; margin-top: 12px;
       }
+      ${NAME_BATCH_SELECTOR} :is(.st-lcn-bulk-row, .st-lin-bulk-row)[data-changed="true"] input,
+      ${NAME_EDITOR_SELECTOR} input[type="text"][data-name-change="dirty"],
       ${NAME_BATCH_SELECTOR} td[data-name-change="dirty"] :is(input, .st-lin-alias-summary) {
         border-color: var(--st-name-edited);
         background: color-mix(in srgb, var(--st-name-edited) 7%, var(--st-color-bg-input));
       }
+      ${NAME_BATCH_SELECTOR} :is(.st-lcn-bulk, .st-lin-bulk-dialog) input[aria-invalid="true"],
+      ${NAME_EDITOR_SELECTOR} input[type="text"][data-name-change="error"],
       ${NAME_BATCH_SELECTOR} td[data-name-change="error"] input[type],
       ${NAME_BATCH_SELECTOR} td[data-name-change="error"] input.st-lcn-input {
         border-color: var(--st-color-danger-soft-text);
       }
+      ${NAME_EDITOR_SELECTOR} input[data-name-change]:focus-visible,
       ${NAME_BATCH_SELECTOR} td[data-name-change] :is(input, .st-lin-alias-summary):focus-visible,
-      ${NAME_BATCH_SELECTOR} .st-name-status:focus-visible,
-      ${NAME_BATCH_SELECTOR} .st-name-status-panel :focus-visible {
+      ${NAME_EDITOR_SELECTOR} .st-name-status:focus-visible,
+      ${NAME_EDITOR_SELECTOR} .st-name-status-panel :focus-visible {
         outline: 2px solid var(--st-color-steam-blue); outline-offset: 1px;
       }
       @media (prefers-reduced-motion: no-preference) {
+        ${NAME_EDITOR_SELECTOR} input[data-name-change],
         ${NAME_BATCH_SELECTOR} td[data-name-change] :is(input, .st-lin-alias-summary, .st-name-status) {
           transition: border-color 120ms, background-color 120ms, color 120ms;
         }
@@ -1931,9 +1938,12 @@
         grid-template-columns: minmax(0,1fr) auto;
         gap: 8px;
       }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-form input[aria-invalid="true"] {
-        border-color: var(--st-color-danger);
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-heading {
+        display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
       }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-heading h2 { flex: 0 1 auto; }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-heading .st-name-status svg { width: 16px; height: 16px; }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-heading [data-name-status=""] { display: none; }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-reading-dialog.st-lin-switch {
         width: min(400px, 100%);
         gap: 8px;
@@ -2684,17 +2694,6 @@
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
-      }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-sync-error {
-        flex: 0 0 12px;
-        margin: 0;
-        height: 12px;
-        overflow: hidden;
-        font-size: 11px;
-        line-height: 12px;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        color: var(--st-color-danger-soft-text, #ffb8b8);
       }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-msg {
         margin: 0;

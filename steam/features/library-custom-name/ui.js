@@ -2158,9 +2158,7 @@
   }
 
   function fieldError(id) {
-    if (id === "mnemonic") return i18n("nameImport.mnemonics", "助记符只能包含英文字母、数字，多个助记符用逗号分隔");
-    if (id === "pinyin") return i18n("steam.libraryCustomName.invalidPinyin", "请直接填写拼音全拼，不要包含方括号。");
-    return i18n("steam.libraryCustomName.invalidPrefix", "请输入排序前缀，例如 01。");
+    return window.SteamBuff.nameBatch.sortFieldError(id, i18n);
   }
 
   function rowError(row) {
@@ -2190,16 +2188,11 @@
     const fields = {};
     const changed = text(row.want) !== row.custom;
     const failed = row.state === "failed";
-    if (row.invalid) fields.sort = "error";
+    if (row.invalid || failed) fields.sort = "error";
     else if (changed) fields.sort = "dirty";
-    if (batch.mode === "simple") {
-      if (changed) {
-        const base = window.SteamBuff.libraryCustomNameMnemonic.sortFields(row.custom);
-        for (const id of ["custom", "mnemonic", "pinyin", "prefix"]) {
-          if (columnValue(row, id) !== base[id === "custom" ? "custom_name" : id]) fields[id] = "dirty";
-        }
-      }
-      for (const id of Object.keys(row.invalid || {})) fields[id] = "error";
+    if (batch.mode === "simple" && (changed || row.invalid)) {
+      const base = window.SteamBuff.libraryCustomNameMnemonic.sortFields(row.custom);
+      Object.assign(fields, window.SteamBuff.nameBatch.sortChanges(base, splitFields(row), row.invalid, failed));
     }
     // Steam 写入没有素材君云端回执。普通草稿仅用边框提示，查询无结果不覆盖后续编辑或保存
     const missing = row.syncStatus === "none" && !changed && !row.custom && row.state !== "success";
@@ -2225,9 +2218,9 @@
   }
 
   function simpleCell(row, id, disabled, status) {
-    const invalid = row.invalid?.[id] !== undefined;
+    const invalid = status.fields[id] === "error";
     const value = row.invalid?.[id] ?? columnValue(row, id);
-    const title = invalid ? fieldError(id) : value;
+    const title = invalid ? row.invalid?.[id] !== undefined ? fieldError(id) : row.error : value;
     const label = id === "mnemonic" ? i18n("steam.libraryCustomName.regenerate", "重新生成") : i18n("steam.independentName.readingPreview", "拼音预览");
     let control = "";
     if (id === "mnemonic" || id === "pinyin") {
@@ -2247,7 +2240,7 @@
       appid: `<td data-lin-col="appid"><span>${row.appid}</span></td>`,
       official: `<td data-lin-col="official" class="st-lcn-name-cell"><div class="st-name-original"><span class="st-lcn-cell-text" title="${attr(row.official)}">${esc(row.official)}</span>${rowStatus.icon(row.appid, status.tone)}</div></td>`,
       current: `<td data-lin-col="current" class="st-lcn-name-cell" data-lcn-current-name title="${attr(currentName(row))}"><span class="st-lcn-cell-text">${esc(currentName(row))}</span></td>`,
-      sort: `<td data-lin-col="sort" data-name-change="${status.fields.sort || ""}"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${disabled}></td>`,
+      sort: `<td data-lin-col="sort" data-name-change="${status.fields.sort || ""}"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-invalid="${status.fields.sort === "error"}" title="${attr(rowError(row))}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${disabled}></td>`,
     };
     return `<tr data-appid="${row.appid}" class="st-lcn-data-row"><td><input type="checkbox" data-lcn-check="${row.appid}" aria-label="${attr(i18n("common.select", "选择"))} ${row.appid}" ${row.checked ? "checked" : ""} ${disabled}></td>${batch.tablePrefs.order.map(id => cells[id] ?? simpleCell(row, id, disabled, status)).join("")}</tr>`;
   }
@@ -2453,7 +2446,7 @@
     const active = bulk.dialog.ownerDocument.activeElement;
     const key = active?.dataset.lcnBulkManual;
     const selection = key ? [active.selectionStart, active.selectionEnd] : null;
-    setTrustedTemplate(bulk.dialog.querySelector("[data-lcn-bulk-rows]"), `<div style="height:${range.before}px"></div>${bulk.preview.slice(range.start, range.end).map(item => `<div class="st-lcn-bulk-row" ${item.changed ? 'data-changed="true"' : ""}><span><b>${item.appid}</b><small title="${attr(item.official)}">${esc(item.official)}</small></span><span title="${attr(item.previous)}">${esc(item.previous || bulkText("unset", "未设置"))}</span><span>${bulk.tab === "manual" ? `<input data-lcn-bulk-manual="${item.appid}" value="${attr(bulk.manual.has(item.appid) ? bulk.manual.get(item.appid) : item.source)}" aria-label="${item.appid} ${attr(bulkText("next", "修改后"))}">` : `<span title="${attr(item.display)}">${esc(item.display || bulkText("unset", "未设置"))}</span>`}<small class="st-lcn-row-error">${esc(item.error)}</small></span></div>`).join("")}<div style="height:${range.after}px"></div>`, "steam-sort-bulk-preview");
+    setTrustedTemplate(bulk.dialog.querySelector("[data-lcn-bulk-rows]"), `<div style="height:${range.before}px"></div>${bulk.preview.slice(range.start, range.end).map(item => `<div class="st-lcn-bulk-row" ${item.changed ? 'data-changed="true"' : ""}><span><b>${item.appid}</b><small title="${attr(item.official)}">${esc(item.official)}</small></span><span title="${attr(item.previous)}">${esc(item.previous || bulkText("unset", "未设置"))}</span><span>${bulk.tab === "manual" ? `<input data-lcn-bulk-manual="${item.appid}" aria-invalid="${!!item.error}" title="${attr(item.error)}" value="${attr(bulk.manual.has(item.appid) ? bulk.manual.get(item.appid) : item.source)}" aria-label="${item.appid} ${attr(bulkText("next", "修改后"))}">` : `<span title="${attr(item.display)}">${esc(item.display || bulkText("unset", "未设置"))}</span>`}<small class="st-lcn-row-error">${esc(item.error)}</small></span></div>`).join("")}<div style="height:${range.after}px"></div>`, "steam-sort-bulk-preview");
     if (key) {
       const next = bulk.dialog.querySelector(`[data-lcn-bulk-manual="${key}"]`);
       if (next) { next.focus({ preventScroll: true }); next.setSelectionRange(...selection); }
@@ -2504,8 +2497,12 @@
   }
 
   async function previewBulk(bulk, revision) {
+    const parameter = bulk.dialog.querySelector('[data-lcn-bulk-param="start"], [data-lcn-bulk-param="value"]');
+    const mark = window.SteamBuff.nameBatch.markInput;
     try {
       const params = bulk.params[bulk.tab];
+      for (const input of bulk.dialog.querySelectorAll('input[data-lcn-bulk-param][aria-invalid="true"]')) mark(input, "", "");
+      if (parameter) mark(parameter, "", "");
       if (bulk.kind === "mnemonic" && params.value.trim() && !/^[A-Za-z0-9]+$/.test(params.value.trim())) throw new RangeError(i18n("steam.libraryCustomName.invalidMnemonic", "助记符只能包含英文字母和数字。"));
       const numbered = bulk.tab === "sequence" || (bulk.tab === "insert" && params.insertType === "sequence");
       if (numbered && ((bulk.kind === "prefix" && !/^\d+$/.test(params.start)) || !Number.isSafeInteger(Number(params.start)) || Number(params.start) < 1 || !Number.isSafeInteger(Number(params.start) + bulk.rows.length - 1))) throw new RangeError(bulkText("invalidSequence", "起始序号必须是正整数，且整个序号范围不能超出精确整数范围。"));
@@ -2520,12 +2517,23 @@
       }
       if (batch.bulk !== bulk || revision !== bulk.revision) return;
       bulk.preview = preview; bulk.running = false;
+      if (invalid && bulk.tab !== "manual") {
+        const reason = preview.find(item => item.error).error;
+        if (!numbered) mark(parameter, "error", reason);
+        else {
+          // 组合后的排序前缀须通过完整标签校验，数字合法时只提示参与拼接的文本
+          for (const input of bulk.dialog.querySelectorAll('[data-lcn-bulk-param="prefix"], [data-lcn-bulk-param="suffix"]')) {
+            if (input.value) mark(input, "error", reason);
+          }
+        }
+      }
       bulk.dialog.querySelector("[data-lcn-bulk-status]").textContent = bulkText("summary", "已选 $total$ 款 · 修改 $changed$ 款 · 无变化 $unchanged$ 款 · 无效 $invalid$ 款", { total: preview.length, changed, unchanged: preview.length - changed, invalid });
       bulk.dialog.querySelector("[data-lcn-bulk-apply]").disabled = !changed || invalid > 0;
       renderBulkRows(bulk);
     } catch (error) {
       if (batch.bulk !== bulk || revision !== bulk.revision) return;
       bulk.running = false; bulk.dialog.querySelector("[data-lcn-bulk-status]").textContent = error.message;
+      if (error instanceof RangeError && parameter) mark(parameter, "error", error.message);
       if (!(error instanceof RangeError)) log.error("steam-sort-bulk-preview-failed", "预览排序名称批量修改失败", { error });
     }
   }
@@ -2904,13 +2912,17 @@
   }
 
   function syncRowFields(tr, row, active) {
-    rowStatus.update(tr, rowState(row));
-    if (batch.mode !== "simple") return;
+    const status = rowState(row);
+    rowStatus.update(tr, status);
+    if (batch.mode !== "simple") {
+      window.SteamBuff.nameBatch.markInput(tr.querySelector("[data-lcn-name]"), status.fields.sort, rowError(row));
+      return;
+    }
     for (const input of tr.querySelectorAll("[data-lcn-field]")) {
       const id = input.dataset.lcnField;
-      const invalid = row.invalid?.[id] !== undefined;
+      const invalid = status.fields[id] === "error";
       if (input !== active) input.value = row.invalid?.[id] ?? columnValue(row, id);
-      input.title = invalid ? fieldError(id) : input.value;
+      input.title = invalid ? row.invalid?.[id] !== undefined ? fieldError(id) : row.error : input.value;
       input.setAttribute("aria-invalid", String(invalid));
     }
     const reading = rowReading(row);
@@ -3718,6 +3730,13 @@
       }
       // 不把未输完的标签当成上一份有效值提交，切换视图也保留未完成的输入
       if (row.invalid) {
+        const index = activeRows().indexOf(row);
+        if (index >= 0) {
+          const table = batch.element.querySelector("[data-lin-scroll]");
+          table.scrollTop = index * VIRTUAL_ROW_HEIGHT;
+          renderVirtualRows(table, true);
+          batch.element.querySelector(`tr[data-appid="${row.appid}"] [aria-invalid="true"]`)?.focus();
+        }
         setMessage(`${row.appid} · ${rowError(row)}`, "result");
         refreshMessage();
         return;
