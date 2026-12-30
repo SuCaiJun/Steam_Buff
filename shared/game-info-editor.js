@@ -399,6 +399,9 @@
           padding: 16px;
         }
       }
+    #st-title-custom-name-modal [data-title-custom-name-panel="community"] { gap:10px }
+    #st-title-custom-name-modal [data-title-custom-name-panel="community"] [role=status]:empty { display:none }
+    #st-title-custom-name-modal [data-title-custom-name-panel="community"] [role=status] { overflow-wrap:anywhere }
     #st-title-custom-name-modal .st-community-row {
       display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 0;
       border-bottom:1px solid var(--st-color-border-normal);
@@ -407,6 +410,7 @@
     #st-title-custom-name-modal .st-community-row input { flex:1 1 160px; min-width:0 }
     #st-title-custom-name-modal .st-community-row [aria-pressed=true] { color:var(--st-color-steam-blue) }
     #st-title-custom-name-modal .st-community-row button { min-width:0; padding:4px 12px }
+    #st-title-custom-name-modal .st-community-row strong { overflow-wrap:anywhere }
     #st-title-custom-name-modal .st-community-row select { color:inherit; background:var(--st-color-bg-input); padding:6px }
     #st-title-custom-name-modal [hidden] { display:none }
   `;
@@ -918,87 +922,159 @@
       input.setAttribute("aria-label", input.placeholder);
       const own = modal.querySelector("[data-title-custom-name-input]");
       const copy = button(i18n("buff_mine", "使用我的名称"), () => { input.value = own.value; input.focus(); });
-      copy.hidden = !ctx.canName;
+      const nameAction = element => {
+        if (!ctx.canName) {
+          element.disabled = true;
+          element.title = modal.querySelector('[data-title-custom-name-tab="base"]').title;
+        }
+        return element;
+      };
+      nameAction(copy);
       const submit = button(i18n("buff_contribute", "公开提交"), () => {
         if (!input.value.trim()) { input.focus(); return; }
         void perform("contribute", { ...app, kind: kind.value, name: input.value.trim() });
       });
       form.append(kind, input, copy, submit);
-      panel.append(list, form, status);
-      function render(result, focusId) {
-        const items = root.STBuff.rows(result, "community/list");
-        list.replaceChildren();
-        for (const type of ["name", "alias"]) {
-          list.append(el("strong", type === "name" ? i18n("buff_community", "社区名称") : i18n("buff_alias", "社区别名")));
-          const group = items.filter(entry => entry.kind === type);
-          if (!group.length) list.append(el("p", i18n("buff_empty", "暂无候选")));
-          for (const entry of group) {
-            root.STBuff.ensure(typeof entry.name === "string" && typeof entry.id === "string"
-              && Number.isSafeInteger(entry.votes) && typeof entry.supported === "boolean"
-              && typeof entry.qualified === "boolean", "community/list");
-            const line = row();
+      const summary = row(), tabs = row(), filters = row(), nav = row();
+      const query = el("input");
+      query.type = "search";
+      query.placeholder = i18n("buff_findAlias", "搜索别名");
+      query.setAttribute("aria-label", query.placeholder);
+      const search = () => void perform("list", { view: "live", page: 1, keyword: query.value.trim() });
+      filters.append(query, button(query.placeholder, search));
+      query.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !event.isComposing) {
+          event.preventDefault();
+          search();
+        }
+      });
+      const views = { name: i18n("buff_nameCandidates", "名称候选"), alias: i18n("buff_aliasCandidates", "别名候选"),
+        live: i18n("buff_activeAliases", "生效别名") };
+      let current = { view: "name", page: 1 }, info;
+      for (const [view, title] of Object.entries(views)) {
+        const tab = button(title, () => void perform("list", { view, page: 1 }));
+        tab.dataset.view = view;
+        tabs.append(tab);
+      }
+      filters.hidden = nav.hidden = summary.hidden = true;
+      panel.append(summary, tabs, filters, status, list, nav, form);
+      function render(result, target, focusId) {
+        const { view, page } = target;
+        const active = view === "live";
+        const action = active ? "community/aliases" : "community/list";
+        const items = root.STBuff.rows(result, action);
+        root.STBuff.ensure(items.length === Math.max(0, Math.min(result.limit, result.total - (page - 1) * result.limit))
+          && new Set(items.map(item => item.candidate_id)).size === items.length, action, result);
+        const fragment = document.createDocumentFragment();
+        if (!items.length) fragment.append(el("p", active ? i18n("buff_noAliases", "暂无匹配的别名") : i18n("buff_empty", "暂无候选")));
+        for (const entry of items) {
+          root.STBuff.ensure(typeof entry.name === "string" && typeof entry.candidate_id === "string"
+            && Number.isSafeInteger(entry.votes) && (active || (entry.kind === view && typeof entry.supported === "boolean"
+              && typeof entry.qualified === "boolean")), action, result);
+          const line = row();
+          line.append(el("span", entry.name), el("small", i18n("buff_votes", "$count$ 人支持", { count: entry.votes })
+            + (!active && entry.qualified ? i18n("buff_qualified", " · 已达标") : "")));
+          if (!active) {
             const vote = button(entry.supported ? i18n("buff_withdraw", "撤销支持") : i18n("buff_vote", "支持"), () => {
-              void perform("vote", { name_id: entry.id, support: !entry.supported });
+              void perform("vote", { candidate_id: entry.candidate_id, support: !entry.supported });
             });
             vote.setAttribute("aria-pressed", String(entry.supported));
-            line.append(el("span", entry.name), el("small", i18n("buff_votes", "$count$ 人支持", { count: entry.votes }) + (entry.qualified ? i18n("buff_qualified", " · 已达标") : "")), vote);
-            if (ctx.canName && type === "name") line.append(button(i18n("buff_adopt", "设为我的名称"), () => {
-              setTab(modal, "base");
-              own.value = entry.name;
-              own.dispatchEvent(new Event("input", { bubbles: true }));
-              own.focus();
-            }));
-            list.append(line);
-            if (entry.id === focusId) vote.dataset.refocus = "true";
+            line.append(vote);
+            if (entry.candidate_id === focusId) vote.dataset.refocus = "true";
           }
+          if (view === "name") line.append(nameAction(button(i18n("buff_adopt", "设为我的名称"), () => {
+            setTab(modal, "base");
+            own.value = entry.name;
+            own.dispatchEvent(new Event("input", { bubbles: true }));
+            own.focus();
+          })));
+          fragment.append(line);
         }
+        summary.replaceChildren(el("strong", info.name ?? i18n("buff_noName", "暂无社区名称")));
+        if (info.aliases.length && !active) summary.append(el("span", info.aliases.join(" · ")));
+        summary.hidden = false;
+        for (const tab of tabs.children) {
+          tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
+          if (tab.dataset.view === "live") tab.textContent = views.live + " (" + info.alias_count + ")";
+        }
+        if (active) query.value = target.keyword ?? "";
+        if (!input.value) kind.value = view === "name" ? "name" : "alias";
+        filters.hidden = !active;
+        list.replaceChildren(fragment);
+        nav.replaceChildren();
+        nav.hidden = page === 1 && !result.has_more;
+        if (page > 1) nav.append(button(i18n("common_previousPage", "上一页"), () => void perform("list", { ...target, page: page - 1 })));
+        nav.append(el("small", page + " / " + Math.max(page, Math.ceil(result.total / result.limit))));
+        if (result.has_more) nav.append(button(i18n("common_nextPage", "下一页"), () => void perform("list", { ...target, page: page + 1 })));
+        current = target;
       }
       async function perform(op, data) {
         if (panel.inert) return;
         status.textContent = i18n("buff_processing", "正在处理…");
+        const origin = document.activeElement;
         panel.inert = true;
         let submitted = false, contribution = "";
+        const target = op === "list" ? data : op === "contribute" ? { view: data.kind, page: 1 } : current;
         try {
           const guard = () => { if (!live()) throw root.STBuff.ownerChanged(); };
-          let result = await root.STBuff.call(bound, "community/" + op, data, undefined, guard);
+          const request = (path, params) => root.STBuff.call(bound, "community/" + path, params, undefined, guard);
+          const result = op === "list" ? null : await request(op, data);
           guard();
           if (op === "contribute") {
-            root.STBuff.ensure(typeof result.id === "string" && typeof result.supported === "boolean", "community/contribute", result);
+            root.STBuff.ensure(typeof result.candidate_id === "string" && typeof result.supported === "boolean", "community/contribute", result);
             submitted = true;
             contribution = result.supported ? i18n("buff_alreadySupported", "你已支持该候选") : i18n("buff_noVote", "已公开提交，尚未投票");
             input.value = "";
           } else if (op === "vote") {
-            root.STBuff.ensure(result.id === data.name_id && result.supported === data.support, "community/vote", result);
+            const candidate = result.candidate_id;
+            root.STBuff.ensure(candidate === data.candidate_id && result.supported === data.support, "community/vote", result);
             submitted = true;
           }
-          // 投票会同时改变同组其他候选的支持率。按页读取完整结果后再替换列表
-          if (op !== "list") result = await root.STBuff.call(bound, "community/list", app, undefined, guard);
-          for (let page = 2; result.has_more; page++) {
-            const more = await root.STBuff.call(bound, "community/list", { ...app, page }, undefined, guard);
-            root.STBuff.ensure(more.page === page && more.total === result.total, "community/list");
-            result.items.push(...more.items);
-            result.has_more = more.has_more;
+          // 写入会影响主名、别名资格及票数。换页只读目标页，不自动遍历其余候选
+          if (submitted || !info) {
+            const value = await request("names", app);
+            guard();
+            root.STBuff.ensure(value.appid === app.appid && value.locale === app.locale
+              && (value.name === null || typeof value.name === "string") && Array.isArray(value.aliases)
+              && value.aliases.every(v => typeof v === "string") && Number.isSafeInteger(value.alias_count)
+              && value.alias_count >= value.aliases.length, "community/names", value);
+            info = value;
           }
+          const page = await (target.view === "live"
+            ? request("aliases", { ...app, page: target.page, ...(target.keyword ? { keyword: target.keyword } : {}) })
+            : request("list", { ...app, kind: target.view, page: target.page }));
           guard();
-          root.STBuff.ensure(result.items.length === result.total && new Set(result.items.map(row => row.id)).size === result.total, "community/list");
-          render(result, data.name_id);
+          render(page, target, data.candidate_id);
           status.textContent = contribution;
         } catch (error) {
           if (!live()) return;
           // 写入成功后旧列表中的按钮方向和票数可能都已失效，只重读列表，不重复写入
-          if (submitted) list.replaceChildren();
+          if (submitted) {
+            info = undefined;
+            summary.hidden = nav.hidden = true;
+            list.replaceChildren();
+          }
           status.textContent = (submitted ? i18n("buff_notUpdated", "已提交，列表未更新 · ") : "") + error.message;
-          status.append(button(i18n("buff_refresh", "刷新列表"), () => void perform("list", app)));
+          status.append(button(i18n("buff_refresh", "刷新列表"), () => void perform("list", target)));
           if (!["cancelled", "owner-changed"].includes(error.code)) log.error("community-name-failed", "社区名称操作失败", { error, phase: op });
         } finally {
           panel.inert = false;
           if (live() && !panel.hidden) {
             const focus = list.querySelector("[data-refocus]");
-            if (focus) { focus.focus(); delete focus.dataset.refocus; }
+            if (focus) {
+              focus.focus();
+              delete focus.dataset.refocus;
+            } else {
+              // 翻页后原按钮随旧页移除，回到结果顶部并恢复搜索或页签焦点
+              panel.closest(".st-title-custom-name-body").scrollTop = 0;
+              const retry = status.querySelector("button");
+              const next = retry || (origin === query && !filters.hidden ? query : tabs.querySelector('[aria-pressed="true"]'));
+              if (next && (op !== "list" || panel.contains(origin) || !origin.isConnected)) next.focus({ preventScroll: true });
+            }
           }
         }
       }
-      void perform("list", app);
+      void perform("list", current);
     }
 
 

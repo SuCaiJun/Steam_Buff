@@ -18367,6 +18367,24 @@
   "buff_manage": {
     "message": "通知を管理"
   },
+  "buff_nameCandidates": {
+    "message": "名称候補"
+  },
+  "buff_aliasCandidates": {
+    "message": "別名候補"
+  },
+  "buff_activeAliases": {
+    "message": "有効な別名"
+  },
+  "buff_findAlias": {
+    "message": "別名を検索"
+  },
+  "buff_noAliases": {
+    "message": "一致する別名がありません"
+  },
+  "buff_noName": {
+    "message": "コミュニティ名なし"
+  },
   "buff_community": {
     "message": "コミュニティ名"
   },

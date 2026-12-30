@@ -18367,6 +18367,24 @@
   "buff_manage": {
     "message": "管理监控"
   },
+  "buff_nameCandidates": {
+    "message": "名称候选"
+  },
+  "buff_aliasCandidates": {
+    "message": "别名候选"
+  },
+  "buff_activeAliases": {
+    "message": "生效别名"
+  },
+  "buff_findAlias": {
+    "message": "搜索别名"
+  },
+  "buff_noAliases": {
+    "message": "暂无匹配的别名"
+  },
+  "buff_noName": {
+    "message": "暂无社区名称"
+  },
   "buff_community": {
     "message": "社区名称"
   },

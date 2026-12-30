@@ -18367,6 +18367,24 @@
   "buff_manage": {
     "message": "알림 관리"
   },
+  "buff_nameCandidates": {
+    "message": "이름 후보"
+  },
+  "buff_aliasCandidates": {
+    "message": "별칭 후보"
+  },
+  "buff_activeAliases": {
+    "message": "적용된 별칭"
+  },
+  "buff_findAlias": {
+    "message": "별칭 검색"
+  },
+  "buff_noAliases": {
+    "message": "일치하는 별칭 없음"
+  },
+  "buff_noName": {
+    "message": "커뮤니티 이름 없음"
+  },
   "buff_community": {
     "message": "커뮤니티 이름"
   },

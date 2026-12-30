@@ -18367,6 +18367,24 @@
   "buff_manage": {
     "message": "管理追蹤"
   },
+  "buff_nameCandidates": {
+    "message": "名稱候選"
+  },
+  "buff_aliasCandidates": {
+    "message": "別名候選"
+  },
+  "buff_activeAliases": {
+    "message": "生效別名"
+  },
+  "buff_findAlias": {
+    "message": "搜尋別名"
+  },
+  "buff_noAliases": {
+    "message": "暫無符合的別名"
+  },
+  "buff_noName": {
+    "message": "暫無社群名稱"
+  },
   "buff_community": {
     "message": "社群名稱"
   },

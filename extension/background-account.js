@@ -737,7 +737,7 @@
   const publicReads = new Set(["markets", "prices/current", "prices/history", "prices/offers", "prices/app-history", "festivals"]);
   const operations = new Set([
     "names/resolve", "names/store", "names/batch", "names/sync", "names/get", "names/save", "names/delete", "names/list", "notes/list", "notes/get", "notes/batch",
-    "notes/save", "community/list", "community/contribute", "community/vote", "search/suggestions", "search/click",
+    "notes/save", "community/names", "community/aliases", "community/list", "community/contribute", "community/vote", "search/suggestions", "search/click",
     "monitors/batch", "monitors/list", "monitors/create", "monitors/update", "monitors/delete", "names/create-job", "names/job-result", "names/job-results",
     "notifications/claim", "notifications/ack",
   ]);
@@ -999,13 +999,17 @@
         if (typeof data.note !== "string") throw invalid();
         return data.note ? route("PUT", path, { note: data.note }) : route("DELETE", path);
       }
+      case "community/names": case "community/aliases": {
+        const { appid, ...params } = data;
+        return route("GET", "apps/" + id(appid) + "/" + action, params);
+      }
       case "community/list": case "community/contribute": {
         const { appid, ...params } = data;
         const path = "apps/" + id(appid) + "/community/candidates";
         return action === "community/list" ? route("GET", path, params) : route("POST", path, params, uuid());
       }
       case "community/vote":
-        return route(data.support ? "PUT" : "DELETE", "community/candidates/" + id(data.name_id) + "/vote");
+        return route(data.support ? "PUT" : "DELETE", "community/candidates/" + id(data.candidate_id) + "/vote");
       case "search/suggestions": case "search/click": {
         const { idempotencyKey, ...body } = data;
         return route("POST", action === "search/suggestions" ? "me/search/suggestions" : "me/search/clicks", body, idempotencyKey);
@@ -1031,7 +1035,7 @@
   }
 
   // 列表和游标保留公开字段，任务内的 items 只代表单项回执
-  const numbered = new Set(["names/list", "notes/list", "monitors/list", "community/list"]);
+  const numbered = new Set(["names/list", "notes/list", "monitors/list", "community/list", "community/aliases"]);
   const cursored = new Set(["names/batch", "names/sync", "notes/batch", "notifications/claim", "prices/history", "prices/offers", "prices/app-history"]);
   function present(action, result, input) {
     const { data, request_id: id } = result;

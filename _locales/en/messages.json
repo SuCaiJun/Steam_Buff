@@ -18367,6 +18367,24 @@
   "buff_manage": {
     "message": "Manage alerts"
   },
+  "buff_nameCandidates": {
+    "message": "Name candidates"
+  },
+  "buff_aliasCandidates": {
+    "message": "Alias candidates"
+  },
+  "buff_activeAliases": {
+    "message": "Active aliases"
+  },
+  "buff_findAlias": {
+    "message": "Search aliases"
+  },
+  "buff_noAliases": {
+    "message": "No matching aliases"
+  },
+  "buff_noName": {
+    "message": "No community name"
+  },
   "buff_community": {
     "message": "Community name"
   },
