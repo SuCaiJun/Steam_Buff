@@ -17295,10 +17295,10 @@
     "message": "搜尋素材君教學"
   },
   "ai_systemTool_tutorialsDescription": {
-    "message": "依關鍵字或文章 ID 查詢素材君的公開教學與操作截圖。"
+    "message": "用問題或關鍵字搜尋素材君說明中心，或依文件路徑查看公開教學和截圖。"
   },
-  "ai_chat_tutorial_post_id": {
-    "message": "文章 ID"
+  "ai_chat_tutorial_path": {
+    "message": "文件路徑"
   },
   "ai_chat_tutorial_page": {
     "message": "頁碼"
@@ -17321,14 +17321,8 @@
   "ai_chat_tutorial_page_out_of_range": {
     "message": "教學沒有這一頁。"
   },
-  "ai_chat_tutorial_support_unavailable": {
-    "message": "網站的 QQ Bot 支援庫尚未就緒。"
-  },
-  "ai_chat_tutorial_categories_unavailable": {
-    "message": "網站尚未設定公開的教學分類。"
-  },
   "ai_chat_tutorial_search_unavailable": {
-    "message": "網站的 Meilisearch 教學搜尋暫時無法使用。"
+    "message": "文件中心搜尋暫時無法使用。"
   },
   "ai_chat_tutorial_image_failed": {
     "message": "教學截圖載入失敗。"

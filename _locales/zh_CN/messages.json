@@ -17295,10 +17295,10 @@
     "message": "搜索素材君教程"
   },
   "ai_systemTool_tutorialsDescription": {
-    "message": "按关键词或文章 ID 查询素材君的公开教程与操作截图。"
+    "message": "用问题或关键词搜索素材君帮助中心，或按文档路径查看公开教程和截图。"
   },
-  "ai_chat_tutorial_post_id": {
-    "message": "文章 ID"
+  "ai_chat_tutorial_path": {
+    "message": "文档路径"
   },
   "ai_chat_tutorial_page": {
     "message": "页码"
@@ -17321,14 +17321,8 @@
   "ai_chat_tutorial_page_out_of_range": {
     "message": "教程没有这一页。"
   },
-  "ai_chat_tutorial_support_unavailable": {
-    "message": "站点的 QQ Bot 支持库尚未就绪。"
-  },
-  "ai_chat_tutorial_categories_unavailable": {
-    "message": "站点尚未配置公开的教程分类。"
-  },
   "ai_chat_tutorial_search_unavailable": {
-    "message": "站点的 Meilisearch 教程搜索暂不可用。"
+    "message": "文档中心搜索暂不可用。"
   },
   "ai_chat_tutorial_image_failed": {
     "message": "教程截图加载失败。"

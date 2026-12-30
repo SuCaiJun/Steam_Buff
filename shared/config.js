@@ -91,6 +91,7 @@
   const STEAM_FESTIVALS_BASE = join(ORIGINS.site, "/wp-json/steam-festivals/v1");
   // 素材君全站公开内容不随 Steam 业务接口版本切换
   const SCJ_API = join(ORIGINS.site, "/scj-api");
+  const DOCS_API = join(SCJ_API, "/docs/v1");
   const CHANGELOG = join(SCJ_API, "/changelog/v1");
   const SUPPORTER_BASE = join(SCJ_API, "/supporter/v1");
   const BUFF_PAGE = join(ORIGINS.site, "/software/steam-buff");
@@ -123,14 +124,14 @@
     return !Object.hasOwn(reply, "error_code") && (reply.data === null || typeof reply.data === "object");
   }
 
-  /** 公开内容接口只接受完整的对象，保留主站错误码和请求号 */
-  function contentData(reply) {
+  /** 默认只接受完整结果。支持部分结果的调用方须明确处理 partial 和提示 */
+  function contentData(reply, { allowPartial = false } = {}) {
     if (!isApiEnvelope(reply)) throw new TypeError("素材君内容接口返回格式异常");
     if (reply.code !== 1) {
       throw Object.assign(new Error(reply.msg), { name: "BusinessError", code: reply.error_code,
         status: reply.code, requestId: reply.request_id });
     }
-    if (!reply.data || Array.isArray(reply.data) || reply.data.partial) throw new TypeError("素材君内容接口返回格式异常");
+    if (!reply.data || Array.isArray(reply.data) || (reply.data.partial && !allowPartial)) throw new TypeError("素材君内容接口返回格式异常");
     return reply.data;
   }
 
@@ -473,15 +474,15 @@
   const onboardingWizard = join(ORIGINS.onboarding, onboardingPath);
   const urls = Object.freeze({
     siteOrigin: ORIGINS.site,
-    legacySiteOrigin: ORIGINS.legacy,
     siteApiBase: SCJ_API,
-    siteMediaOrigin: ORIGINS.siteMedia,
     apiOrigin: ORIGINS.api,
     steamStoreOrigin: ORIGINS.steamStore,
     steamCommunityOrigin: ORIGINS.steamCommunity,
     steamApiOrigin: ORIGINS.steamApi,
     steamBuffBase: STEAM_BUFF_BASE,
-    tutorials: (postId) => join(STEAM_BUFF_BASE, postId === undefined ? "/tutorials" : "/tutorials/" + encoded(postId)),
+    tutorialSearch: join(DOCS_API, "/search"),
+    tutorialRead: join(DOCS_API, "/read"),
+    docs: join(ORIGINS.site, "/help/"),
     steamFestivalsBase: STEAM_FESTIVALS_BASE,
     supporterBase: SUPPORTER_BASE,
     loginAuthBase: LOGIN_AUTH_BASE,

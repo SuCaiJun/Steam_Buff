@@ -17295,10 +17295,10 @@
     "message": "素材君のガイドを検索"
   },
   "ai_systemTool_tutorialsDescription": {
-    "message": "キーワードまたは記事 ID で素材君の公開ガイドと操作画像を検索します。"
+    "message": "質問やキーワードで素材君ヘルプセンターを検索したり、文書のパスから公開ガイドやスクリーンショットを確認したりできます。"
   },
-  "ai_chat_tutorial_post_id": {
-    "message": "記事 ID"
+  "ai_chat_tutorial_path": {
+    "message": "ドキュメントのパス"
   },
   "ai_chat_tutorial_page": {
     "message": "ページ"
@@ -17321,14 +17321,8 @@
   "ai_chat_tutorial_page_out_of_range": {
     "message": "ガイドにそのページはありません。"
   },
-  "ai_chat_tutorial_support_unavailable": {
-    "message": "サイトの QQ Bot サポートライブラリは現在利用できません。"
-  },
-  "ai_chat_tutorial_categories_unavailable": {
-    "message": "サイトに公開ガイドのカテゴリーが設定されていません。"
-  },
   "ai_chat_tutorial_search_unavailable": {
-    "message": "サイトの Meilisearch ガイド検索は一時的に利用できません。"
+    "message": "ドキュメント検索は一時的に利用できません。"
   },
   "ai_chat_tutorial_image_failed": {
     "message": "ガイドの画像を読み込めませんでした。"

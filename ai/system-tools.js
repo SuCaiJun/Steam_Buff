@@ -25,7 +25,7 @@
     nameKey: "ai_systemTool_tutorialsName",
     name: "搜索素材君教程",
     descriptionKey: "ai_systemTool_tutorialsDescription",
-    description: "按关键词或文章 ID 查询素材君的公开教程与操作截图。",
+    description: "用问题或关键词搜索素材君帮助中心，或按文档路径查看公开教程和截图。",
   })]);
   const keyOf = id => "steam_buff_system_tool_enabled:" + id;
   const find = id => definitions.find(item => item.id === id);

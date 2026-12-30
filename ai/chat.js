@@ -194,11 +194,11 @@
   function approvalRows(message, category) {
     const rows = [];
     const { appIds, term, nickname, searchProvider, steamId, steamAccountId, country, estimatedSubtotal, walletBalance, query,
-      tutorialPostId, tutorialPage, toolInputs } = message.parameters;
+      tutorialPath, tutorialPage, toolInputs } = message.parameters;
     if (searchProvider) rows.push([text("settings.ai.provider", "供应商"), searchProviderName(searchProvider)]);
     if (appIds?.length && !message.items.length) rows.push([text("ai_chat_approval_app_id", "当前查询 AppID"), appIds.join(", ")]);
     if (term) rows.push([text("ai_chat_approval_keyword", "搜索词"), term]);
-    if (tutorialPostId) rows.push([text("ai_chat_tutorial_post_id", "文章 ID"), String(tutorialPostId)]);
+    if (tutorialPath) rows.push([text("ai_chat_tutorial_path", "文档路径"), String(tutorialPath)]);
     if (tutorialPage) rows.push([text("ai_chat_tutorial_page", "页码"), String(tutorialPage)]);
     if (nickname) rows.push([text("ai_chat_approval_friend_nickname", "好友昵称"), nickname]);
     if (steamId) rows.push(["SteamID64", steamId]);
@@ -627,9 +627,8 @@
     if (!entry) return null;
     const href = markdownLink(entry.url);
     if (!href) return null;
-    const { origin, pathname } = new URL(href);
-    if (![STConfig.urls.siteOrigin, STConfig.urls.siteMediaOrigin].includes(origin) ||
-        !/\.(?:png|jpe?g|webp|gif|avif)$/i.test(pathname)) return null;
+    const url = new URL(href);
+    if (!STConfig.isSiteMedia(url) || !/\.(?:png|jpe?g|webp|gif|avif)$/i.test(url.pathname)) return null;
     return { ...entry, href };
   }
 
@@ -1983,9 +1982,7 @@
       CHAT_TUTORIAL_RESPONSE_INVALID: ["ai_chat_tutorial_response_invalid", "素材君教程接口返回格式异常。"],
       CHAT_TUTORIAL_PAGE_INVALID: ["ai_chat_tutorial_page_invalid", "教程页码无效。"],
       CHAT_TUTORIAL_PAGE_OUT_OF_RANGE: ["ai_chat_tutorial_page_out_of_range", "教程没有这一页。"],
-      CHAT_TUTORIAL_SUPPORT_UNAVAILABLE: ["ai_chat_tutorial_support_unavailable", "站点的 QQ Bot 支持库尚未就绪。"],
-      CHAT_TUTORIAL_CATEGORIES_UNAVAILABLE: ["ai_chat_tutorial_categories_unavailable", "站点尚未配置公开的教程分类。"],
-      CHAT_TUTORIAL_SEARCH_UNAVAILABLE: ["ai_chat_tutorial_search_unavailable", "站点的 Meilisearch 教程搜索暂不可用。"],
+      CHAT_TUTORIAL_SEARCH_UNAVAILABLE: ["ai_chat_tutorial_search_unavailable", "文档中心搜索暂不可用。"],
       CHAT_COMPACTION_UNAVAILABLE: ["ai_chat_compaction_unavailable", "当前没有可压缩的完整旧对话。"],
       CHAT_COMPACTION_TOO_LARGE: ["ai_chat_compaction_too_large", "旧对话超出单次摘要请求的长度限制。原记录已保留。"],
       CHAT_IMAGE_INVALID: ["ai_chat_image_invalid", "无法发送图片，请检查文件类型和大小。"],

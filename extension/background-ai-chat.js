@@ -672,7 +672,7 @@
     if (mode === "ask" && !await requestApproval({
       toolId: tool.id, items: [],
       operations: [{ kind: "network", method: "GET", origin: root.STConfig.urls.siteOrigin }],
-      parameters: { term: args.keyword, tutorialPostId: args.postId, tutorialPage: args.page },
+      parameters: { term: args.keyword, tutorialPath: args.path, tutorialPage: args.page },
     })) return declinedTool();
     signal.throwIfAborted();
     if (!await root.STSystemTools.enabled(tool.id)) throw fault("CHAT_TOOL_NOT_ALLOWED", "素材君教程工具已暂停");
@@ -692,18 +692,20 @@
       sources.push(turn.sources.get(url));
     }
     if (items) {
-      retained.items = items.map(({ postId, title, url }) => ({ postId, title, url }));
+      retained.items = items.map(({ path, title, url }) => ({ path, title, url }));
       return { model: value, retained, sources };
     }
     const publicBlocks = blocks.map(block => {
       if (block.type !== "image") return block;
       const { url, ...reference } = block;
+      // 同轮多篇教程与多页截图共享引用表，模型只拿到本轮编号
+      reference.id = `${sources[0].reference}-${turn.tutorialImages.size + 1}`;
       turn.tutorialImages.set(reference.id, { ...reference, url });
       return reference;
     });
     return {
       model: { ...retained, blocks: publicBlocks },
-      retained: { ...retained, note: "教程正文按文章 ID 重新读取。" },
+      retained: { ...retained, note: "教程正文按文档路径重新读取。" },
       sources,
     };
   }
@@ -1288,8 +1290,17 @@
           if (inputErrors.has(call)) throw inputErrors.get(call);
           args = system ? system.parse(call.function.arguments) : webSearch
             ? webSearchArguments(call.function.arguments, search, service.key) : model.toolArguments(definition, call.function.arguments, { steamClient });
-          if (tutorial && args.keyword && [...turn.detailSecrets, ...turn.walletCodes.values()].some(secret => args.keyword.includes(secret)))
-            throw fault("CHAT_SEARCH_SENSITIVE_QUERY", "教程关键词不能包含访问密钥或充值码");
+          if (tutorial) {
+            // 文档路径和搜索词都会交给审批界面及站点，编码后的路径也要检查实际文本
+            const value = args.keyword ?? args.path;
+            const decoded = args.path ? decodeURIComponent(args.path) : value;
+            if ([...turn.detailSecrets, ...turn.walletCodes.values()].some(secret => value.includes(secret) || decoded.includes(secret))) {
+              // 系统工具失败会回送模型，移除本次被拒绝的参数，禁止保留在可续跑的记录中
+              turn.privateToolData = true;
+              current.raw = call.function.arguments = "{}";
+              throw fault("CHAT_SEARCH_SENSITIVE_QUERY", "教程查询不能包含访问密钥或充值码");
+            }
+          }
           current.args = args;
           if (webSearch) tool.search = { provider: search.provider.id, query: args.query };
           provider = model.providerId(definition, args.operation);
@@ -1476,8 +1487,11 @@
           const error = toolSignal.aborted ? toolSignal.reason : failure;
           queryResult = undefined;
           current.error = toolDetailError(error, error.storeFilter ? "steam-store-filter" : current.phase);
-          if (tutorial && error.code !== "CHAT_TUTORIAL_NOT_FOUND")
-            log().warn("tutorial-tool-failed", "素材君教程工具调用失败", { error, phase: current.phase });
+          if (tutorial && error.code !== "CHAT_TUTORIAL_NOT_FOUND") {
+            // JSON 解析异常可能包含响应正文，诊断只保留调用栈和站点请求号
+            if (error.cause?.name === "SyntaxError") root.STLoggerSchema.markJsonError(error.cause);
+            log().warn("tutorial-tool-failed", "素材君教程工具调用失败", { error, phase: current.phase, requestId: error.requestId });
+          }
           // 只把本次搜索的服务错误交给模型。用户切换设置和敏感内容仍停止本轮
           const searchFailure = webSearch && ["CHAT_SEARCH_PERMISSION", "CHAT_SEARCH_ACCESS", "CHAT_SEARCH_QUOTA",
             "CHAT_SEARCH_RATE", "CHAT_SEARCH_TIMEOUT", "CHAT_SEARCH_NETWORK", "CHAT_SEARCH_HTTP", "CHAT_SEARCH_RESPONSE",
@@ -1549,9 +1563,10 @@
           report(step, webSources);
           continue;
         }
-        if (tutorial && (value.status === "ok" || value.status === "empty")) {
+        if (tutorial && ["ok", "empty", "partial"].includes(value.status)) {
           const result = tutorialResult(turn, value);
-          const step = { ...tool, state: "done", ...(value.article && { source: result.sources[0] }) };
+          const step = { ...tool, state: "done", ...(value.partial && { facts: { partial: true } }),
+            ...(value.article && { source: result.sources[0] }) };
           const message = { role: "tool", tool_call_id: call.id, content: JSON.stringify(result.model) };
           retainedToolMessages.set(message, { ...message, content: JSON.stringify(result.retained) });
           remember(step);

@@ -17295,10 +17295,10 @@
     "message": "Search Sucaijun guides"
   },
   "ai_systemTool_tutorialsDescription": {
-    "message": "Find public guides and screenshots on Sucaijun by keyword or article ID."
+    "message": "Search the Sucaijun Help Center with a question or keywords, or open public guides and screenshots by document path."
   },
-  "ai_chat_tutorial_post_id": {
-    "message": "Article ID"
+  "ai_chat_tutorial_path": {
+    "message": "Document path"
   },
   "ai_chat_tutorial_page": {
     "message": "Page"
@@ -17321,14 +17321,8 @@
   "ai_chat_tutorial_page_out_of_range": {
     "message": "The guide has no such page."
   },
-  "ai_chat_tutorial_support_unavailable": {
-    "message": "The site’s QQ Bot support library is unavailable."
-  },
-  "ai_chat_tutorial_categories_unavailable": {
-    "message": "The site has no public guide categories configured."
-  },
   "ai_chat_tutorial_search_unavailable": {
-    "message": "The site’s Meilisearch guide search is temporarily unavailable."
+    "message": "Documentation search is temporarily unavailable."
   },
   "ai_chat_tutorial_image_failed": {
     "message": "The guide screenshot could not be loaded."
