@@ -11,6 +11,17 @@
 (() => {
   "use strict";
   let active = null;
+  // 仅复用 SharedJSContext 已加载且核对过导出的 Steam 模块。其他构建保留分组通知
+  const STEAM_MOBX_MODULE = "https://steamloopback.host/chunk~3126832f23.js?contenthash=C3XqriCa";
+  async function nativeBatchAction() {
+    if (!performance.getEntriesByName(STEAM_MOBX_MODULE, "resource").length) return null;
+    const { Xa: runInAction } = await import(STEAM_MOBX_MODULE);
+    if (typeof runInAction !== "function" || runInAction.name !== "runInAction") {
+      throw new TypeError("Steam MobX 批量刷新接口不匹配");
+    }
+    return runInAction;
+  }
+
   // 两个入口各自保留旧协议，队列和原生写入互斥由同一模块协调。
   function create(options) {
     const ID = options.id;
@@ -23,6 +34,8 @@
     const STEAM_OK = 1;
 
     const BATCH_MAX = 500;
+    // Steam 会逐键重算列表。写盘仍按整批，通知按小组交回主线程
+    const NOTIFY_GROUP = 5;
 
     const BATCH_WRITE_MS = 2000;
 
@@ -299,6 +312,9 @@
             max: BATCH_MAX,
             writeMs: BATCH_WRITE_MS,
             waitMs: BATCH_WAIT_MS,
+            waitUntil: q.waitUntil,
+            notifying: q.notifying,
+            notified: q.notified,
             elapsedMs: q.batchStartedAt ? Math.max(0, now() - q.batchStartedAt) : 0,
             waiting: q.batchWaiting === true,
           },
@@ -314,7 +330,8 @@
             ...more,
           }),
           running: false,
-          ...(options.checked ? { items: q.results.slice(), cancelled: q.wasCancelled === true } : {}),
+          cancelled: q.wasCancelled === true,
+          ...(options.checked ? { items: q.results.slice() } : {}),
         };
       }
 
@@ -653,7 +670,9 @@
 
     function fastUnavailableResults(items, result) {
         const error = fastUnavailableMessage(result, clearBatch(items));
-        return (Array.isArray(items) ? items : []).map(item => resultItem(item, "failed", error));
+        // 首条原生记录可能已由 StoreObject 单独提交，回滚只覆盖后续写盘的键
+        const confirmed = new Map(result.results?.map(receipt => [receipt.appid, receipt]));
+        return items.map(item => confirmed.get(Number(item.appid)) || resultItem(item, "failed", error));
       }
 
     function restoreFast(storage, dirty, backups) {
@@ -671,7 +690,51 @@
         }
       }
 
-    async function writeFastBatch(items, operationId = "") {
+    // 写盘后的错误随终态统一记录，保留原始异常，不能影响其余通知和上传调度
+    function reportFailure(q, error) {
+        q.errorCause ||= error;
+        q.error ||= error.message || String(error);
+      }
+
+    // 写盘后不能撤回，暂停和停止只拦截后续写盘，已提交的键必须全部派发
+    async function notifyChanges(rt, keys, queue, q) {
+        // 原生回调同步逐项替换 AppOverview。事务合并响应式刷新，不改变回调及键的顺序
+        if (q.runInAction) {
+          try {
+            q.runInAction(() => rt.callbacks.Dispatch(rt.ns, keys));
+          } catch (error) {
+            reportFailure(q, error);
+          }
+          return;
+        }
+        let last = now();
+        q.notifying = true;
+        for (let start = 0; start < keys.length; start += NOTIFY_GROUP) {
+          const group = keys.slice(start, start + NOTIFY_GROUP);
+          try {
+            rt.callbacks.Dispatch(rt.ns, group);
+          } catch (error) {
+            reportFailure(q, error);
+          }
+          q.notified += group.length;
+          if (q.notified < keys.length) {
+            if (!q.errorCause && (!start || now() - last >= 150)) {
+              try {
+                post(queue.ch, { type: "save-progress", ...stat(q, { batchAction: "notify" }) });
+              } catch (error) {
+                reportFailure(q, error);
+              }
+              last = now();
+            }
+            await sleep(0);
+          }
+        }
+        q.notifying = false;
+        q.notified = 0;
+      }
+
+    async function writeFastBatch(items, queue, q) {
+        const operationId = q.operationId;
         // 只修改本批 AppID 的 sa；保留同 entry 的资源字段，写盘失败恢复本批备份。
         const rt = fastState();
         if (!rt.ok) {
@@ -690,7 +753,7 @@
             continue;
           }
 
-          if (options.checked) {
+          if (options.checked || typeof item.expected === "string") {
             const current = window.SteamBuff.nativeSortName.read(appid);
             if (current === name) { results.push(resultItem(item, "success")); continue; }
             if (typeof item.expected !== "string" || current !== item.expected) {
@@ -793,6 +856,7 @@
           hadDirty: rt.dirty.has(item.key),
         }));
         const changedKeys = [];
+        let writeMs;
         const timestamp = typeof rt.state.GetCurrentTimestamp === "function" ? rt.state.GetCurrentTimestamp() : Math.floor(now() / 1000);
         try {
           for (const item of prepared) {
@@ -807,49 +871,38 @@
 
           const writeStarted = now();
           const writeResult = await withTimeout(rt.state.WriteNamespaceToDisk(rt.ns, true), WRITE_TIMEOUT_MS, i18n("steam.libraryCustomName.cloudDiskTimeout", "Steam CloudStorage 批量写盘超时"));
-          const writeMs = now() - writeStarted;
+          writeMs = now() - writeStarted;
           if (writeResult !== STEAM_OK) {
             restoreFast(rt.storage, rt.dirty, backups);
-            return fastFail("write-namespace-failed", i18n("steam.libraryCustomName.cloudDiskFailed", "Steam CloudStorage 写盘失败: $result$", { result: writeResult }));
+            return { ...fastFail("write-namespace-failed", i18n("steam.libraryCustomName.cloudDiskFailed", "Steam CloudStorage 写盘失败: $result$", { result: writeResult })), results };
           }
 
-          const scheduleStarted = now();
-          try {
-            rt.callbacks.Dispatch(rt.ns, changedKeys);
-          } catch (error) {
-            log.warn("library-custom-name-save-queue-fast-callback-failed", "库自定义名称快速写入已落盘但刷新回调失败", {
-              operationId,
-              changed: changedKeys.length,
-              error,
-            });
-          }
-          try {
-            rt.state.ScheduleUpload();
-          } catch (error) {
-            log.warn("library-custom-name-save-queue-fast-upload-failed", "库自定义名称快速写入已落盘但上传调度失败", {
-              operationId,
-              changed: changedKeys.length,
-              error,
-            });
-          }
-          const scheduleMs = now() - scheduleStarted;
-          for (const item of prepared) {
-            results.push(resultItem(item.item, "success"));
-          }
-          return {
-            ok: true,
-            reason: bootstrap ? "bootstrap-fast" : "fast",
-            results,
-            changed: changedKeys.length + (bootstrap?.changed || 0),
-            writeMs: writeMs + (bootstrap?.writeMs || 0),
-            scheduleMs,
-            bootstrapped: !!bootstrap,
-          };
         } catch (error) {
           restoreFast(rt.storage, rt.dirty, backups);
           log.error("native-sort-batch-write-failed", "Steam 批量排序名称写入异常，已恢复内存记录", { error, operationId, count: prepared.length });
-          return fastException("fast-write-failed", error);
+          return { ...fastException("fast-write-failed", error), results };
         }
+
+        const scheduleStarted = now();
+        await notifyChanges(rt, changedKeys, queue, q);
+        try {
+          rt.state.ScheduleUpload();
+        } catch (error) {
+          reportFailure(q, error);
+        }
+        const scheduleMs = now() - scheduleStarted;
+        for (const item of prepared) {
+          results.push(resultItem(item.item, "success"));
+        }
+        return {
+          ok: true,
+          reason: bootstrap ? "bootstrap-fast" : "fast",
+          results,
+          changed: changedKeys.length + (bootstrap?.changed || 0),
+          writeMs: writeMs + (bootstrap?.writeMs || 0),
+          scheduleMs,
+          bootstrapped: !!bootstrap,
+        };
       }
 
     function startBatch(rt, q) {
@@ -870,9 +923,11 @@
 
     async function waitNextBatch(rt, q) {
         q.batchWaiting = true;
+        q.waitUntil = now() + BATCH_WAIT_MS;
         log.info("library-custom-name-save-queue-batch-wait", "库自定义名称保存队列等待 Steam 云同步窗口", statsMeta(q));
         post(rt.ch, { type: "save-progress", ...stat(q, { batchAction: "wait" }) });
         await waitQueue(q, BATCH_WAIT_MS);
+        q.waitUntil = 0;
         q.batchWaiting = false;
       }
 
@@ -900,6 +955,7 @@
         q.errorCause = result?.error;
         q.error = error;
         recordBatchWriteMs(q, now() - started);
+        if (options.checked) q.results.push(...results);
         for (const item of results) {
           applyResult(q, item);
         }
@@ -927,7 +983,7 @@
           return false;
         }
         const started = now();
-        const result = await window.SteamBuff.nativeSortName.exclusive(() => writeFastBatch(items, q.operationId || ""));
+        const result = await window.SteamBuff.nativeSortName.exclusive(() => writeFastBatch(items, rt, q));
         if (!result.ok) {
           return stopFastUnavailable(rt, q, result, items, started);
         }
@@ -961,6 +1017,7 @@
           changed: result.changed || 0,
           writeMs: Math.round(result.writeMs || 0),
           scheduleMs: Math.round(result.scheduleMs || 0),
+          notification: q.runInAction ? "transaction" : "groups",
           reason: result.reason || "",
         });
         logProgress(q);
@@ -975,6 +1032,8 @@
       }
 
     async function runQueue(rt, q) {
+        // 只在首次写盘前解析模块，避免已提交后才发现接口失效
+        if (q.items.length > NOTIFY_GROUP) q.runInAction = await nativeBatchAction();
         if (q.stats.skipped > 0) {
           post(rt.ch, { type: "save-progress", ...stat(q, {}) });
         }
@@ -996,7 +1055,7 @@
             }
             startBatch(rt, q);
             // 恰好剩一项时从这里跨批次，等待中收到的核对暂停也必须在写入前生效
-            if (options.checked && q.paused) continue;
+            if (q.paused) continue;
           }
 
           const fast = await processFastBatch(rt, q);
@@ -1012,6 +1071,10 @@
 
           if (q.cancelled) {
             doneReason = "cancelled";
+            break;
+          }
+          if (q.errorCause) {
+            doneReason = "error";
             break;
           }
           if (q.index < q.items.length - 1 && batchExpired(q)) {
@@ -1032,7 +1095,7 @@
           q.cancelled = false;
         }
         const hasFailure = q.stats.failed > 0 || !!q.error;
-        if (!q.wasCancelled || !options.checked) logByLevel(hasFailure ? "warn" : "info", hasFailure ? "library-custom-name-save-queue-failed" : "library-custom-name-save-queue-success", hasFailure ? "库自定义名称保存队列完成但存在失败项" : "库自定义名称保存队列完成", operationMeta(q, q.error ? {
+        if (!q.wasCancelled || !options.checked || hasFailure) logByLevel(hasFailure ? "warn" : "info", hasFailure ? "library-custom-name-save-queue-failed" : "library-custom-name-save-queue-success", hasFailure ? "库自定义名称保存队列完成但存在失败项" : "库自定义名称保存队列完成", operationMeta(q, q.error ? {
           errorMessage: q.error,
           ...(q.errorCause !== undefined ? { error: q.errorCause } : {}),
         } : {}));
@@ -1077,6 +1140,9 @@
           batchWritten: 0,
           batchStartedAt: 0,
           batchWaiting: false,
+          waitUntil: 0,
+          notifying: false,
+          notified: 0,
           fast: {
             enabled: false,
             reason: "",

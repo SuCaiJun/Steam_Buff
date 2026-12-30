@@ -580,6 +580,8 @@
           if (row.phase === "working") setResult(row, "cleanFail", result.error || t("cleanFail"));
         }
         if (verifying) await verifying;
+        // 写盘完成后仍可能遇到刷新或上传错误，保留逐项回执并显示队列异常
+        if (result.error) failureMessage = result.error;
         // 核对冲突只停止已派发的清理，其他尚在等待云端的游戏仍要继续
         if (stopping) {
           queued = false;
