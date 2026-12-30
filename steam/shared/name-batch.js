@@ -1118,8 +1118,23 @@
     return { close: progress.close, update: current => progress.update(current, message(current)), complete: result => progress.complete(result, total) };
   }
 
+  /** 单款与两套批量入口共用名称来源及显示顺序 */
+  function nameSources(i18n) {
+    return {
+      ai: i18n("steam.libraryCustomName.aiGenerate", "AI生成"),
+      reference: i18n("steam.independentName.fetchCommunity", "获取社区名称"),
+      index: i18n("translate.index", "Index-Translate翻译"),
+      microsoft: i18n("translate.microsoft", "微软翻译"),
+    };
+  }
+
+  // 首次 Index 请求含现有可选站点授权窗口的五分钟等待，后续翻译沿用名称请求时间
+  function translationTimeout(provider, to) {
+    return provider === "index" && to === undefined ? 330000 : 30000;
+  }
+
   /** 两版共用顺序生成、取消与结果汇总。调用方提供单款请求、当前窗口校验以及草稿写入 */
-  async function runGeneratedNames(host, i18n, run, targets, { generate, apply, isCurrent, restoreFocus, log, microsoft = false }) {
+  async function runGeneratedNames(host, i18n, run, targets, { generate, apply, isCurrent, restoreFocus, log, provider }) {
     const accessAttr = "data-steam-buff-user-names-access-revision";
     const accessRevision = window.document.documentElement.getAttribute(accessAttr);
     const checkAccess = () => {
@@ -1131,18 +1146,17 @@
     const total = targets.length;
     const message = current => i18n("steam.nameBatch.aiProgress", "已处理 $current$ / $total$ 款", { current, total });
     const progress = run.progress = openProgress(host, i18n, {
-      heading: microsoft ? i18n("translate.microsoft", "微软翻译") : i18n("steam.libraryCustomName.aiGenerate", "AI生成"), total, message: message(0), restoreFocus,
+      heading: nameSources(i18n)[provider], total, message: message(0), restoreFocus,
       onCancel: () => run.controller.abort(),
     });
     const ready = targets.filter(target => target.official);
     let success = 0, failed = total - ready.length, fatalError;
     let firstError = failed ? new Error(i18n("steam.nameBatch.aiMissingOriginal", "部分游戏缺少 Steam 原名称。")) : null;
     const rejectItems = (error, count = 1) => { firstError ??= error; failed += count; };
-    const provider = microsoft ? "microsoft" : "ai";
     log.info("name-batch-" + provider + "-start", "开始批量生成名称", { provider, count: total, operationId: run.operationId });
     if (failed) progress.update(failed, message(failed));
     // 属性桥只有一个请求槽，按批串行派发。AI 保留每个游戏各自的提示词请求
-    const size = microsoft ? 50 : 1;
+    const size = provider === "microsoft" ? 50 : 1;
     for (let offset = 0; offset < ready.length; offset += size) {
       if (signal.aborted || !isCurrent()) break;
       const batch = ready.slice(offset, offset + size);
@@ -1155,9 +1169,9 @@
         if (!Array.isArray(names) || names.length !== batch.length) throw new TypeError("生成的名称数量与请求不一致");
         for (const [index, raw] of names.entries()) {
           if (typeof raw !== "string" || !raw.trim()) throw new TypeError("名称生成响应无效");
-          const name = microsoft ? raw.trim() : raw;
-          if (microsoft && (name.length > 200 || /[\r\n]/.test(name))) {
-            rejectItems(new TypeError(i18n("translate.microsoftInvalidName", "微软翻译未返回有效的游戏名称。")));
+          const name = provider === "ai" ? raw : raw.trim();
+          if (provider !== "ai" && (name.length > 200 || /[\r\n]/.test(name))) {
+            rejectItems(new TypeError(i18n("steam.nameBatch.invalidName", "未返回有效的游戏名称。")));
           } else if (apply(batch[index], name)) {
             success += 1;
           } else {
@@ -1167,6 +1181,11 @@
         }
       } catch (error) {
         if (signal.aborted || !isCurrent()) break;
+        if (error.code === "INDEX_PERMISSION_DENIED") {
+          run.controller.abort();
+          firstError = error;
+          break;
+        }
         rejectItems(error, batch.length - processed);
         // 只有单款输出不符合名称格式时继续。配置、账号或其他失败立即停止派发
         if (error?.code !== "AI_GAME_NAME_INVALID") {
@@ -1195,12 +1214,6 @@
     }
   }
 
-  function runAiNames(host, i18n, run, targets, options) {
-    return runGeneratedNames(host, i18n, run, targets, {
-      ...options, async generate([target], accessRevision) { return [await options.generate(target, accessRevision)]; },
-    });
-  }
-
   window.SteamBuff.nameBatch = Object.freeze({
     classifyAppType,
     createFilters,
@@ -1210,7 +1223,8 @@
     toolbarHtml,
     openProgress,
     openCommunityProgress,
-    runAiNames,
+    nameSources,
+    translationTimeout,
     runGeneratedNames,
     matchesText,
     operators,

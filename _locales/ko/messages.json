@@ -2076,7 +2076,7 @@
     "message": "사용자 지정 라이브러리 이름 표시"
   },
   "settings_feature_library_sort_title_desc": {
-    "message": "Steam 라이브러리 목록에서 사용자 지정 정렬 이름을 우선 사용하고 Steam 사용자 지정 페이지에 이름 관리 도구를 제공합니다."
+    "message": "라이브러리의 게임을 우클릭하고 사용자 지정 이름을 선택해 개별 또는 일괄 편집하세요."
   },
   "settings_feature_library_sort_title_original_search_name": {
     "message": "Steam 원래 이름 검색 개선"
@@ -7777,6 +7777,15 @@
   "settings_feature_library_name_mode_option_steam_sort": {
     "message": "무료 버전"
   },
+  "settings_libraryNameMode_switchDonor": {
+    "message": "사용자 지정 이름을 후원 버전으로 전환할까요?"
+  },
+  "settings_libraryNameMode_switchFree": {
+    "message": "사용자 지정 이름을 무료 버전으로 전환할까요?"
+  },
+  "settings_libraryNameMode_restartHint": {
+    "message": "전환 후 문제가 있으면 Steam을 재시작하세요."
+  },
   "translate_index": {
     "message": "Index-Translate 번역"
   },
@@ -7786,17 +7795,61 @@
   "indexPermissionDescription": {
     "message": "이 번역을 선택할 때만 게임 원제와 대상 언어를 아래 사이트로 보냅니다."
   },
+  "steam_libraryCustomName_simpleMode": {
+    "message": "간단 모드"
+  },
+  "steam_libraryCustomName_advancedMode": {
+    "message": "고급 모드"
+  },
+  "steam_libraryCustomName_editCustom": {
+    "message": "사용자 지정 이름 수정"
+  },
+  "steam_libraryCustomName_editPrefix": {
+    "message": "표시 순서 수정"
+  },
+  "steam_libraryCustomName_clearPrefix": {
+    "message": "표시 순서 지우기"
+  },
+  "steam_libraryCustomName_sortPrefix": {
+    "message": "표시 순서"
+  },
+  "steam_libraryCustomName_invalidPrefix": {
+    "message": "01 같은 정렬 접두어를 입력하세요."
+  },
+  "steam_libraryCustomName_invalidPinyin": {
+    "message": "대괄호 없이 전체 병음을 입력하세요."
+  },
+  "steam_libraryCustomName_confirmConflicts": {
+    "message": "다른 곳에서 바뀐 정렬 이름을 일괄 편집 초안으로 덮어쓸까요? $games$",
+    "placeholders": {
+      "games": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_libraryCustomName_regenerate": {
+    "message": "다시 생성"
+  },
+  "steam_nameBatch_invalidName": {
+    "message": "유효한 게임 이름이 반환되지 않았습니다."
+  },
+  "steam_independentName_noReference": {
+    "message": "커뮤니티 이름을 찾지 못했습니다"
+  },
+  "steam_independentName_saveSwitch": {
+    "message": "저장 후 전환"
+  },
+  "steam_independentName_discard": {
+    "message": "변경 사항 버리기"
+  },
+  "steam_independentName_donorOnly": {
+    "message": "후원 버전은 사용자 지정 이름 권한이 필요합니다. 설정에서 계정 혜택을 확인하세요."
+  },
   "settings_libraryNameMode_restartConfirmTitle": {
     "message": "모드 전환"
   },
-  "settings_libraryNameMode_restartConfirmBefore": {
-    "message": "모드를 전환하려면 "
-  },
   "settings_libraryNameMode_restartConfirmEmphasis": {
     "message": "Steam을 수동으로 다시 시작해야 합니다"
-  },
-  "settings_libraryNameMode_restartConfirmAfter": {
-    "message": ". 계속하시겠습니까?"
   },
   "settings_feature_store_title_name_sources_name": {
     "message": "상점 제목 이름 소스"

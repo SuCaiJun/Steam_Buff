@@ -2076,7 +2076,7 @@
     "message": "自訂遊戲名稱"
   },
   "settings_feature_library_sort_title_desc": {
-    "message": "收藏庫清單優先顯示自訂排序名稱，並在 Steam 自訂頁提供名稱管理工具。"
+    "message": "在收藏庫中右鍵點選遊戲，選擇「自訂名稱」即可編輯或批次設定。"
   },
   "settings_feature_library_sort_title_original_search_name": {
     "message": "最佳化 Steam 原名搜尋"
@@ -7777,6 +7777,15 @@
   "settings_feature_library_name_mode_option_steam_sort": {
     "message": "免費版"
   },
+  "settings_libraryNameMode_switchDonor": {
+    "message": "是否切換到捐贈版自訂名稱？"
+  },
+  "settings_libraryNameMode_switchFree": {
+    "message": "是否切換到免費版自訂名稱？"
+  },
+  "settings_libraryNameMode_restartHint": {
+    "message": "切換後如果不正常可重新啟動 Steam 解決"
+  },
   "translate_index": {
     "message": "Index-Translate翻譯"
   },
@@ -7786,17 +7795,61 @@
   "indexPermissionDescription": {
     "message": "僅在選擇此翻譯時，將遊戲原名稱和目標語言傳送至以下網站。"
   },
-  "settings_libraryNameMode_restartConfirmTitle": {
-    "message": "切換模式"
+  "steam_libraryCustomName_simpleMode": {
+    "message": "簡單模式"
   },
-  "settings_libraryNameMode_restartConfirmBefore": {
+  "steam_libraryCustomName_advancedMode": {
+    "message": "進階模式"
+  },
+  "steam_libraryCustomName_editCustom": {
+    "message": "修改自訂名稱"
+  },
+  "steam_libraryCustomName_editPrefix": {
+    "message": "修改顯示排序"
+  },
+  "steam_libraryCustomName_clearPrefix": {
+    "message": "清空顯示排序"
+  },
+  "steam_libraryCustomName_sortPrefix": {
+    "message": "顯示排序"
+  },
+  "steam_libraryCustomName_invalidPrefix": {
+    "message": "請輸入排序前綴，例如 01。"
+  },
+  "steam_libraryCustomName_invalidPinyin": {
+    "message": "請直接填寫拼音全拼，不要包含方括號。"
+  },
+  "steam_libraryCustomName_confirmConflicts": {
+    "message": "以下遊戲的排序名稱已在其他位置修改，是否用批次草稿覆蓋？$games$",
+    "placeholders": {
+      "games": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_libraryCustomName_regenerate": {
+    "message": "重新產生"
+  },
+  "steam_nameBatch_invalidName": {
+    "message": "未傳回有效的遊戲名稱。"
+  },
+  "steam_independentName_noReference": {
+    "message": "未找到社群名稱"
+  },
+  "steam_independentName_saveSwitch": {
+    "message": "儲存並切換"
+  },
+  "steam_independentName_discard": {
+    "message": "放棄修改"
+  },
+  "steam_independentName_donorOnly": {
+    "message": "捐贈版需要自訂名稱權益，請在設定中心查看帳號權益。"
+  },
+  "settings_libraryNameMode_restartConfirmTitle": {
     "message": "切換模式"
   },
   "settings_libraryNameMode_restartConfirmEmphasis": {
     "message": "需要手動重啟Steam"
-  },
-  "settings_libraryNameMode_restartConfirmAfter": {
-    "message": "，是否繼續？"
   },
   "settings_feature_store_title_name_sources_name": {
     "message": "商店標題名稱來源"

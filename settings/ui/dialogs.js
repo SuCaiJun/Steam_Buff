@@ -32,6 +32,13 @@
       if (!value) {
         continue;
       }
+      if (part.note === true) {
+        const note = document.createElement("span");
+        note.className = "settings-dialog-note";
+        note.textContent = value;
+        node.appendChild(note);
+        continue;
+      }
       if (part.emphasize === true) {
         const em = document.createElement("strong");
         em.className = "settings-dialog-emphasis";

@@ -2076,7 +2076,7 @@
     "message": "Custom Game Names"
   },
   "settings_feature_library_sort_title_desc": {
-    "message": "Prefer custom sort names in the Steam library list and provide name management tools on Steam customization pages."
+    "message": "Right-click a game in your library and choose Custom Name to edit it or open bulk settings."
   },
   "settings_feature_library_sort_title_original_search_name": {
     "message": "Improve Steam Original Name Search"
@@ -7777,6 +7777,15 @@
   "settings_feature_library_name_mode_option_steam_sort": {
     "message": "Free Edition"
   },
+  "settings_libraryNameMode_switchDonor": {
+    "message": "Switch custom names to the Donor edition?"
+  },
+  "settings_libraryNameMode_switchFree": {
+    "message": "Switch custom names to the Free edition?"
+  },
+  "settings_libraryNameMode_restartHint": {
+    "message": "If anything looks wrong after switching, restart Steam."
+  },
   "translate_index": {
     "message": "Index-Translate"
   },
@@ -7786,17 +7795,61 @@
   "indexPermissionDescription": {
     "message": "Only when you select this service, the original game title and target language are sent to the site below."
   },
+  "steam_libraryCustomName_simpleMode": {
+    "message": "Simple"
+  },
+  "steam_libraryCustomName_advancedMode": {
+    "message": "Advanced"
+  },
+  "steam_libraryCustomName_editCustom": {
+    "message": "Edit custom name"
+  },
+  "steam_libraryCustomName_editPrefix": {
+    "message": "Edit sort prefix"
+  },
+  "steam_libraryCustomName_clearPrefix": {
+    "message": "Clear sort prefix"
+  },
+  "steam_libraryCustomName_sortPrefix": {
+    "message": "Sort prefix"
+  },
+  "steam_libraryCustomName_invalidPrefix": {
+    "message": "Enter a sort prefix such as 01."
+  },
+  "steam_libraryCustomName_invalidPinyin": {
+    "message": "Enter full pinyin without square brackets."
+  },
+  "steam_libraryCustomName_confirmConflicts": {
+    "message": "Overwrite sort names changed elsewhere with these batch drafts? $games$",
+    "placeholders": {
+      "games": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_libraryCustomName_regenerate": {
+    "message": "Regenerate"
+  },
+  "steam_nameBatch_invalidName": {
+    "message": "No valid game title was returned."
+  },
+  "steam_independentName_noReference": {
+    "message": "No community name found"
+  },
+  "steam_independentName_saveSwitch": {
+    "message": "Save and switch"
+  },
+  "steam_independentName_discard": {
+    "message": "Discard changes"
+  },
+  "steam_independentName_donorOnly": {
+    "message": "Donor mode requires the custom names benefit. Check your account in Settings."
+  },
   "settings_libraryNameMode_restartConfirmTitle": {
     "message": "Switch mode"
   },
-  "settings_libraryNameMode_restartConfirmBefore": {
-    "message": "Switching modes "
-  },
   "settings_libraryNameMode_restartConfirmEmphasis": {
     "message": "requires manually restarting Steam"
-  },
-  "settings_libraryNameMode_restartConfirmAfter": {
-    "message": ". Continue?"
   },
   "settings_feature_store_title_name_sources_name": {
     "message": "Store title name sources"

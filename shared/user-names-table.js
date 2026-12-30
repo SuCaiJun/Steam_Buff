@@ -21,21 +21,21 @@
   ]);
   const columns = Object.freeze([
     { id: "appid", label: "colAppid", title: "AppID", width: 104, min: 96 },
-    { id: "official", label: "colOfficial", title: "Steam 原名称", width: 192, min: 144 },
-    { id: "custom", label: "colCustom", title: "自定义名称", width: 192, min: 144 },
-    { id: "alias", label: "colAlias", title: "别名", width: 224, min: 144 },
-    { id: "mnemonic", label: "colMnemonic", title: "助记符", width: 128, min: 96 },
-    { id: "pinyin", label: "colPinyin", title: "拼音全拼", width: 208, min: 144 },
+    { id: "official", label: "colOfficial", title: "Steam 原名称", width: 148, min: 144 },
+    { id: "custom", label: "colCustom", title: "自定义名称", width: 156, min: 144 },
+    { id: "alias", label: "colAlias", title: "别名", width: 144, min: 144 },
+    { id: "mnemonic", label: "colMnemonic", title: "助记符", width: 112, min: 96 },
+    { id: "pinyin", label: "colPinyin", title: "拼音全拼", width: 152, min: 144 },
     { id: "sort", label: "colSort", title: "自定义排序名称", width: 208, min: 144 },
   ].map(Object.freeze));
+  function invalid(field) {
+    const message = root.STI18n?.text("steam.independentName.table.invalidPrefs", "表格设置数据无效，请恢复默认表格。") || "Invalid table preferences";
+    return new TypeError(message, { cause: new TypeError("Invalid name-table " + field) });
+  }
   function make(columns, key) {
     const ids = columns.map(column => column.id);
     function defaults() {
       return { version: 1, order: ids.slice(), widths: Object.fromEntries(columns.map(column => [column.id, column.width])), sort: null, dialogWidth: 1120, dialogHeight: 680 };
-    }
-    function invalid(field) {
-      const message = root.STI18n?.text("steam.independentName.table.invalidPrefs", "表格设置数据无效，请恢复默认表格。") || "Invalid table preferences";
-      return new TypeError(message, { cause: new TypeError("Invalid name-table " + field) });
     }
     // 缺配置代表首次使用；已有配置损坏必须报错，不能静默覆盖用户保存的布局。
     function parse(value) {
@@ -60,6 +60,36 @@
     }
     return Object.freeze({ KEY: key, columns, defaults, parse, fromResponse });
   }
+  const advanced = make(Object.freeze([
+    { id: "appid", title: "AppID", width: 104, min: 96 },
+    { id: "official", title: "Steam 原名称", width: 280, min: 160 },
+    { id: "current", title: "当前名称", width: 280, min: 160 },
+    { id: "sort", title: "自定义排序名称", width: 320, min: 192 },
+  ].map(Object.freeze)), "st.steamNames.batchTable.v1");
+  const simple = make(Object.freeze([
+    { id: "appid", title: "AppID", width: 96, min: 88 },
+    { id: "official", title: "Steam 原名称", width: 208, min: 144 },
+    { id: "custom", title: "自定义名称", width: 208, min: 144 },
+    { id: "mnemonic", title: "助记符", width: 152, min: 116 },
+    { id: "pinyin", title: "拼音全拼", width: 216, min: 144 },
+    { id: "prefix", title: "显示排序", width: 112, min: 96 },
+  ].map(Object.freeze)), advanced.KEY);
+
+  // v1 顶层仍是高级布局，旧用户首次进入简单模式时保留原列设置。窗口大小由两种视图共享
+  function parseSteam(value) {
+    const layout = advanced.parse(value);
+    const mode = value && Object.hasOwn(value, "mode") ? value.mode : "simple";
+    if (mode !== "simple" && mode !== "advanced") throw invalid("mode");
+    const split = simple.parse(value?.simple);
+    split.dialogWidth = layout.dialogWidth;
+    split.dialogHeight = layout.dialogHeight;
+    return { ...layout, mode, simple: split };
+  }
+  function steamResponse(data) {
+    if (!data || !Object.hasOwn(data, "value") || data.value === undefined) throw invalid("response");
+    return parseSteam(data.value);
+  }
+
   const api = Object.freeze({
     ...make(columns, "st.userNames.batchTable.v1"),
     icons: Object.freeze({ sort: SORT_ICONS, reset: TABLE_RESET_ICON_PATHS }),
@@ -68,12 +98,7 @@
       return current.direction === "asc" ? { id, direction: "desc" } : null;
     },
     REQUEST: "data-steam-buff-name-table-request", RESPONSE: "data-steam-buff-name-table-response",
-    steam: make(Object.freeze([
-      { id: "appid", title: "AppID", width: 104, min: 96 },
-      { id: "official", title: "Steam 原名称", width: 280, min: 160 },
-      { id: "current", title: "当前名称", width: 280, min: 160 },
-      { id: "sort", title: "自定义排序名称", width: 320, min: 192 },
-    ].map(Object.freeze)), "st.steamNames.batchTable.v1"),
+    steam: Object.freeze({ ...advanced, advanced, simple, defaults: () => parseSteam(), parse: parseSteam, fromResponse: steamResponse }),
   });
   root.STNameTable = api;
   if (typeof module === "object" && module.exports) module.exports = api;

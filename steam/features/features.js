@@ -132,12 +132,13 @@
       settingsKey: "library-sort-title",
       loadStrategy: "on-demand-entry",
       modes: ["backend", "ui"],
-      pageScope: ["SharedJSContext", "property-dialog"],
+      pageScope: ["SharedJSContext", "backend", "main-ui", "/library/home", "/library/collections"],
       dependencies: ["shared/scheduler.js", "BroadcastChannel"],
       cost: "large-library",
       entries: {
         backend: "backend.js",
-        ui: "ui.js",
+        // 两种方案互斥，共用一个右键入口，免费版的批量编辑器按需加载
+        ui: "steam/features/library-independent-name/ui.js",
       },
       shouldRun(api, context, ctx = {}) {
         const settings = ctx.settingsSnapshot || api.ctx?.settings?.() || {};
@@ -151,7 +152,7 @@
         if (context === "backend") {
           return true;
         }
-        return context === "ui" && api.ctx?.isPropertyDialog?.() === true;
+        return context === "ui" && api.ctx.isMainUi();
       },
     },
     {

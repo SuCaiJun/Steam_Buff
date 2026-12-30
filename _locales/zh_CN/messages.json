@@ -2076,7 +2076,7 @@
     "message": "自定义游戏名称"
   },
   "settings_feature_library_sort_title_desc": {
-    "message": "库列表优先显示自定义排序名称，并在 Steam 自定义页提供名称管理工具。"
+    "message": "在游戏库中右键点击游戏，选择「自定义名称」即可编辑或批量设置。"
   },
   "settings_feature_library_sort_title_original_search_name": {
     "message": "优化 Steam 原名搜索"
@@ -7777,6 +7777,15 @@
   "settings_feature_library_name_mode_option_steam_sort": {
     "message": "免费版"
   },
+  "settings_libraryNameMode_switchDonor": {
+    "message": "是否切换到捐赠版自定义名称？"
+  },
+  "settings_libraryNameMode_switchFree": {
+    "message": "是否切换到免费版自定义名称？"
+  },
+  "settings_libraryNameMode_restartHint": {
+    "message": "切换后如果不正常可重启steam解决"
+  },
   "translate_index": {
     "message": "Index-Translate翻译"
   },
@@ -7786,17 +7795,61 @@
   "indexPermissionDescription": {
     "message": "仅在选择此翻译时，将游戏原名称和目标语言发送至以下站点。"
   },
-  "settings_libraryNameMode_restartConfirmTitle": {
-    "message": "切换模式"
+  "steam_libraryCustomName_simpleMode": {
+    "message": "简单模式"
   },
-  "settings_libraryNameMode_restartConfirmBefore": {
+  "steam_libraryCustomName_advancedMode": {
+    "message": "高级模式"
+  },
+  "steam_libraryCustomName_editCustom": {
+    "message": "修改自定义名称"
+  },
+  "steam_libraryCustomName_editPrefix": {
+    "message": "修改显示排序"
+  },
+  "steam_libraryCustomName_clearPrefix": {
+    "message": "清空显示排序"
+  },
+  "steam_libraryCustomName_sortPrefix": {
+    "message": "显示排序"
+  },
+  "steam_libraryCustomName_invalidPrefix": {
+    "message": "请输入排序前缀，例如 01。"
+  },
+  "steam_libraryCustomName_invalidPinyin": {
+    "message": "请直接填写拼音全拼，不要包含方括号。"
+  },
+  "steam_libraryCustomName_confirmConflicts": {
+    "message": "以下游戏的排序名称已在其他位置修改，是否用批量草稿覆盖？$games$",
+    "placeholders": {
+      "games": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_libraryCustomName_regenerate": {
+    "message": "重新生成"
+  },
+  "steam_nameBatch_invalidName": {
+    "message": "未返回有效的游戏名称。"
+  },
+  "steam_independentName_noReference": {
+    "message": "未找到社区名称"
+  },
+  "steam_independentName_saveSwitch": {
+    "message": "保存并切换"
+  },
+  "steam_independentName_discard": {
+    "message": "放弃修改"
+  },
+  "steam_independentName_donorOnly": {
+    "message": "捐赠版需要自定义名称权益，请在设置中心查看账号权益。"
+  },
+  "settings_libraryNameMode_restartConfirmTitle": {
     "message": "切换模式"
   },
   "settings_libraryNameMode_restartConfirmEmphasis": {
     "message": "需要手动重启Steam"
-  },
-  "settings_libraryNameMode_restartConfirmAfter": {
-    "message": "，是否继续？"
   },
   "settings_feature_store_title_name_sources_name": {
     "message": "商店标题名称来源"

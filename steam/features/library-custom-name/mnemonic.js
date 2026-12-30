@@ -20,8 +20,10 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, (root) => {
   "use strict";
 
-  const TAG_TOKEN_RE = /\[[^\]\r\n]*\]\s*/g;
+  const TAG_TOKEN_RE = /\[[^\[\]\r\n]*\]\s*/g;
   const MNEMONIC_TAG_RE = /^\[#([A-Za-z0-9]+)\]$/;
+  // 全拼允许 ü、数字和原名中的标点，结尾额外的 # 与旧助记符区分
+  const PINYIN_TAG_RE = /^\[#([^\[\]\r\n]+)#\]$/;
   const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/u;
   const DIGIT_RE = /[0-9]/;
 
@@ -206,6 +208,18 @@
       return Array.from(options.keys());
     });
     const current = String(fields.pinyin || "");
+    // 完整全拼优先。只有助记符的旧排序名按可唯一定位的首字母回显读音
+    if (fields.sortCode && !current) {
+      let offset = 0;
+      for (const [index, char] of chars.entries()) {
+        if (!CJK_RE.test(char) && !DIGIT_RE.test(char)) continue;
+        const letter = fields.sortCode[offset++]?.toUpperCase();
+        if (letter && firstLetter(defaults[index]) !== letter) {
+          const matches = variants[index].filter(part => firstLetter(part) === letter);
+          if (matches.length === 1) defaults[index] = matches[0];
+        }
+      }
+    }
     const matched = current ? matchParts(current, variants) : defaults;
     const parts = matched || defaults;
     const pair = readingPair({ body, chars, groups }, parts);
@@ -226,11 +240,12 @@
     const raw = text(name);
     const body = stripTags(raw);
     const base = stripMnemonic(raw);
-    const code = mnemonic(raw, fn);
+    const current = sortReadingBase(splitSort(raw));
+    const code = current.pinyin ? readings(current.name, current).mnemonic : mnemonic(raw, fn);
     if (!raw || !body || !base || !code) {
       return raw;
     }
-    return `${base}[#${code}]`;
+    return appendCodes(base, [code, ...mnemonicCodes(raw).slice(1)]);
   }
 
   function withMnemonic(name, fn) {
@@ -242,15 +257,199 @@
     return Array.from(text(name).matchAll(TAG_TOKEN_RE), match => MNEMONIC_TAG_RE.exec(tagText(match[0]))?.[1]).filter(Boolean);
   }
 
-  // 只保留已有助记符；没有正文时，库显示层使用 Steam 原名。
+  function isReadingTag(token) {
+    const tag = tagText(token);
+    return MNEMONIC_TAG_RE.test(tag) || PINYIN_TAG_RE.test(tag);
+  }
+
+  // 只清名称时保留搜索用的助记符和全拼，库显示层使用 Steam 原名
   function clearName(name) {
-    return replaceMnemonics("", mnemonicCodes(name));
+    return (name.match(TAG_TOKEN_RE) || []).filter(isReadingTag).map(tagText).join("");
+  }
+
+  // 新增的助记符排在尾部全拼前，已有前置标签不因其他字段的编辑而迁移
+  function appendCodes(name, codes) {
+    if (!codes.length) return name;
+    const tags = codes.map(code => `[#${code}]`).join("");
+    const suffix = name.match(/(?:\[#[^\[\]\r\n]+#\]\s*)+$/);
+    return suffix ? name.slice(0, suffix.index) + tags + suffix[0] : name + tags;
+  }
+
+  function pinyinTag(raw) {
+    return raw.match(/\[#([^\[\]\r\n]+)#\]/)?.[1] || "";
+  }
+
+  function editPinyin(raw, value) {
+    let found = false;
+    const tag = value ? `[#${value}#]` : "";
+    const result = raw.replace(TAG_TOKEN_RE, token => {
+      const old = tagText(token);
+      if (found || !PINYIN_TAG_RE.test(old)) return token;
+      found = true;
+      return tag + token.slice(old.length);
+    });
+    return found ? result : result + tag;
+  }
+
+  function stripPinyin(raw) {
+    return raw.replace(TAG_TOKEN_RE, token => PINYIN_TAG_RE.test(tagText(token)) ? "" : token);
+  }
+
+  // 括号属于标签分隔符，输入过程中尚未配对的括号留在标题内，不参与生成读音
+  function sortReadingBase(fields) {
+    return {
+      name: stripTags(fields.custom_name).replace(/[\[\]]/g, ""),
+      sortCode: fields.mnemonic.split(",")[0],
+      pinyin: fields.pinyin,
+    };
+  }
+
+  function rebuildPinyin(raw) {
+    // 单独补全拼沿用用户已选读音，旧排序名没有全拼时才从首个助记符还原
+    const base = sortReadingBase(splitSort(raw));
+    const pair = readings(base.name, base);
+    return pair.pinyin ? editPinyin(raw, pair.pinyin) : raw;
   }
 
   // 文件导入与手工编辑共用既有标签编码，空数组仅移除助记符，不改其他名称文本。
   function replaceMnemonics(name, codes) {
     if(!Array.isArray(codes)||codes.some(code=>typeof code!=="string"||!/^[A-Za-z0-9]+$/.test(code)))throw new TypeError("助记符列表格式无效");
-    return stripMnemonic(name)+codes.map(code=>`[#${code}]`).join("");
+    return appendCodes(stripMnemonic(name), codes);
+  }
+
+  /** 手工编辑与导入共用助记符语法。空串表示清除，null 表示输入尚不完整或非法 */
+  function parseCodes(value) {
+    const codes = value.trim();
+    if (!codes) return [];
+    if (!/^[A-Za-z0-9]+(?:\s*[,，]\s*[A-Za-z0-9]+)*$/.test(codes)) return null;
+    return codes.split(/[,，]/).map(code => code.trim());
+  }
+
+  // 保留原始排序标签及相邻间隔，不能从去掉方括号的“显示排序”反向拼接
+  function sortPrefix(leading) {
+    return leading.replace(TAG_TOKEN_RE, token => isReadingTag(token) ? "" : token).trim();
+  }
+
+  // 原文始终是 Steam 排序字段。识别连续前缀和完整的 [#...]，其余字符不推断为排序码
+  function splitSort(raw) {
+    const leading = raw.match(/^\s*(?:\[[^\[\]\r\n]*\]\s*)*/)[0];
+    // 弹窗只回显标签内容，相邻前缀用空格区分，Steam 原文仍由 leading 保留
+    const prefix = sortPrefix(leading).replace(/\]\[/g, " ").replace(/[\[\]]/g, "");
+    const body = raw.slice(leading.length);
+    const custom_name = body.replace(TAG_TOKEN_RE, tag => isReadingTag(tag) ? "" : tag).trim();
+    const pinyin = pinyinTag(raw);
+    return { leading, prefix, custom_name, mnemonic: mnemonicCodes(raw).join(","), pinyin };
+  }
+
+  // 只替换正文，前置和后置的搜索标签保留原有位置及顺序
+  function replaceSortTitle(raw, name) {
+    const { leading, custom_name } = splitSort(raw);
+    if (custom_name === name) return raw;
+    // 先填搜索标签再填名称时没有原正文可定位，统一按排序、名称、搜索标签的顺序组合
+    if (!custom_name) {
+      const prefix = leading.replace(TAG_TOKEN_RE, tag => isReadingTag(tag) ? "" : tag);
+      return prefix + name + clearName(raw);
+    }
+    const body = raw.slice(leading.length);
+    const suffix = body.match(/(?:\s*\[#(?:[A-Za-z0-9]+|[^\[\]\r\n]+#)\])*\s*$/)[0];
+    const middle = body.slice(0, body.length - suffix.length);
+    const tags = Array.from(middle.matchAll(TAG_TOKEN_RE), match => match[0])
+      .filter(isReadingTag);
+    return leading + name + tags.join("") + suffix;
+  }
+
+  // 原位修改助记符，避免修改另一个字段时规范化排序前缀、空格或其他标签
+  function editSortCodes(raw, codes) {
+    let index = 0;
+    const updated = raw.replace(TAG_TOKEN_RE, token => {
+      const tag = tagText(token);
+      if (!MNEMONIC_TAG_RE.test(tag)) return token;
+      const code = codes[index++];
+      return (code ? `[#${code}]` : "") + token.slice(tag.length);
+    });
+    return appendCodes(updated, codes.slice(index));
+  }
+
+  // 显示排序只接受普通前缀，纯文本用一对方括号编码。原有前置助记符不属于该输入框
+  function replacePrefix(raw, value) {
+    const { leading, prefix } = splitSort(raw);
+    let next = value.trim();
+    if (next === prefix) return raw;
+    const old = (leading.match(TAG_TOKEN_RE) || []).filter(token => !isReadingTag(token));
+    if (next && !/[\[\]]/.test(next)) {
+      // 多段前缀仍按原有分段和间距写回，单段中的空格属于排序内容
+      const parts = next.split(/\s+/);
+      next = old.length > 1 && parts.length === old.length
+        ? old.map((token, i) => `[${parts[i]}]` + token.slice(tagText(token).length)).join("").trimEnd()
+        : `[${next}]`;
+    }
+    if (!/^(?:\[[^\[\]\r\n]*\]\s*)*$/.test(next) || (next.match(TAG_TOKEN_RE) || []).some(isReadingTag)) return null;
+    if (!old.length) return next + raw;
+    // 替换普通标签，保留穿插的助记符、首尾空格以及正文和后缀
+    const tags = next.match(TAG_TOKEN_RE) || [];
+    let index = 0;
+    const updated = leading.replace(TAG_TOKEN_RE, token => {
+      if (isReadingTag(token)) return token;
+      const tag = tags[index++] || "";
+      if (index !== old.length) return tag;
+      return tag + tags.slice(index).join("") + token.slice(tagText(token).length);
+    });
+    return updated + raw.slice(leading.length);
+  }
+
+  /** Steam 原文只在保存时提交。改名同步首个助记符和全拼，手工编辑独立字段时不重算其他字段 */
+  function sortDraft(raw) {
+    let value = raw;
+    let fields = splitSort(raw);
+    // 连续输入使用同一份标签布局。中间清空名称时，后缀不会被下一次输入误认作前缀
+    let base = raw;
+    function update(next) {
+      value = next;
+      fields = splitSort(next);
+    }
+    function applyReading(next, pair) {
+      const [, ...others] = mnemonicCodes(next);
+      return editPinyin(editSortCodes(next, [pair.mnemonic, ...others]), pair.pinyin);
+    }
+    return {
+      get value() { return value; },
+      get fields() { return fields; },
+      setPrefix(next) {
+        const updated = replacePrefix(value, next);
+        if (updated === null) return false;
+        update(updated);
+        base = value;
+        return true;
+      },
+      setName(name, generate = false) {
+        const next = replaceSortTitle(base, name);
+        const body = stripTags(name).replace(/[\[\]]/g, "");
+        if (!CJK_RE.test(body) || (!generate && next === base)) return update(next);
+        if (next === base) {
+          const current = sortReadingBase(splitSort(base));
+          const pair = readings(body, current);
+          return update(applyReading(next, pair));
+        }
+        // 输入联动只查一次默认读音，多音字候选仍由弹窗在输入结束后计算
+        const parts = root.pinyinPro.pinyin(body, { type: "array", toneType: "none" });
+        const pair = readingPair({ chars: Array.from(body) }, parts);
+        update(applyReading(next, pair));
+      },
+      setCodes(codes) {
+        update(editSortCodes(value, codes));
+        base = value;
+      },
+      setPinyin(next) {
+        if (/[\[\]\r\n]/.test(next)) return false;
+        update(editPinyin(value, next.trim()));
+        base = value;
+        return true;
+      },
+      setReading(pair) {
+        update(applyReading(value, pair));
+        base = value;
+      },
+    };
   }
 
   function setMnemonic(name, code) {
@@ -266,10 +465,17 @@
     readings,
     selectReading,
     rebuildMnemonic,
+    rebuildPinyin,
+    stripPinyin,
     stripMnemonic,
     stripTags,
     withMnemonic,
     mnemonicCodes,
+    parseCodes,
+    sortDraft,
+    sortFields: splitSort,
+    sortPrefix,
+    sortReadingBase,
     clearName,
     replaceMnemonics,
     setMnemonic,

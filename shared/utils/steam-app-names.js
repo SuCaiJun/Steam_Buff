@@ -17,13 +17,15 @@
     const id = Number(app.appid);
     return id ? String(root.__RickyStOriginalNames?.get(id) || "").trim() : "";
   }
-  /** 纯助记符不提供显示名称，由调用方使用 Steam 原名，不改写保存值。 */
+  /** 纯助记符和全拼标签不提供显示名称，由调用方使用 Steam 原名，不改写保存值。 */
   function nativeName(value) {
     const source = typeof value === "string" ? value : "";
     if (!source) return "";
-    const name = source.replace(/\s*\[#(?:[A-Za-z0-9]+)\]\s*/g, " ");
+    const name = source.replace(/\s*\[#(?:[A-Za-z0-9]+|[^\[\]\r\n]+#)\]\s*/g, " ");
     if (name !== source && !name.trim()) return "";
     const visible = name.replace(/\s{2,}/g, " ").replace(/^(?:\[[^\]\r\n]*\]\s*)+/, "").trim();
+    // 仅剩排序前缀和全拼的条目沿用 Steam 原名，保留旧式纯方括号名称的显示规则
+    if (!visible && /\[#[^\[\]\r\n]+#\]/.test(source)) return "";
     return visible || source;
   }
   /** 输入当前有效名称模式及已获授权的个人名称，返回原保存值和可见名称。 */

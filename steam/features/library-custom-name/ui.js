@@ -18,8 +18,6 @@
   const ID = "library-custom-name";
   const SETTING_ID = "library-sort-title";
   const CH = "__steam_library_custom_name_Ricky";
-  const BAR = "__RickyLibraryCustomNameBar";
-  const BAR_FIXED = "st-lcn-bar-fixed";
   const ONE = "__RickyLibraryCustomNameOne";
   const MODAL = "__RickyLibraryCustomNameModal";
   const PROGRESS = "__RickyLibraryCustomNameProgress";
@@ -37,7 +35,7 @@
   const SELECTION_SCAN_YIELD = 2000;
   const BACKEND_PAGE_SIZE = 1000;
   const BACKEND_PAGE_RETRY = 1;
-  const BACKEND_RECOVER_READS = new Set(["current-app", "prepare-list"]);
+  const BACKEND_RECOVER_READS = new Set(["prepare-list"]);
   const APP_SCAN_YIELD = 2000;
   const SEARCH_DEBOUNCE_MS = 180;
   const SEARCH_SCAN_YIELD = 5000;
@@ -67,8 +65,12 @@
     opening: null,
     windowSeq: 0,
     tableControl: null,
-    tablePrefs: TABLE.defaults(),
+    mode: "simple",
+    layouts: { simple: TABLE.simple.defaults(), advanced: TABLE.advanced.defaults() },
+    get tablePrefs() { return this.layouts[this.mode]; },
+    set tablePrefs(value) { this.layouts[this.mode] = value; },
     tableReady: false,
+    tableLoading: false,
     tableMessage: "",
     prefsQueued: null,
     prefsSaving: null,
@@ -85,6 +87,7 @@
     syncMap: new Map(),
     syncingCount: 0,
     stateMap: new Map(),
+    drafts: new Map(),
     rows: [],
     rowMap: new Map(),
     searchQuery: "",
@@ -196,9 +199,12 @@
       "data-lcn-search",
       "data-lcn-check",
       "data-lcn-name",
+      "data-lcn-cell",
+      "data-lcn-view",
+      "data-lcn-readings",
+      "data-lcn-regenerate",
       "data-lcn-progress",
       "data-lcn-one",
-      "data-lcn-microsoft",
     ];
     for (const name of attrs) {
       if (element.hasAttribute?.(name)) {
@@ -360,7 +366,7 @@
   }
 
   function onDocumentClick(event) {
-    if (event.target?.closest?.(`#${BAR} .st-lcn-tip, #${MODAL} .st-lcn-tip`)) {
+    if (event.target?.closest?.(`#${MODAL} .st-lcn-tip`)) {
       return;
     }
     closeTips(event.target?.ownerDocument || document);
@@ -368,6 +374,12 @@
 
   function onDocumentKeydown(event) {
     if (event.target?.closest?.(".st-name-community-progress")) return;
+    const readings = event.target?.closest?.(".st-lcn-readings");
+    if (readings) {
+      // 宿主在捕获阶段接管 Escape，需在这里关闭当前读音面板
+      if (event.key === "Escape") readings.close();
+      return;
+    }
     if(event.key==="Escape"&&batch.tableControl?.cancelGesture()){event.preventDefault();event.stopPropagation();return;}
     if(batch.transfer){if(event.key==="Escape"){event.preventDefault();event.stopPropagation();transferUI?.close();}return;}
     const one = visibleDialog(ONE);
@@ -596,7 +608,8 @@
     if (!ch) {
       return Promise.reject(new Error(i18n("steam.libraryCustomName.channelUnavailable", "通信通道不可用")));
     }
-    const id = rid();
+    // 保存请求的 rid 也是后续进度所属的队列编号，发送前由调用方确定
+    const id = type === "save-queue" ? data.rid : rid();
     const message = { script: ID, side: "ui", type, rid: id, ...data };
     return new Promise((resolve, reject) => {
       const timer = window.setTimeout(() => {
@@ -686,14 +699,28 @@
     }) || null;
   }
 
+  function refreshSavedRows() {
+    if (!batch.stats.success) return;
+    // 当前名称随成功回执变化，队列结束时统一恢复排序，避免每批重排表格
+    if (batch.tablePrefs.sort?.id === "current") batch.viewRows = null;
+    refreshStorageCapacitySoon();
+  }
+
+  function currentSave(queueRid) {
+    return batch.saving && !batch.cancelled && queueRid === batch.saveRid;
+  }
+
   async function pollSaveStatus() {
     if (!batch.saving || batch.cancelled || !batch.saveRid) {
       return;
     }
+    const queueRid = batch.saveRid;
     try {
-      const data = await backend("save-status", { queueRid: batch.saveRid }, { retry: 1 });
+      const data = await backend("save-status", { queueRid }, { retry: 1 });
+      if (!currentSave(queueRid)) return;
+      // 状态回复的 rid 属于查询请求，queueRid 才属于保存队列
+      if (data.queueRid !== queueRid) throw new TypeError("Unexpected sort-name save queue");
       batch.saveStatusMisses = 0;
-      const queueRid = text(data.queueRid || data.rid);
       if (data.done || data.running === false) {
         applyProgress({
           ...data,
@@ -709,6 +736,7 @@
         type: "save-progress",
       });
     } catch (error) {
+      if (!currentSave(queueRid)) return;
       batch.saveStatusMisses += 1;
       if (batch.saveStatusMisses >= SAVE_STATUS_MAX_MISSES) {
         clearSaveWatch();
@@ -716,6 +744,7 @@
         batch.paused = false;
         batch.waitCmd = "";
         batch.summary = true;
+        refreshSavedRows();
         setMessage(i18n("steam.libraryCustomName.saveStatusTimeout", "Steam 保存队列状态没有响应，请重新打开批量窗口确认结果"), "result");
         log.warn("library-custom-name-save-status-timeout", "库自定义名称保存队列状态查询超时", {
           operationId: batch.operationId || "",
@@ -756,9 +785,7 @@
     }
 
     if (data.type === "save-progress" || data.type === "save-done") {
-      if (!batch.cancelled) {
-        applyProgress(data);
-      }
+      applyProgress(data);
       return;
     }
 
@@ -785,8 +812,8 @@
       const cleanup = () => { qpend.delete(id); window.clearTimeout(timer); options.signal?.removeEventListener("abort", abort); };
       const pending = { resolve(value) { cleanup(); resolve(value); }, reject(error) { cleanup(); reject(error); }, timer: 0 };
       function cancelTranslation() {
-        if (sent && type === "microsoft-translate") {
-          document.documentElement.setAttribute(REQ_ATTR, JSON.stringify({ ...msg, names: undefined, type: "cancel-microsoft-translate" }));
+        if (sent && (type === "microsoft-translate" || type === "index-translate")) {
+          document.documentElement.setAttribute(REQ_ATTR, JSON.stringify({ ...msg, names: undefined, type: "cancel-" + type }));
         }
       }
       function abort() {
@@ -794,7 +821,8 @@
         cancelTranslation();
       }
       timer = window.setTimeout(() => {
-        const message = type === "microsoft-translate" ? i18n("translate.microsoftTimeout", "微软翻译超时，请稍后重试。")
+        const message = type === "index-translate" ? i18n("steam.independentName.timeout", "名称服务响应超时")
+          : type === "microsoft-translate" ? i18n("translate.microsoftTimeout", "微软翻译超时，请稍后重试。")
           : type === "ai-generate" ? i18n("steam.libraryCustomName.aiTimeout", "AI生成超时，请稍后重试。")
           : i18n("steam.libraryCustomName.cloudApiTimeout", "社区名称接口没有响应");
         pending.reject(new Error(message));
@@ -875,7 +903,7 @@
       data = {};
     }
     if (data.script !== ID || data.side !== "content"
-        || !["query-result", "community-result", "ai-generate-result", "microsoft-translate-result", "open-account-result", "table-settings-get-result", "table-settings-save-result"].includes(data.type)) {
+        || !["query-result", "community-result", "ai-generate-result", "microsoft-translate-result", "index-translate-result", "open-account-result", "table-settings-get-result", "table-settings-save-result"].includes(data.type)) {
       return;
     }
     const wait = qpend.get(data.rid);
@@ -886,7 +914,7 @@
     qpend.delete(data.rid);
     if (data.ok === false) {
       const error = new Error(data.error || i18n("common.queryFailed", "查询失败"));
-      error.code = data.type === "microsoft-translate-result" ? data.code :
+      error.code = data.type === "microsoft-translate-result" || data.type === "index-translate-result" ? data.code :
         data.type === "ai-generate-result" && data.invalidName === true ? "AI_GAME_NAME_INVALID" : Number(data.code) || 0;
       wait.reject(error);
     } else {
@@ -895,140 +923,6 @@
   }
   function css() {
     styles?.ensureFeatureStyle?.(ID);
-  }
-
-  function visibleInViewport(el) {
-    const rect = el?.getBoundingClientRect?.();
-    if (!rect || rect.width <= 30 || rect.height <= 12) {
-      return false;
-    }
-    if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight) {
-      return false;
-    }
-    let cur = el.parentElement;
-    while (cur && cur !== document.body && cur !== document.documentElement) {
-      if (isClipped(cur)) {
-        const clip = cur.getBoundingClientRect();
-        if (rect.right <= clip.left || rect.left >= clip.right || rect.bottom <= clip.top || rect.top >= clip.bottom) {
-          return false;
-        }
-      }
-      cur = cur.parentElement;
-    }
-    return true;
-  }
-
-  function sortInput() {
-    return customSortSurface().input;
-  }
-
-  function customSortSurface() {
-    const surface = s.propertySurface;
-    if (surface?.panel?.isConnected && (!surface.input || surface.input.isConnected)) {
-      return surface;
-    }
-    return { active: false, input: null, inputs: [], panel: null, reason: "surface-disconnected" };
-  }
-
-  function setNative(input, value) {
-    const proto = Object.getPrototypeOf(input);
-    const desc = Object.getOwnPropertyDescriptor(proto, "value");
-    if (desc?.set) {
-      desc.set.call(input, value);
-    } else {
-      input.value = value;
-    }
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  }
-
-  function isClipped(el) {
-    const style = window.getComputedStyle?.(el);
-    if (!style) {
-      return false;
-    }
-    return /hidden|clip|scroll|auto/i.test(`${style.overflow} ${style.overflowX} ${style.overflowY}`);
-  }
-
-  function clampRect(rect) {
-    const width = Math.round(window.innerWidth || document.documentElement?.clientWidth || 0);
-    const height = Math.round(window.innerHeight || document.documentElement?.clientHeight || 0);
-    if (!rect || width <= 0 || height <= 0) {
-      return null;
-    }
-    const out = {
-      left: Math.max(0, Math.min(width, rect.left)),
-      top: Math.max(0, Math.min(height, rect.top)),
-      right: Math.max(0, Math.min(width, rect.right)),
-      bottom: Math.max(0, Math.min(height, rect.bottom)),
-    };
-    out.width = out.right - out.left;
-    out.height = out.bottom - out.top;
-    return out.width > 160 && out.height > 80 ? out : null;
-  }
-
-  // 工具栏只按 live CEF 已验证的 customization tabpanel 定位，不插入 Steam 字段 DOM。
-  function fixedArea(input) {
-    const panel = input?.closest?.("[role='tabpanel'][id$='/properties/customization_Content']") || null;
-    if (!panel || !/\/app\/\d+\/properties\/customization_Content$/.test(String(panel.id || ""))) {
-      return null;
-    }
-    const rect = clampRect(panel.getBoundingClientRect?.());
-    return rect ? { rect, mode: "fixed-panel-bottom" } : null;
-  }
-
-  function fixedBar(input, bar) {
-    const area = fixedArea(input);
-    if (!area?.rect || !bar) {
-      return null;
-    }
-    if (barTooltipActive(bar) && bar.parentElement === document.body && bar.style.left && bar.style.top) {
-      return area;
-    }
-    if (bar.parentElement !== document.body) {
-      document.body?.appendChild(bar);
-    }
-    bar.classList.add(BAR_FIXED);
-    bar.hidden = false;
-    const pad = 8;
-    const maxWidth = `${Math.floor(area.rect.width - 2 * pad)}px`;
-    if (bar.style.getPropertyValue("--st-lcn-bar-area-width") !== maxWidth) {
-      bar.style.setProperty("--st-lcn-bar-area-width", maxWidth);
-    }
-    const barWidth = Math.max(220, Math.ceil(bar.offsetWidth || 0));
-    const barHeight = Math.max(38, Math.ceil(bar.offsetHeight || 0));
-    const leftMin = area.rect.left + pad;
-    const leftMax = Math.max(leftMin, area.rect.right - barWidth - pad);
-    const topMin = area.rect.top + pad;
-    const topMax = Math.max(topMin, area.rect.bottom - barHeight - pad);
-    const desiredLeft = area.rect.left + (area.rect.width - barWidth) / 2;
-    const left = Math.round(Math.min(Math.max(leftMin, desiredLeft), leftMax));
-    const top = Math.round(Math.min(Math.max(topMin, area.rect.bottom - barHeight - pad), topMax));
-    const nextLeft = `${left}px`;
-    const nextTop = `${top}px`;
-    if (bar.style.left !== nextLeft) {
-      bar.style.left = nextLeft;
-    }
-    if (bar.style.top !== nextTop) {
-      bar.style.top = nextTop;
-    }
-    return area;
-  }
-
-  function barTooltipActive(bar) {
-    if (!bar) {
-      return false;
-    }
-    const active = bar.ownerDocument.activeElement;
-    if (active?.closest?.(`#${BAR} .st-lcn-tip`)) {
-      return true;
-    }
-    try {
-      return !!bar.querySelector(".st-lcn-tip:hover, .st-lcn-tip:focus, .st-lcn-tip:focus-within, .st-lcn-tip.is-open");
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "steam", feature: "library-custom-name", event: "bar-tooltip-active-failed", message: "客户端功能处理失败", level: "warn", phase: "barTooltipActive" });
-      return false;
-    }
   }
 
   function apiRows(data) { if (!Array.isArray(data?.data)) throw new TypeError(i18n('common.backgroundResponseInvalid','后台响应格式异常')); return data.data; }
@@ -1168,10 +1062,11 @@
   let filterModel = null;
   function filters() {
     if (!filterModel) filterModel = window.SteamBuff.nameBatch.createFilters({state:batch,i18n,expressions:filterExpressions,defaultField:'sort',
-      nameFields:[...TABLE.columns.map(column=>[column.id,columnTitle(column.id)]),['mnemonic',i18n('steam.independentName.colMnemonic','助记符')],['original_language',i18n('steam.independentName.filterFieldoriginal_language','原名称语言')]],
+      nameFields:[...Array.from(new Set([...TABLE.advanced.columns, ...TABLE.simple.columns].map(column => column.id)), id => [id, columnTitle(id)]),
+        ['original_language',i18n('steam.independentName.filterFieldoriginal_language','原名称语言')]],
       readValues(row,field) {
         if (field==='mnemonic') return window.SteamBuff.libraryCustomNameMnemonic.mnemonicCodes(row.want);
-        return [field==='appid'?String(row.appid):field==='official'?row.official:field==='current'?currentName(row):row.want];
+        return [String(columnValue(row, field))];
       }});
     return filterModel;
   }
@@ -1265,9 +1160,11 @@
       appid, app_type: app.app_type, metadata: app.metadata, itemType: itemType(app), official: text(app.official_name), custom,
       apiName: cloud,
       syncStatus,
+      invalid: old?.invalid,
       want, checked: stored ? !!old.checked : false, manual, clearDraft: stored && old.clearDraft === true,
       mnemonicTouched, cloudSource: source,
       state: old?.state || "", error: old?.error || "",
+      conflict: stored && (old.conflict || old.custom !== custom) && want !== custom,
     };
   }
 
@@ -1275,16 +1172,23 @@
     if (!row) {
       return;
     }
-    batch.stateMap.set(Number(row.appid), {
+    const stored = {
       checked: !!row.checked,
       want: text(row.want),
+      invalid: row.invalid,
       manual: !!row.manual,
       clearDraft: row.clearDraft === true,
       cloudSource: row.cloudSource || "",
       mnemonicTouched: !!row.mnemonicTouched,
       state: row.state || "",
       error: row.error || "",
-    });
+      custom: row.custom,
+      conflict: row.conflict,
+    };
+    batch.stateMap.set(row.appid, stored);
+    // 只接续真正改过的排序名，不在切换方案时复制或遍历全库
+    if (stored.want !== row.custom || stored.invalid) batch.drafts.set(row.appid, stored);
+    else batch.drafts.delete(row.appid);
   }
 
   /* 保存成功后缓存同步：筛选和导出都以本地缓存为准，必须立即更新。 */
@@ -1301,6 +1205,28 @@
     }
   }
 
+  // 单款保存只同步该游戏。批量草稿若与新值不同，仍留给用户在批量窗口核对
+  function acceptSaved(appid, name) {
+    updateLocalCustomName(appid, name);
+    const row = batch.rowMap.get(appid);
+    if (!row || row.custom === text(name)) return;
+    updateRowWrite(row, () => {
+      const dirty = row.invalid || text(row.want) !== row.custom;
+      row.custom = text(name);
+      if (!dirty) row.want = row.custom;
+      row.conflict = text(row.want) !== row.custom;
+      if (!row.conflict) row.editor = undefined;
+      row.state = "";
+      row.error = "";
+      refreshRowSearch(row);
+    }, false);
+    keepRowState(row);
+    if (batch.element && !batch.element.hidden) {
+      refreshProgressRow(row);
+      refreshLive(row);
+    }
+  }
+
   function rebuildRows(options = {}) {
     const currentScrollTop = batch.virtualScrollTop;
     for (const row of batch.rows) {
@@ -1309,7 +1235,7 @@
     const rows = [];
     for (const app of batch.localRows) {
       const appid = Number(app.appid);
-      const old = batch.stateMap.get(appid);
+      const old = batch.stateMap.get(appid) || batch.drafts.get(appid);
       rows.push(makeRow(app, old));
     }
     setRows(rows);
@@ -1431,7 +1357,7 @@
     const sort = batch.tablePrefs.sort;
     if (sort) {
       const compare = new Intl.Collator(document.documentElement.lang || undefined, { numeric: true, sensitivity: "base" });
-      const value = row => sort.id === "appid" ? row.appid : sort.id === "official" ? row.official : sort.id === "current" ? currentName(row) : row.want;
+      const value = row => columnValue(row, sort.id);
       rows.sort((a, b) => {
         const av = value(a), bv = value(b);
         const emptyA = av === "", emptyB = bv === "";
@@ -1441,8 +1367,14 @@
       });
     }
     batch.viewSelected = 0;
+    batch.viewEligible = 0;
     batch.viewIds = new Set();
-    rows.forEach((row, index) => { row.viewIndex = index; batch.viewIds.add(row.appid); if (row.checked) batch.viewSelected++; });
+    rows.forEach((row, index) => {
+      row.viewIndex = index;
+      batch.viewIds.add(row.appid);
+      if (row.checked) batch.viewSelected++;
+      if (mnemonicEligible(row)) batch.viewEligible++;
+    });
     batch.viewRows = rows;
     return rows;
   }
@@ -1955,6 +1887,7 @@
     }
     if (beforeMnemonicEligible !== afterMnemonicEligible) {
       batch.mnemonicEligibleCount += afterMnemonicEligible ? 1 : -1;
+      if (batch.viewRows && batch.viewIds.has(row.appid)) batch.viewEligible += afterMnemonicEligible ? 1 : -1;
     }
     if (beforeMnemonicPresent !== afterMnemonicPresent) {
       batch.mnemonicPresentCount += afterMnemonicPresent ? 1 : -1;
@@ -1999,43 +1932,6 @@
       cancel: i18n("common.cancel", "取消"),
       confirm: i18n("steam.libraryCustomName.continueSave", "继续保存"),
     });
-  }
-
-  function setOneBusy(on) {
-    s.oneBusy = !!on;
-    const bar = document.getElementById(BAR);
-    for (const button of bar?.querySelectorAll("[data-lcn-one], [data-lcn-microsoft]") ?? []) {
-      const microsoft = button.hasAttribute("data-lcn-microsoft");
-      const active = !!on && microsoft === s.aiRun?.microsoft;
-      const label = microsoft ? i18n("translate.microsoft", "微软翻译") : i18n("steam.libraryCustomName.aiGenerate", "AI生成");
-      button.disabled = !!on;
-      button.title = label;
-      button.setAttribute("aria-busy", String(active));
-      button.textContent = active ? nameGenerating(microsoft) : label;
-    }
-  }
-
-  function nameGenerating(microsoft) {
-    return microsoft ? i18n("translate.microsoftRunning", "翻译中…") : i18n("steam.libraryCustomName.aiGenerating", "生成中...");
-  }
-
-  function setSingleMnemonicBusy(on) {
-    s.singleMnemonicBusy = !!on;
-    const btn = document.querySelector(`#${BAR} [data-lcn-generate-mnemonic]`);
-    if (btn) {
-      btn.disabled = !!on;
-      btn.textContent = on
-        ? i18n("steam.libraryCustomName.generatingSingleMnemonic", "生成中...")
-        : i18n("steam.libraryCustomName.generateSingleMnemonic", "生成助记符");
-    }
-  }
-
-  function singleMnemonicFail(message) {
-    oneBox(
-      i18n("steam.libraryCustomName.generateSingleMnemonicFailed", "生成助记符失败"),
-      message || i18n("common.operationFailed", "操作失败"),
-      true,
-    );
   }
 
   function openOneDialog() {
@@ -2124,7 +2020,6 @@
   }
 
   function dismissOne() {
-    s.aiRun?.controller.abort();
     const resolve = s.oneResolve;
     s.oneResolve = null;
     closeOne();
@@ -2179,219 +2074,6 @@
       closeOne();
       return;
     }
-  }
-
-  // 一次生成绑定当前属性输入框和 scope；取消或切换页面后丢弃结果，只有仍未被改动的输入才提交保存。
-  async function generateOneName(microsoft = false) {
-    if (s.aiRun || !s.started) return;
-    const heading = microsoft ? i18n("translate.microsoft", "微软翻译") : i18n("steam.libraryCustomName.aiGenerate", "AI生成");
-    const failure = microsoft ? i18n("translate.microsoftFailed", "微软翻译失败") : i18n("steam.libraryCustomName.aiFailed", "AI生成失败");
-    const input = sortInput(), appid = propertyAppid(input);
-    if (!input || !appid) { oneFail(new Error(i18n("steam.libraryCustomName.appidMissing", "未识别当前游戏 AppID")), failure); return; }
-    const run = { input, appid, microsoft, scope: s.scope, baseline: String(input.value), id: (microsoft ? "microsoft-sort-" : "ai-sort-") + rid(), controller: new AbortController(), started: performance.now() };
-    s.aiRun = run; setOneBusy(true);
-    const current = () => s.started && !s.stopping && s.aiRun === run && s.scope === run.scope && !run.controller.signal.aborted
-      && input.isConnected && sortInput() === input && propertyAppid(input) === appid;
-    const unchanged = () => {
-      if (!current()) return false;
-      if (String(input.value) === run.baseline) return true;
-      oneBox(heading, i18n("steam.libraryCustomName.aiInputChanged", "当前名称已变化，已保留你的修改，请重新生成。"), true);
-      return false;
-    };
-    try {
-      ensureOn();
-      if (text(run.baseline) && !(await oneConfirm(i18n("steam.libraryCustomName.overwritePrompt", "当前操作会覆盖当前自定义排序名称，是否继续？")))) return;
-      if (!unchanged()) return;
-      oneBox(heading, nameGenerating(microsoft), false);
-      const result = await backend("current-app", { appid });
-      if (!unchanged()) return;
-      if (result.app?.appid !== appid || typeof result.app.official_name !== "string" || !result.app.official_name.trim()) {
-        throw new TypeError(i18n("steam.libraryCustomName.aiOriginalMissing", "未能读取当前游戏的 Steam 原名称，请重试。"));
-      }
-      if (typeof result.app.current_custom_name !== "string") {
-        throw new TypeError(i18n("common.backgroundResponseInvalid", "后台响应格式异常"));
-      }
-      if (!text(run.baseline) && result.app.current_custom_name.trim()) {
-        if (!(await oneConfirm(i18n("steam.libraryCustomName.overwritePrompt", "当前操作会覆盖当前自定义排序名称，是否继续？")))) return;
-        if (!unchanged()) return;
-        oneBox(heading, nameGenerating(microsoft), false);
-      }
-      const action = microsoft ? "microsoft-translate" : "ai-generate";
-      const data = microsoft ? { names: [result.app.official_name] } : { appid, name: result.app.official_name };
-      log.info(microsoft ? "library-custom-name-microsoft-started" : "library-custom-name-ai-started",
-        microsoft ? "Steam 排序名称微软翻译已开始" : "Steam 排序名称 AI 生成已开始", { appid, operationId: run.id, requestId: run.id });
-      const generated = await contentReq(action, { ...data, operationId: run.id }, { requestId: run.id, timeoutMs: 30000, signal: run.controller.signal });
-      const translated = microsoft ? generated.names?.[0] : generated.name;
-      if (!unchanged()) return;
-      if (typeof translated !== "string" || !translated.trim() || translated.trim().length > 200 || /[\r\n]/.test(translated.trim())) {
-        throw new TypeError(microsoft ? i18n("translate.microsoftInvalidName", "微软翻译未返回有效的游戏名称。")
-          : i18n("steam.independentName.aiInvalidName", "AI 未返回有效的单个游戏名称，请重试。"));
-      }
-      ensureOn();
-      const name = translated.trim();
-      await backend("save-one", { appid, name });
-      if (!current()) return;
-      if (String(input.value) === run.baseline || String(input.value) === name) setNative(input, name);
-      closeOne();
-      log.info(microsoft ? "library-custom-name-microsoft-saved" : "library-custom-name-ai-saved",
-        microsoft ? "微软译文已保存至 Steam 自定义排序名称" : "AI 名称已保存至 Steam 自定义排序名称",
-        { appid, operationId: run.id, requestId: run.id, durationMs: Math.round(performance.now() - run.started) });
-    } catch (error) {
-      if (!current()) return;
-      oneFail(error, failure, { operationId: run.id, requestId: run.id, phase: microsoft ? "microsoft-translate" : "ai-generate" });
-    } finally {
-      if (s.aiRun === run) {
-        if (!current()) closeOne();
-        s.aiRun = null; setOneBusy(false);
-      }
-    }
-  }
-
-  async function generateSingleMnemonic() {
-    if (s.singleMnemonicBusy) {
-      return;
-    }
-    const input = sortInput();
-    if (!input) {
-      throw new Error(i18n("steam.libraryCustomName.inputMissing", "未找到自定义排序名称输入框"));
-    }
-    const source = text(input.value);
-    if (!source) {
-      throw new Error(i18n("steam.libraryCustomName.mnemonicSourceMissing", "自定义排序名称为空"));
-    }
-
-    setSingleMnemonicBusy(true);
-    try {
-      ensureOn();
-      const appid = propertyAppid(input);
-      if (!appid) {
-        throw new Error(i18n("steam.libraryCustomName.appidMissing", "未识别当前游戏 AppID"));
-      }
-      const core = await ensureMnemonic();
-      if (!core.mnemonic(source)) {
-        throw new Error(i18n("steam.libraryCustomName.mnemonicSourceUnsupported", "当前名称没有可生成助记符的中文内容"));
-      }
-      const name = text(core.rebuildMnemonic(source));
-      await backend("save-one", { appid, name });
-      setNative(input, name);
-    } finally {
-      setSingleMnemonicBusy(false);
-    }
-  }
-
-  function propertyAppid(input) {
-    const panel = input?.closest?.("[role='tabpanel'][id$='/properties/customization_Content']");
-    const match = String(panel?.id || "").match(/\/app\/(\d+)\/properties\/customization_Content$/);
-    return match ? Number(match[1]) || 0 : 0;
-  }
-
-  function makeBar() {
-    const bar = document.createElement("div");
-    bar.id = BAR;
-    bar.addEventListener("click", onBarClick);
-    setTrustedTemplate(bar, `
-      <button class="st-lcn-btn" type="button" data-lcn-one aria-busy="${!!s.oneBusy}" title="${attr(i18n("steam.libraryCustomName.aiGenerate", "AI生成"))}" ${s.oneBusy ? "disabled" : ""}>${esc(i18n("steam.libraryCustomName.aiGenerate", "AI生成"))}</button>
-      <button class="st-lcn-btn" type="button" data-lcn-microsoft ${s.oneBusy ? "disabled" : ""}>${esc(i18n("translate.microsoft", "微软翻译"))}</button>
-      <button class="st-lcn-btn" type="button" data-lcn-generate-mnemonic ${s.singleMnemonicBusy ? "disabled" : ""}>${esc(s.singleMnemonicBusy
-        ? i18n("steam.libraryCustomName.generatingSingleMnemonic", "生成中...")
-        : i18n("steam.libraryCustomName.generateSingleMnemonic", "生成助记符"))}</button>
-      <button class="st-lcn-btn" type="button" data-lcn-batch>${esc(i18n("steam.libraryCustomName.batchEdit", "批量设置"))}</button>
-
-    `, "library-custom-name-toolbar-template");
-
-    return bar;
-  }
-
-  function onBarClick(event) {
-    const one = event.target.closest?.("[data-lcn-one], [data-lcn-microsoft]");
-    const batchBtn = event.target.closest?.("[data-lcn-batch]");
-    const mnemonicBtn = event.target.closest?.("[data-lcn-generate-mnemonic]");
-    if (!one && !batchBtn && !mnemonicBtn) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-    if (one) {
-      void generateOneName(one.hasAttribute("data-lcn-microsoft"));
-      return;
-    }
-    if (mnemonicBtn) {
-      generateSingleMnemonic().catch((error) => {
-        globalThis.STLoggerFactory.reportError(error, { domain: "steam", feature: "library-custom-name", event: "single-mnemonic-failed", message: "生成单个游戏助记符失败" });
-        singleMnemonicFail(error?.message || String(error));
-      });
-      return;
-    }
-    openBatch();
-  }
-
-  function clearBars(keep) {
-    document.querySelectorAll(`#${BAR}`).forEach((bar) => {
-      if (bar !== keep) {
-        bar.remove();
-      }
-    });
-  }
-
-  function hasBar() {
-    return !!document.getElementById(BAR);
-  }
-
-  function insertBar(input) {
-    let bar = document.getElementById(BAR);
-    clearBars(bar);
-    if (!bar) {
-      bar = makeBar();
-    }
-    if (bar.hidden) {
-      bar.hidden = false;
-    }
-
-    const area = fixedBar(input, bar);
-    if (area) return { bar, mode: area.mode };
-    clearBars(null);
-    return null;
-  }
-
-  // 宿主已按面板、输入框与尺寸去重，诊断只记录挂载结果的变化
-  function logMountState(surface, result, hadBar) {
-    if (!surface.active) {
-      if (hadBar) log.info("library-custom-name-bar-cleanup", "离开自定义排序页，已清理名称按钮");
-      if (surface.reason === "input-count" && s.mountLogKey !== "input-count") {
-        log.info("library-custom-name-mount-input-missing", "未找到唯一的自定义排序名称输入框", { inputCount: surface.inputs.length });
-      }
-      s.mountLogKey = surface.reason;
-      return;
-    }
-    if (!s.mountLogKey) log.info("library-custom-name-ui-start", "库自定义名称界面入口已进入目标页");
-    const key = !result ? "host-missing" : visibleInViewport(result.bar) && !result.bar.hidden ? "visible" : "hidden";
-    if (s.mountLogKey === key) return;
-    s.mountLogKey = key;
-    if (!result) {
-      log.warn("library-custom-name-mount-host-missing", "库自定义名称按钮未找到可挂载容器");
-    } else if (key === "visible") {
-      log.info("library-custom-name-mount-success", "库自定义名称按钮挂载完成", { mode: result.mode });
-    } else {
-      log.warn("library-custom-name-mount-invisible", "库自定义名称按钮已挂载但当前不可见", { mode: result.mode });
-    }
-  }
-
-  function tick(surface = customSortSurface()) {
-    css();
-    const active = surface.active;
-    const debug = window.STLoggerFactory.getDebugState().enabled;
-    const hadBar = debug && !active && hasBar();
-    const result = active ? insertBar(surface.input) : null;
-    if (!active) clearBars(null);
-    if (debug) logMountState(surface, result, hadBar);
-    else s.mountLogKey = "";
-  }
-
-  function onPropertySurface(surface) {
-    if (s.aiRun && (surface.input !== s.aiRun.input || !surface.active || propertyAppid(surface.input) !== s.aiRun.appid)) dismissOne();
-    s.propertySurface = surface;
-    tick(surface);
   }
 
   function progressLine() {
@@ -2476,14 +2158,33 @@
     }
     return `
       <tr class="st-lcn-virtual-spacer" data-lcn-virtual-spacer="${attr(position)}" data-lcn-virtual-size="${attr(height)}" aria-hidden="true">
-        <td colspan="5"></td>
+        <td colspan="${batch.tablePrefs.order.length + 1}"></td>
       </tr>
     `;
   }
 
   function columnTitle(id) {
-    const keys = { official: "steamOriginalName", current: "currentName", sort: "customSortName" };
-    return id === "appid" ? "AppID" : i18n(`steam.libraryCustomName.${keys[id]}`, TABLE.columns.find(column => column.id === id).title);
+    if (id === "appid") return "AppID";
+    const keys = { official: "steamOriginalName", current: "currentName", sort: "customSortName", prefix: "sortPrefix" };
+    const shared = { custom: "colCustom", mnemonic: "colMnemonic", pinyin: "colPinyin" };
+    const column = (shared[id] || id === "prefix" ? TABLE.simple : TABLE.advanced).columns.find(item => item.id === id);
+    return i18n(shared[id] ? `steam.independentName.${shared[id]}` : `steam.libraryCustomName.${keys[id]}`, column.title);
+  }
+
+  // 仅解析需要展示、筛选或排序的行。批量生成、导入和高级模式均直接更新 want
+  function splitFields(row) {
+    if (row.split?.raw !== row.want) {
+      row.split = { raw: row.want, fields: window.SteamBuff.libraryCustomNameMnemonic.sortFields(row.want) };
+    }
+    return row.split.fields;
+  }
+
+  function columnValue(row, id) {
+    if (id === "appid") return row.appid;
+    if (id === "official") return row.official;
+    if (id === "current") return currentName(row);
+    if (id === "sort") return row.want;
+    return splitFields(row)[id === "custom" ? "custom_name" : id];
   }
 
   function tableHeaders() {
@@ -2500,15 +2201,64 @@
     }).join("");
   }
 
+  function fieldError(id) {
+    if (id === "mnemonic") return i18n("nameImport.mnemonics", "助记符只能包含英文字母、数字，多个助记符用逗号分隔");
+    if (id === "pinyin") return i18n("steam.libraryCustomName.invalidPinyin", "请直接填写拼音全拼，不要包含方括号。");
+    return i18n("steam.libraryCustomName.invalidPrefix", "请输入排序前缀，例如 01。");
+  }
+
+  function rowError(row) {
+    if (!row.invalid) return row.error;
+    const field = Object.keys(row.invalid)[0];
+    return i18n("steam.libraryCustomName.simpleMode", "简单模式") + " · " + fieldError(field);
+  }
+
+  // 候选读音只在虚拟表格的可见行解析，列排序和筛选只读取原有的标签
+  function rowReading(row) {
+    const fields = splitFields(row);
+    if (!row.split.reading) {
+      const core = window.SteamBuff.libraryCustomNameMnemonic;
+      const base = core.sortReadingBase(fields);
+      try {
+        row.split.reading = core.readings(base.name, base);
+      } catch (error) {
+        log.error("steam-name-readings-failed", "解析排序名称读音失败", { error, appid: row.appid });
+        row.split.reading = { error: i18n("steam.independentName.readingFailed", "读音候选加载失败，请重新打开名称设置") };
+      }
+    }
+    return row.split.reading;
+  }
+
+  function simpleCell(row, id, disabled) {
+    const invalid = row.invalid?.[id] !== undefined;
+    const value = row.invalid?.[id] ?? columnValue(row, id);
+    const title = invalid ? fieldError(id) : value;
+    const label = id === "mnemonic" ? i18n("steam.libraryCustomName.regenerate", "重新生成") : i18n("steam.independentName.readingPreview", "拼音预览");
+    let control = "";
+    if (id === "mnemonic" || id === "pinyin") {
+      const reading = rowReading(row);
+      const regenerate = id === "mnemonic";
+      const hidden = !regenerate && !reading.error && !reading.groups.length;
+      const icon = regenerate ? "M20 11a8 8 0 1 0-2.3 6.6M20 4v7h-7" : "M6 9l6 6 6-6";
+      control = `<button type="button" class="st-lcn-cell-action" data-lcn-${regenerate ? "regenerate" : "readings"}="${row.appid}" aria-label="${attr(label)} ${row.appid}" title="${attr(reading.error || label)}" ${hidden ? "hidden" : ""} ${regenerate && !reading.error && !reading.mnemonic ? "disabled" : disabled}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}"></path></svg></button>`;
+    }
+    return `<td data-lin-col="${id}"><div class="st-lcn-field"><input class="st-lcn-input" data-lcn-cell="${row.appid}-${id}" data-lcn-field="${id}" aria-label="${row.appid} ${attr(columnTitle(id))}" title="${attr(title)}" aria-invalid="${invalid}" value="${attr(value)}" ${disabled}>${control}</div>${id === "custom" ? rowErrorHtml(row) : ""}</td>`;
+  }
+
+  function rowErrorHtml(row) {
+    const message = rowError(row);
+    return `<small class="st-lcn-row-error" title="${attr(message)}" ${message ? "" : "hidden"}>${esc(message)}</small>`;
+  }
+
   function virtualRowHtml(row) {
     const disabled = batchLocked() ? "disabled" : "";
     const cells = {
       appid: `<td data-lin-col="appid"><span>${row.appid}</span></td>`,
       official: `<td data-lin-col="official" class="st-lcn-name-cell" title="${attr(row.official)}"><span class="st-lcn-cell-text">${esc(row.official)}</span></td>`,
       current: `<td data-lin-col="current" class="st-lcn-name-cell" data-lcn-current-name title="${attr(currentName(row))}"><span class="st-lcn-cell-text">${esc(currentName(row))}</span></td>`,
-      sort: `<td data-lin-col="sort"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${disabled}>${row.error ? `<small class="st-lcn-row-error">${esc(row.error)}</small>` : ""}</td>`,
+      sort: `<td data-lin-col="sort"><input class="st-lcn-input" data-lcn-name="${row.appid}" aria-label="${row.appid} ${attr(columnTitle("sort"))}" value="${attr(row.want)}" ${disabled}>${rowErrorHtml(row)}</td>`,
     };
-    return `<tr data-appid="${row.appid}" class="st-lcn-data-row ${row.state === "success" ? "ok" : row.state === "failed" ? "fail" : ""}"><td><input type="checkbox" data-lcn-check="${row.appid}" aria-label="${attr(i18n("common.select", "选择"))} ${row.appid}" ${row.checked ? "checked" : ""} ${disabled}></td>${batch.tablePrefs.order.map(id => cells[id]).join("")}</tr>`;
+    return `<tr data-appid="${row.appid}" class="st-lcn-data-row ${row.state === "success" ? "ok" : row.state === "failed" ? "fail" : ""}"><td><input type="checkbox" data-lcn-check="${row.appid}" aria-label="${attr(i18n("common.select", "选择"))} ${row.appid}" ${row.checked ? "checked" : ""} ${disabled}></td>${batch.tablePrefs.order.map(id => cells[id] ?? simpleCell(row, id, disabled)).join("")}</tr>`;
   }
 
   function virtualRowsHtml(rows, range) {
@@ -2522,15 +2272,34 @@
     return `<div class="st-lin-cols"><table>${window.SteamBuff.nameBatch.colgroupHtml(batch.tablePrefs.order)}<thead><tr data-lin-header>${tableHeaders()}</tr></thead></table></div><div class="st-lcn-table-wrap" data-lin-scroll tabindex="0" role="region" aria-label="${attr(i18n("steam.libraryCustomName.batchTitle", "Steam Buff · 批量设置自定义排序名称"))}"><table aria-rowcount="${rows.length}">${window.SteamBuff.nameBatch.colgroupHtml(batch.tablePrefs.order)}<tbody data-lcn-virtual-body>${virtualRowsHtml(rows, range)}</tbody></table>${!rows.length ? `<div class="st-lcn-empty">${esc(empty)}</div>` : ""}</div>`;
   }
 
+  function editTitle(kind) {
+    if (kind === "custom") return i18n("steam.libraryCustomName.editCustom", "修改自定义名称");
+    if (kind === "prefix") return i18n("steam.libraryCustomName.editPrefix", "修改显示排序");
+    if (kind === "mnemonic") return bulkText("mnemonic", "添加助记符");
+    if (kind === "pinyin") return bulkText("pinyin", "添加拼音全拼");
+    return i18n("steam.libraryCustomName.editSortNames", "修改自定义排序名称");
+  }
+
   function batchActionsHtml() {
     const locked=batchLocked();activeRows();
     const selected=batch.viewSelected>0, mnemonicCount=batch.mnemonicEligibleCount;
     const action=(key,label,disabled=locked)=>'<button class="st-lcn-btn st-lin-btn" type="button" data-lcn-action="'+key+'" '+(disabled?'disabled':'')+'>'+esc(label)+'</button>';
     const bulk=(key,fallback)=>bulkText(key,fallback);
+    const simple = batch.mode === "simple";
+    const fields = simple ? ["custom", "prefix"] : ["sort"];
+    const add = fields.map(id => action("edit-" + id, editTitle(id), locked || !selected)).join("")
+      + action("add-mnemonic", editTitle("mnemonic"), locked || !batch.viewEligible)
+      + (simple ? action("add-pinyin", editTitle("pinyin"), locked || !batch.viewEligible) : "");
     return window.SteamBuff.nameBatch.actionGroupsHtml([
-      ['add',action('edit-sort',i18n('steam.libraryCustomName.editSortNames','修改自定义排序名称'),locked||!selected)+action('add-mnemonic',bulk('mnemonic','添加助记符'),locked||!mnemonicCount)],
-      ['generate',action('query',i18n('steam.independentName.fetchCommunity','获取社区名称'),locked||!canQueryCloud())+action('ai-generate',i18n('steam.libraryCustomName.aiGenerate','AI生成'),locked||batch.searching||!selected)+action('mnemonic',bulk('generate-mnemonic','生成助记符'),locked||!mnemonicCount)],
-      ['clear',action('clear-selected',i18n('steam.libraryCustomName.clearAllParts','清空'),locked||!batch.selectedCount)+action('clear-name',i18n('steam.libraryCustomName.clearOnlyName','只清名称'),locked||!batch.selectedCount)+action('clear-mnemonic',i18n('steam.libraryCustomName.clearOnlyMnemonic','只清助记符'),locked||!batch.mnemonicPresentCount)],
+      ['add',add],
+      ['generate',Object.entries(window.SteamBuff.nameBatch.nameSources(i18n)).map(([key, label]) => {
+        if (key === "reference") return action("query", label, locked || !canQueryCloud());
+        return action(key === "ai" ? "ai-generate" : key + "-translate", label, locked || batch.searching || !selected);
+      }).join("")+action('mnemonic',bulk('generate-mnemonic','生成助记符'),locked||!mnemonicCount)
+        +action('pinyin',bulk('generate-pinyin','生成拼音全拼'),locked||!mnemonicCount)],
+      ['clear',action('clear-selected',i18n('steam.libraryCustomName.clearAllParts','清空'),locked||!batch.selectedCount)+action('clear-name',i18n('steam.libraryCustomName.clearOnlyName','只清名称'),locked||!batch.selectedCount)+action('clear-mnemonic',i18n('steam.libraryCustomName.clearOnlyMnemonic','只清助记符'),locked||!batch.mnemonicPresentCount)
+        +action('clear-pinyin',bulk('clear-pinyin','清空拼音全拼'),locked||!mnemonicCount)
+        +(simple ? action('clear-prefix',i18n('steam.libraryCustomName.clearPrefix','清空显示排序'),locked||!batch.selectedCount) : '')],
       ['selection',[['all','common.selectAll','全选'],['invert','common.invertSelection','反选'],['none','common.clearSelection','取消全选']].map(([value,key,label])=>'<button class="st-lcn-btn st-lin-btn" type="button" data-lcn-select="'+value+'" '+(locked?'disabled':'')+'>'+esc(i18n(key,label))+'</button>').join('')],
       ['other',action('import',i18n('common.import','导入'),locked||!batch.localRows.length)+action('export',i18n('common.export','导出'),locked||!batch.localRows.length)]
     ],esc,i18n);
@@ -2540,13 +2309,15 @@
     const locked = batchLocked();
     const resetLabel = i18n("steam.independentName.table.reset", "恢复默认表格"), closeLabel = i18n("common.close", "关闭");
     const reset = '<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false">' + window.STNameTable.icons.reset.map(path => '<path d="' + path + '"></path>').join('') + '</svg>';
+    const views = [["simple", i18n("steam.libraryCustomName.simpleMode", "简单模式")], ["advanced", i18n("steam.libraryCustomName.advancedMode", "高级模式")]]
+      .map(([mode, title]) => `<button type="button" data-lcn-view="${mode}" aria-pressed="${mode === batch.mode}" ${!batch.tableReady || locked ? "disabled" : ""}>${esc(title)}</button>`).join("");
     const toolbar = window.SteamBuff.nameBatch.toolbarHtml({ esc:attr,i18n,saveAttr:'data-lcn-action="save"',saveDisabled:locked || !batch.writeCount,
       selectedAttr:'data-lcn-selected-count',selectedText:selectedCountText(),actionsAttr:'data-lcn-action="menu" data-lin-actions-toggle',
       menuId:MODAL+'Actions',menuAttr:'data-lcn-menu data-lin-actions-menu',menuHtml:batchActionsHtml(),locked,
       searchAttr:'data-lcn-search',searchValue:batch.searchQuery,searchLabel:i18n("steam.libraryCustomName.searchPlaceholder","搜索名称 / AppID / 排序名称"),
       searchDisabled:batch.saving || batch.loadingLocal || !batch.localRows.length,fileAttr:'data-lcn-import-file' });
     return `<div class="st-lcn-panel st-lin-dialog" role="dialog" aria-labelledby="st-lcn-modal-title">
-      <header class="st-lcn-head"><h2 id="st-lcn-modal-title">${esc(i18n("steam.libraryCustomName.batchTitle", "Steam Buff · 批量设置自定义排序名称"))}</h2><div class="st-lcn-window-actions"><button class="st-lcn-close" type="button" data-lcn-table-reset aria-label="${attr(resetLabel)}" title="${attr(resetLabel)}" ${!window.SteamBuff.nameTable ? "disabled" : ""}>${reset}</button><button class="st-lcn-close" type="button" data-lcn-close aria-label="${attr(closeLabel)}" title="${attr(closeLabel)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2.5 2.5l19 19M21.5 2.5l-19 19"></path></svg></button></div></header>
+      <header class="st-lcn-head"><h2 id="st-lcn-modal-title">${esc(i18n("steam.libraryCustomName.batchTitle", "Steam Buff · 批量设置自定义排序名称"))}</h2><div class="st-lcn-window-actions"><div class="st-lcn-views">${views}</div><button class="st-lcn-close" type="button" data-lcn-table-reset aria-label="${attr(resetLabel)}" title="${attr(resetLabel)}" ${batch.tableLoading || !window.SteamBuff.nameTable ? "disabled" : ""}>${reset}</button><button class="st-lcn-close" type="button" data-lcn-close aria-label="${attr(closeLabel)}" title="${attr(closeLabel)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2.5 2.5l19 19M21.5 2.5l-19 19"></path></svg></button></div></header>
       <div class="st-lcn-body"><div class="st-lin-top">${filterUI().shellHtml()}<div class="st-lcn-msg st-lin-msg st-lin-filter-stats" role="status">${messageHtml()}</div>${toolbar}<p class="st-lcn-table-notice" data-lcn-table-notice role="status" ${batch.tableMessage ? "" : "hidden"}>${esc(batch.tableMessage)}</p></div>${rowsHtml()}</div></div>`;
   }
 
@@ -2557,7 +2328,8 @@
   }
 
   function saveTablePrefs() {
-    batch.prefsQueued = TABLE.parse(batch.tablePrefs);
+    const { dialogWidth, dialogHeight } = batch.tablePrefs;
+    batch.prefsQueued = TABLE.parse({ ...batch.layouts.advanced, mode: batch.mode, simple: batch.layouts.simple, dialogWidth, dialogHeight });
     if (batch.prefsSaving) return;
     batch.prefsSaving = (async () => {
       while (batch.prefsQueued) {
@@ -2567,7 +2339,7 @@
         try {
           await contentReq("table-settings-save", { value, operationId });
           tableNotice("");
-          log.info("steam-name-table-saved", "Steam 名称表格展示配置已保存至本地", { operationId, columns: value.order.length });
+          log.info("steam-name-table-saved", "Steam 名称表格展示配置已保存至本地", { operationId, mode: value.mode, columns: value.mode === "simple" ? value.simple.order.length : value.order.length });
         } catch (error) {
           if (!s.started || s.stopping) { batch.prefsQueued = null; return; }
           const detail = error.message;
@@ -2594,7 +2366,7 @@
     batch.tableControl = null;
     if (!batch.tableReady || !batch.host?.ready()) return;
     batch.tableControl = window.SteamBuff.nameTable.create({
-      root: modal, model: TABLE, prefs: batch.tablePrefs,
+      root: modal, model: TABLE[batch.mode], prefs: batch.tablePrefs,
       enabled: () => !batch.busy && !batch.saving && !batch.selecting && !batch.bulk,
       onChange(value) { batch.tablePrefs = value; saveTablePrefs(); },
       onSort(id) {
@@ -2632,35 +2404,37 @@
     const bulk = batch.bulk;
     const params = bulk.params[bulk.tab];
     const labels = { find: ["find", "查找关键词"], value: [bulk.tab === "replace" ? "replacement" : "value", bulk.tab === "replace" ? "替换为" : "新增内容"], start: ["start", "起始序号"], prefix: ["prefix", "前缀"], suffix: ["suffix", "后缀"] };
-    const field = key => `<label><span>${esc(bulk.kind === "mnemonic" ? i18n("steam.independentName.colMnemonic", "助记符") : bulkText(...labels[key]))}</span><input data-lcn-bulk-param="${key}" ${key === "start" ? 'type="number" min="1" step="1"' : 'type="text"'} value="${attr(params[key])}"></label>`;
+    const field = key => `<label><span>${esc(bulk.valueOnly ? columnTitle(bulk.kind) : bulkText(...labels[key]))}</span><input data-lcn-bulk-param="${key}" ${key === "start" ? (bulk.kind === "prefix" ? 'type="text" inputmode="numeric"' : 'type="number" min="1" step="1"') : 'type="text"'} value="${attr(params[key])}"></label>`;
     const select = (key, options) => `<label><span>${esc(bulkText(key === "position" ? "position" : key === "insertType" ? "insertType" : "type", key === "position" ? "新增位置" : key === "insertType" ? "新增类型" : "序号类型"))}</span><select data-lcn-bulk-param="${key}">${options.map(([value, label]) => `<option value="${value}" ${params[key] === value ? "selected" : ""}>${esc(bulkText(value, label))}</option>`).join("")}</select></label>`;
     const numbering = () => select("type", [["number", "数字"], ["chinese", "中文数字"], ["lower", "英文小写"], ["upper", "英文大写"]]) + field("start") + field("prefix") + field("suffix");
-    const html = bulk.kind === "mnemonic" ? field("value") : bulk.tab === "replace" ? field("find") + field("value") : bulk.tab === "sequence" ? numbering() : bulk.tab === "insert" ? select("insertType", [["text", "文本"], ["sequence", "序号格式"]]) + select("position", [["before", "名称前"], ["after", "名称后"]]) + (params.insertType === "text" ? field("value") : numbering()) : "";
+    const html = bulk.valueOnly ? field("value") : bulk.tab === "replace" ? field("find") + field("value") : bulk.tab === "sequence" ? numbering() : bulk.tab === "insert" ? select("insertType", [["text", "文本"], ["sequence", "序号格式"]]) + select("position", [["before", "名称前"], ["after", "名称后"]]) + (params.insertType === "text" ? field("value") : numbering()) : "";
     setTrustedTemplate(bulk.dialog.querySelector("[data-lcn-bulk-params]"), html, "steam-sort-bulk-params");
     for (const tab of bulk.dialog.querySelectorAll("[data-lcn-bulk-tab]")) {
       const selected = tab.dataset.lcnBulkTab === bulk.tab;
       tab.setAttribute("aria-selected", String(selected)); tab.tabIndex = selected ? 0 : -1;
     }
-    if (bulk.kind !== "mnemonic") bulk.dialog.querySelector("[data-lcn-bulk-panel]").setAttribute("aria-labelledby", `${MODAL}BulkTab-${bulk.tab}`);
+    if (!bulk.valueOnly) bulk.dialog.querySelector("[data-lcn-bulk-panel]").setAttribute("aria-labelledby", `${MODAL}BulkTab-${bulk.tab}`);
   }
 
-  function openBulkEditor(kind = "sort") {
+  function openBulkEditor(kind) {
     if (batch.busy || batch.saving || batch.selecting || batch.bulk || !window.STNameEdit) return;
-    const rows = activeRows().filter(row => row.checked && (kind !== "mnemonic" || text(row.want)));
+    const valueOnly = kind === "mnemonic" || kind === "pinyin";
+    const simple = batch.mode === "simple";
+    const rows = activeRows().filter(row => row.checked && (!valueOnly || text(row.want)));
     if (!rows.length) return;
     closeBatchMenu();
     const doc = batch.element.ownerDocument, dialog = doc.createElement("dialog");
     dialog.className = "st-lcn-bulk";
     dialog.setAttribute("aria-labelledby", `${MODAL}BulkTitle`);
     const bulk = {
-      dialog, kind, tab: kind === "mnemonic" ? "value" : "replace", useOriginal: false, manual: new Map(), preview: [], revision: 0, running: false, timer: 0,
-      rows: rows.map(row => ({ row, before: row.want, appid: row.appid, official: row.official })),
-      params: { replace: { find: "", value: "" }, sequence: { type: "number", start: "1", prefix: "", suffix: "" }, insert: { insertType: "text", position: "before", value: "", type: "number", start: "1", prefix: "", suffix: "" }, manual: {}, value: { value: "" } },
+      dialog, kind, simple, valueOnly, tab: valueOnly ? "value" : kind === "prefix" ? "sequence" : "replace", useOriginal: false, manual: new Map(), preview: [], revision: 0, running: false, timer: 0,
+      rows: rows.map(row => ({ row, before: row.want, previous: simple ? columnValue(row, kind) : row.want, appid: row.appid, official: row.official })),
+      params: { replace: { find: "", value: "" }, sequence: { type: "number", start: kind === "prefix" ? "001" : "1", prefix: "", suffix: "" }, insert: { insertType: "text", position: "before", value: "", type: "number", start: "1", prefix: "", suffix: "" }, manual: {}, value: { value: "" } },
       virtual: VIRTUAL_LIST.createVirtualWindow({ rowHeight: 80, viewportHeight: 320, overscan: 4 }),
     };
     batch.bulk = bulk;
-    const tabs = kind === "mnemonic" ? [] : [["replace", "查找替换"], ["sequence", "序号格式"], ["insert", "新增内容"], ["manual", "手动编辑"]];
-    setTrustedTemplate(dialog, `<header><h3 id="${MODAL}BulkTitle">${esc(kind === "mnemonic" ? bulkText("mnemonic", "添加助记符") : i18n("steam.libraryCustomName.editSortNames", "修改自定义排序名称"))}</h3><button type="button" class="st-lcn-btn" data-lcn-bulk-cancel>${esc(i18n("common.close", "关闭"))}</button></header><div role="tablist" class="st-lcn-bulk-tabs" ${kind === "mnemonic" ? "hidden" : ""}>${tabs.map(([id, title]) => `<button type="button" class="st-lcn-btn" role="tab" id="${MODAL}BulkTab-${id}" aria-controls="${MODAL}BulkPanel" data-lcn-bulk-tab="${id}">${esc(bulkText(id, title))}</button>`).join("")}</div><section id="${MODAL}BulkPanel" data-lcn-bulk-panel ${kind === "mnemonic" ? "" : 'role="tabpanel"'}><div class="st-lcn-bulk-params" data-lcn-bulk-params></div><label class="st-lcn-bulk-original" ${kind === "mnemonic" ? "hidden" : ""}><input type="checkbox" data-lcn-bulk-original>${esc(i18n("steam.libraryCustomName.sortUseOriginal", "待写入排序名称为空时使用 Steam 原名称"))}</label><div class="st-lcn-bulk-columns"><span>AppID · ${esc(columnTitle("official"))}</span><span>${esc(bulkText("old", "修改前"))}</span><span>${esc(bulkText("next", "修改后"))}</span></div><div class="st-lcn-bulk-scroll" data-lcn-bulk-scroll><div data-lcn-bulk-rows></div></div></section><p role="status" data-lcn-bulk-status></p><footer><button type="button" class="st-lcn-btn" data-lcn-bulk-cancel>${esc(i18n("common.cancel", "取消"))}</button><button type="button" class="st-lcn-btn primary" data-lcn-bulk-apply disabled>${esc(bulkText("apply", "应用修改"))}</button></footer>`, "steam-sort-bulk-editor");
+    const tabs = valueOnly ? [] : [["replace", "查找替换"], ["sequence", "序号格式"], ["insert", "新增内容"], ["manual", "手动编辑"]];
+    setTrustedTemplate(dialog, `<header><h3 id="${MODAL}BulkTitle">${esc(editTitle(kind))}</h3><button type="button" class="st-lcn-btn" data-lcn-bulk-cancel>${esc(i18n("common.close", "关闭"))}</button></header><div role="tablist" class="st-lcn-bulk-tabs" ${valueOnly ? "hidden" : ""}>${tabs.map(([id, title]) => `<button type="button" class="st-lcn-btn" role="tab" id="${MODAL}BulkTab-${id}" aria-controls="${MODAL}BulkPanel" data-lcn-bulk-tab="${id}">${esc(bulkText(id, title))}</button>`).join("")}</div><section id="${MODAL}BulkPanel" data-lcn-bulk-panel ${valueOnly ? "" : 'role="tabpanel"'}><div class="st-lcn-bulk-params" data-lcn-bulk-params></div><label class="st-lcn-bulk-original" ${valueOnly || kind === "prefix" ? "hidden" : ""}><input type="checkbox" data-lcn-bulk-original>${esc(simple ? bulkText("original", "自定义名称为空时使用原名称") : i18n("steam.libraryCustomName.sortUseOriginal", "待写入排序名称为空时使用 Steam 原名称"))}</label><div class="st-lcn-bulk-columns"><span>AppID · ${esc(columnTitle("official"))}</span><span>${esc(bulkText("old", "修改前"))}</span><span>${esc(bulkText("next", "修改后"))}</span></div><div class="st-lcn-bulk-scroll" data-lcn-bulk-scroll><div data-lcn-bulk-rows></div></div></section><p role="status" data-lcn-bulk-status></p><footer><button type="button" class="st-lcn-btn" data-lcn-bulk-cancel>${esc(i18n("common.cancel", "取消"))}</button><button type="button" class="st-lcn-btn primary" data-lcn-bulk-apply disabled>${esc(bulkText("apply", "应用修改"))}</button></footer>`, "steam-sort-bulk-editor");
     batch.element.appendChild(dialog);
     dialog.addEventListener("cancel", event => { event.preventDefault(); closeBulkEditor(); });
     dialog.addEventListener("click", onBulkClick);
@@ -2688,7 +2462,7 @@
     const active = bulk.dialog.ownerDocument.activeElement;
     const key = active?.dataset.lcnBulkManual;
     const selection = key ? [active.selectionStart, active.selectionEnd] : null;
-    setTrustedTemplate(bulk.dialog.querySelector("[data-lcn-bulk-rows]"), `<div style="height:${range.before}px"></div>${bulk.preview.slice(range.start, range.end).map(item => `<div class="st-lcn-bulk-row" ${item.changed ? 'data-changed="true"' : ""}><span><b>${item.appid}</b><small title="${attr(item.official)}">${esc(item.official)}</small></span><span title="${attr(item.before)}">${esc(item.before || bulkText("unset", "未设置"))}</span><span>${bulk.tab === "manual" ? `<input data-lcn-bulk-manual="${item.appid}" value="${attr(bulk.manual.has(item.appid) ? bulk.manual.get(item.appid) : item.source)}" aria-label="${item.appid} ${attr(bulkText("next", "修改后"))}">` : `<span title="${attr(item.next)}">${esc(item.next || bulkText("unset", "未设置"))}</span>`}<small class="st-lcn-row-error">${esc(item.error)}</small></span></div>`).join("")}<div style="height:${range.after}px"></div>`, "steam-sort-bulk-preview");
+    setTrustedTemplate(bulk.dialog.querySelector("[data-lcn-bulk-rows]"), `<div style="height:${range.before}px"></div>${bulk.preview.slice(range.start, range.end).map(item => `<div class="st-lcn-bulk-row" ${item.changed ? 'data-changed="true"' : ""}><span><b>${item.appid}</b><small title="${attr(item.official)}">${esc(item.official)}</small></span><span title="${attr(item.previous)}">${esc(item.previous || bulkText("unset", "未设置"))}</span><span>${bulk.tab === "manual" ? `<input data-lcn-bulk-manual="${item.appid}" value="${attr(bulk.manual.has(item.appid) ? bulk.manual.get(item.appid) : item.source)}" aria-label="${item.appid} ${attr(bulkText("next", "修改后"))}">` : `<span title="${attr(item.display)}">${esc(item.display || bulkText("unset", "未设置"))}</span>`}<small class="st-lcn-row-error">${esc(item.error)}</small></span></div>`).join("")}<div style="height:${range.after}px"></div>`, "steam-sort-bulk-preview");
     if (key) {
       const next = bulk.dialog.querySelector(`[data-lcn-bulk-manual="${key}"]`);
       if (next) { next.focus({ preventScroll: true }); next.setSelectionRange(...selection); }
@@ -2704,21 +2478,53 @@
     bulk.timer = bulk.dialog.ownerDocument.defaultView.setTimeout(() => { void previewBulk(bulk, revision); }, 180);
   }
 
+  function bulkChange(bulk, row, index, numbered) {
+    let params = bulk.params[bulk.tab];
+    const source = row.previous || (bulk.useOriginal ? row.official : "");
+    const core = window.SteamBuff.libraryCustomNameMnemonic;
+    let next = row.before, display = row.previous, error = "";
+    if (bulk.valueOnly && !bulk.simple) {
+      if (params.value.trim()) display = next = core.setMnemonic(source, params.value);
+    } else {
+      // 数字排序沿用输入位数，跨过 009、099 等边界时按当前序号补零
+      if (numbered && bulk.kind === "prefix" && params.type === "number") {
+        const digits = String(Number(params.start) + index).length;
+        params = { ...params, prefix: params.prefix + "0".repeat(Math.max(0, params.start.length - digits)) };
+      }
+      const value = bulk.valueOnly ? params.value.trim() || undefined
+        : window.STNameEdit.transform({ source, tab: bulk.tab, params, index, manual: bulk.manual.get(row.appid) });
+      if (value !== undefined && text(value) !== row.previous) {
+        display = text(value);
+        if (!display) error = i18n("steam.libraryCustomName.sortClearUseAction", "清空名称请使用“清空”或“只清名称”操作。");
+        else if (!bulk.simple) next = display;
+        else {
+          const editor = core.sortDraft(row.before);
+          // 自动首码可能与旧的附加码相同，添加时只检查新码，不合并原有标签
+          if (bulk.kind === "mnemonic" && source) display = source.split(",").includes(display) ? source : source + "," + display;
+          if (!setField(editor, bulk.kind, display)) error = fieldError(bulk.kind);
+          else {
+            next = editor.value;
+            display = editor.fields[bulk.kind === "custom" ? "custom_name" : bulk.kind];
+          }
+        }
+      }
+    }
+    return { ...row, source, display, next, changed: next !== row.before, error };
+  }
+
   async function previewBulk(bulk, revision) {
     try {
       const params = bulk.params[bulk.tab];
       if (bulk.kind === "mnemonic" && params.value.trim() && !/^[A-Za-z0-9]+$/.test(params.value.trim())) throw new RangeError(i18n("steam.libraryCustomName.invalidMnemonic", "助记符只能包含英文字母和数字。"));
       const numbered = bulk.tab === "sequence" || (bulk.tab === "insert" && params.insertType === "sequence");
-      if (numbered && (!Number.isSafeInteger(Number(params.start)) || Number(params.start) < 1 || !Number.isSafeInteger(Number(params.start) + bulk.rows.length - 1))) throw new RangeError(bulkText("invalidSequence", "起始序号必须是正整数，且整个序号范围不能超出精确整数范围。"));
+      if (numbered && ((bulk.kind === "prefix" && !/^\d+$/.test(params.start)) || !Number.isSafeInteger(Number(params.start)) || Number(params.start) < 1 || !Number.isSafeInteger(Number(params.start) + bulk.rows.length - 1))) throw new RangeError(bulkText("invalidSequence", "起始序号必须是正整数，且整个序号范围不能超出精确整数范围。"));
       const preview = []; let changed = 0, invalid = 0;
       for (let index = 0; index < bulk.rows.length; index++) {
         if (batch.bulk !== bulk || revision !== bulk.revision || bulk.composing) return;
-        const row = bulk.rows[index], source = row.before || (bulk.useOriginal ? row.official : "");
-        const transformed = bulk.kind === "mnemonic" ? (params.value.trim() ? window.SteamBuff.libraryCustomNameMnemonic.setMnemonic(source,params.value) : undefined) : window.STNameEdit.transform({ source, tab: bulk.tab, params, index, manual: bulk.manual.get(row.appid) });
-        const next = transformed === undefined ? row.before : text(transformed);
-        const error = next !== row.before && !next ? i18n("steam.libraryCustomName.sortClearUseAction", "清空名称请使用“清空”或“只清名称”操作。") : "";
-        preview.push({ ...row, source, next, changed: next !== row.before, error });
-        if (next !== row.before) changed++; if (error) invalid++;
+        const item = bulkChange(bulk, bulk.rows[index], index, numbered);
+        preview.push(item);
+        if (item.changed) changed++;
+        if (item.error) invalid++;
         if (index && index % SELECTION_SCAN_YIELD === 0) await yieldUI();
       }
       if (batch.bulk !== bulk || revision !== bulk.revision) return;
@@ -2769,6 +2575,8 @@
       if (batch.bulk !== bulk || !s.started) break;
       const row = item.row;
       row.want = item.next; row.clearDraft = !text(row.want) && !!row.custom; row.manual = true; row.checked = true; row.mnemonicTouched = false; row.state = ""; row.error = "";
+      if (bulk.simple || bulk.kind === "mnemonic") clearInvalid(row, bulk.kind);
+      else row.invalid = undefined;
       keepRowState(row);
       applied++;
       if (applied % SELECTION_SCAN_YIELD === 0) await yieldUI();
@@ -2831,11 +2639,13 @@
       }
       const nextTable = modal.querySelector(".st-lcn-table-wrap");
       if (nextTable) {
-        nextTable.scrollLeft = tableScroll.left;
+        // 先还原虚拟占位高度，否则浏览器会按当前几行的高度截断深处的滚动位置
+        applyVirtualSpacerSizes(nextTable);
         nextTable.scrollTop = tableScroll.top;
         batch.virtualScrollTop = nextTable.scrollTop;
       }
       bindModalControls(modal);
+      if (nextTable) nextTable.scrollLeft = tableScroll.left;
     }
   }
 
@@ -2858,6 +2668,7 @@
     const rows = activeRows();
     const locked = batchLocked();
     const headerLocked = !batch.tableReady || locked;
+    for (const button of modal.querySelectorAll("[data-lcn-view]")) button.disabled = headerLocked;
     if (batch.headerLocked !== headerLocked) {
       batch.headerLocked = headerLocked;
       for (const button of modal.querySelectorAll("[data-lin-col-sort],[data-lin-sort-toggle]")) button.disabled = headerLocked;
@@ -2872,14 +2683,15 @@
       selectAll.checked = rows.length > 0 && batch.viewSelected === rows.length;
       selectAll.indeterminate = batch.viewSelected > 0 && batch.viewSelected < rows.length;
     }
-    const edit = modal.querySelector('[data-lcn-action="edit-sort"]');
-    if (edit) edit.disabled = locked || !batch.viewSelected;
-    const ai = modal.querySelector('[data-lcn-action="ai-generate"]');
-    if (ai) ai.disabled = locked || batch.searching || !batch.viewSelected;
+    for (const edit of modal.querySelectorAll('[data-lcn-action^="edit-"]')) edit.disabled = locked || !batch.viewSelected;
+    for (const button of modal.querySelectorAll('[data-lcn-action="ai-generate"], [data-lcn-action$="-translate"]')) {
+      button.disabled = locked || batch.searching || !batch.viewSelected;
+    }
     const menu = modal.querySelector('[data-lcn-action="menu"]');
     if (menu) menu.disabled = locked;
     refreshQueryState(canQueryCloud());
-    for (const key of ['mnemonic','add-mnemonic','clear-mnemonic']) {
+    for (const button of modal.querySelectorAll('[data-lcn-action^="add-"]')) button.disabled = locked || !batch.viewEligible;
+    for (const key of ['mnemonic','clear-mnemonic','pinyin','clear-pinyin']) {
       const button=modal.querySelector('[data-lcn-action="'+key+'"]');
       if (button) button.disabled=locked||!(key==='clear-mnemonic'?batch.mnemonicPresentCount:batch.mnemonicEligibleCount);
     }
@@ -2891,8 +2703,9 @@
     if (clearBtn) {
       clearBtn.disabled = locked || !batch.selectedCount;
     }
-    const clearName=modal.querySelector('[data-lcn-action="clear-name"]');
-    if(clearName)clearName.disabled=locked||!batch.selectedCount;
+    for (const button of modal.querySelectorAll('[data-lcn-action="clear-name"],[data-lcn-action="clear-prefix"]')) {
+      button.disabled = locked || !batch.selectedCount;
+    }
   }
 
   function cancelVirtualFrame() {
@@ -3047,6 +2860,7 @@
       }
       batch.selectedCount += selectedDelta;
       batch.viewSelected += selectedDelta;
+      batch.viewEligible += mnemonicEligibleDelta;
       batch.writeCount += writeDelta;
       batch.mnemonicEligibleCount += mnemonicEligibleDelta;
       batch.mnemonicPresentCount += mnemonicPresentDelta;
@@ -3081,6 +2895,7 @@
     }
     tr.classList.toggle("ok", row.state === "success");
     tr.classList.toggle("fail", row.state === "failed");
+    syncRowFields(tr, row);
     const currentCell = tr.querySelector("[data-lcn-current-name]");
     if (currentCell) {
       const current = currentName(row);
@@ -3094,6 +2909,24 @@
     if (input && input.value !== text(row.want)) {
       input.value = text(row.want);
     }
+  }
+
+  function syncRowFields(tr, row, active) {
+    const error = tr.querySelector(".st-lcn-row-error");
+    const message = rowError(row);
+    error.textContent = error.title = message;
+    error.hidden = !message;
+    if (batch.mode !== "simple") return;
+    for (const input of tr.querySelectorAll("[data-lcn-field]")) {
+      const id = input.dataset.lcnField;
+      const invalid = row.invalid?.[id] !== undefined;
+      if (input !== active) input.value = row.invalid?.[id] ?? columnValue(row, id);
+      input.title = invalid ? fieldError(id) : input.value;
+      input.setAttribute("aria-invalid", String(invalid));
+    }
+    const reading = rowReading(row);
+    tr.querySelector("[data-lcn-readings]").hidden = !reading.error && !reading.groups.length;
+    tr.querySelector("[data-lcn-regenerate]").disabled = batchLocked() || (!reading.error && !reading.mnemonic);
   }
 
   function onModalCloseClick(event) {
@@ -3110,7 +2943,6 @@
     if (table) {
       table.addEventListener("scroll", onVirtualTableScroll, { passive: true });
       renderVirtualRows(table, true);
-      applyVirtualSpacerSizes(table);
     }
     attachTable(modal);
     filterUI().renderFilterChips();
@@ -3130,6 +2962,7 @@
   }
 
   function onModalCompositionEnd(event) {
+    if (event.target.matches("[data-lcn-field]")) { onModalInput(event); return; }
     const search = event.target.closest("[data-lcn-search]");
     if (!search) {
       return;
@@ -3234,6 +3067,8 @@
     batch.waitCmd = "";
     setMessage(i18n("steam.libraryCustomName.saveCancelled", "保存队列已取消"));
     closeProgress();
+    // 取消后忽略终态回执，已成功的部分仍需更新容量
+    if (hadSaving) refreshSavedRows();
     renderModal();
     if (hadSaving) {
       backend("cancel").catch((error) => {
@@ -3370,12 +3205,15 @@
       batch.element = modal;
     }
     batch.element.hidden = false;
+    // 旧布局读完以前不能用两个默认值覆盖本地配置，读取失败后仍提供手动恢复入口
+    batch.tableLoading = !batch.tableReady;
     renderModal();
     const windowSeq = ++batch.windowSeq, ownerScope = s.scope;
     batch.opening = (async () => {
       try {
         if (!window.SteamBuff.nativeWindow) throw new Error("Steam 原生窗口模块未加载");
         const libs = [
+          ensureMnemonic(),
           !window.SteamBuff.nameTable && loadLib("steam/shared/name-table.js"),
           !window.STNameEdit && loadLib("shared/name-edit.js"),
         ];
@@ -3393,13 +3231,17 @@
           try {
             const result = await contentReq("table-settings-get", {});
             if (windowSeq !== batch.windowSeq || !s.started || s.scope !== ownerScope) return;
-            batch.tablePrefs = TABLE.fromResponse(result); batch.tableReady = true; batch.viewRows = null; tableNotice("");
+            const { mode, simple, ...advanced } = TABLE.fromResponse(result);
+            batch.layouts = { simple, advanced };
+            batch.mode = mode;
+            batch.tableReady = true; batch.viewRows = null; tableNotice("");
           } catch (error) {
             if (windowSeq !== batch.windowSeq || !s.started || s.scope !== ownerScope) return;
             const detail = error.message;
             tableNotice(i18n("steam.independentName.table.loadFailed", "表格设置读取失败：$error$", { error: detail }));
             log.error("steam-name-table-load-failed", "Steam 名称表格展示配置读取失败", { error });
           }
+          batch.tableLoading = false;
         }
         if (batch.host.ready()) {
           if (batch.tableReady) await resizeBatchWindow();
@@ -3456,33 +3298,52 @@
     run.progress?.close();
   }
 
-  async function generateBatchNames() {
+  // 与单款共用同一套排序名编解码，批量生成的中文名也同步首个助记符和全拼
+  function generatedSortName(row, name) {
+    const editor = window.SteamBuff.libraryCustomNameMnemonic.sortDraft(row.want);
+    editor.setName(name, true);
+    return editor.value;
+  }
+
+  async function generateBatchNames(provider) {
     if (batchLocked() || batch.searching) return;
     const targets = selectedRows().map(({ appid, official, want, custom }) => ({ appid, official, want, custom }));
     if (!targets.length) return;
     closeNameRun();
-    const run = { controller: new AbortController(), operationId: `batch-name-ai-${rid()}` };
+    const run = { controller: new AbortController(), operationId: `batch-name-${provider}-${rid()}` };
     batch.nameRun = run;
     batch.busy = true;
     let changed = false;
     const isCurrent = () => s.started && batch.nameRun === run;
     try {
       renderModal();
-      await window.SteamBuff.nameBatch.runAiNames(dialogDocument().body, i18n, run, targets, {
-        isCurrent, log,
+      await ensureMnemonic();
+      if (!isCurrent()) return;
+      let to;
+      await window.SteamBuff.nameBatch.runGeneratedNames(dialogDocument().body, i18n, run, targets, {
+        isCurrent, log, provider,
         restoreFocus: () => focusElement(batch.element?.querySelector('[data-lcn-action="menu"]')),
-        async generate({ appid, official }, accessRevision) {
+        async generate(items, accessRevision) {
           ensureOn();
+          if (provider !== "ai") {
+            const data = await contentReq(provider + "-translate", {
+              names: items.map(target => target.official), to, accessRevision, operationId: run.operationId,
+            }, { timeoutMs: window.SteamBuff.nameBatch.translationTimeout(provider, to), signal: run.controller.signal });
+            to = data.to;
+            return data.names;
+          }
+          const [{ appid, official }] = items;
           const result = await contentReq("ai-generate", { appid, name: official, accessRevision, operationId: run.operationId },
             { timeoutMs: 30000, signal: run.controller.signal });
-          return result.name;
+          return [result.name];
         },
         apply(target, name) {
           const row = batch.rowMap.get(target.appid);
           if (!row?.checked || row.official !== target.official || row.want !== target.want || row.custom !== target.custom) return false;
-          if (name === row.want) return true;
+          const next = generatedSortName(row, name);
+          if (next === row.want) return true;
           updateRowWrite(row, () => {
-            row.want = name;
+            row.want = next;
             row.manual = true;
             row.clearDraft = false;
             row.mnemonicTouched = false;
@@ -3499,7 +3360,7 @@
       if (!isCurrent()) return;
       run.progress?.close();
       setMessage(error.message, "result");
-      log.error("name-batch-ai-failed", "批量名称生成未完成", { error, operationId: run.operationId });
+      log.error("name-batch-" + provider + "-failed", "批量名称生成未完成", { error, operationId: run.operationId });
     } finally {
       if (isCurrent()) {
         batch.busy = false;
@@ -3556,6 +3417,8 @@
     try {
       ensureOn();
       ensureCloudFetch();
+      await ensureMnemonic();
+      if (signal.aborted || seq !== batch.previewSeq) return;
       const total = targets.length;
       run.progress = window.SteamBuff.nameBatch.openCommunityProgress(dialogDocument().body, i18n, total, {
         onCancel: () => run.controller.abort(),
@@ -3583,7 +3446,8 @@
             batch.cloudSourceMap.set(id, got.source);
             const row = batch.rowMap.get(id);
             if (row && !row.manual) {
-              row.want = name; row.cloudSource = batch.cloudSourceMap.get(id) || "api";
+              row.want = generatedSortName(row, name);
+              row.cloudSource = batch.cloudSourceMap.get(id) || "api";
               row.mnemonicTouched = false;
               row.state = ""; row.error = "";
               keepRowState(row);
@@ -3636,20 +3500,21 @@
     }
   }
 
-  async function applyMnemonicToRows(on, operationId) {
+  async function applyMnemonicToRows(field, operationId) {
     const seq = batch.previewSeq;
-    const core = on ? await ensureMnemonic() : window.SteamBuff.libraryCustomNameMnemonic;
+    const core = await ensureMnemonic();
     if (!s.started || seq !== batch.previewSeq) return;
-    const rows = mnemonicRows().filter(row => on ? core.rebuildMnemonic(row.want) !== row.want : core.mnemonicCodes(row.want).length > 0);
+    const pinyin = field === "pinyin";
+    const title = pinyin ? bulkText("generate-pinyin", "生成拼音全拼") : i18n("steam.libraryCustomName.generateMnemonicTitle", "确认生成助记符");
+    const generate = pinyin ? core.rebuildPinyin : core.rebuildMnemonic;
+    const rows = mnemonicRows();
     if (!rows.length) {
-      setMessage(i18n("steam.libraryCustomName.noMnemonicItems", "没有可处理的助记符条目"), "result");
+      setMessage(pinyin ? bulkText("noGeneration", "未生成内容，保留原值。") : i18n("steam.libraryCustomName.noMnemonicItems", "没有可处理的助记符条目"), "result");
       renderModal();
       return;
     }
     const ok = await oneConfirm(i18n("steam.libraryCustomName.mnemonicPrompt", "该操作将刷新待写入数据，是否继续？"), {
-      title: on
-        ? i18n("steam.libraryCustomName.generateMnemonicTitle", "确认生成助记符")
-        : i18n("steam.libraryCustomName.cancelMnemonicTitle", "确认取消助记符"),
+      title,
       cancel: i18n("common.no", "否"),
       confirm: i18n("common.yes", "是"),
     });
@@ -3659,7 +3524,8 @@
     }
 
     const total = rows.length;
-    log.info("steam-sort-mnemonic-draft-start", "开始批量修改排序名称助记符", { operationId, action: on ? "generate" : "clear", count: total });
+    const action = pinyin ? "generate-pinyin" : "generate";
+    log.info("steam-sort-mnemonic-draft-start", "开始批量生成排序名称搜索标签", { operationId, action, count: total });
     batch.busy = true;
     batch.saveAction = "mnemonic";
     batch.summary = false;
@@ -3668,38 +3534,43 @@
       ...emptyStats(),
       total,
     };
-    setMessage(on
-      ? i18n("steam.libraryCustomName.generatingMnemonic", "正在生成助记符")
-      : i18n("steam.libraryCustomName.cancellingMnemonic", "正在取消助记符"));
+    let changed = 0;
+    setMessage(pinyin ? title : i18n("steam.libraryCustomName.generatingMnemonic", "正在生成助记符"));
     openProgress(false);
     renderModal();
     try {
       for (let i = 0; i < total; i += 1) {
         if (!s.started || seq !== batch.previewSeq) return;
+        // 确认期间单款窗口仍可保存，按处理时的最新草稿逐行生成，避免旧预览覆盖新名称
         const row = rows[i];
-        updateRowWrite(row, () => {
-          const base = on ? text(row.want) : core.stripMnemonic(row.want);
-          row.want = on ? core.rebuildMnemonic(base) : base;
-          row.manual = text(row.want) !== text(row.apiName);
-          row.mnemonicTouched = true;
-
-          row.state = "";
-          row.error = "";
-        });
-        keepRowState(row);
+        const next = generate(row.want);
+        // 显式生成可以覆盖该字段未输完的值。生成结果与旧标签相同时也要恢复有效回显
+        if (next !== row.want || (row.invalid?.[field] !== undefined && rowReading(row)[field])) {
+          clearInvalid(row, field);
+          updateRowWrite(row, () => {
+            row.want = next;
+            row.manual = text(row.want) !== text(row.apiName);
+            row.mnemonicTouched = true;
+            row.state = "";
+            row.error = "";
+            refreshRowSearch(row);
+          });
+          keepRowState(row);
+          changed++;
+        }
         batch.stats.processed = i + 1;
         if (i % 100 === 0) {
-          setMessage(i18n(
-            on ? "steam.libraryCustomName.generateMnemonicProgress" : "steam.libraryCustomName.cancelMnemonicProgress",
-            on ? "正在生成助记符 $current$/$total$" : "正在取消助记符 $current$/$total$",
+          setMessage(pinyin ? `${title} ${i + 1}/${total}` : i18n(
+            "steam.libraryCustomName.generateMnemonicProgress", "正在生成助记符 $current$/$total$",
             { current: i + 1, total },
           ));
           renderProgressSoon();
           await yieldUI();
         }
       }
-      setMessage(previewMessage(), "preview");
-      log.info("steam-sort-mnemonic-draft-applied", "排序名称助记符已更新至待保存草稿", { operationId, action: on ? "generate" : "clear", count: total });
+      if (changed) setMessage(previewMessage(), "preview");
+      else setMessage(bulkText("noGeneration", "未生成内容，保留原值。"));
+      log.info("steam-sort-mnemonic-draft-applied", "排序名称搜索标签已更新至待保存草稿", { operationId, action, count: changed });
     } finally {
       if (seq === batch.previewSeq) {
         batch.busy = false;
@@ -3710,12 +3581,12 @@
     }
   }
 
-  function runMnemonic(on) {
+  function runMnemonic(field) {
     const seq = batch.previewSeq;
     const operationId = "steam-mnemonic-" + rid();
-    applyMnemonicToRows(on, operationId).catch(error=>{
+    applyMnemonicToRows(field, operationId).catch(error=>{
       if (!s.started || seq !== batch.previewSeq) return;
-      log.error('steam-sort-mnemonic-draft-failed','批量修改 Steam 排序名称助记符失败',{error,operationId,action:on?'generate':'clear'});
+      log.error('steam-sort-mnemonic-draft-failed','批量生成 Steam 排序名称搜索标签失败',{error,operationId,action:field});
       batch.busy=false;setMessage(error.message, "result");renderModal();
     });
   }
@@ -3765,7 +3636,8 @@
     batch.saving = true;
     batch.saveAction = action;
     batch.saveStartedAt = now();
-    batch.saveRid = "";
+    const queueRid = rid();
+    batch.saveRid = queueRid;
     batch.saveStatusMisses = 0;
     batch.paused = false;
     batch.waitCmd = "";
@@ -3789,15 +3661,13 @@
       action,
     });
     try {
-      const started = await backend("save-queue", { items, skipped, operationId });
-      batch.saveRid = text(started.rid || started.queueRid || batch.saveRid);
+      const started = await backend("save-queue", { rid: queueRid, items, skipped, operationId });
+      if (!currentSave(started.rid)) return;
       batch.saveStatusMisses = 0;
       scheduleSaveWatch();
-      if (batch.cancelled) {
-        return;
-      }
       setMessage(progressMessage);
     } catch (error) {
+      if (!currentSave(queueRid)) return;
       clearSaveWatch();
       batch.saving = false;
       batch.summary = true;
@@ -3823,16 +3693,28 @@
       if (!row.checked) {
         continue;
       }
+      // 不把未输完的标签当成上一份有效值提交，切换视图也保留未完成的输入
+      if (row.invalid) {
+        setMessage(`${row.appid} · ${rowError(row)}`, "result");
+        refreshMessage();
+        return;
+      }
       chosen += 1;
       if (canWrite(row)) {
         items.push({ appid: row.appid, name: row.want, ...(!text(row.want) ? { mode: "clear" } : {}) });
       }
     }
+    // 仅在另一窗口改过相同游戏时，提醒用户本次保存将覆盖新的 Steam 值
+    const conflicts = items.filter(item => batch.rowMap.get(item.appid).conflict);
+    if (conflicts.length && !await oneConfirm(i18n("steam.libraryCustomName.confirmConflicts",
+      "以下游戏的排序名称已在其他位置修改，是否用批量草稿覆盖？$games$", {
+        games: conflicts.map(item => batch.rowMap.get(item.appid).official).join("、"),
+      }))) return;
     const allClear=items.length>0&&items.every(item=>item.mode==="clear");
     await runSaveQueue(items, Math.max(0, chosen - items.length), { chosen, action:allClear?"clear":"save" });
   }
 
-  // 三种清空统一更新草稿，写入仍由主窗口保存队列负责。
+  // 各项清空统一更新草稿，写入仍由主窗口保存队列负责
   async function clearSelectedNames(part = "all") {
     if (batch.busy || batch.saving || batch.selecting) return;
     const seq = batch.previewSeq, core = window.SteamBuff.libraryCustomNameMnemonic;
@@ -3845,10 +3727,23 @@
       for (let index = 0; index < rows.length; index++) {
         if (!s.started || seq !== batch.previewSeq) return;
         const row = rows[index];
-        const next = part === "name" ? core.clearName(row.want) : part === "mnemonic" ? core.stripMnemonic(row.want) : "";
-        if (next !== row.want) {
+        let next;
+        if (batch.mode === "simple" && (part === "name" || part === "prefix")) {
+          const editor = core.sortDraft(row.want);
+          setField(editor, part === "name" ? "custom" : "prefix", "");
+          next = editor.value;
+        } else {
+          next = part === "name" ? core.clearName(row.want) : part === "mnemonic" ? core.stripMnemonic(row.want)
+            : part === "pinyin" ? core.stripPinyin(row.want) : "";
+        }
+        if (next !== row.want || (part === "all" ? row.invalid : row.invalid?.[part] !== undefined)) {
+          if (part === "all") row.invalid = undefined;
+          else clearInvalid(row, part);
           updateRowWrite(row, () => {
-            row.want = next; row.manual = true; row.clearDraft = !next && !!row.custom;
+            // 逐列清空后可能只剩原标签间的空格，与单元格和保存队列按相同规则判断
+            row.want = text(next) ? next : "";
+            row.manual = true;
+            row.clearDraft = !row.want && !!row.custom;
             row.mnemonicTouched = true; row.state = ""; row.error = "";
           });
           refreshRowSearch(row); keepRowState(row); changed++;
@@ -3917,12 +3812,8 @@
   }
 
   function applyProgress(data) {
-    if (batch.cancelled) {
-      return;
-    }
-    if (data.rid) {
-      batch.saveRid = text(data.rid);
-    }
+    // 取消后仍可能收到旧队列的成功明细，不能把用户刚编辑的草稿标记成已保存
+    if (!currentSave(data.rid)) return;
     if (data.stats) {
       batch.stats = { ...batch.stats, ...data.stats };
     }
@@ -3993,6 +3884,8 @@
     }
 
     const items = Array.isArray(data.items) ? data.items : (data.item ? [data.item] : []);
+    // 只更新成功回执对应行的待写入计数。预览跳过数不能覆盖保存队列自己的进度
+    const queueStats = batch.stats;
     for (const item of items) {
       const row = batch.rowMap.get(Number(item.appid));
       if (row) {
@@ -4001,24 +3894,25 @@
         if (item.status === "success") {
           const next = item.mode === "clear" ? "" : text(row.want);
           updateLocalCustomName(row.appid, next);
-          row.custom = next;
-          if (item.mode === "clear") {
-            row.want = "";
+          updateRowWrite(row, () => {
+            row.custom = next;
+            // 新一轮输入须以保存后的标签为基准，不能带回保存前的手工读音
+            row.editor = undefined;
+            row.conflict = false;
+            if (item.mode === "clear") row.want = "";
             row.clearDraft = false;
             row.manual = false;
             row.mnemonicTouched = false;
-
-            keepRowState(row);
-            /* 清空成功后要刷新列表计数，但不能让预览 skipped 覆盖保存队列统计。 */
-            const queueStats = { ...batch.stats };
-            refreshCounts();
-            batch.stats = queueStats;
-          }
+            refreshRowSearch(row);
+          }, false);
+          keepRowState(row);
         }
         refreshProgressRow(row);
       }
     }
+    batch.stats = queueStats;
     if (done) {
+      refreshSavedRows();
       renderVisibleRows();
     } else {
       refreshSaveState();
@@ -4030,6 +3924,60 @@
     if (!done) {
       scheduleSaveWatch();
     }
+  }
+
+  function useReading(row, pair) {
+    const editor = editDraft(row);
+    editor.setReading(pair);
+    clearInvalid(row, "mnemonic");
+    clearInvalid(row, "pinyin");
+    editRow(row, editor.value);
+  }
+
+  function openReadings(button) {
+    const row = batch.rowMap.get(Number(button.closest("tr").dataset.appid));
+    let pair = rowReading(row);
+    if (pair.error) { tableNotice(pair.error); return; }
+    if (button.hasAttribute("data-lcn-regenerate")) { useReading(row, pair); return; }
+    const doc = button.ownerDocument;
+    const dialog = doc.createElement("dialog");
+    const before = row.want;
+    dialog.className = "st-lcn-readings";
+    dialog.setAttribute("aria-label", i18n("steam.independentName.readingPreview", "拼音预览"));
+    const groups = pair.groups.map(group => {
+      const context = i18n("steam.independentName.readingPosition", "第 $n$ 个字：$context$", { n: group.index + 1, context: group.context });
+      const options = group.options.map(option =>
+        `<button type="button" data-lcn-index="${group.index}" value="${attr(option.value)}" aria-label="${attr(context + " · " + option.label)}" aria-pressed="${pair.parts[group.index] === option.value}">${esc(option.label)}</button>`
+      ).join("");
+      return `<div class="st-lcn-reading-options"><strong title="${attr(context)}">${esc(group.char)}</strong>${options}</div>`;
+    }).join("");
+    setTrustedTemplate(dialog, `<strong>${esc(pair.body)}</strong>${groups}<output>${esc(pair.mnemonic)} · ${esc(pair.pinyin)}</output>
+      <footer><button type="button" class="st-lcn-btn" data-lcn-dismiss>${esc(i18n("common.cancel", "取消"))}</button>
+      <button type="button" class="st-lcn-btn primary" data-lcn-apply>${esc(i18n("steam.independentName.readingApply", "替换全拼和助记符"))}</button></footer>`, "steam-sort-reading-preview");
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.addEventListener("click", event => {
+      event.stopPropagation();
+      const choice = event.target.closest("[data-lcn-index]");
+      if (choice) {
+        pair = window.SteamBuff.libraryCustomNameMnemonic.selectReading(pair, Number(choice.dataset.lcnIndex), choice.value);
+        for (const option of dialog.querySelectorAll("[data-lcn-index]")) {
+          option.setAttribute("aria-pressed", String(pair.parts[Number(option.dataset.lcnIndex)] === option.value));
+        }
+        dialog.querySelector("output").textContent = pair.mnemonic + " · " + pair.pinyin;
+      } else if (event.target.closest("[data-lcn-apply]")) {
+        dialog.close();
+        if (row.want === before) useReading(row, pair);
+        else tableNotice(bulkText("updated", "目标内容已更新，请关闭后重新打开操作窗。"));
+      } else if (event.target === dialog || event.target.closest("[data-lcn-dismiss]")) dialog.close();
+    });
+    // 原生对话框置于表格滚动区域外，避免候选列表挤高虚拟行
+    batch.element.querySelector("[data-lcn-content]").appendChild(dialog);
+    dialog.showModal();
+    const rect = button.getBoundingClientRect();
+    const { innerHeight, innerWidth } = doc.defaultView;
+    dialog.style.left = Math.max(8, Math.min(rect.right - dialog.offsetWidth, innerWidth - dialog.offsetWidth - 8)) + "px";
+    const top = rect.bottom + dialog.offsetHeight + 12 < innerHeight ? rect.bottom + 4 : rect.top - dialog.offsetHeight - 4;
+    dialog.style.top = Math.max(8, top) + "px";
   }
 
   function onModalClick(event) {
@@ -4047,8 +3995,22 @@
       onModalCloseClick(event);
       return;
     }
+    const readingButton = event.target.closest("[data-lcn-readings], [data-lcn-regenerate]");
+    if (readingButton) { openReadings(readingButton); return; }
+    const view = event.target.closest("[data-lcn-view]");
+    if (view) {
+      if (view.dataset.lcnView === batch.mode) return;
+      // 两种视图只切换列配置和排序，共用同一份游戏草稿、勾选和筛选结果
+      const { dialogWidth, dialogHeight, sort } = batch.tablePrefs;
+      batch.mode = view.dataset.lcnView;
+      Object.assign(batch.tablePrefs, { dialogWidth, dialogHeight });
+      if (sort || batch.tablePrefs.sort) batch.viewRows = null;
+      renderModal();
+      saveTablePrefs();
+      return;
+    }
     if (event.target.closest("[data-lcn-table-reset]")) {
-      batch.tablePrefs = TABLE.defaults(); batch.tableReady = true; batch.viewRows = null;
+      batch.tablePrefs = TABLE[batch.mode].defaults(); batch.tableReady = true; batch.viewRows = null;
       resetVirtualScroll(); tableNotice(""); renderModal(); saveTablePrefs();
       void resizeBatchWindow(); return;
     }
@@ -4063,23 +4025,27 @@
       return;
     }
     const action = event.target.closest("[data-lcn-action]")?.dataset?.lcnAction;
-    if (action === "edit-sort") {
-      openBulkEditor();
+    if (action === "edit-sort" || action === "edit-custom" || action === "edit-prefix") {
+      openBulkEditor(action.slice(5));
     } else if (action === "query") {
       fetchCommunityNames().catch(error => {
         setMessage(error.message, "result");
         log.error("library-custom-name-preview-failed", "准备获取社区名称失败", { error });
       });
-    } else if (action === "ai-generate") {
-      void generateBatchNames();
-    } else if (action === "mnemonic") {
-      runMnemonic(true);
-    } else if (action === "add-mnemonic") {
-      openBulkEditor("mnemonic");
+    } else if (action === "ai-generate" || action === "index-translate" || action === "microsoft-translate") {
+      void generateBatchNames(action.split("-")[0]);
+    } else if (action === "mnemonic" || action === "pinyin") {
+      runMnemonic(action);
+    } else if (action === "add-mnemonic" || action === "add-pinyin") {
+      openBulkEditor(action.slice(4));
+    } else if (action === "clear-prefix") {
+      void clearSelectedNames("prefix");
     } else if (action === "clear-name") {
       void clearSelectedNames("name");
     } else if (action === "clear-mnemonic") {
       void clearSelectedNames("mnemonic");
+    } else if (action === "clear-pinyin") {
+      void clearSelectedNames("pinyin");
     } else if (action === "save") {
       save();
     } else if (action === "clear-selected") {
@@ -4127,6 +4093,7 @@
         updateRowWrite(row, () => {
           row.checked = !!check.checked;
         });
+        keepRowState(row);
         refreshLive(row);
       }
       return;
@@ -4146,20 +4113,52 @@
       setSearchQuery(search.value);
       return;
     }
-    const input = event.target.closest("[data-lcn-name]");
-    if (!input) {
+    const input = event.target.closest("[data-lcn-name], [data-lcn-field]");
+    if (!input || (input.dataset.lcnField && event.isComposing)) return;
+    const row = batch.rowMap.get(Number(input.closest("tr").dataset.appid));
+    const id = input.dataset.lcnField;
+    if (!id) {
+      row.invalid = row.editor = undefined;
+      editRow(row, input.value, input);
       return;
     }
-    const appid = Number(input.dataset.lcnName);
-    const row = batch.rowMap.get(appid);
-    if (!row) {
-      return;
-    }
+    const editor = editDraft(row);
+    const valid = setField(editor, id, input.value);
+    if (!valid) row.invalid = { ...row.invalid, [id]: input.value };
+    else clearInvalid(row, id);
+    editRow(row, editor.value, input);
+  }
+
+  function clearInvalid(row, id) {
+    if (!row.invalid) return;
+    delete row.invalid[id];
+    if (!Object.keys(row.invalid).length) row.invalid = undefined;
+  }
+
+  function editDraft(row) {
+    // 连续输入沿用单款编辑器的标签位置，外部改写原文后才重新解析
+    if (row.editor?.value !== row.want) row.editor = window.SteamBuff.libraryCustomNameMnemonic.sortDraft(row.want);
+    return row.editor;
+  }
+
+  function setField(editor, id, value) {
+    if (id === "prefix") return editor.setPrefix(value);
+    if (id === "pinyin") return editor.setPinyin(value);
+    if (id === "mnemonic") {
+      const codes = window.SteamBuff.libraryCustomNameMnemonic.parseCodes(value);
+      if (codes === null) return false;
+      editor.setCodes(codes);
+    } else editor.setName(value);
+    return true;
+  }
+
+  function editRow(row, value, input) {
     updateRowWrite(row, () => {
-      row.want = input.value;
+      row.want = value;
       row.clearDraft = !text(row.want) && !!row.custom;
       const base = text(row.custom);
-      row.manual = text(row.want) !== base;
+      row.manual = !!row.invalid || text(row.want) !== base;
+      if (!row.manual) row.conflict = false;
       row.mnemonicTouched = false;
 
       row.state = "";
@@ -4168,23 +4167,19 @@
     });
     keepRowState(row);
     refreshLive(row);
+    const tr = batch.element.querySelector(`tr[data-appid="${row.appid}"]`);
+    if (tr) syncRowFields(tr, row, input);
   }
 
   function onOwnerPagehide() { s.stop?.(); }
 
-  function start(_api, _feature, _context, scope) {
+  function start(_api, _feature, _context, scope, drafts = new Map()) {
     if (s.started) {
       return { started: false, reason: "already-started" };
     }
-    const propertyHost = window.SteamBuff?.surfaces?.propertyCustomization;
-    if (!propertyHost?.register) {
-      log.warn("library-custom-name-surface-host-missing", "库自定义名称缺少属性自定义 Surface Host");
-      return { started: false, reason: "surface-host-missing" };
-    }
     s.started = true;
+    batch.drafts = drafts;
     s.scope = scope || null;
-    s.propertySurface = null;
-    s.mountLogKey = "";
     s.resObs = new MutationObserver((items) => {
       for (const item of items) {
         if (item.attributeName === SETTINGS_ATTR) {
@@ -4201,18 +4196,10 @@
     });
     scope?.observer?.("response-attribute", s.resObs);
     onQuery();
-    scope?.listener?.("document-click", document, "click", onDocumentClick, true);
-    scope?.listener?.("document-keydown", document, "keydown", onDocumentKeydown);
-    s.surfaceHandle = propertyHost.register({
-      id: ID,
-      order: 10,
-      onSurfaceChange: onPropertySurface,
-    });
     window.addEventListener("pagehide", onOwnerPagehide);
     s.stop = () => {
       if (!s.started || s.stopping) return;
       s.stopping = true;
-      s.aiRun?.controller.abort(); s.aiRun = null;
       batch.windowSeq++; batch.opening = null; batch.prefsQueued = null;
       window.removeEventListener("pagehide", onOwnerPagehide);
       closeBulkEditor(true);
@@ -4221,8 +4208,6 @@
         s.resObs.disconnect();
         s.resObs = null;
       }
-      s.surfaceHandle?.dispose?.();
-      s.surfaceHandle = null;
       if (s.ch && typeof s.ch.close === "function") {
         if (s.channelHandle) {
           const handle = s.channelHandle;
@@ -4239,14 +4224,11 @@
       clearRuntimeTimer(batch, "capacityTimer", "capacityHandle");
       clearSearchTimer();
       clearBatchAsyncState();
-      document.removeEventListener("click", onDocumentClick, true);
-      document.removeEventListener("keydown", onDocumentKeydown);
+      batch.drafts = new Map();
       if (s.oneResolve) {
         s.oneResolve(false);
         s.oneResolve = null;
       }
-      s.oneBusy = false;
-      document.getElementById(BAR)?.remove();
       (s.oneElement || null)?.remove();
       s.oneElement = null;
       batch.element?.remove(); batch.element = null;
@@ -4254,10 +4236,10 @@
       s.started = false;
       s.stopping = false;
       s.scope = null;
-      s.propertySurface = null;
     };
-    return { started: true, stop: s.stop };
+    return { started: true, stop: s.stop, drafts, acceptSaved };
   }
 
-  window.SteamBuff.reg.addEntry(ID, "ui.js", start);
+  // 批量窗口归当前免费版菜单实例所有，关闭功能或切换版本时由同一作用域释放
+  window.SteamBuff.steamSortBatch = Object.freeze({ start, open: openBatch });
 })();

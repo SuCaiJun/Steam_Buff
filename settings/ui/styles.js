@@ -161,6 +161,13 @@
         .ai-service-editor .ai-permission-wait { inset: 0; }
         .ai-service-editor .ai-service-feedback { padding: 12px 0 0; }
 
+        .settings-dialog-note {
+          display: block;
+          margin-top: 4px;
+          color: var(--st-dialog-muted-color);
+          font-size: 12px;
+        }
+
         .settings-dialog-emphasis {
           font-weight: 700;
           color: var(--st-color-danger);

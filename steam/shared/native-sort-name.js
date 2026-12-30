@@ -100,5 +100,26 @@
     }
   }
 
-  window.SteamBuff.nativeSortName = Object.freeze({ read, write, exclusive, hold });
+  /**
+   * 处理两版弹窗的单游戏读写。expected 必须是用户上次读到的原文，冲突时不写
+   * 同一目标已生效时无需重放，写后回读仅确认本地结果
+   */
+  async function edit({ type, appid, name, expected }) {
+    const current = read(appid);
+    if (type === "sort-read") return current;
+    if (type !== "sort-save" || typeof name !== "string" || typeof expected !== "string") {
+      throw new TypeError(i18n("steam.nativeSortName.invalid", "Steam 排序名称数据格式错误。"));
+    }
+    if (current === name) return current;
+    if (current !== expected) {
+      throw new Error(i18n("steam.nativeSortName.conflict", "Steam 排序名称已在其他位置修改，请重新读取后再保存。"));
+    }
+    await write(appid, name);
+    if (read(appid) !== name) {
+      throw new Error(i18n("steam.nativeSortName.unverified", "Steam 排序名称保存结果未确认，请重新读取后再试。"));
+    }
+    return name;
+  }
+
+  window.SteamBuff.nativeSortName = Object.freeze({ read, write, edit, exclusive, hold });
 })();

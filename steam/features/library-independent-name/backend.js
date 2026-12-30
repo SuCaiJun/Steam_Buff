@@ -342,22 +342,8 @@
       try {
         await window.SteamBuff.reg.loadScript(SORT_NAME_LIB);
         if (!rt.scheduled || window[RT] !== rt) return;
-        const service = window.SteamBuff.nativeSortName;
-        let name = service.read(appid);
+        const name = await window.SteamBuff.nativeSortName.edit(data);
         if (data.type === "sort-save") {
-          if (typeof data.name !== "string" || typeof data.expected !== "string") {
-            throw new TypeError(globalThis.STI18n.text("steam.nativeSortName.invalid", "Steam 排序名称数据格式错误。"));
-          }
-          if (name !== data.name) {
-            if (name !== data.expected) {
-              throw new Error(globalThis.STI18n.text("steam.nativeSortName.conflict", "Steam 排序名称已在其他位置修改，请重新读取后再保存。"));
-            }
-            await service.write(appid, data.name);
-            name = service.read(appid);
-            if (name !== data.name) {
-              throw new Error(globalThis.STI18n.text("steam.nativeSortName.unverified", "Steam 排序名称保存结果未确认，请重新读取后再试。"));
-            }
-          }
           log.info("independent-name-sort-saved", "Steam 单游戏排序名称已保存并回读确认", { appid, operationId, requestId: rid, cleared: name === "" });
         }
         if (rt.scheduled && window[RT] === rt) {
@@ -485,6 +471,8 @@
     try {
       cancelSearchStart = startSearch(rt, scope);
       observeSearchIndex(rt);
+      // 热切换时主窗口可能已发出首次读取，接通后只通知尚在等待的读取方
+      post(rt.ch, { type: "backend-ready" });
     } catch (error) {
       rt.stop();
       throw error;

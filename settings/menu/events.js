@@ -255,13 +255,14 @@
         action = await root.STSettingsDialogs.dialog(shadow, {
           title: tr("settings.libraryNameMode.restartConfirmTitle", "切换模式"),
           messageParts: [
-            { text: tr("settings.libraryNameMode.restartConfirmBefore", "切换模式") },
-            { text: tr("settings.libraryNameMode.restartConfirmEmphasis", "需要手动重启Steam"), emphasize: true },
-            { text: tr("settings.libraryNameMode.restartConfirmAfter", "，是否继续？") },
+            { text: value === root.STConfig.libraryNameMode.values.INDEPENDENT
+              ? tr("settings.libraryNameMode.switchDonor", "是否切换到捐赠版自定义名称？")
+              : tr("settings.libraryNameMode.switchFree", "是否切换到免费版自定义名称？") },
+            { text: tr("settings.libraryNameMode.restartHint", "切换后如果不正常可重启steam解决"), note: true },
           ],
           actions: [
             { id: "cancel", label: tr("common.cancel", "取消") },
-            { id: "continue", label: tr("common.continue", "继续"), primary: true, countdownSeconds: 5 },
+            { id: "continue", label: tr("common.continue", "继续"), primary: true },
           ],
         });
       } catch (error) {

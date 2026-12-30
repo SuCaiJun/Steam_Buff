@@ -682,7 +682,7 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
       }
-      ${NAME_BATCH_SELECTOR} .st-lin-actions-group:is([data-lin-actions-group="add"], [data-lin-actions-group="clear"], [data-lin-actions-group="other"]) > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      ${NAME_BATCH_SELECTOR} .st-lin-actions-group:is([data-lin-actions-group="add"], [data-lin-actions-group="generate"], [data-lin-actions-group="clear"], [data-lin-actions-group="other"]) > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       ${NAME_BATCH_SELECTOR} .st-lin-actions-group > div:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       ${NAME_BATCH_SELECTOR} .st-lin-actions-group .st-lin-btn {
         min-width: 0;
@@ -804,8 +804,6 @@
       ${NAME_BATCH_SELECTOR} .st-lin-transfer-dialog .st-lin-filter-actions {display:flex;justify-content:flex-end;gap:8px;}
 `;
 
-  const LIBRARY_CUSTOM_NAME_BAR = "__RickyLibraryCustomNameBar";
-  const LIBRARY_CUSTOM_NAME_BAR_FIXED = "st-lcn-bar-fixed";
   const LIBRARY_CUSTOM_NAME_ONE = "__RickyLibraryCustomNameOne";
   const LIBRARY_CUSTOM_NAME_PROGRESS = "__RickyLibraryCustomNameProgress";
   const DOWNLOAD_SURFACE_ROOT = "__RickyDownloadSurfaceHost";
@@ -828,11 +826,6 @@
     return {
       "--st-lcn-font": typography.fontFamily,
       "--st-lcn-property-window": cssVar("--st-color-steam-property-window"),
-      "--st-lcn-property-bg": cssVar("--st-color-steam-property-button"),
-      "--st-lcn-property-bg-hover": "color-mix(in srgb, var(--st-color-steam-property-button) 90%, var(--st-color-white) 10%)",
-      "--st-lcn-property-border": cssVar("--st-color-border-normal"),
-      "--st-lcn-property-divider": cssVar("--st-color-white-alpha-06"),
-      "--st-lcn-property-input": cssVar("--st-color-black-alpha-22"),
       "--st-lcn-success-border": cssVar("--st-color-success-bright-alpha-55"),
       "--st-lcn-success-bg": cssVar("--st-color-success-bright-alpha-50"),
       "--st-lcn-success-bg-hover": cssVar("--st-color-success"),
@@ -879,7 +872,6 @@
       layerZIndex: "var(--st-z-index-max)",
     }),
     components.css.button([
-      `#${LIBRARY_CUSTOM_NAME_BAR} .st-lcn-btn`,
       `#${LIBRARY_CUSTOM_NAME_ONE} .st-lcn-btn`,
       `#${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-btn`,
       `#${LIBRARY_CUSTOM_NAME_PROGRESS} .st-lcn-btn`,
@@ -980,52 +972,6 @@
       id: "__RickyLibraryCustomNameStyle",
       css: `
       ${libraryCustomNameSharedCss}
-      #${LIBRARY_CUSTOM_NAME_BAR} {
-        display: flex;
-        gap: 8px;
-        align-items: center;
-        justify-content: flex-end;
-        flex-wrap: nowrap;
-        flex: 0 0 100%;
-        align-self: stretch;
-        width: 100%;
-        max-width: 100%;
-        min-width: 0;
-        box-sizing: border-box;
-        margin: 10px 0 0;
-        padding: 0;
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR}.${LIBRARY_CUSTOM_NAME_BAR_FIXED} {
-        position: fixed;
-        z-index: 2147483646;
-        flex: none;
-        align-self: auto;
-        justify-content: center;
-        flex-wrap: wrap;
-        width: max-content;
-        max-width: min(500px, calc(100vw - 24px), var(--st-lcn-bar-area-width));
-        margin: 0;
-        padding: 0;
-        background: transparent;
-        box-shadow: none;
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR}[hidden] {
-        display: none;
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR},
-      #${LIBRARY_CUSTOM_NAME_BAR} * {
-        -webkit-app-region: no-drag !important;
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} .st-lcn-btn {
-        border-color: var(--st-lcn-property-border);
-        background: var(--st-lcn-property-bg);
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} .st-lcn-btn {
-        padding: 0 16px;
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} .st-lcn-btn:hover:not(:disabled) {
-        background: var(--st-lcn-property-bg-hover);
-      }
       #${LIBRARY_CUSTOM_NAME_PROGRESS} .st-lcn-btn.success {
         border-color: var(--st-lcn-success-border);
         background: var(--st-lcn-success-bg);
@@ -1111,29 +1057,6 @@
       }
       #${LIBRARY_CUSTOM_NAME_PROGRESS} .st-lcn-progress-actions {
         margin-top: 14px;
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} input{
-        accent-color: var(--st-color-steam-blue);
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} input[type="checkbox"]{
-        appearance: none;
-        -webkit-appearance: none;
-        flex: 0 0 auto;
-        width: 16px;
-        height: 16px;
-        margin: 0;
-        border: 1px solid var(--st-dialog-border-hover);
-        background: var(--st-dialog-surface-inset);
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} input[type="checkbox"]{
-        border-radius: 3px;
-      }
-      #${LIBRARY_CUSTOM_NAME_BAR} input[type="checkbox"]:checked{
-        border-color: var(--st-color-steam-blue);
-        background:
-          linear-gradient(135deg, transparent 0 42%, var(--st-color-bg-input) 43% 55%, transparent 56%),
-          linear-gradient(45deg, transparent 0 48%, var(--st-color-bg-input) 49% 61%, transparent 62%),
-          var(--st-color-steam-blue);
       }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-tip {
         position: relative;
@@ -1223,6 +1146,29 @@
       }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-window-actions { display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-views {
+        display: inline-flex; padding: 2px; gap: 2px; border-radius: 5px;
+        background: var(--st-color-bg-input); white-space: nowrap;
+      }
+      #${LIBRARY_CUSTOM_NAME_MODAL} :is(.st-lcn-views, .st-lcn-reading-options) button {
+        padding: 6px 12px; border: 0; border-radius: 3px; cursor: pointer;
+        background: transparent; color: var(--st-color-text-secondary-alt); font: inherit; font-size: 13px;
+      }
+      #${LIBRARY_CUSTOM_NAME_MODAL} :is(.st-lcn-views, .st-lcn-reading-options) button[aria-pressed="true"] {
+        background: var(--st-color-steam-blue-alpha-38); color: var(--st-color-text-primary); cursor: default;
+      }
+      #${LIBRARY_CUSTOM_NAME_MODAL} :is(.st-lcn-views, .st-lcn-reading-options, .st-lcn-field) button:not([aria-pressed="true"]):enabled:is(:hover,:focus-visible) {
+        background: var(--st-color-steam-toolbar-button-bg-hover); color: var(--st-color-text-primary);
+      }
+      #${LIBRARY_CUSTOM_NAME_MODAL} :is(.st-lcn-views, .st-lcn-field) button:disabled { opacity: .45; cursor: default; }
+      @media (prefers-reduced-motion: no-preference) {
+        #${LIBRARY_CUSTOM_NAME_MODAL} :is(.st-lcn-views, .st-lcn-reading-options, .st-lcn-field) button { transition: background-color 120ms, color 120ms; }
+      }
+      @media (max-width: 640px) {
+        #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-head { flex-wrap: wrap; flex-basis: auto; gap: 4px; }
+        #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-window-actions { margin-left: auto; gap: 4px; }
+        #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-views button { padding-inline: 6px; }
+      }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-close {
         display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px;
         width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px;
@@ -1280,6 +1226,27 @@
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-data-row:hover td { background: var(--st-color-white-alpha-06); }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-cell-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-input { width: 100%; box-sizing: border-box; background: var(--st-color-bg-input); border-radius: 4px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-field { display: flex; gap: 4px; align-items: center; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-field input { flex: 1; min-width: 0; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-input[aria-invalid="true"] { border-color: var(--st-color-danger-soft-text); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-cell-action {
+        display: grid; place-items: center; flex: 0 0 26px; height: 28px; border-radius: 4px;
+        cursor: pointer; padding: 0; border: 0; background: transparent; color: var(--st-color-text-secondary);
+      }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-cell-action svg { width: 16px; height: 16px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} :is(.st-lcn-row-error,.st-lcn-cell-action)[hidden] { display: none; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-readings {
+        position: fixed; width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px);
+        box-sizing: border-box; margin: 0; padding: 12px; border: 1px solid var(--st-color-border-normal);
+        border-radius: 6px; background: var(--st-color-steam-property-window); color: var(--st-color-text-primary);
+        font: inherit; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain;
+      }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-readings[open] { display: grid; gap: 10px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-readings::backdrop { background: var(--st-color-black-alpha-30); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-readings output { color: var(--st-color-text-secondary); }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-reading-options { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-reading-options strong { min-width: 24px; }
+      #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-readings footer { display: flex; gap: 8px; justify-content: end; flex-wrap: wrap; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-row-error { display: block; color: var(--st-color-danger-soft-text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-empty { padding: 24px; text-align: center; color: var(--st-color-text-secondary-alt); }
       #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-virtual-spacer, #${LIBRARY_CUSTOM_NAME_MODAL} .st-lcn-virtual-spacer td {
@@ -1792,13 +1759,13 @@
         box-shadow: 0 16px 36px var(--st-color-black-alpha-55, rgba(0,0,0,0.55));
       }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-dialog {
-        grid-template-rows: auto auto auto auto;
         width: min(640px, calc(100vw - 48px));
         box-sizing: border-box;
         max-height: calc(100vh - 48px);
         overflow-y: auto;
       }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-dialog {
+        isolation: isolate;
         grid-template-rows: auto auto auto minmax(0, 1fr);
         box-sizing: border-box;
         width: 100%;
@@ -1841,6 +1808,92 @@
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head .st-lin-close svg { display: block; width: 20px; height: 20px; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head [data-lin-close] svg { width: 16px; height: 16px; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-head .st-lin-close:disabled { opacity: .5; cursor: not-allowed; }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} {
+        --st-lin-motion: 140ms ease-out;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-modes {
+        display: inline-flex;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 5px;
+        background: var(--st-color-bg-input);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} :is(.st-lin-modes, .st-lin-sources) button {
+        color: var(--st-color-text-secondary-alt);
+        background: transparent;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+        border: 0;
+        border-radius: 3px;
+        padding: 6px 12px;
+        transition: background var(--st-lin-motion), color var(--st-lin-motion);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-modes button[aria-pressed="true"] {
+        background: var(--st-color-steam-blue-alpha-38);
+        color: var(--st-color-text-primary);
+        cursor: default;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} :is(.st-lin-modes, .st-lin-sources) button:enabled:is(:hover,:focus-visible),
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-btn:enabled:hover {
+        background: var(--st-color-steam-toolbar-button-bg-hover);
+        color: var(--st-color-text-primary);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-generate::after {
+        content: "";
+        display: inline-block;
+        margin-inline-start: 6px;
+        border: 4px solid transparent;
+        border-top-color: currentColor;
+        transform: translateY(2px);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-sources:not([hidden]) {
+        position: absolute;
+        z-index: 1;
+        display: grid;
+        padding: 4px;
+        border: 1px solid var(--st-color-border-normal);
+        border-radius: 6px;
+        background: var(--st-color-steam-property-window);
+        box-shadow: var(--st-shadow-panel-large);
+        max-height: min(180px, 50vh);
+        overflow: auto;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-sources button {
+        text-align: start;
+        padding: 8px 12px;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-code-row {
+        display: grid;
+        align-items: center;
+        grid-template-columns: minmax(0,1fr) auto;
+        gap: 8px;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-form input[aria-invalid="true"] {
+        border-color: var(--st-color-danger);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-reading-dialog.st-lin-switch {
+        width: min(400px, 100%);
+        gap: 8px;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-switch small { color: var(--st-color-text-muted); }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-switch footer {
+        margin-top: 12px;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} [data-lin-single-sort-status]:empty,
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} [data-lin-single-msg]:empty { display: none; }
+      @keyframes st-lin-reveal {
+        from { opacity: 0; transform: translateY(-3px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #${LIBRARY_INDEPENDENT_NAME_MODAL} :is(.st-lin-sources, .st-lin-switch) { animation: st-lin-reveal var(--st-lin-motion); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #${LIBRARY_INDEPENDENT_NAME_MODAL} { --st-lin-motion: 0s; }
+      }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-form {
         display: grid;
         grid-template-columns: 128px minmax(0, 1fr);
@@ -1875,7 +1928,7 @@
         display: inline-block;
         white-space: nowrap;
       }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-official .st-lin-single-ai {
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-official .st-lin-single-generate {
         display: inline-block;
         margin-inline-start: 8px;
         vertical-align: baseline;
@@ -1888,6 +1941,7 @@
         cursor: default;
         opacity: .45;
       }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-code-row > input,
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-form > input,
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-name-field > input,
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-sort-field > input,
@@ -2076,23 +2130,26 @@
         background: var(--st-color-bg-input);
         color: var(--st-color-text-primary);
       }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-batch-readings {
-        margin-top: 4px;
-        min-height: 0;
-        max-height: 24px;
-        overflow-y: auto;
-        overscroll-behavior: contain;
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-edit { display: flex; align-items: center; min-width: 0; gap: 2px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-edit input[type="text"] { flex: 1 1 auto; min-width: 0; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-action {
+        display: grid; place-items: center; box-sizing: border-box; width: 24px; height: 28px; flex: 0 0 24px;
+        padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--st-color-text-secondary); cursor: pointer;
       }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-batch-readings:empty {
-        display: none;
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-action svg { width: 16px; height: 16px; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-action:enabled:hover, #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-action:focus-visible {
+        color: var(--st-color-steam-blue); background: var(--st-color-surface-subtle);
       }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-batch-readings .st-lin-reading-groups {
-        gap: 4px 12px;
-        max-height: none;
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-cell-action:disabled { opacity: .4; cursor: default; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-batch-readings:empty { display: none; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-pronunciation {
+        position: fixed; inset: auto; margin: 0; box-sizing: border-box; width: min(300px, calc(100vw - 16px));
+        max-height: min(320px, 55vh); padding: 12px; overflow: auto; overscroll-behavior: contain;
+        border: 1px solid var(--st-color-border-normal); border-radius: 8px; color: var(--st-color-text-primary);
+        background: var(--st-color-steam-property-window); box-shadow: var(--st-shadow-panel-large); white-space: normal;
       }
-      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-table .st-lin-reading-option {
-        min-height: 20px;
-      }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-pronunciation .st-lin-reading-groups { gap: 4px 12px; max-height: none; }
+      #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-pronunciation .st-lin-reading-option { min-height: 24px; }
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-table .st-lin-clip,
       #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL} .st-lin-appid .st-lin-slot {
         line-height: 28px;
@@ -2505,6 +2562,13 @@
         color: inherit;
         background: var(--st-color-surface-subtle, var(--st-color-white-alpha-08));
         cursor: pointer;
+      }
+      @media (max-width: 540px) {
+        #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-head { flex-wrap: wrap; }
+        #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-modes { order: 1; flex-basis: 100%; }
+        #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-modes button { flex: 1; }
+        #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-form { grid-template-columns: min(104px, 34%) minmax(0,1fr); gap: 12px; }
+        #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-footer { flex-wrap: wrap; }
       }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-chip {
         flex: 0 0 auto;

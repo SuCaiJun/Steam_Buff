@@ -41,12 +41,6 @@
 
   const log = window.STLoggerFactory.createLogger("steam", ID);
 
-  function currentApp(data) {
-    const id = Number(data.appid);
-    if (!Number.isSafeInteger(id) || id <= 0) throw new TypeError("Steam AppID 无效");
-    return window.appStore.GetAppOverviewByAppID(id);
-  }
-
   function appType(app) {
     const type = Number(app?.app_type);
     if (Number.isFinite(type)) {
@@ -168,28 +162,21 @@
     });
   }
 
-  async function writeOne(item) {
-    const appid = Number(item?.appid);
-    const name = text(item?.name);
-    if (item?.mode === "clear") {
-      return { status: "failed", error: i18n("steam.libraryCustomName.clearNeedsFastWrite", "清空自定义排序名称需要 Steam CloudStorage 快速写入支持") };
-    }
-    if (!Number.isFinite(appid) || appid <= 0 || !name) {
-      return { status: "skipped", error: i18n("steam.libraryCustomName.emptyWriteName", "写入名称为空") };
-    }
-    await window.SteamBuff.reg.loadScript(SORT_NAME_LIB);
-    await window.SteamBuff.nativeSortName.write(appid, name);
-    return { status: "success" };
-  }
-
-  async function saveOne(rt, rid, item) {
+  async function editSort(rt, data) {
+    const { rid, appid } = data;
+    const operationId = data.operationId || rid;
+    const type = data.type + "-result";
     try {
-      const result = await writeOne(item);
-      post(rt.ch, { type: "save-one-result", rid, ok: result.status === "success", error: result.error || "" });
+      await window.SteamBuff.reg.loadScript(SORT_NAME_LIB);
+      if (window[RT] !== rt) return;
+      const name = await window.SteamBuff.nativeSortName.edit(data);
+      if (data.type === "sort-save") {
+        log.info("library-custom-name-sort-saved", "Steam 排序名称已保存并回读确认", { appid, operationId, requestId: rid, cleared: name === "" });
+      }
+      if (window[RT] === rt) post(rt.ch, { type, rid, ok: true, appid, name });
     } catch (error) {
-      log.error("library-custom-name-save-one-failed", "Steam 单游戏排序名称保存失败", { error, appid: Number(item.appid), requestId: rid });
-      const detail = error?.message || String(error);
-      post(rt.ch, { type: "save-one-result", rid, ok: false, error: detail });
+      log.error("library-custom-name-sort-request-failed", "Steam 排序名称读写失败", { error, appid, operationId, requestId: rid });
+      if (window[RT] === rt) post(rt.ch, { type, rid, ok: false, appid, error: error.message });
     }
   }
 
@@ -235,14 +222,10 @@
         }
         const rid = text(data.rid);
 
-        if (data.type === "current-app" || data.type === "list-apps") {
-          const single = data.type === "current-app";
-          const type = single ? "current-app-result" : "list-result";
+        if (data.type === "list-apps") {
+          const type = "list-result";
           try {
-            if (single) {
-              const app = currentApp(data);
-              post(ch, { type, rid, ok: !!app, app: app ? row(app) : null });
-            } else post(ch, { type, rid, ok: true, apps: apps() });
+            post(ch, { type, rid, ok: true, apps: apps() });
           } catch (error) {
             log.error("library-custom-name-read-failed", "读取 Steam 游戏信息失败", { error, requestId: rid });
             post(ch, { type, rid, ok: false, error: error.message });
@@ -265,11 +248,9 @@
           void batchCall(rt, rid, data);
           return;
         }
-        if (data.type === "save-one") {
-          saveOne(rt, rid, { appid: data.appid, name: data.name });
-          return;
+        if (data.type === "sort-read" || data.type === "sort-save") {
+          void editSort(rt, data);
         }
-
       },
       stop() {
         if (rt.q) { rt.q.cancelled = true; rt.q.paused = false; }

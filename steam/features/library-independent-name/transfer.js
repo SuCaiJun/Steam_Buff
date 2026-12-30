@@ -163,9 +163,8 @@
       const core=root.SteamBuff.libraryCustomNameMnemonic;
       if(apply("mnemonic")) {
         try {
-          const value=normalized.mnemonic;
-          if(value && !/^[A-Za-z0-9]+(?:\s*[,，]\s*[A-Za-z0-9]+)*$/.test(value)) throw new Error(uiText("nameImport.mnemonics", "助记符只能包含英文字母、数字，多个助记符用逗号分隔"));
-          const codes=value?value.split(/[,，]/).map(code=>code.trim()):[];
+          const codes=core.parseCodes(normalized.mnemonic);
+          if(!codes) throw new Error(uiText("nameImport.mnemonics", "助记符只能包含英文字母、数字，多个助记符用逗号分隔"));
           next.native_sort_name=core.replaceMnemonics(next.native_sort_name,codes);
           clean(next.native_sort_name,uiText("nameImport.sortName", "自定义排序名称"),Infinity);
         } catch(error) { capture(error); }

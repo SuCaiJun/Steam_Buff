@@ -1741,7 +1741,7 @@
       return;
     }
     if (data.script !== NAME_ID || data.side !== "page"
-        || !["query", "community", "open-account", "recover-backend", "table-settings-get", "table-settings-save", "ai-generate", "microsoft-translate", "cancel-microsoft-translate"].includes(data.type)) {
+        || !["query", "community", "open-account", "recover-backend", "table-settings-get", "table-settings-save", "ai-generate", "microsoft-translate", "cancel-microsoft-translate", "index-translate", "cancel-index-translate"].includes(data.type)) {
       return;
     }
     if (seenName(data)) {
@@ -1761,9 +1761,9 @@
         }
       })();
     }
-    if (data.type === "microsoft-translate" || data.type === "cancel-microsoft-translate") {
+    if (isNameTranslation(data.type)) {
       if (globalThis.STPageContext?.snapshot?.().domain !== "steam") return;
-      return handleMicrosoftNames(data, nativeNameOwner, postName);
+      return handleNameTranslation(data, nativeNameOwner, postName);
     }
     if (data.type === "ai-generate") {
       if (globalThis.STPageContext?.snapshot?.().domain !== "steam") return;
@@ -2437,7 +2437,51 @@
   }
 
   const referenceRuns = new Map();
-  const microsoftNameRuns = new Map();
+  const translationRuns = new Map();
+
+  // 权限窗口复用扩展的一次性会话，只有实际点击翻译才会请求固定站点
+  async function authorizeIndex(signal, operationId) {
+    const requestId = globalThis.STLoggerFactory.createRequestId();
+    const send = async action => {
+      const result = await globalThis.STMessageBus.send({
+        type: "AI_GATEWAY_PERMISSION_" + action, purpose: "index-translate",
+        host: CFG.urls.indexTranslate, requestId, operationId,
+      });
+      if (result?.success !== true) throw Object.assign(new Error(result?.error || "Index-Translate 授权失败"), { code: result?.code });
+      return result;
+    };
+    const check = await send("CHECK");
+    signal.throwIfAborted();
+    if (check.granted === true) return;
+    const wait = AbortSignal.any([signal, AbortSignal.timeout(300000)]);
+    let settle, opened = false;
+    const pending = new Promise(resolve => { settle = resolve; });
+    const stop = () => settle(null);
+    const subscription = globalThis.STMessageBus.listen("AI_GATEWAY_PERMISSION_RESULT", (message, _sender, respond) => {
+      if (message.requestId !== requestId || message.origin !== check.origin) return false;
+      respond({ success: true, received: true });
+      settle(message);
+      return false;
+    }, { owner: "extension:name-translation", key: requestId });
+    if (!subscription) throw new Error("无法接收 Index-Translate 授权结果");
+    try {
+      wait.addEventListener("abort", stop, { once: true });
+      opened = (await send("OPEN")).opened === true;
+      if (!opened) throw new Error("无法打开 Index-Translate 授权页面");
+      const result = await pending;
+      signal.throwIfAborted();
+      if (!result) throw new Error("Index-Translate 授权超时，请重新操作");
+      if (result.code === "AI_HOST_PERMISSION_DENIED" || result.code === "AI_HOST_PERMISSION_PAGE_CLOSED") {
+        throw Object.assign(new Error("未获得 Index-Translate 访问权限"), { code: "INDEX_PERMISSION_DENIED" });
+      }
+      if (result.granted !== true) throw Object.assign(new Error(result.error || "Index-Translate 授权检查失败"), { code: result.code });
+    } finally {
+      wait.removeEventListener("abort", stop);
+      subscription.dispose();
+      if (opened && wait.aborted) await send("CANCEL");
+    }
+  }
+
 
   async function nameRequestGuard(readOwner, accessRevision) {
     const ownerId = await readOwner();
@@ -2473,45 +2517,57 @@
     return response.text.trim();
   }
 
-  async function handleMicrosoftNames(data, readOwner, post) {
+  function isNameTranslation(type) {
+    return ["microsoft-translate", "cancel-microsoft-translate", "index-translate", "cancel-index-translate"].includes(type);
+  }
+
+  async function handleNameTranslation(data, readOwner, post) {
     const { rid, operationId, accessRevision, names, to } = data;
-    const key = data.script + ":" + rid;
-    if (data.type === "cancel-microsoft-translate") {
-      microsoftNameRuns.get(key)?.abort();
+    const index = data.type === "index-translate" || data.type === "cancel-index-translate";
+    const action = index ? "index-translate" : "microsoft-translate";
+    const key = data.script + ":" + action + ":" + rid;
+    if (data.type === "cancel-" + action) {
+      translationRuns.get(key)?.abort();
       return;
     }
-    if (microsoftNameRuns.has(key)) return;
+    if (translationRuns.has(key)) return;
     const controller = new AbortController(), { signal } = controller;
     const abort = () => controller.abort();
-    microsoftNameRuns.set(key, controller);
+    translationRuns.set(key, controller);
     window.addEventListener("pagehide", abort, { once: true });
     try {
       if (!Array.isArray(names) || !names.length || names.some(value => typeof value !== "string" || !value.trim())) {
-        throw new TypeError("微软翻译需要有效的 Steam 原名称");
+        throw new TypeError("翻译需要有效的 Steam 原名称");
       }
       const checkOwner = await nameRequestGuard(readOwner, accessRevision);
       await checkOwner();
-      const response = await globalThis.STMessageBus.send({ type: "MICROSOFT_NAME_TRANSLATIONS", texts: names,
+      // 同一批首次选择服务时申请一次。后续逐款在后台重新核对授权，撤销后停止
+      if (index && to === undefined) {
+        await authorizeIndex(signal, operationId);
+        await checkOwner();
+        signal.throwIfAborted();
+      }
+      const response = await globalThis.STMessageBus.send({ type: index ? "INDEX_NAME_TRANSLATIONS" : "MICROSOFT_NAME_TRANSLATIONS", texts: names,
         to, requestId: rid, operationId }, { signal, logFailures: false });
       await checkOwner();
       signal.throwIfAborted();
       if (response?.success !== true) {
-        throw Object.assign(new Error(response?.error || "微软翻译未返回有效结果"), {
+        throw Object.assign(new Error(response?.error || "翻译未返回有效结果"), {
           code: response?.code, status: response?.status, reported: response?.success === false,
         });
       }
       if (!Array.isArray(response.texts) || response.texts.length !== names.length || typeof response.to !== "string") {
-        throw new TypeError("微软翻译响应格式无效");
+        throw new TypeError("翻译响应格式无效");
       }
-      post({ type: "microsoft-translate-result", rid, ok: true, data: { names: response.texts, to: response.to } });
+      post({ type: action + "-result", rid, ok: true, data: { names: response.texts, to: response.to } });
     } catch (error) {
       if (signal.aborted) return;
-      if (!error.reported) globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "translate",
-        event: "microsoft-name-bridge-failed", message: "游戏名称微软翻译未完成", requestId: rid, operationId });
+      if (!error.reported && error.code !== "INDEX_PERMISSION_DENIED") globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "translate",
+        event: index ? "index-name-bridge-failed" : "microsoft-name-bridge-failed", message: "游戏名称翻译未完成", requestId: rid, operationId });
       const detail = error.message;
-      post({ type: "microsoft-translate-result", rid, ok: false, error: detail, code: error.code });
+      post({ type: action + "-result", rid, ok: false, error: detail, code: error.code });
     } finally {
-      microsoftNameRuns.delete(key);
+      translationRuns.delete(key);
       window.removeEventListener("pagehide", abort);
     }
   }
@@ -2576,6 +2632,23 @@
     return value;
   }
 
+  // 仅允许修改库名称方案这一项。设置总线沿用现有定点启停与账号隔离，页面不能指定存储键
+  async function switchNameMode(data, diagnostics) {
+    const mode = CFG.libraryNameMode;
+    const target = mode.read(data.target);
+    const current = steamSettingsFrom(await loadSettings(true), await loadMembership());
+    if (!target || data.accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)
+        || data.previous !== CFG.effectiveLibraryNameMode(current) || target === data.previous) throw ownerChangedError();
+    if (!current[SORT_TITLE_ID] || CFG.effectiveLibraryNameMode({ ...current, [mode.key]: target }) !== target) {
+      throw new Error("请启用自定义名称并核对当前账号权益");
+    }
+    const ok = await globalThis.STSettingsBus.rawSet({ [settingKey(mode.key)]: target }, {
+      owner: "extension:content", reason: "library-name-mode", operationId: diagnostics.operationId, strict: true,
+    });
+    if (ok !== true) throw new Error("库名称方案未保存");
+    postUserNames({ type: "switch-name-mode-result", rid: data.rid, ok: true, target });
+  }
+
   async function handleUserNames(data) {
     if (!trustedNamePage()) {
       return;
@@ -2592,13 +2665,20 @@
         postUserNames({ type: data.type + "-result", rid, ok: true, value });
         return;
       }
+      const steamSort = data.mode !== undefined && data.mode === CFG.libraryNameMode.values.STEAM_SORT;
+      if ((data.type === "switch-name-mode" || steamSort || isNameTranslation(data.type))
+          && globalThis.STPageContext.snapshot().domain !== "steam") return;
+      if (data.type === "switch-name-mode") {
+        await switchNameMode(data, diagnostics);
+        return;
+      }
       if (data.type === "ai-generate") {
-        const name = await generateGameName(data.appid, data.name, diagnostics, independentNameOwner, data.accessRevision);
+        const name = await generateGameName(data.appid, data.name, diagnostics, steamSort ? nativeNameOwner : independentNameOwner, data.accessRevision);
         postUserNames({ type: "ai-generate-result", rid, ok: true, name });
         return;
       }
-      if (data.type === "microsoft-translate" || data.type === "cancel-microsoft-translate") {
-        await handleMicrosoftNames(data, independentNameOwner, postUserNames);
+      if (isNameTranslation(data.type)) {
+        await handleNameTranslation(data, steamSort ? nativeNameOwner : independentNameOwner, postUserNames);
         return;
       }
       if (data.type === "cancel-reference") {
@@ -2621,7 +2701,9 @@
         return;
       }
       if (data.type === "reference") {
-        const name = await queryNameReference(data.appid, diagnostics);
+        const name = steamSort
+          ? (await queryNameReferences([data.appid], diagnostics, () => false, nativeCommunityOwner, API_FREE_NAME_REFERENCE))[0].name
+          : await queryNameReference(data.appid, diagnostics);
         postUserNames({ type: "reference-result", rid, ok: true, name });
         return;
       }

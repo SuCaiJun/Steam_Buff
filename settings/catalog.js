@@ -874,7 +874,7 @@
         {
           id: "library-sort-title",
           name: "自定义游戏名称",
-          desc: "库列表优先显示自定义排序名称，并在 Steam 自定义页提供名称管理工具。",
+          desc: "在游戏库中右键点击游戏，选择「自定义名称」即可编辑或批量设置。",
           aiTasks: ["game-name"],
           area: "steam",
           enabled: true,

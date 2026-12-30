@@ -2076,7 +2076,7 @@
     "message": "カスタムライブラリ名を表示"
   },
   "settings_feature_library_sort_title_desc": {
-    "message": "Steamライブラリの一覧でカスタム並べ替え名を優先し、Steamのカスタマイズページに名前管理ツールを追加します。"
+    "message": "ライブラリでゲームを右クリックし、「カスタム名」を選ぶと個別・一括編集ができます。"
   },
   "settings_feature_library_sort_title_original_search_name": {
     "message": "Steamの元の名前の検索を改善"
@@ -7777,6 +7777,15 @@
   "settings_feature_library_name_mode_option_steam_sort": {
     "message": "無料版"
   },
+  "settings_libraryNameMode_switchDonor": {
+    "message": "カスタム名を寄付版に切り替えますか？"
+  },
+  "settings_libraryNameMode_switchFree": {
+    "message": "カスタム名を無料版に切り替えますか？"
+  },
+  "settings_libraryNameMode_restartHint": {
+    "message": "切り替え後に問題がある場合は Steam を再起動してください。"
+  },
   "translate_index": {
     "message": "Index-Translate 翻訳"
   },
@@ -7786,17 +7795,61 @@
   "indexPermissionDescription": {
     "message": "この翻訳を選択した場合のみ、元のゲーム名と翻訳先の言語を以下のサイトに送信します。"
   },
+  "steam_libraryCustomName_simpleMode": {
+    "message": "シンプル"
+  },
+  "steam_libraryCustomName_advancedMode": {
+    "message": "詳細"
+  },
+  "steam_libraryCustomName_editCustom": {
+    "message": "カスタム名を編集"
+  },
+  "steam_libraryCustomName_editPrefix": {
+    "message": "並び順を編集"
+  },
+  "steam_libraryCustomName_clearPrefix": {
+    "message": "並び順をクリア"
+  },
+  "steam_libraryCustomName_sortPrefix": {
+    "message": "表示順"
+  },
+  "steam_libraryCustomName_invalidPrefix": {
+    "message": "01 などの並び順を入力してください。"
+  },
+  "steam_libraryCustomName_invalidPinyin": {
+    "message": "角括弧を含めずに完全なピンインを入力してください。"
+  },
+  "steam_libraryCustomName_confirmConflicts": {
+    "message": "変更された並び順の名前を一括編集の下書きで上書きしますか？ $games$",
+    "placeholders": {
+      "games": {
+        "content": "$1"
+      }
+    }
+  },
+  "steam_libraryCustomName_regenerate": {
+    "message": "再生成"
+  },
+  "steam_nameBatch_invalidName": {
+    "message": "有効なゲーム名が返されませんでした。"
+  },
+  "steam_independentName_noReference": {
+    "message": "コミュニティ名がありません"
+  },
+  "steam_independentName_saveSwitch": {
+    "message": "保存して切り替え"
+  },
+  "steam_independentName_discard": {
+    "message": "変更を破棄"
+  },
+  "steam_independentName_donorOnly": {
+    "message": "寄付版にはカスタム名の利用権が必要です。設定でアカウントの特典をご確認ください。"
+  },
   "settings_libraryNameMode_restartConfirmTitle": {
     "message": "モード切替"
   },
-  "settings_libraryNameMode_restartConfirmBefore": {
-    "message": "モードを切り替えると"
-  },
   "settings_libraryNameMode_restartConfirmEmphasis": {
     "message": "Steamを手動で再起動する必要があります"
-  },
-  "settings_libraryNameMode_restartConfirmAfter": {
-    "message": "。続行しますか？"
   },
   "settings_feature_store_title_name_sources_name": {
     "message": "ストアタイトルの名称ソース"

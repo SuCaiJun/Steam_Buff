@@ -4,7 +4,7 @@
  * @Email         : Ricky@LiHai.La
  * @Project       : Steam Buff
  * @Description   : Steam 客户端增强小工具
- * @File          : 独立云端自定义名称右键入口与编辑弹窗
+ * @File          : 库自定义名称共用右键入口、单款弹窗及捐赠版批量编辑
  * @Read me       : 感谢使用Steam Buff，源码注释齐全，支持二次开发。
  * @Remind        : 二次开发请保留原版权信息，谢谢。
  */
@@ -156,7 +156,7 @@
       let observer = null;
       let sent = false;
       const cancelTranslation = () => {
-        if (sent && type === "microsoft-translate") postReq({ type: "cancel-microsoft-translate", rid });
+        if (sent && (type === "microsoft-translate" || type === "index-translate")) postReq({ type: "cancel-" + type, rid });
       };
       const timer = window.setTimeout(() => {
         finish(false, { error: i18n("steam.independentName.timeout", "名称服务响应超时") });
@@ -210,8 +210,15 @@
   }
 
   // 未保存的编辑只在本页面内按账号暂存，重新启用权益或切回原账号时可以继续编辑。
-  const accountDrafts = new Map();
-  function start(api, _feature, _context, scope) {
+  const accountDrafts = window.SteamBuff.nameAccountDrafts ??= new Map();
+  function start(api, _feature, _context, scope, free = false) {
+    const sortChannelId = free ? "library-custom-name" : ID;
+    const modes = window.STConfig.libraryNameMode.values;
+    const mode = free ? modes.STEAM_SORT : modes.INDEPENDENT;
+    let freeBatch;
+    // 只在同一主窗口的显式切换中接续未保存的批量排序草稿，账号或权限变更后不接续
+    let parkedSorts;
+    let parkedAccess;
     const old = window.__SteamBuffLibraryIndependentNameUi;
     if (old?.started) {
       return { started: false, reason: "already-started", stop: old.stop };
@@ -221,7 +228,7 @@
     const filterExpressions = new WeakMap();
     const state = {
       started: true,
-      ch: typeof BroadcastChannel === "function" ? new BroadcastChannel(CH) : null,
+      ch: typeof BroadcastChannel === "function" ? new BroadcastChannel(free ? "__steam_library_custom_name_Ricky" : CH) : null,
       rows: [],
       rowsByAppid: new Map(),
       filtered: [],
@@ -298,6 +305,7 @@
     };
     let painted = null;
     let syncHoldObserver = null;
+    let readingPopup = null;
     let batchAccess = null, batchOwner = "", draftOwner = "", batchRefresh = null;
     let libsTask = null;
     let tableTask = null, prefsQueued = null, prefsSaving = null;
@@ -713,6 +721,7 @@
       window.clearTimeout(state.batchReadingTimer);
       state.batchReadings.clear();
       closeAliasEditor();
+      closeReadingPopup();
       state.aliasPending.clear();
       state.filters = [];
       state.filterAppids = null;
@@ -730,12 +739,13 @@
 
     function escapeBatch() {
       if(state.tableControl?.cancelGesture())return true;
-      if (state.transfer) closeTransfer();
+      if (readingPopup) closeReadingPopup(true);
+      else if (state.aliasEditor) closeAliasEditor();
+      else if (state.transfer) closeTransfer();
       else if (state.bulk) closeBulkEditor();
       else if (state.filterPicker) closeFilterPicker();
       else if (state.filterDraft) closeFilterEditor();
       else if (state.actionsMenu) closeActionsMenu();
-      else if (state.aliasEditor) closeAliasEditor();
       else if (state.referencePending) closeReferenceConfirm();
       else closeBatchModal();
       return true;
@@ -773,7 +783,22 @@
       });
     }
 
+    // 只撤回当前游戏本次改动，保留弹窗打开前该账号已有的批量草稿
+    function discardSingle(game) {
+      if (free || !game.owner || game.owner !== state.snapshot.userId) return;
+      if (game.before) state.drafts.set(game.appid, game.before);
+      else state.drafts.delete(game.appid);
+      syncSelectedDraft(game.appid);
+      reportEdits();
+    }
+
+    function cancelSingleModal() {
+      if (!state.singleBusy || state.singleAiRun) discardSingle(state.currentGame);
+      closeSingleModal();
+    }
+
     function closeSingleModal() {
+      state.currentGame?.prompt?.close();
       state.currentGame?.accessObserver.disconnect();
       state.currentGame?.controller.abort();
       closeSingleReadingPreview();
@@ -809,7 +834,10 @@
         root: modal,
         restore: state.opener,
         initial: () => modal.querySelector("[data-lin-single-name]:enabled") || modal.querySelector("[data-lin-single-close]"),
-        onEscape: () => closeSingleModal(),
+        isActive: () => !state.currentGame?.prompt,
+        onEscape() {
+          if (!hideSources(true)) cancelSingleModal();
+        },
       });
       state.singleSession.focusInitial?.();
     }
@@ -874,13 +902,33 @@
       event.currentTarget.querySelector("[data-lin-compare]").hidden = !status.conflict;
     }
 
+    function modeButtons() {
+      const choices = [
+        [modes.STEAM_SORT, i18n("settings.feature.library.name.mode.option.steam.sort", "免费版")],
+        [modes.INDEPENDENT, i18n("settings.feature.library.name.mode.option.independent", "捐赠版")],
+      ];
+      return `<div class="st-lin-modes" role="group" aria-label="${esc(i18n("settings.libraryNameMode.restartConfirmTitle", "切换模式"))}">${choices.map(([id, label]) =>
+        `<button type="button" data-lin-mode="${id}" aria-pressed="${id === mode}" ${state.singleBusy || id === mode ? "disabled" : ""}>${esc(label)}</button>`
+      ).join("")}</div>`;
+    }
+
+    function sourceButtons(disabled) {
+      return `<button class="st-lin-btn st-lin-single-generate" type="button" data-lin-generate ${disabled} aria-expanded="false" aria-controls="st-lin-sources" aria-busy="${!!state.singleAiRun}">${esc(state.singleAiRun ? i18n("steam.independentName.aiGenerating", "生成中…") : i18n("steam.independentName.bulk.generate", "生成"))}</button>`;
+    }
+
+    function sourceMenu() {
+      return `<span class="st-lin-sources" id="st-lin-sources" hidden>${Object.entries(api.nameBatch.nameSources(i18n)).map(([provider, label]) =>
+          `<button type="button" data-lin-provider="${provider}">${esc(label)}</button>`
+        ).join("")}</span>`;
+    }
+
     function singleModalHtml() {
       const game = state.currentGame || {};
       const appid = Number(game.appid) || 0;
-      const draft = game.owner ? draftOf(appid) : {};
+      const draft = free ? game.editor?.fields || {} : game.owner ? draftOf(appid) : {};
       const status = singleSyncStatus(game);
       const message = state.singleMessage || status.text || "";
-      const disabled = state.singleBusy || !appid ? "disabled" : "";
+      const disabled = state.singleBusy || !appid || (free && (!game.sort.ready || game.sort.loading)) ? "disabled" : "";
       const original = Array.from(game.official_name || "");
       const last = original.pop() || "";
       const sort = game.sort;
@@ -888,31 +936,36 @@
         <div class="st-lin-single-dialog">
           <header class="st-lin-head">
             <h2 id="st-lin-single-title">${esc(i18n("steam.independentName.title", "Steam Buff · 自定义名称"))}</h2>
+            ${modeButtons()}
             <button class="st-lin-close" type="button" data-lin-single-close aria-label="${esc(i18n("common.close", "关闭"))}">×</button>
           </header>
           <div class="st-lin-single-form" data-appid="${appid}">
             <span class="st-lin-label">${esc(i18n("steam.independentName.colAppid", "AppID"))}</span>
             <output>${appid || ""}</output>
             <span class="st-lin-label st-lin-single-official-label">${esc(i18n("steam.independentName.colOfficial", "Steam 原名称"))}</span>
-            <div class="st-lin-single-official"><span title="${esc(game.official_name)}">${esc(original.join(""))}<span class="st-lin-single-official-tail"><span data-lin-single-original-end>${esc(last)}</span><button class="st-lin-btn st-lin-single-ai" type="button" data-lin-single-ai ${disabled} aria-busy="${state.singleAiRun ? "true" : "false"}">${esc(state.singleAiRun ? i18n("steam.independentName.aiGenerating", "生成中…") : i18n("steam.independentName.aiGenerate", "Ai生成"))}</button></span></span></div>
+            <div class="st-lin-single-official"><span title="${esc(game.official_name)}">${esc(original.join(""))}<span class="st-lin-single-official-tail"><span data-lin-single-original-end>${esc(last)}</span>${sourceButtons(disabled)}</span></span></div>
+            ${sourceMenu()}
             <label for="st-lin-single-name">${esc(i18n("steam.independentName.colCustom", "自定义名称"))}</label>
             <div class="st-lin-single-name-field">
-              <input id="st-lin-single-name" data-lin-single-name type="text" maxlength="200" value="${esc(draft.custom_name)}" ${disabled}>
+              <input id="st-lin-single-name" data-lin-single-name type="text" ${free ? "" : `maxlength="200"`} value="${esc(draft.custom_name)}" ${disabled}>
               <div class="st-lin-single-reference" data-lin-single-reference ${game.reference_name ? "" : "hidden"}>
                 <span>${esc(i18n("steam.independentName.referenceName", "参考名称："))}</span>
                 <button type="button" data-lin-single-use-reference aria-controls="st-lin-single-name" title="${esc(i18n("steam.independentName.referenceHint", "点击填入自定义名称"))}" ${disabled}>${esc(game.reference_name || "")}</button>
               </div>
             </div>
-            <span class="st-lin-label">${esc(i18n("steam.independentName.colAlias", "别名"))}</span>
-            ${singleAliasHtml(appid, draft.aliases || [])}
+            ${free ? "" : `<span class="st-lin-label">${esc(i18n("steam.independentName.colAlias", "别名"))}</span>
+            ${singleAliasHtml(appid, draft.aliases || [])}`}
             <label for="st-lin-single-mnemonic">${esc(i18n("steam.independentName.colMnemonic", "助记符"))}</label>
-            <input id="st-lin-single-mnemonic" data-lin-single-mnemonic type="text" maxlength="200" value="${esc(draft.mnemonic)}" ${disabled}>
+            <div class="st-lin-code-row">
+              <input id="st-lin-single-mnemonic" data-lin-single-mnemonic type="text" ${free ? "" : `maxlength="200"`} value="${esc(game.invalidCodes ?? draft.mnemonic)}" aria-invalid="${game.invalidCodes !== undefined}" ${disabled}>
+              <button type="button" class="st-lin-btn" data-lin-regenerate ${disabled}>${esc(i18n("steam.libraryCustomName.regenerate", "重新生成"))}</button>
+            </div>
             <label for="st-lin-single-pinyin">${esc(i18n("steam.independentName.colPinyin", "拼音全拼"))}</label>
-            <input id="st-lin-single-pinyin" data-lin-single-pinyin type="text" maxlength="200" value="${esc(draft.pinyin)}" ${disabled}>
+            <input id="st-lin-single-pinyin" data-lin-single-pinyin type="text" ${free ? "" : `maxlength="200"`} value="${esc(game.invalidPinyin ?? draft.pinyin)}" aria-invalid="${game.invalidPinyin !== undefined}" ${disabled}>
             <div class="st-lin-readings st-lin-single-readings" data-lin-single-readings>${state.singleBusy ? "" : readingsHtml(singleReading(appid), "inline")}</div>
-            <label for="st-lin-single-sort">${esc(i18n("steam.libraryCustomName.customSortName", "自定义排序名称"))}</label>
+            <label for="st-lin-single-sort">${esc(free ? i18n("steam.libraryCustomName.sortPrefix", "显示排序") : i18n("steam.libraryCustomName.customSortName", "自定义排序名称"))}</label>
             <div class="st-lin-single-sort-field">
-              <input id="st-lin-single-sort" data-lin-single-sort type="text" value="${esc(sort.value)}" aria-describedby="st-lin-single-sort-status" ${state.singleBusy || !sort.ready || sort.loading ? "disabled" : ""}>
+              <input id="st-lin-single-sort" data-lin-single-sort type="text" value="${esc(free ? game.invalidPrefix ?? draft.prefix : sort.value)}" aria-invalid="${game.invalidPrefix !== undefined}" aria-describedby="st-lin-single-sort-status" ${state.singleBusy || !sort.ready || sort.loading ? "disabled" : ""}>
               <small id="st-lin-single-sort-status" data-lin-single-sort-status role="status">${esc(sortStatus(sort))}</small>
               <button class="st-lin-btn" type="button" data-lin-single-sort-retry ${sort.error || sort.reload ? "" : "hidden"} ${state.singleBusy || sort.loading ? "disabled" : ""}>${esc(i18n("steam.nativeSortName.reload", "重新读取"))}</button>
             </div>
@@ -922,7 +975,7 @@
           <div data-lin-comparison hidden></div>
           <footer class="st-lin-single-footer">
             <div class="st-lin-single-actions">
-              <button class="st-lin-btn" type="button" data-lin-open-batch>${esc(i18n("steam.independentName.batch", "批量设置"))}</button>
+              <button class="st-lin-btn" type="button" data-lin-open-batch ${state.singleBusy ? "disabled" : ""}>${esc(i18n("steam.independentName.batch", "批量设置"))}</button>
             </div>
             <div class="st-lin-single-actions">
               <button class="st-lin-btn" type="button" data-lin-single-cancel>${esc(i18n("common.cancel", "取消"))}</button>
@@ -958,7 +1011,7 @@
 
     async function loadSingleReference(game) {
       try {
-        const result = await request("reference", { appid: game.appid });
+        const result = await request("reference", { mode, appid: game.appid }, 20000, game.controller.signal);
         if (state.currentGame !== game || !state.started) return;
         if (typeof result.name !== "string") {
           throw new TypeError("社区参考名称响应格式错误");
@@ -969,7 +1022,7 @@
         const button = reference?.querySelector("[data-lin-single-use-reference]");
         if (!reference || !button) return;
         button.textContent = game.reference_name;
-        button.disabled = state.singleBusy;
+        button.disabled = state.singleBusy || (free && !game.sort.ready);
         reference.hidden = !game.reference_name;
       } catch (error) {
         if (state.currentGame !== game || !state.started) return;
@@ -985,9 +1038,17 @@
         let settled = false;
         const timer = window.setTimeout(() => finish(new Error(i18n("steam.independentName.timeout", "名称服务响应超时"))), 20000);
         const abort = () => finish(new Error(i18n("common.cancel", "取消")));
+        let resent = false;
         const onMessage = (event) => {
           const body = event.data;
-          if (body?.script !== ID || body.side !== "backend" || body.rid !== rid || body.type !== `${type}-result`) return;
+          if (body?.script !== sortChannelId || body.side !== "backend") return;
+          // 两个上下文各自加载新方案。只补发一次先于后台监听发出的读取，绝不重放写入
+          if (body.type === "backend-ready" && type === "sort-read" && !resent) {
+            resent = true;
+            send();
+            return;
+          }
+          if (body.rid !== rid || body.type !== `${type}-result`) return;
           if (body.ok === false && typeof body.error === "string" && body.error) finish(new Error(body.error));
           else if (body.ok !== true || body.appid !== data.appid || typeof body.name !== "string") finish(new TypeError(i18n("steam.nativeSortName.invalid", "Steam 排序名称数据格式错误。")));
           else finish(null, body);
@@ -1007,19 +1068,22 @@
         state.ch.addEventListener("message", onMessage);
         if (signal.aborted) { abort(); return; }
         signal.addEventListener("abort", abort, { once: true });
-        try {
-          state.ch.postMessage({ script: ID, side: "ui", type, rid, ...data });
-        } catch (error) {
-          settled = true;
-          cleanup();
-          reject(error);
+        function send() {
+          try {
+            state.ch.postMessage({ script: sortChannelId, side: "ui", type, rid, ...data });
+          } catch (error) {
+            cleanup();
+            reject(error);
+          }
         }
+        send();
       });
     }
 
     function sortStatus(sort) {
       if (sort.loading) return i18n("steam.nativeSortName.loading", "正在读取 Steam 排序名称…");
       if (sort.error) return i18n("steam.nativeSortName.readFailed", "读取 Steam 排序名称失败：$error$", { error: sort.error });
+      if (free) return "";
       return i18n("steam.nativeSortName.hint", "自定义排序名称填写后，点击“确定”会自动保存至 Steam 的“属性 → 自定义 → 自定义排序名称”中。");
     }
 
@@ -1029,7 +1093,7 @@
       const input = modal?.querySelector("[data-lin-single-sort]");
       if (!input) return;
       const sort = game.sort;
-      input.value = sort.value;
+      input.value = free ? game.invalidPrefix ?? game.editor?.fields.prefix ?? "" : sort.value;
       input.disabled = state.singleBusy || !sort.ready || sort.loading;
       modal.querySelector("[data-lin-single-sort-status]").textContent = sortStatus(sort);
       const retry = modal.querySelector("[data-lin-single-sort-retry]");
@@ -1046,7 +1110,10 @@
         const result = await sortRequest("sort-read", { appid: game.appid }, game.controller.signal);
         if (state.currentGame !== game || !state.started) return;
         sort.initial = result.name;
-        if (!sort.edited) sort.value = result.name;
+        if (!sort.edited) {
+          sort.value = result.name;
+          if (free) game.editor = api.libraryCustomNameMnemonic.sortDraft(result.name);
+        }
         sort.edited = sort.value !== sort.initial;
         sort.ready = true;
         sort.error = "";
@@ -1059,16 +1126,17 @@
         log.error("independent-name-sort-read-failed", "单游戏弹窗读取 Steam 排序名称失败", { error, appid: game.appid });
       } finally {
         sort.loading = false;
-        refreshSingleSort(game);
+        if (free && state.currentGame === game && !state.singleBusy) renderSingleModal({ preserveFocus: true });
+        else refreshSingleSort(game);
       }
     }
 
     // 一次生成绑定当前弹窗对象；结果和两项读音全部校验后才改草稿，关闭后不回填
-    async function generateSingleName() {
+    async function generateSingleName(provider) {
       const game = state.currentGame;
       if (!game || state.singleBusy || state.singleAiRun) return;
       const run = {
-        rid: `ai-name-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        rid: `${provider}-name-${Date.now()}-${Math.random().toString(36).slice(2)}`,
         controller: new AbortController(),
         started: performance.now(),
       };
@@ -1076,33 +1144,57 @@
       state.singleBusy = true;
       state.singleMessage = i18n("steam.independentName.aiGenerating", "生成中…");
       renderSingleModal();
-      log.info("independent-name-ai-started", "当前游戏的 AI 名称生成已开始", { appid: game.appid, operationId: run.rid, requestId: run.rid });
+      const event = "independent-name-" + provider;
+      const meta = { appid: game.appid, provider, operationId: run.rid, requestId: run.rid };
+      log.info(event + "-started", "开始生成当前游戏名称", meta);
       try {
-        const result = await request("ai-generate", { appid: game.appid, name: game.official_name, rid: run.rid, operationId: run.rid }, 30000, run.controller.signal);
+        const params = { mode, accessRevision: game.access, rid: run.rid, operationId: run.rid };
+        let value;
+        if (provider === "ai") {
+          const result = await request("ai-generate", { ...params, appid: game.appid, name: game.official_name }, 30000, run.controller.signal);
+          value = result.name;
+        } else if (provider === "reference") {
+          value = game.reference_name || (await request("reference", { ...params, appid: game.appid }, 20000, run.controller.signal)).name;
+          if (!value) throw new Error(i18n("steam.independentName.noReference", "未找到社区名称"));
+        } else {
+          const result = await request(provider + "-translate", { ...params, names: [game.official_name] },
+            api.nameBatch.translationTimeout(provider), run.controller.signal);
+          value = result.data.names[0];
+        }
         if (state.singleAiRun !== run || state.currentGame !== game || !state.started) return;
-        if (typeof result.name !== "string" || !result.name.trim() || result.name.trim().length > 200 || /[\r\n]/.test(result.name.trim())) {
-          throw new TypeError(i18n("steam.independentName.aiInvalidName", "AI 未返回有效的单个游戏名称，请重试。"));
+        const name = typeof value === "string" && value.trim();
+        if (!name || (!free && name.length > 200) || /[\r\n]/.test(name)) {
+          throw new TypeError(provider === "ai" ? i18n("steam.independentName.aiInvalidName", "AI 未返回有效的单个游戏名称，请重试。")
+            : i18n("steam.nameBatch.invalidName", "未返回有效的游戏名称。"));
         }
-        const name = result.name.trim();
-        const generated = window.SteamBuff.libraryCustomNameMnemonic.readings(name, {}, window.pinyinPro);
-        if (typeof generated.pinyin !== "string" || typeof generated.mnemonic !== "string" || !generated.pinyin || !generated.mnemonic || generated.pinyin.length > 200 || generated.mnemonic.length > 200) {
-          throw new TypeError(i18n("steam.independentName.aiInvalidReadings", "生成名称无法生成有效的拼音和助记符，或结果超过长度上限，请重试。"));
+        if (free) {
+          game.editor.setName(name, true);
+          syncSortFields(game);
+        } else {
+          const generated = api.libraryCustomNameMnemonic.readings(name, {}, window.pinyinPro);
+          if (typeof generated.pinyin !== "string" || typeof generated.mnemonic !== "string" || (provider === "ai" && (!generated.pinyin || !generated.mnemonic)) || generated.pinyin.length > 200 || generated.mnemonic.length > 200) {
+            throw new TypeError(i18n("steam.independentName.aiInvalidReadings", "生成名称无法生成有效的拼音和助记符，或结果超过长度上限，请重试。"));
+          }
+          const draft = ensureEdited(game.appid);
+          draft.custom_name = name;
+          if (!draft.mnemonic_locked && generated.mnemonic) draft.mnemonic = generated.mnemonic;
+          if (!draft.pinyin_locked && generated.pinyin) draft.pinyin = generated.pinyin;
+          draft.readingsPrepared = true;
+          state.singleReading = null;
         }
-        const draft = ensureEdited(game.appid);
-        Object.assign(draft, { custom_name: name, pinyin: generated.pinyin, mnemonic: generated.mnemonic, pinyin_locked: false, mnemonic_locked: false, readingsPrepared: true });
-        state.singleReading = null;
         state.singleMessage = "";
-        log.info("independent-name-ai-generated", "AI 名称及本地拼音已填入当前游戏草稿", { appid: game.appid, operationId: run.rid, requestId: run.rid, durationMs: Math.round(performance.now() - run.started) });
+        log.info(event + "-generated", "生成结果已填入当前游戏草稿", { ...meta, durationMs: Math.round(performance.now() - run.started) });
       } catch (error) {
         if (run.controller.signal.aborted || state.singleAiRun !== run || state.currentGame !== game || !state.started) return;
         const detail = error.message || String(error);
-        resultNotice(i18n("steam.independentName.aiFailed", "Ai生成失败：$error$", { error: detail }), true);
-        log.error("independent-name-ai-failed", "当前游戏的 AI 名称生成失败", { error, appid: game.appid, operationId: run.rid, requestId: run.rid, durationMs: Math.round(performance.now() - run.started) });
+        resultNotice(provider === "ai" ? i18n("steam.independentName.aiFailed", "Ai生成失败：$error$", { error: detail }) : detail, true);
+        if (error.code !== "INDEX_PERMISSION_DENIED") log.error(event + "-failed", "当前游戏名称生成失败", { error, ...meta, durationMs: Math.round(performance.now() - run.started) });
       } finally {
         if (state.singleAiRun === run && state.currentGame === game && state.started) {
           state.singleAiRun = null;
           state.singleBusy = false;
           renderSingleModal();
+          state.singleSession?.focusInitial?.();
         }
       }
     }
@@ -1123,11 +1215,11 @@
         modal.addEventListener("click", onSingleClick);
         modal.addEventListener("keydown", onSingleKey);
         modal.addEventListener("input", onSingleInput);
-        modal.addEventListener("compositionend", scheduleSingleReadings);
-        modal.addEventListener(SYNC_STATUS_EVENT, onSingleSyncStatus);
+        modal.addEventListener("compositionend", free ? onSingleInput : scheduleSingleReadings);
+        if (!free) modal.addEventListener(SYNC_STATUS_EVENT, onSingleSyncStatus);
         document.body.appendChild(modal);
       }
-      modal.dataset.linSyncAppid = String(appid);
+      if (!free) modal.dataset.linSyncAppid = String(appid);
       state.opener = document.activeElement;
       // 排序草稿只属于本次窗口，不进入独立名称快照；关闭会丢弃它并取消尚未完成的回填。
       state.currentGame = {
@@ -1135,6 +1227,7 @@
         owner: "", access: document.documentElement.getAttribute(ACCESS_ATTR),
         accessObserver: new MutationObserver(() => {
           if (state.currentGame === currentGame && currentGame.access !== document.documentElement.getAttribute(ACCESS_ATTR)) {
+            if (switchApplied(currentGame)) return;
             closeSingleModal();
             void window.STFeedback.show(document.body, { message: accessMessage() });
           }
@@ -1149,8 +1242,20 @@
       renderSingleModal();
       modal.hidden = false;
       bindSingleModal(modal);
-      void loadSingleSort(currentGame);
       try {
+        if (free) {
+          if (api.ctx.settings().cloudNameFetchAllowed === true) void loadSingleReference(currentGame);
+          await loadLibs();
+          if (state.currentGame !== currentGame) return;
+          await loadSingleSort(currentGame);
+          if (state.currentGame !== currentGame) return;
+          state.singleBusy = false;
+          state.singleMessage = "";
+          renderSingleModal();
+          state.singleSession?.focusInitial?.();
+          return;
+        }
+        void loadSingleSort(currentGame);
         const [snap] = await Promise.all([request("snapshot"), loadLibs()]);
         if (state.currentGame !== currentGame) {
           return;
@@ -1158,6 +1263,8 @@
         if (!snap.data?.userId || snap.data.allowed !== true || currentGame.access !== document.documentElement.getAttribute(ACCESS_ATTR)) throw new Error(accessMessage());
         currentGame.owner = snap.data.userId;
         adoptSnapshot(snap.data);
+        const draft = state.drafts.get(appid);
+        if (draft) currentGame.before = { ...draft, aliases: draft.aliases.slice() };
         state.singleBusy = false;
         state.singleMessage = snap.data.readError || "";
         renderSingleModal();
@@ -1300,18 +1407,21 @@
     }
 
     function readingBase(appid) {
+      if (free) {
+        const fields = state.currentGame.editor?.fields;
+        return fields ? api.libraryCustomNameMnemonic.sortReadingBase(fields) : { name: "" };
+      }
       const draft = draftOf(appid);
       return { name: draft.custom_name, pinyin: draft.pinyin, mnemonic: draft.mnemonic };
     }
 
     function sameReadingBase(left, right) {
-      return left.name === right.name && left.pinyin === right.pinyin && left.mnemonic === right.mnemonic;
+      return left.name === right.name && left.sortCode === right.sortCode && left.pinyin === right.pinyin && left.mnemonic === right.mnemonic;
     }
 
-    function makeReading(appid) {
-      const base = readingBase(appid);
+    function makeReading(appid, base = readingBase(appid)) {
       const control = { appid, base, model: null, error: "" };
-      if (!text(base.name) || !text(base.pinyin)) return control;
+      if (!text(base.name) || (!free && !text(base.pinyin))) return control;
       try {
         control.model = window.SteamBuff.libraryCustomNameMnemonic.readings(base.name, base, window.pinyinPro);
       } catch (error) {
@@ -1439,7 +1549,12 @@
         setHtml(panel, readingsHtml(singleReading(control.appid), "inline"), "library-independent-name-readings");
         return true;
       }
-      if (control.model.pinyinMatches) {
+      if (free) {
+        selectReadingChoice(control, choice, panel, false);
+        state.currentGame.editor.setReading(control.model);
+        syncSortFields(state.currentGame);
+        control.base = readingBase(control.appid);
+      } else if (control.model.pinyinMatches) {
         selectReadingChoice(control, choice, panel, false);
         applyReading(control);
       } else openSingleReadingPreview(choice, control);
@@ -1466,11 +1581,60 @@
       return state.batchReadings.get(appid);
     }
 
+    function readingButton(regenerate, disabled = false) {
+      const label = esc(regenerate ? i18n("steam.libraryCustomName.regenerate", "重新生成") : i18n("steam.independentName.readingPreview", "拼音预览"));
+      const path = regenerate ? "M20 11a8 8 0 1 0-2.3 6.6M20 4v7h-7" : "M6 9l6 6 6-6";
+      return `<button class="st-lin-cell-action" type="button" data-lin-${regenerate ? "regen" : "choices"} aria-label="${label}" title="${label}" ${disabled ? "disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+    }
+
+    function readingChoices(control) {
+      const content = readingsHtml(control);
+      if (!content) return "";
+      return readingButton(false) + `<div class="st-lin-pronunciation" popover="auto">${content}</div>`;
+    }
+
+    function readingCell(field, value, control, { disabled = false, preview = false } = {}) {
+      const suffix = field === "mnemonic" ? readingButton(true, disabled || !control.base.name)
+        : `<div class="st-lin-batch-readings" data-lin-batch-readings>${disabled ? "" : readingChoices(control)}</div>`;
+      const label = field === "mnemonic" ? i18n("steam.independentName.colMnemonic", "助记符") : i18n("steam.independentName.colPinyin", "拼音全拼");
+      return `<div class="st-lin-cell-edit"><input class="st-lin-${field}" type="text" ${preview ? "" : 'maxlength="200"'} aria-label="${esc(label)}" value="${esc(value)}" ${disabled ? "disabled" : ""}>${suffix}</div>`;
+    }
+
+    function closeReadingPopup(restore = false) {
+      if (!readingPopup) return;
+      const popup = readingPopup;
+      readingPopup = null;
+      if (popup.isConnected) {
+        popup.hidePopover();
+        if (restore) popup.previousElementSibling.focus({ preventScroll: true });
+      }
+    }
+
+    function showReadingChoices(button) {
+      const popup = button.nextElementSibling;
+      if (readingPopup === popup) { closeReadingPopup(true); return; }
+      closeReadingPopup();
+      readingPopup = popup;
+      popup.onbeforetoggle = event => {
+        if (event.newState === "closed" && readingPopup === popup) readingPopup = null;
+      };
+      popup.showPopover({ source: button });
+      positionFilterPicker(popup, button);
+      popup.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    }
+
+    function regenerateMnemonic(control) {
+      const code = control.model?.mnemonic || window.SteamBuff.libraryCustomNameMnemonic.mnemonic(control.base.name);
+      return code ? { mnemonic: code, mnemonic_locked: false, readingsPrepared: true } : null;
+    }
+
     function refreshBatchReading(appid) {
       const row = state.batchElement?.querySelector(`tr[data-appid="${appid}"]`);
       const panel = row?.querySelector("[data-lin-batch-readings]");
       if (!panel) return;
-      setHtml(panel, readingsHtml(batchReading(appid)), "library-independent-name-readings");
+      const control = batchReading(appid);
+      row.querySelector("[data-lin-regen]").disabled = !control.base.name;
+      setHtml(panel, readingChoices(control), "library-independent-name-readings");
     }
 
     function scheduleBatchReadings(event) {
@@ -1492,7 +1656,8 @@
       const action = key => `<button class="st-lin-btn" type="button" data-lin-bulk-action="${key}" disabled>${esc(bulkText(key))}</button>`;
       const group = (key,contents) => window.SteamBuff.nameBatch.actionGroupsHtml([[key,contents]],esc,i18n);
       return group("add", ["name", "sort", "aliases", "mnemonic", "pinyin"].map(action).join(""))
-        + group("generate", `<button class="st-lin-btn" type="button" data-lin-ai-many disabled>${esc(i18n("steam.libraryCustomName.aiGenerate", "AI生成"))}</button><button class="st-lin-btn" type="button" data-lin-microsoft-many disabled>${esc(i18n("translate.microsoft", "微软翻译"))}</button><button class="st-lin-btn" type="button" data-lin-reference-many disabled>${esc(i18n("steam.independentName.fetchCommunity", "获取社区名称"))}</button>` + ["generate-mnemonic", "generate-pinyin"].map(action).join(""))
+        + group("generate", Object.entries(api.nameBatch.nameSources(i18n)).map(([key, label]) =>
+          `<button class="st-lin-btn" type="button" data-lin-${key}-many disabled>${esc(label)}</button>`).join("") + ["generate-mnemonic", "generate-pinyin"].map(action).join(""))
         + group("clear", ["clear-name", "clear-aliases", "clear-mnemonic", "clear-pinyin"].map(action).join(""))
         + group("selection", `<button class="st-lin-btn" type="button" data-lin-selection="all">${esc(i18n("steam.independentName.selectAll", "全选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="invert">${esc(i18n("steam.independentName.invertSelection", "反选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="clear">${esc(bulkText("cancelSelection"))}</button>`)
         + group("other", `<button class="st-lin-btn" type="button" data-lin-import>${esc(i18n("steam.independentName.import", "导入"))}</button><button class="st-lin-btn" type="button" data-lin-export disabled>${esc(i18n("steam.independentName.export", "导出"))}</button>`);
@@ -1915,6 +2080,7 @@
       reference.disabled = locked || state.batchSaving || !state.selected.size;
       reference.textContent = state.nameRun?.rid ? i18n("steam.independentName.fetchingCommunity", "正在获取社区名称...") : i18n("steam.independentName.fetchCommunity", "获取社区名称");
       modal.querySelector("[data-lin-ai-many]").disabled = reference.disabled;
+      modal.querySelector("[data-lin-index-many]").disabled = reference.disabled;
       modal.querySelector("[data-lin-microsoft-many]").disabled = reference.disabled;
       for (const control of modal.querySelectorAll("[data-lin-selection], [data-lin-select], [data-lin-search], [data-lin-filter-open], [data-lin-filter-add], [data-lin-import]")) control.disabled = locked;
       modal.querySelector("[data-lin-actions-toggle]").disabled = locked || state.batchSaving;
@@ -1970,6 +2136,7 @@
         selectReadingChoice(control, choice, control.root);
       }
       if (apply || !control.model.replace) applyReading(control);
+      if (apply) closeReadingPopup(true);
       return true;
     }
 
@@ -2190,8 +2357,8 @@
           official: slot(`<span class="st-lin-clip" title="${official}">${official}</span>`),
           custom: slot(`<input class="st-lin-name" type="text" maxlength="200" value="${esc(draft.custom_name)}" title="${esc(conflict)}">${conflict ? `<div class="st-lin-sync-error" title="${esc(conflict)}">${esc(conflict)}</div>` : statusLine(status, row.appid)}`),
           alias: slot(aliasHtml(row.appid, draft.aliases)),
-          mnemonic: slot(`<input class="st-lin-mnemonic" type="text" maxlength="200" value="${esc(draft.mnemonic)}">`),
-          pinyin: slot(`<input class="st-lin-pinyin" type="text" maxlength="200" value="${esc(draft.pinyin)}"><div class="st-lin-batch-readings" data-lin-batch-readings>${readingsHtml(batchReading(row.appid))}</div>`),
+          mnemonic: slot(readingCell("mnemonic", draft.mnemonic, batchReading(row.appid))),
+          pinyin: slot(readingCell("pinyin", draft.pinyin, batchReading(row.appid))),
           sort: slot(nativeCell(row.appid)),
         };
         return `<tr data-appid="${row.appid}"><td class="st-lin-check">${slot(`<input type="checkbox" data-lin-select="${row.appid}" aria-label="${esc(i18n("steam.independentName.selectGame", "勾选 $name$", { name: row.official_name }))}" ${state.selected.has(row.appid) ? "checked" : ""} ${state.nameRun ? "disabled" : ""}>`)}</td>${state.tablePrefs.order.map(id => `<td class="st-lin-${id}" data-lin-col="${id}">${cells[id]}</td>`).join("")}</tr>`;
@@ -2364,23 +2531,21 @@
       `;
     }
 
+    const loadEditorScript = path => new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = api.path.url(path);
+      script.onload = () => { script.remove(); resolve(); };
+      script.onerror = () => { script.remove(); reject(new Error(path)); };
+      document.documentElement.appendChild(script);
+    });
+
     async function loadLibs() {
       if (libsTask) return libsTask;
-      const load = (path) => new Promise((resolve, reject) => {
-        if (path.endsWith("mnemonic.js") && window.SteamBuff?.libraryCustomNameMnemonic) {
-          resolve();
-          return;
-        }
-        if (path.includes("pinyin-pro") && window.pinyinPro?.pinyin) {
-          resolve();
-          return;
-        }
-        const script = document.createElement("script");
-        script.src = api.path.url(path);
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error(path));
-        document.documentElement.appendChild(script);
-      });
+      const load = async path => {
+        if (path === MNEMONIC_CORE && window.SteamBuff?.libraryCustomNameMnemonic) return;
+        if (path === PINYIN_LIB && window.pinyinPro?.pinyin) return;
+        await loadEditorScript(path);
+      };
       // 名称编辑共用正在加载的依赖，失败后允许下一次主动打开重试
       libsTask = (async () => {
         await load(PINYIN_LIB);
@@ -2501,6 +2666,7 @@
 
       const scroller = modal.querySelector("[data-lin-scroll]");
       scroller?.addEventListener("scroll", () => {
+        closeReadingPopup();
         state.scrollTop = scroller.scrollTop;
         renderTable("scroll");
       }, { passive: true });
@@ -2606,17 +2772,37 @@
     }
 
     // 两处存储分别提交；名称成功后仅重试仍未保存的排序草稿，不能把部分成功当成全部失败。
-    async function saveSingle() {
+    async function saveSingle(close = true) {
       const game = state.currentGame;
       if (!game || state.singleBusy) return;
       const appid = game.appid;
       const sort = game.sort;
+      const pending = text(state.aliasPending.get(appid));
+      if (pending) {
+        addSingleAlias(appid, pending);
+        if (state.aliasPending.has(appid)) return false;
+      }
       const draft = state.drafts.get(appid);
       const nameChanged = draft?.edited === true && !sameNameDraft(draft, cloudOf(appid));
       const sortChanged = sort.edited && sort.value !== sort.initial;
+      if (game.invalidPrefix !== undefined) {
+        resultNotice(i18n("steam.libraryCustomName.invalidPrefix", "请输入排序前缀，例如 01。"), true);
+        document.getElementById(MODAL).querySelector("[data-lin-single-sort]").focus();
+        return false;
+      }
+      if (game.invalidCodes !== undefined) {
+        resultNotice(i18n("nameImport.mnemonics", "助记符只能包含英文字母、数字，多个助记符用逗号分隔"), true);
+        document.getElementById(MODAL).querySelector("[data-lin-single-mnemonic]").focus();
+        return false;
+      }
+      if (game.invalidPinyin !== undefined) {
+        resultNotice(i18n("steam.libraryCustomName.invalidPinyin", "请直接填写拼音全拼，不要包含方括号。"), true);
+        document.getElementById(MODAL).querySelector("[data-lin-single-pinyin]").focus();
+        return false;
+      }
       if (!nameChanged && !sortChanged) {
-        closeSingleModal();
-        return;
+        if (close) closeSingleModal();
+        return true;
       }
       if (sortChanged && (!sort.ready || sort.loading)) {
         resultNotice(sortStatus(sort), true);
@@ -2632,6 +2818,7 @@
       try {
         if (nameChanged) {
           await saveRow(appid);
+          game.before = undefined;
           nameSaved = true;
         }
         if (state.currentGame !== game || !state.started) return;
@@ -2642,6 +2829,7 @@
           if (state.currentGame !== game || !state.started) return;
           if (result.name !== value) throw new TypeError(i18n("steam.nativeSortName.unverified", "Steam 排序名称保存结果未确认，请重新读取后再试。"));
           sort.initial = result.name;
+          freeBatch?.acceptSaved(appid, value);
           sort.edited = false;
           sort.reload = false;
         }
@@ -2649,7 +2837,9 @@
           state.singleMessage = i18n("buff_waiting", "等待游戏资料入库，已保留提交");
           return;
         }
-        closeSingleModal();
+        if (close) closeSingleModal();
+        else state.singleMessage = "";
+        return true;
       } catch (error) {
         if (state.currentGame !== game || !state.started) return;
         if (sortStarted) sort.reload = true;
@@ -2658,7 +2848,7 @@
           ? i18n("steam.nativeSortName.partial", "自定义名称已保存，Steam 排序名称保存失败：$error$", { error: detail })
           : detail, true);
         if (nameSaved) log.warn("independent-name-save-partial", "单游戏名称已保存但 Steam 排序名称未完成", { error, appid, operationId });
-        else log.error("independent-name-save-failed", "独立版单游戏名称保存失败", { error, appid, operationId });
+        else log.error("independent-name-save-failed", "单游戏名称保存失败", { error, appid, operationId });
       } finally {
         if (state.currentGame === game && state.started) {
           state.singleBusy = false;
@@ -2797,7 +2987,7 @@
       }
     }
 
-    async function generateBatchNames(microsoft = false) {
+    async function generateBatchNames(provider) {
       if (!state.selected.size || state.nameRun || state.batchSaving || state.busy) return;
       const valid = captureBatchAccess();
       if (!valid()) { endBatchAccess(); return; }
@@ -2811,7 +3001,7 @@
         const draft = draftOf(appid);
         return { appid, official: text(state.rowsByAppid.get(appid)?.official_name), before: { ...draft, aliases: draft.aliases.slice() } };
       });
-      const run = { controller: new AbortController(), operationId: `batch-name-${microsoft ? "microsoft" : "ai"}-${Date.now()}` };
+      const run = { controller: new AbortController(), operationId: `batch-name-${provider}-${Date.now()}` };
       state.nameRun = run;
       state.nameProgress?.close();
       refreshBatchSave();
@@ -2819,12 +3009,14 @@
       try {
         let to;
         const task = window.SteamBuff.nameBatch.runGeneratedNames(batchDocument().body, i18n, run, targets, {
-          isCurrent, log, microsoft,
+          isCurrent, log, provider,
           restoreFocus: () => state.batchElement?.querySelector("[data-lin-actions-toggle]")?.focus({ preventScroll: true }),
           async generate(batch, accessRevision) {
             if (!valid()) throw new Error(accessMessage());
-            if (microsoft) {
-              const { data } = await request("microsoft-translate", { names: batch.map(target => target.official), to, accessRevision, operationId: run.operationId }, 30000, run.controller.signal);
+            if (provider !== "ai") {
+              const { data } = await request(provider + "-translate", {
+                names: batch.map(target => target.official), to, accessRevision, operationId: run.operationId,
+              }, api.nameBatch.translationTimeout(provider, to), run.controller.signal);
               to = data.to;
               return data.names;
             }
@@ -3312,29 +3504,211 @@
       }
     }
 
+    // 编辑时不重绘整窗，尤其不能重置输入法组合文本、光标和用户刚输入的分隔符
+    function syncSortFields(game, input) {
+      const { editor, sort } = game;
+      sort.value = editor.value;
+      sort.edited = sort.value !== sort.initial;
+      const modal = document.getElementById(MODAL);
+      const name = modal.querySelector("[data-lin-single-name]");
+      const codes = modal.querySelector("[data-lin-single-mnemonic]");
+      const pinyin = modal.querySelector("[data-lin-single-pinyin]");
+      const prefix = modal.querySelector("[data-lin-single-sort]");
+      if (input !== name) name.value = editor.fields.custom_name;
+      if (input !== prefix && game.invalidPrefix === undefined) prefix.value = editor.fields.prefix;
+      prefix.setAttribute("aria-invalid", String(game.invalidPrefix !== undefined));
+      if (input !== codes && game.invalidCodes === undefined) codes.value = editor.fields.mnemonic;
+      if (input !== pinyin && game.invalidPinyin === undefined) pinyin.value = editor.fields.pinyin;
+      codes.setAttribute("aria-invalid", String(game.invalidCodes !== undefined));
+      pinyin.setAttribute("aria-invalid", String(game.invalidPinyin !== undefined));
+    }
+
+    function editSortField(game, input) {
+      if (!game.sort.ready || game.sort.loading) return;
+      if (input.matches("[data-lin-single-sort]")) {
+        game.invalidPrefix = game.editor.setPrefix(input.value) ? undefined : input.value;
+      } else if (input.matches("[data-lin-single-name]")) game.editor.setName(input.value);
+      else if (input.matches("[data-lin-single-mnemonic]")) {
+        const codes = api.libraryCustomNameMnemonic.parseCodes(input.value);
+        game.invalidCodes = codes === null ? input.value : undefined;
+        if (codes !== null) game.editor.setCodes(codes);
+      } else if (input.matches("[data-lin-single-pinyin]")) {
+        game.invalidPinyin = game.editor.setPinyin(input.value) ? undefined : input.value;
+      } else return;
+      syncSortFields(game, input);
+      scheduleSingleReadings();
+    }
+
+    function hideSources(restore) {
+      const modal = document.getElementById(MODAL);
+      const menu = modal.querySelector("#st-lin-sources");
+      if (!menu || menu.hidden) return false;
+      menu.hidden = true;
+      const button = modal.querySelector("[data-lin-generate]");
+      button.setAttribute("aria-expanded", "false");
+      if (restore) button.focus({ preventScroll: true });
+      return true;
+    }
+
+    function toggleSources(button) {
+      if (hideSources(false)) return;
+      const dialog = button.closest(".st-lin-single-dialog");
+      const menu = dialog.querySelector("#st-lin-sources");
+      button.setAttribute("aria-expanded", "true");
+      menu.hidden = false;
+      const box = dialog.getBoundingClientRect();
+      const anchor = button.getBoundingClientRect();
+      menu.style.left = Math.max(0, Math.min(anchor.left - box.left, dialog.clientWidth - menu.offsetWidth - 8)) + "px";
+      menu.style.top = (anchor.bottom - box.top + dialog.scrollTop + 4) + "px";
+      menu.firstElementChild.focus({ preventScroll: true });
+    }
+
+    function switchApplied(game) {
+      return game.switching && window.STConfig.effectiveLibraryNameMode(api.ctx.settings()) === game.switching;
+    }
+
+    function confirmLeave(game, target, dirty) {
+      const layer = document.createElement("section");
+      layer.className = "st-lin-reading-layer";
+      layer.setAttribute("role", "dialog");
+      layer.setAttribute("aria-modal", "true");
+      layer.setAttribute("aria-labelledby", "st-lin-switch-title");
+      const title = target === modes.INDEPENDENT
+        ? i18n("settings.libraryNameMode.switchDonor", "是否切换到捐赠版自定义名称？")
+        : target === modes.STEAM_SORT ? i18n("settings.libraryNameMode.switchFree", "是否切换到免费版自定义名称？")
+        : i18n("settings.search.unsavedTitle", "有未保存的更改");
+      const ok = !dirty ? i18n("common.continue", "继续") : target
+        ? i18n("steam.independentName.saveSwitch", "保存并切换") : i18n("onboarding.saveAndContinue", "保存并继续");
+      setHtml(layer, `<div class="st-lin-reading-dialog st-lin-switch" data-lin-switch>
+        <strong id="st-lin-switch-title">${esc(title)}</strong>
+        ${target ? `<small>${esc(i18n("settings.libraryNameMode.restartHint", "切换后如果不正常可重启steam解决"))}</small>` : ""}
+        <footer class="st-lin-single-actions">
+          <button type="button" class="st-lin-btn" data-choice="cancel">${esc(i18n("common.cancel", "取消"))}</button>
+          ${dirty ? `<button type="button" class="st-lin-btn" data-choice="discard">${esc(i18n("steam.independentName.discard", "放弃修改"))}</button>` : ""}
+          <button type="button" class="st-lin-btn st-lin-primary" data-choice="continue">${esc(ok)}</button>
+        </footer></div>`, "library-name-confirm");
+      document.getElementById(MODAL).appendChild(layer);
+      layer.addEventListener("keydown", stopReadingKeyPropagation);
+      return new Promise(resolve => {
+        const close = (choice = "cancel") => {
+          game.prompt = null;
+          session.close();
+          layer.remove();
+          resolve(choice);
+        };
+        const session = window.STDialogLifecycle.open({ root: layer, initial: () => layer.querySelector("[data-choice]"), onEscape: close });
+        game.prompt = { close };
+        layer.addEventListener("click", event => {
+          event.stopPropagation();
+          const button = event.target.closest("[data-choice]");
+          if (button) close(button.dataset.choice);
+        });
+        session.focusInitial();
+      });
+    }
+
+    async function leaveSingle(target) {
+      const game = state.currentGame;
+      if (!game || game.prompt || state.singleBusy) return;
+      if (target === modes.INDEPENDENT && !api.ctx.settings().customNamesAllowed) {
+        resultNotice(i18n("steam.independentName.donorOnly", "捐赠版需要自定义名称权益，请在设置中心查看账号权益。"), true);
+        return;
+      }
+      const dirty = game.sort.edited || game.invalidCodes !== undefined || game.invalidPinyin !== undefined || game.invalidPrefix !== undefined || (!free && (
+        state.aliasPending.has(game.appid) || !sameNameDraft(draftOf(game.appid), cloudOf(game.appid))));
+      try {
+        if (target || dirty) {
+          const choice = await confirmLeave(game, target, dirty);
+          if (choice === "cancel" || state.currentGame !== game) return;
+          if (choice === "discard") discardSingle(game);
+          if (choice === "continue" && dirty && !await saveSingle(false)) return;
+        }
+        if (state.currentGame !== game || !state.started) return;
+        if (target) {
+          game.switching = target;
+          state.singleBusy = true;
+          state.singleMessage = i18n("steam.independentName.saving", "正在保存...");
+          renderSingleModal();
+          // 设置落盘触发原有的模块热停与启动，接续窗口只在目标方案实际生效时恢复
+          await request("switch-name-mode", { previous: mode, target, accessRevision: game.access }, 20000, game.controller.signal);
+          // 落盘回执不代表两个上下文已经完成切换，在等待旧模块热停时仍允许关闭
+          if (state.currentGame === game && state.started) {
+            state.singleMessage = i18n("settings.libraryNameMode.restartHint", "切换后如果不正常可重启steam解决");
+            renderSingleModal();
+          }
+          return;
+        }
+        if (free) {
+          if (!freeBatch) {
+            await api.reg.loadScript("steam/features/library-custom-name/ui.js");
+            if (state.currentGame !== game || !state.started) return;
+            freeBatch = api.steamSortBatch.start(api, _feature, _context, scope, game.access === parkedAccess ? parkedSorts : undefined);
+            parkedSorts = null;
+          }
+          closeSingleModal();
+          await api.steamSortBatch.open();
+        } else {
+          closeSingleModal();
+          await openBatchModal();
+        }
+      } catch (error) {
+        if (!state.started || (target && state.currentGame !== game)) return;
+        log.error("library-name-navigation-failed", "名称方案或批量编辑器打开失败", { error, target });
+        resultNotice(error.message, true);
+        if (state.currentGame === game) {
+          game.switching = null;
+          state.singleBusy = false;
+          renderSingleModal();
+        }
+      }
+    }
+
     function onSingleClick(event) {
+      const game = state.currentGame;
+      if (!game || game.prompt) return;
+      if (game.switching) {
+        if (event.target.closest("[data-lin-single-close], [data-lin-single-cancel]")) closeSingleModal();
+        return;
+      }
+      const trigger = event.target.closest("[data-lin-generate]");
+      if (trigger) { toggleSources(trigger); return; }
+      hideSources(false);
+      const source = event.target.closest("[data-lin-provider]");
+      if (source) { void generateSingleName(source.dataset.linProvider); return; }
+      const option = event.target.closest("[data-lin-mode]");
+      if (option) { void leaveSingle(option.dataset.linMode); return; }
+      if (event.target.closest("[data-lin-regenerate]")) {
+        const current = singleReading(game.appid);
+        if (current.error) return resultNotice(current.error, true);
+        const generated = regenerateMnemonic(current);
+        if (!generated) return resultNotice(bulkText("noGeneration"), true);
+        if (free) {
+          game.invalidCodes = game.invalidPinyin = undefined;
+          game.editor.setReading(current.model);
+          syncSortFields(game);
+        } else {
+          Object.assign(ensureEdited(game.appid), generated);
+          document.getElementById(MODAL).querySelector("[data-lin-single-mnemonic]").value = generated.mnemonic;
+        }
+        current.base = readingBase(game.appid);
+        scheduleSingleReadings();
+        return;
+      }
       const compare = event.target.closest("[data-lin-compare]");
       if (compare) { void compareName(compare, true); return; }
       if (onSingleReadingPreviewClick(event)) return;
       if (onSingleReadingClick(event)) return;
       if (event.target.closest("[data-lin-single-close], [data-lin-single-cancel]")) {
-        closeSingleModal();
+        cancelSingleModal();
         return;
       }
       if (event.target.closest("[data-lin-open-batch]")) {
-        closeSingleModal();
-        openBatchModal().catch((error) => {
-          log.warn("independent-name-open-failed", "独立版批量名称页打开失败", { error });
-        });
+        void leaveSingle();
         return;
       }
       if (state.singleAiRun) return;
       if (event.target.closest("[data-lin-single-sort-retry]") && state.currentGame && !state.singleBusy) {
         void loadSingleSort(state.currentGame);
-        return;
-      }
-      if (event.target.closest("[data-lin-single-ai]")) {
-        void generateSingleName();
         return;
       }
       if (event.target.closest("[data-lin-single-use-reference]") && state.currentGame && !state.singleBusy) {
@@ -3359,6 +3733,14 @@
     }
 
     function onSingleKey(event) {
+      const item = event.target.closest("[data-lin-provider]");
+      if (item && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        const next = event.key === "ArrowDown" ? item.nextElementSibling || item.parentElement.firstElementChild
+          : item.previousElementSibling || item.parentElement.lastElementChild;
+        next.focus();
+      }
+      if (item && event.key === "Tab") hideSources(true);
       const input = event.target.closest("[data-lin-single-alias]");
       if (!input || (event.key !== "Enter" && event.key !== " ") || !state.currentGame) {
         return;
@@ -3373,6 +3755,10 @@
     function onSingleInput(event) {
       const appid = Number(state.currentGame?.appid) || 0;
       if (!appid || state.singleBusy) {
+        return;
+      }
+      if (free) {
+        if (!event.isComposing) editSortField(state.currentGame, event.target);
         return;
       }
       if (event.target.matches("[data-lin-single-sort]")) {
@@ -3462,13 +3848,28 @@
         fetchSelectedCommunity(state.batchElement.querySelector("[data-lin-actions-toggle]"));
         return;
       }
-      const generate = target.closest("[data-lin-ai-many], [data-lin-microsoft-many]");
+      const generate = target.closest("[data-lin-ai-many], [data-lin-index-many], [data-lin-microsoft-many]");
       if (generate) {
         if (generate.disabled) return;
         closeActionsMenu();
-        void generateBatchNames(generate.hasAttribute("data-lin-microsoft-many"));
+        void generateBatchNames(generate.hasAttribute("data-lin-ai-many") ? "ai" : generate.hasAttribute("data-lin-index-many") ? "index" : "microsoft");
         return;
       }
+      const regen = target.closest("[data-lin-regen]");
+      if (regen) {
+        const tr = regen.closest("tr"), appid = Number(tr.dataset.appid);
+        const control = batchReading(appid);
+        if (control.error) return resultNotice(control.error);
+        const generated = regenerateMnemonic(control);
+        if (!generated) return resultNotice(bulkText("noGeneration"));
+        Object.assign(ensureEdited(appid), generated);
+        tr.querySelector("input.st-lin-mnemonic").value = generated.mnemonic;
+        refreshBatchReading(appid);
+        refreshBatchSave();
+        return;
+      }
+      const choices = target.closest("[data-lin-choices]");
+      if (choices) { showReadingChoices(choices); return; }
       const panel = event.target.closest("[data-lin-batch-readings]");
       if (panel) {
         const appid = Number(panel.closest("tr")?.dataset.appid) || 0;
@@ -3687,6 +4088,14 @@
         state.closedMenuBox.box.style.pointerEvents = state.closedMenuBox.pointerEvents;
         state.closedMenuBox = null;
       }
+      const game = state.currentGame;
+      // 仅本窗口确认的切换接续同一游戏，不在两套存储之间传递名称或草稿
+      if (game && switchApplied(game)) {
+        api.reopenName = { appid: game.appid, official_name: game.official_name, mode: game.switching,
+          access: document.documentElement.getAttribute(ACCESS_ATTR),
+          sorts: freeBatch?.drafts ?? (game.access === parkedAccess ? parkedSorts : undefined) };
+      }
+      freeBatch?.stop();
       closeSingleModal();
       closeBatchModal();
       parkDrafts();
@@ -3707,8 +4116,17 @@
     };
     state.stop = stop;
     window.__SteamBuffLibraryIndependentNameUi = state;
+    const reopen = api.reopenName;
+    delete api.reopenName;
+    if (reopen?.mode === mode && reopen.access === document.documentElement.getAttribute(ACCESS_ATTR)) {
+      parkedSorts = reopen.sorts;
+      parkedAccess = reopen.access;
+      void openSingleModal(reopen);
+    }
     return { started: true, stop };
   }
 
+  window.SteamBuff.reg.addEntry("library-custom-name", "steam/features/library-independent-name/ui.js",
+    (api, feature, context, scope) => start(api, feature, context, scope, true));
   window.SteamBuff.reg.addEntry(ID, "ui.js", start);
 })();
