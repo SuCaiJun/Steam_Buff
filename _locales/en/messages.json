@@ -18140,6 +18140,60 @@
   "buff_chart": {
     "message": "Observed price changes. Amounts are listed below."
   },
+  "buff_paidLow": {
+    "message": "All-time paid low"
+  },
+  "buff_stageLow": {
+    "message": "Low since repricing"
+  },
+  "buff_yearLow": {
+    "message": "365-day paid low"
+  },
+  "buff_deepest": {
+    "message": "Largest paid discount"
+  },
+  "buff_stageDiscount": {
+    "message": "Largest discount since repricing"
+  },
+  "buff_givenAway": {
+    "message": "Last giveaway"
+  },
+  "buff_baseChanged": {
+    "message": "Last base price change"
+  },
+  "buff_baseNone": {
+    "message": "No discounts since repricing"
+  },
+  "buff_noSale": {
+    "message": "No discounts yet"
+  },
+  "buff_paidNew": {
+    "message": "New all-time paid low"
+  },
+  "buff_paidTie": {
+    "message": "Matches all-time paid low"
+  },
+  "buff_baseNew": {
+    "message": "New low since repricing"
+  },
+  "buff_baseTie": {
+    "message": "Matches low since repricing"
+  },
+  "buff_yearMatch": {
+    "message": "365-day low"
+  },
+  "buff_firstSale": {
+    "message": "First discount"
+  },
+  "buff_baseFirst": {
+    "message": "First discount since repricing"
+  },
+  "buff_baseUp": {
+    "message": "Base price increased"
+  },
+  "buff_baseDown": {
+    "message": "Base price decreased"
+  },
   "buff_minimum": {
     "message": "Lowest observed price in period  "
   },
@@ -18345,6 +18399,12 @@
   },
   "buff_noDelivery": {
     "message": "Monitor saved. The selected channels cannot deliver alerts right now."
+  },
+  "buff_archivedEditions": {
+    "message": "Past editions"
+  },
+  "buff_noArchives": {
+    "message": "No past editions available"
   },
   "buff_templateInvalid": {
     "message": "Could not generate alert content"

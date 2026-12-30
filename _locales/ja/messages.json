@@ -18140,6 +18140,60 @@
   "buff_chart": {
     "message": "観測した価格変動。金額は下記の履歴をご覧ください"
   },
+  "buff_paidLow": {
+    "message": "過去の有料最安値"
+  },
+  "buff_stageLow": {
+    "message": "価格改定後の最安値"
+  },
+  "buff_yearLow": {
+    "message": "直近365日の有料最安値"
+  },
+  "buff_deepest": {
+    "message": "過去最大の有料割引率"
+  },
+  "buff_stageDiscount": {
+    "message": "価格改定後の最大割引率"
+  },
+  "buff_givenAway": {
+    "message": "直近の無料配布"
+  },
+  "buff_baseChanged": {
+    "message": "直近の価格改定"
+  },
+  "buff_baseNone": {
+    "message": "価格改定後の割引なし"
+  },
+  "buff_noSale": {
+    "message": "割引実績なし"
+  },
+  "buff_paidNew": {
+    "message": "有料最安値を更新"
+  },
+  "buff_paidTie": {
+    "message": "過去の有料最安値と同額"
+  },
+  "buff_baseNew": {
+    "message": "価格改定後の最安値を更新"
+  },
+  "buff_baseTie": {
+    "message": "価格改定後の最安値と同額"
+  },
+  "buff_yearMatch": {
+    "message": "直近365日の最安値"
+  },
+  "buff_firstSale": {
+    "message": "初の割引"
+  },
+  "buff_baseFirst": {
+    "message": "価格改定後初の割引"
+  },
+  "buff_baseUp": {
+    "message": "通常価格が上昇"
+  },
+  "buff_baseDown": {
+    "message": "通常価格が下落"
+  },
   "buff_minimum": {
     "message": "期間中の観測最低価格  "
   },
@@ -18345,6 +18399,12 @@
   },
   "buff_noDelivery": {
     "message": "監視設定を保存しました。現在、選択した通知先には送信できません。"
+  },
+  "buff_archivedEditions": {
+    "message": "過去の販売エディション"
+  },
+  "buff_noArchives": {
+    "message": "過去の販売エディションはありません"
   },
   "buff_templateInvalid": {
     "message": "通知内容を生成できませんでした"

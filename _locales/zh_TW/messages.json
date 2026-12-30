@@ -18140,6 +18140,60 @@
   "buff_chart": {
     "message": "已觀測的價格變動，詳細金額請見下方紀錄"
   },
+  "buff_paidLow": {
+    "message": "歷史付費最低"
+  },
+  "buff_stageLow": {
+    "message": "調價後最低"
+  },
+  "buff_yearLow": {
+    "message": "近一年付費最低"
+  },
+  "buff_deepest": {
+    "message": "歷史最大折扣"
+  },
+  "buff_stageDiscount": {
+    "message": "調價後最大折扣"
+  },
+  "buff_givenAway": {
+    "message": "最近限免"
+  },
+  "buff_baseChanged": {
+    "message": "最近調價"
+  },
+  "buff_baseNone": {
+    "message": "調價後暫無折扣"
+  },
+  "buff_noSale": {
+    "message": "暫無折扣"
+  },
+  "buff_paidNew": {
+    "message": "付費歷史新低"
+  },
+  "buff_paidTie": {
+    "message": "持平付費史低"
+  },
+  "buff_baseNew": {
+    "message": "調價後新低"
+  },
+  "buff_baseTie": {
+    "message": "持平調價後最低"
+  },
+  "buff_yearMatch": {
+    "message": "近一年最低"
+  },
+  "buff_firstSale": {
+    "message": "首次折扣"
+  },
+  "buff_baseFirst": {
+    "message": "調價後首次折扣"
+  },
+  "buff_baseUp": {
+    "message": "原價上漲"
+  },
+  "buff_baseDown": {
+    "message": "原價下降"
+  },
   "buff_minimum": {
     "message": "區間觀測到的最低價  "
   },
@@ -18345,6 +18399,12 @@
   },
   "buff_noDelivery": {
     "message": "監控已儲存，所選管道暫時無法傳送提醒"
+  },
+  "buff_archivedEditions": {
+    "message": "歷史銷售版本"
+  },
+  "buff_noArchives": {
+    "message": "暫無歷史銷售版本"
   },
   "buff_templateInvalid": {
     "message": "提醒內容產生失敗"

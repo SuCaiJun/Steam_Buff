@@ -34,6 +34,43 @@
   const date = value => new Date(value).toLocaleString(root.STI18n.intlLocale());
   const edition = offer => (offer.edition_name ? offer.edition_name + " · " : "") + offer.item_type + " #" + offer.item_id;
 
+  const priceSignals = {
+    paid_new: () => root.STI18n.text("buff_paidNew", "付费历史新低"),
+    paid_tie: () => root.STI18n.text("buff_paidTie", "持平付费史低"),
+    base_new: () => root.STI18n.text("buff_baseNew", "调价后新低"),
+    base_tie: () => root.STI18n.text("buff_baseTie", "持平调价后最低"),
+    year_low: () => root.STI18n.text("buff_yearMatch", "近一年最低"),
+    first: () => root.STI18n.text("buff_firstSale", "首次折扣"),
+    base_first: () => root.STI18n.text("buff_baseFirst", "调价后首次折扣"),
+    up: () => root.STI18n.text("buff_baseUp", "原价上涨"),
+    down: () => root.STI18n.text("buff_baseDown", "原价下降"),
+  };
+
+  // 参考价属于同一商品和市场版本。比较结论由服务端提供，不从弹窗的局部区间推断
+  function renderReference(panel, r, market) {
+    panel.replaceChildren();
+    const add = (label, value) => {
+      const group = node("div");
+      group.append(node("dt", label), node("dd", value));
+      panel.append(group);
+    };
+    const discount = value => value ? "−" + value + "%" : root.STI18n.text("buff_noSale", "暂无折扣");
+    if (r.base_price_changes) {
+      add(root.STI18n.text("buff_baseChanged", "最近调价"), money(r.previous_base_price, market) + " → " + money(r.base_price, market));
+      panel.lastChild.append(node("small", date(r.base_price_since)));
+      if (r.base_max_discount > 0) {
+        add(root.STI18n.text("buff_stageLow", "调价后最低"), money(r.base_paid_low, market));
+        add(root.STI18n.text("buff_stageDiscount", "调价后最大折扣"), discount(r.base_max_discount));
+      } else add(root.STI18n.text("buff_stageLow", "调价后最低"), root.STI18n.text("buff_baseNone", "调价后暂无折扣"));
+    }
+    if (r.paid_low !== null) {
+      add(root.STI18n.text("buff_paidLow", "历史付费最低"), money(r.paid_low, market));
+      add(root.STI18n.text("buff_yearLow", "近一年付费最低"), money(r.year_paid_low, market));
+      add(root.STI18n.text("buff_deepest", "历史最大折扣"), discount(r.max_discount));
+    }
+    if (r.had_free_to_keep) add(root.STI18n.text("buff_givenAway", "最近限免"), date(r.last_free_to_keep_at));
+  }
+
   // 价格是变价事件。观测缺口和下架时段不得由连续折线补成已确认的报价
   function plot(host, points, market, from, to, missed) {
     const svg = tag => document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -192,8 +229,12 @@
       select,button,summary,input[type=checkbox]{cursor:pointer}
       button:hover,select:hover{background:var(--st-dialog-secondary-bg-hover)}
       button:disabled{opacity:.5;cursor:default}
+      select{max-width:100%}
       option{color:CanvasText;background:Canvas}
       footer{justify-content:flex-end}footer button:last-child{background:var(--st-dialog-primary-bg);color:var(--st-dialog-title-color)}
+      dl:empty{display:none}
+      dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:10px 14px;margin:0;padding:12px;background:var(--st-dialog-secondary-bg);border-radius:var(--st-dialog-control-radius)}
+      dt{font-size:12px;color:var(--st-dialog-muted-color)}dd{margin:2px 0 0;color:var(--st-dialog-title-color)}
       article,form{display:grid;gap:10px}form{border-top:1px solid var(--st-dialog-divider);padding-top:14px}
       strong{color:var(--st-dialog-title-color)}small{color:var(--st-dialog-muted-color)}
       p{margin:4px 0}svg{width:100%;color:var(--st-color-text-primary)}details{max-height:210px;overflow:auto}
@@ -211,7 +252,13 @@
     summary.setAttribute("role", "status");
     pick.append(markets, editions, range);
     pick.hidden = true;
-    body.append(pick, summary, chart, controls);
+    const archive = node("details");
+    archive.hidden = true;
+    const archiveTitle = node("summary", root.STI18n.text("buff_archivedEditions", "历史销售版本"));
+    const archiveBody = node("article");
+    archive.append(archiveTitle, archiveBody);
+    const reference = node("dl");
+    body.append(pick, summary, reference, chart, archive, controls);
     shadow.append(style, header, body);
     dialog.append(host);
     let generation = 0, graph = 0, busy = false, market, offer, current, list;
@@ -237,6 +284,61 @@
       if (!["cancelled", "owner-changed"].includes(error.code) && !inputError)
         log.warn("buff-price-unavailable", "Steam Buff 价格操作未完成", { error, requestId: error.requestId, errorCode: error.code || error.name, appid: context.appid });
     }
+
+    // 只有展开后才请求历史商品。旧市场保留自己的币种及精度，不提供创建监控入口
+    let archiveRequest = 0;
+    archive.addEventListener("toggle", async () => {
+      const turn = ++archiveRequest;
+      if (!archive.open || archive.hidden) return;
+      const valid = () => visible() && archive.open && turn === archiveRequest;
+      const action = "prices/offers";
+      const params = { appid: context.appid, region: market.region, include_archived: true };
+      archiveBody.textContent = root.STI18n.text("buff_loadingEditions", "正在读取销售版本…");
+      try {
+        const archived = [];
+        for await (const page of pages(bound, action, params, valid)) {
+          for (const row of api.rows(page, action)) {
+            api.ensure(row.appid === params.appid && row.region === params.region && api.validRevision(row.product_id)
+              && Number.isInteger(row.market_id) && Number.isInteger(row.item_id) && typeof row.item_type === "string"
+              && Number.isFinite(Date.parse(row.valid_from))
+              && (row.valid_to === null || Number.isFinite(Date.parse(row.valid_to))), action, page);
+            if (row.valid_to !== null && Date.parse(row.valid_to) <= Date.now()) archived.push(row);
+          }
+        }
+        if (!valid()) return;
+        if (!archived.length) {
+          archiveBody.textContent = root.STI18n.text("buff_noArchives", "暂无历史销售版本");
+          return;
+        }
+        const choices = node("select"), graphHost = node("article");
+        choices.setAttribute("aria-label", archiveTitle.textContent);
+        graphHost.setAttribute("role", "status");
+        archived.sort((a, b) => Date.parse(b.valid_to) - Date.parse(a.valid_to));
+        for (const row of archived) choices.append(new Option(edition(row) + " · " + date(row.valid_from) + " – " + date(row.valid_to)));
+        archiveBody.replaceChildren(choices, graphHost);
+        let selection = 0;
+        async function showPeriod() {
+          const selected = archived[choices.selectedIndex], ticket = ++selection;
+          const live = () => valid() && ticket === selection;
+          graphHost.textContent = root.STI18n.text("buff_loadingHistory", "正在读取变价记录…");
+          try {
+            const result = await history(bound, market, selected, null, Date.parse(selected.valid_to), live);
+            if (!live()) return;
+            const quote = result.first.initial ?? result.events[0];
+            if (!quote) {
+              api.ensure(result.first.observed_minimum === null, "prices/app-history");
+              graphHost.textContent = result.first.coverage.has_gaps
+                ? root.STI18n.text("buff_gap", "存在采集缺口，仅展示已记录的变化") : root.STI18n.text("buff_noQuote", "无报价");
+              return;
+            }
+            api.ensure(typeof quote.currency === "string" && Number.isInteger(quote.amount_scale), "prices/app-history");
+            renderHistory(graphHost, quote, result);
+          } catch (error) { if (live()) reportFailure(graphHost, error); }
+        }
+        choices.addEventListener("change", showPeriod);
+        void showPeriod();
+      } catch (error) { if (valid()) reportFailure(archiveBody, error); }
+    });
 
     async function draw() {
       const token = ++graph;
@@ -395,8 +497,11 @@
         : expired ? root.STI18n.text("buff_unverified", "当前报价待核实") : root.STI18n.text("buff_noPrice", "暂无报价");
       summary.replaceChildren(node("strong", available ? price : reason), node("small", root.STI18n.text("buff_lastChange", "最近变价 ") + date(quote.observed_at)));
       if (available && quote.original_price !== null) summary.append(node("span", root.STI18n.text("buff_regular", "原价 ") + money(quote.original_price, market)));
-      if (available && quote.discount_pct !== null) summary.append(node("strong", "−" + quote.discount_pct + "%"));
+      if (available && quote.discount_pct > 0) summary.append(node("strong", "−" + quote.discount_pct + "%"));
+      const r = offer.reference;
+      if (available && r.signal && r.signal !== "free_to_keep") summary.append(node("strong", priceSignals[r.signal]()));
       if (current.result.coverage?.last_verified_at) summary.append(node("small", root.STI18n.text("buff_lastCheck", "最近核实 ") + date(current.result.coverage.last_verified_at)));
+      renderReference(reference, r, market);
       void draw();
       void monitor(token, available);
     }
@@ -405,11 +510,16 @@
       const token = ++generation;
       graph++;
       histories.clear();
+      archiveRequest++;
+      archive.open = false;
+      archiveBody.replaceChildren();
       editions.replaceChildren();
       editions.disabled = range.disabled = true;
       controls.replaceChildren();
       chart.replaceChildren();
+      reference.replaceChildren();
       market = list.find(entry => entry.region === markets.value);
+      archive.hidden = !market;
       if (!market) {
         summary.textContent = root.STI18n.text("buff_pickVerified", "请选择已核实的定价市场");
         return;
@@ -427,7 +537,17 @@
         }
         api.ensure(item.market_id === market.market_id, "prices/current");
         current = { end: Date.now(), result: item, verified: item.status === "available" };
-        for (const entry of item.offers) editions.append(new Option(edition(entry), entry.product_id));
+        const validPct = n => n === null || Number.isInteger(n) && n >= 0 && n < 100;
+        for (const entry of item.offers) {
+          const r = entry.reference;
+          api.ensure(r && Number.isInteger(r.base_price_changes) && r.base_price_changes >= 0
+            && [r.paid_low, r.base_paid_low, r.year_paid_low, r.base_price, r.previous_base_price].every(n => n === null || api.validRevision(n))
+            && validPct(r.max_discount) && validPct(r.base_max_discount)
+            && (!r.base_price_changes || Number.isFinite(Date.parse(r.base_price_since)))
+            && typeof r.had_free_to_keep === "boolean" && (!r.had_free_to_keep || Number.isFinite(Date.parse(r.last_free_to_keep_at)))
+            && (r.signal === null || r.signal === "free_to_keep" || Object.hasOwn(priceSignals, r.signal)), "prices/current");
+          editions.append(new Option(edition(entry), entry.product_id));
+        }
         editions.disabled = range.disabled = false;
         selected();
       } catch (error) { if (visible() && generation === token) reportFailure(summary, error); }

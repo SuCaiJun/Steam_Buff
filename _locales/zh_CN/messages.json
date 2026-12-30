@@ -18140,6 +18140,60 @@
   "buff_chart": {
     "message": "已观测变价，详细金额见下方记录"
   },
+  "buff_paidLow": {
+    "message": "历史付费最低"
+  },
+  "buff_stageLow": {
+    "message": "调价后最低"
+  },
+  "buff_yearLow": {
+    "message": "近一年付费最低"
+  },
+  "buff_deepest": {
+    "message": "历史最大折扣"
+  },
+  "buff_stageDiscount": {
+    "message": "调价后最大折扣"
+  },
+  "buff_givenAway": {
+    "message": "最近限免"
+  },
+  "buff_baseChanged": {
+    "message": "最近调价"
+  },
+  "buff_baseNone": {
+    "message": "调价后暂无折扣"
+  },
+  "buff_noSale": {
+    "message": "暂无折扣"
+  },
+  "buff_paidNew": {
+    "message": "付费历史新低"
+  },
+  "buff_paidTie": {
+    "message": "持平付费史低"
+  },
+  "buff_baseNew": {
+    "message": "调价后新低"
+  },
+  "buff_baseTie": {
+    "message": "持平调价后最低"
+  },
+  "buff_yearMatch": {
+    "message": "近一年最低"
+  },
+  "buff_firstSale": {
+    "message": "首次折扣"
+  },
+  "buff_baseFirst": {
+    "message": "调价后首次折扣"
+  },
+  "buff_baseUp": {
+    "message": "原价上涨"
+  },
+  "buff_baseDown": {
+    "message": "原价下降"
+  },
   "buff_minimum": {
     "message": "区间已观测最低价  "
   },
@@ -18345,6 +18399,12 @@
   },
   "buff_noDelivery": {
     "message": "监控已保存，所选渠道暂时无法发送提醒"
+  },
+  "buff_archivedEditions": {
+    "message": "历史销售版本"
+  },
+  "buff_noArchives": {
+    "message": "暂无历史销售版本"
   },
   "buff_templateInvalid": {
     "message": "提醒内容生成失败"

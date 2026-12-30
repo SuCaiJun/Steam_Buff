@@ -18140,6 +18140,60 @@
   "buff_chart": {
     "message": "관측된 가격 변동입니다. 아래 기록에서 금액을 확인하세요"
   },
+  "buff_paidLow": {
+    "message": "역대 유료 최저가"
+  },
+  "buff_stageLow": {
+    "message": "가격 변경 후 최저가"
+  },
+  "buff_yearLow": {
+    "message": "최근 365일 유료 최저가"
+  },
+  "buff_deepest": {
+    "message": "역대 유료 최대 할인율"
+  },
+  "buff_stageDiscount": {
+    "message": "가격 변경 후 최대 할인율"
+  },
+  "buff_givenAway": {
+    "message": "최근 무료 배포"
+  },
+  "buff_baseChanged": {
+    "message": "최근 정가 변경"
+  },
+  "buff_baseNone": {
+    "message": "가격 변경 후 할인 없음"
+  },
+  "buff_noSale": {
+    "message": "할인 기록 없음"
+  },
+  "buff_paidNew": {
+    "message": "역대 유료 최저가 경신"
+  },
+  "buff_paidTie": {
+    "message": "역대 유료 최저가와 동일"
+  },
+  "buff_baseNew": {
+    "message": "가격 변경 후 최저가 경신"
+  },
+  "buff_baseTie": {
+    "message": "가격 변경 후 최저가와 동일"
+  },
+  "buff_yearMatch": {
+    "message": "최근 365일 최저가"
+  },
+  "buff_firstSale": {
+    "message": "첫 할인"
+  },
+  "buff_baseFirst": {
+    "message": "가격 변경 후 첫 할인"
+  },
+  "buff_baseUp": {
+    "message": "정가 인상"
+  },
+  "buff_baseDown": {
+    "message": "정가 인하"
+  },
   "buff_minimum": {
     "message": "기간 내 관측 최저가  "
   },
@@ -18345,6 +18399,12 @@
   },
   "buff_noDelivery": {
     "message": "가격 알림을 저장했습니다. 현재 선택한 채널로 알림을 보낼 수 없습니다."
+  },
+  "buff_archivedEditions": {
+    "message": "이전 판매 에디션"
+  },
+  "buff_noArchives": {
+    "message": "이전 판매 에디션이 없습니다"
   },
   "buff_templateInvalid": {
     "message": "알림 내용을 생성하지 못했습니다"
