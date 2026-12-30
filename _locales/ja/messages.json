@@ -7990,7 +7990,19 @@
     "message": "寄付版にはカスタム名の利用権が必要です。設定でアカウントの特典をご確認ください。"
   },
   "settings_libraryNameMode_restartConfirmTitle": {
-    "message": "モード切替"
+    "message": "カスタム名のモード切替"
+  },
+  "settings_libraryNameMode_unsavedDonor": {
+    "message": "未保存の変更があります。カスタム名を寄付版に切り替えますか？"
+  },
+  "settings_libraryNameMode_unsavedFree": {
+    "message": "未保存の変更があります。カスタム名を無料版に切り替えますか？"
+  },
+  "settings_libraryNameMode_discardSwitch": {
+    "message": "破棄して切替"
+  },
+  "settings_libraryNameMode_confirmSwitch": {
+    "message": "切り替える"
   },
   "settings_libraryNameMode_restartConfirmEmphasis": {
     "message": "Steamを手動で再起動する必要があります"

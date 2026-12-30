@@ -253,7 +253,9 @@
       let action = "";
       try {
         action = await root.STSettingsDialogs.dialog(shadow, {
-          title: tr("settings.libraryNameMode.restartConfirmTitle", "切换模式"),
+          native: true,
+          className: "settings-name-switch",
+          title: tr("settings.libraryNameMode.restartConfirmTitle", "切换自定义名称方案"),
           messageParts: [
             { text: value === root.STConfig.libraryNameMode.values.INDEPENDENT
               ? tr("settings.libraryNameMode.switchDonor", "是否切换到捐赠版自定义名称？")
@@ -262,7 +264,7 @@
           ],
           actions: [
             { id: "cancel", label: tr("common.cancel", "取消") },
-            { id: "continue", label: tr("common.continue", "继续"), primary: true },
+            { id: "continue", label: tr("settings.libraryNameMode.confirmSwitch", "确认切换"), primary: true },
           ],
         });
       } catch (error) {

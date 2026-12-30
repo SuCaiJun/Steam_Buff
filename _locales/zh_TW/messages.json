@@ -7990,7 +7990,19 @@
     "message": "捐贈版需要自訂名稱權益，請在設定中心查看帳號權益。"
   },
   "settings_libraryNameMode_restartConfirmTitle": {
-    "message": "切換模式"
+    "message": "切換自訂名稱方案"
+  },
+  "settings_libraryNameMode_unsavedDonor": {
+    "message": "目前有未儲存的內容，是否切換到捐贈版自訂名稱？"
+  },
+  "settings_libraryNameMode_unsavedFree": {
+    "message": "目前有未儲存的內容，是否切換到免費版自訂名稱？"
+  },
+  "settings_libraryNameMode_discardSwitch": {
+    "message": "放棄並切換"
+  },
+  "settings_libraryNameMode_confirmSwitch": {
+    "message": "確認切換"
   },
   "settings_libraryNameMode_restartConfirmEmphasis": {
     "message": "需要手動重啟Steam"

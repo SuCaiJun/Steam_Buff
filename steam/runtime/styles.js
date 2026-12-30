@@ -19,6 +19,7 @@
   const NAME_BATCH_SELECTOR = `:is(#${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}, #${LIBRARY_CUSTOM_NAME_MODAL})`;
   const LIBRARY_INDEPENDENT_NAME_MODAL = "__RickyLibraryIndependentNameModal";
   const NAME_EDITOR_SELECTOR = `:is(#${LIBRARY_INDEPENDENT_NAME_MODAL}, ${NAME_BATCH_SELECTOR})`;
+  const SWITCH = `#${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-switch`;
   const nameComparisonCss = `
     :is(#${LIBRARY_INDEPENDENT_NAME_MODAL}, #${LIBRARY_INDEPENDENT_NAME_BATCH_MODAL}) {
       & [data-lin-compare][hidden], & [data-lin-comparison][hidden] { display: none; }
@@ -1944,16 +1945,30 @@
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-heading h2 { flex: 0 1 auto; }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-heading .st-name-status svg { width: 16px; height: 16px; }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-heading [data-name-status=""] { display: none; }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-reading-dialog.st-lin-switch {
-        width: min(400px, 100%);
-        gap: 8px;
+      ${components.css.dialog({
+        variant: "standard",
+        surfaceSelectors: SWITCH,
+        openSurfaceSelectors: SWITCH,
+        headerSelectors: `${SWITCH} header`,
+        titleSelectors: `${SWITCH} h3`,
+        closeSelectors: `${SWITCH} .st-lin-switch-close`,
+        bodySelectors: `${SWITCH} .st-lin-switch-body`,
+        footerSelectors: `${SWITCH} footer`,
+      })}
+      ${components.css.button(`${SWITCH} footer button`, { variant: "secondary" })}
+      ${components.css.button(`${SWITCH} [data-choice="discard"]`, { variant: "danger" })}
+      ${components.css.button(`${SWITCH} [data-choice="continue"]`, { variant: "primary" })}
+      ${SWITCH} {
+        display: flex; flex-direction: column; max-width: 100%; min-width: 0;
+        box-sizing: border-box; max-height: calc(100vh - 48px);
       }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-switch small { color: var(--st-color-text-muted); }
-      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-switch footer {
-        margin-top: 12px;
-        justify-content: flex-end;
-        flex-wrap: wrap;
+      ${SWITCH} h3 { font-size: 16px; font-weight: 700; }
+      ${SWITCH} .st-lin-switch-body {
+        display: grid; gap: 8px; overflow: auto; overflow-wrap: anywhere;
+        padding: 16px; font-size: var(--st-font-size-body); line-height: 1.55;
       }
+      ${SWITCH} strong { font-size: inherit; font-weight: 700; color: var(--st-color-danger); }
+      ${SWITCH} footer { padding: 12px 16px; }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} [data-lin-single-sort-status]:empty,
       #${LIBRARY_INDEPENDENT_NAME_MODAL} [data-lin-single-msg]:empty { display: none; }
       @keyframes st-lin-reveal {

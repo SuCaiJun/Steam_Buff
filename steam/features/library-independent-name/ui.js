@@ -960,7 +960,7 @@
         [modes.STEAM_SORT, i18n("settings.feature.library.name.mode.option.steam.sort", "免费版")],
         [modes.INDEPENDENT, i18n("settings.feature.library.name.mode.option.independent", "捐赠版")],
       ];
-      return `<div class="st-lin-modes" role="group" aria-label="${esc(i18n("settings.libraryNameMode.restartConfirmTitle", "切换模式"))}">${choices.map(([id, label]) =>
+      return `<div class="st-lin-modes" role="group" aria-label="${esc(i18n("settings.libraryNameMode.restartConfirmTitle", "切换自定义名称方案"))}">${choices.map(([id, label]) =>
         `<button type="button" data-lin-mode="${id}" aria-pressed="${id === mode}" ${state.singleBusy || id === mode ? "disabled" : ""}>${esc(label)}</button>`
       ).join("")}</div>`;
     }
@@ -3917,19 +3917,29 @@
       layer.setAttribute("role", "dialog");
       layer.setAttribute("aria-modal", "true");
       layer.setAttribute("aria-labelledby", "st-lin-switch-title");
-      const title = target === modes.INDEPENDENT
-        ? i18n("settings.libraryNameMode.switchDonor", "是否切换到捐赠版自定义名称？")
-        : target === modes.STEAM_SORT ? i18n("settings.libraryNameMode.switchFree", "是否切换到免费版自定义名称？")
+      const title = target ? i18n("settings.libraryNameMode.restartConfirmTitle", "切换自定义名称方案")
         : i18n("settings.search.unsavedTitle", "有未保存的更改");
-      const ok = !dirty ? i18n("common.continue", "继续") : target
+      const donor = target === modes.INDEPENDENT;
+      const question = dirty
+        ? donor ? i18n("settings.libraryNameMode.unsavedDonor", "当前有未保存内容，是否切换到捐赠版自定义名称？")
+          : i18n("settings.libraryNameMode.unsavedFree", "当前有未保存内容，是否切换到免费版自定义名称？")
+        : donor ? i18n("settings.libraryNameMode.switchDonor", "是否切换到捐赠版自定义名称？")
+          : i18n("settings.libraryNameMode.switchFree", "是否切换到免费版自定义名称？");
+      const ok = !dirty ? i18n("settings.libraryNameMode.confirmSwitch", "确认切换") : target
         ? i18n("steam.independentName.saveSwitch", "保存并切换") : i18n("onboarding.saveAndContinue", "保存并继续");
-      setHtml(layer, `<div class="st-lin-reading-dialog st-lin-switch" data-lin-switch>
-        <strong id="st-lin-switch-title">${esc(title)}</strong>
-        ${target ? `<small>${esc(i18n("settings.libraryNameMode.restartHint", "切换后如果不正常可重启steam解决"))}</small>` : ""}
-        <footer class="st-lin-single-actions">
-          <button type="button" class="st-lin-btn" data-choice="cancel">${esc(i18n("common.cancel", "取消"))}</button>
-          ${dirty ? `<button type="button" class="st-lin-btn" data-choice="discard">${esc(i18n("steam.independentName.discard", "放弃修改"))}</button>` : ""}
-          <button type="button" class="st-lin-btn st-lin-primary" data-choice="continue">${esc(ok)}</button>
+      const discard = target ? i18n("settings.libraryNameMode.discardSwitch", "放弃并切换") : i18n("steam.independentName.discard", "放弃修改");
+      const closeLabel = esc(i18n("common.close", "关闭"));
+      singleStatus.close();
+      setHtml(layer, `<div class="st-lin-switch" data-lin-switch>
+        <header><h3 id="st-lin-switch-title">${esc(title)}</h3>
+          <button type="button" class="st-lin-switch-close" data-choice="cancel" title="${closeLabel}" aria-label="${closeLabel}"></button>
+        </header>
+        ${target ? `<div class="st-lin-switch-body"><span>${esc(question)}</span>
+          <strong>${esc(i18n("settings.libraryNameMode.restartHint", "切换后如果不正常可重启steam解决"))}</strong></div>` : ""}
+        <footer>
+          <button type="button" data-choice="cancel">${esc(i18n("common.cancel", "取消"))}</button>
+          ${dirty ? `<button type="button" data-choice="discard">${esc(discard)}</button>` : ""}
+          <button type="button" data-choice="continue">${esc(ok)}</button>
         </footer></div>`, "library-name-confirm");
       document.getElementById(MODAL).appendChild(layer);
       layer.addEventListener("keydown", stopReadingKeyPropagation);
@@ -3940,7 +3950,7 @@
           layer.remove();
           resolve(choice);
         };
-        const session = window.STDialogLifecycle.open({ root: layer, initial: () => layer.querySelector("[data-choice]"), onEscape: close });
+        const session = window.STDialogLifecycle.open({ root: layer, initial: () => layer.querySelector("footer [data-choice]"), onEscape: close });
         game.prompt = { close };
         layer.addEventListener("click", event => {
           event.stopPropagation();

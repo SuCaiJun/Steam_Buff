@@ -7990,7 +7990,19 @@
     "message": "捐赠版需要自定义名称权益，请在设置中心查看账号权益。"
   },
   "settings_libraryNameMode_restartConfirmTitle": {
-    "message": "切换模式"
+    "message": "切换自定义名称方案"
+  },
+  "settings_libraryNameMode_unsavedDonor": {
+    "message": "当前有未保存内容，是否切换到捐赠版自定义名称？"
+  },
+  "settings_libraryNameMode_unsavedFree": {
+    "message": "当前有未保存内容，是否切换到免费版自定义名称？"
+  },
+  "settings_libraryNameMode_discardSwitch": {
+    "message": "放弃并切换"
+  },
+  "settings_libraryNameMode_confirmSwitch": {
+    "message": "确认切换"
   },
   "settings_libraryNameMode_restartConfirmEmphasis": {
     "message": "需要手动重启Steam"

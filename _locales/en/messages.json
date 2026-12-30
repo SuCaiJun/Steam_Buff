@@ -7990,7 +7990,19 @@
     "message": "Donor mode requires the custom names benefit. Check your account in Settings."
   },
   "settings_libraryNameMode_restartConfirmTitle": {
-    "message": "Switch mode"
+    "message": "Switch custom name mode"
+  },
+  "settings_libraryNameMode_unsavedDonor": {
+    "message": "You have unsaved changes. Switch custom names to the Donor edition?"
+  },
+  "settings_libraryNameMode_unsavedFree": {
+    "message": "You have unsaved changes. Switch custom names to the Free edition?"
+  },
+  "settings_libraryNameMode_discardSwitch": {
+    "message": "Discard and switch"
+  },
+  "settings_libraryNameMode_confirmSwitch": {
+    "message": "Switch"
   },
   "settings_libraryNameMode_restartConfirmEmphasis": {
     "message": "requires manually restarting Steam"

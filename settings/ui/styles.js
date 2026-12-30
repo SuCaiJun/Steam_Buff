@@ -168,6 +168,18 @@
           font-size: 12px;
         }
 
+        .settings-name-switch .settings-dialog-title { font-size: 16px; font-weight: 700; }
+        .settings-name-switch .settings-dialog-message {
+          color: var(--st-dialog-text-color);
+          font-size: var(--st-font-size-body);
+        }
+        .settings-name-switch .settings-dialog-note {
+          margin-top: 8px;
+          font-size: inherit;
+          font-weight: 700;
+          color: var(--st-color-danger);
+        }
+
         .settings-dialog-emphasis {
           font-weight: 700;
           color: var(--st-color-danger);
