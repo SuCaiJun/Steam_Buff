@@ -375,6 +375,7 @@ async function refreshDLCSection(currentSection, signal) {
         throw error;
     }
     releaseSection(currentSection);
+    currentSection.dispatchEvent(new Event("st-dlc-section-replaced"));
 }
 
 async function fetchSameOriginHtml(input, init = {}) {

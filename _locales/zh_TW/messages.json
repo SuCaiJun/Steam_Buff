@@ -6950,6 +6950,12 @@
       }
     }
   },
+  "settings_account_device_gameNames": {
+    "message": "遊戲名稱"
+  },
+  "settings_account_device_dlcNames": {
+    "message": "DLC 名稱"
+  },
   "settings_account_device_usagePending": {
     "message": "用量待核對，請重新整理資料"
   },
@@ -7976,6 +7982,78 @@
   },
   "steam_nameBatch_invalidName": {
     "message": "未傳回有效的遊戲名稱。"
+  },
+  "steam_dlcNames_back": {
+    "message": "返回本體"
+  },
+  "steam_dlcNames_search": {
+    "message": "搜尋原名、自訂名稱或 AppID"
+  },
+  "steam_dlcNames_library": {
+    "message": "庫中"
+  },
+  "steam_dlcNames_named": {
+    "message": "已改名"
+  },
+  "steam_dlcNames_blank": {
+    "message": "未改名"
+  },
+  "steam_dlcNames_selected": {
+    "message": "已選"
+  },
+  "steam_dlcNames_hidden": {
+    "message": "篩選外"
+  },
+  "steam_dlcNames_select": {
+    "message": "全選篩選結果"
+  },
+  "steam_dlcNames_clear": {
+    "message": "取消選取"
+  },
+  "steam_dlcNames_empty": {
+    "message": "庫中暫無 DLC"
+  },
+  "steam_dlcNames_none": {
+    "message": "沒有符合項目"
+  },
+  "steam_dlcNames_changed": {
+    "message": "已修改"
+  },
+  "steam_dlcNames_reset": {
+    "message": "還原 Steam 原名"
+  },
+  "steam_dlcNames_undo": {
+    "message": "復原修改"
+  },
+  "steam_dlcNames_disabled": {
+    "message": "目前權益未開放 DLC 名稱"
+  },
+  "steam_dlcNames_replace": {
+    "message": "取代已有名稱"
+  },
+  "steam_dlcNames_fill": {
+    "message": "只填空項"
+  },
+  "steam_dlcNames_pending": {
+    "message": "已儲存至本機，等待同步"
+  },
+  "steam_dlcNames_missing": {
+    "message": "找不到社群名稱"
+  },
+  "steam_dlcNames_invalid": {
+    "message": "DLC 資料格式錯誤"
+  },
+  "steam_dlcNames_saved": {
+    "message": "已同步"
+  },
+  "steam_dlcNames_check": {
+    "message": "待核對"
+  },
+  "steam_dlcNames_name": {
+    "message": "自訂名稱"
+  },
+  "steam_dlcNames_quota": {
+    "message": "DLC 用量"
   },
   "steam_independentName_noReference": {
     "message": "未找到社群名稱"

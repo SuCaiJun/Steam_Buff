@@ -262,7 +262,7 @@
     throw Object.assign(new TypeError("名称变更无效"), { code: "invalid" });
   }
 
-  async function applyOwner(ownerId, mutate, { requireCustomNames = false, sessionKey = "", confirmedDenied = false } = {}) {
+  async function applyOwner(ownerId, mutate, { requireCustomNames = false, requireDlc = false, sessionKey = "", confirmedDenied = false, usage } = {}) {
     const id = store.userIdOf(ownerId);
     if (!id) {
       const error = new Error("缺少账号身份");
@@ -286,8 +286,12 @@
     if (!store.sameUser(currentOwner.ownerId, id) || (sessionKey && currentOwner.sessionKey !== sessionKey)) {
       return { ok: false, reason: "owner-changed" };
     }
-    if (requireCustomNames && root.STSettingsMembership.normalize(currentOwner.membership, currentOwner.auth).permissions.customNames !== true) {
-      return { ok: false, reason: "entitlement-denied" };
+    if (requireCustomNames) {
+      const rights = root.STSettingsMembership.normalize(currentOwner.membership, currentOwner.auth).permissions;
+      if (rights.customNames !== true) return { ok: false, reason: "entitlement-denied" };
+      if (requireDlc && rights.dlcNames !== true) {
+        return { ok: false, reason: "entitlement-denied", message: root.STI18n.text("steam.dlcNames.disabled", "当前权益未开放 DLC 名称") };
+      }
     }
     // 当前账号没变化就不写回，其他账号的槽留到真正写入时再整理
     const index = indexOf(loaded);
@@ -297,6 +301,11 @@
     const updates = {};
     if (!unchanged(current, next)) {
       updates[SNAPSHOT_KEY] = store.writeUser(index, id, next);
+    }
+    // 仅在同步页通过版本核对并实际合入后，同次更新会员用量。被更新版本取代的页不回写
+    if (usage && next !== current && currentOwner.membership.updatedAt === usage.verifiedAt) {
+      const member = root.STAccountProfile.withNameUsage(currentOwner.membership, usage.body);
+      if (member !== currentOwner.membership) updates[MEMBERSHIP_KEY] = member;
     }
     if (confirmedDenied) {
       const membership = currentOwner.membership;
@@ -436,6 +445,7 @@
       // 解决冲突也只覆盖已编辑字段，整条导入和明确删除保留完整意图
       const patch = root.STBuff.namePatch(item, edit.base, edit.resolve ? previous?.fields : undefined);
       if (Object.keys(patch).length === 1) {
+        if (independent && previous) return commitOwner(ownerId, snapshot => store.applyLocal(snapshot, item, patch), options);
         return independent ? current : { ok: true, cloudEdited: true, localSynced: true };
       }
       if (independent && !edit.resolve && (edit.offline || current.snapshot.syncHold || previous)) {
@@ -536,7 +546,9 @@
         return { ok: false, reason: "owner-changed" };
       }
       // 异步摘要先完成，队列写入时再用当前会话和权益同步核对，覆盖排队和计算期间的变更。
-      return commitOwner(owner.ownerId, mutate, { requireCustomNames: true, sessionKey: owner.sessionKey });
+      const requireDlc = kind === "apply-many" && owner.auth.version === "V2"
+        && request.op.items.some(item => item.category === "dlc");
+      return commitOwner(owner.ownerId, mutate, { requireCustomNames: true, requireDlc, sessionKey: owner.sessionKey });
     }
     const stored = await readStorage([MODE_KEY, MEMBERSHIP_KEY, AUTH_KEY]);
     const owner = ownerFrom(stored);
@@ -801,13 +813,14 @@
         if (device && (BigInt(snapshot.revision) > BigInt(body.revision) || since !== undefined && BigInt(snapshot.revision) < BigInt(since)))
           throw Object.assign(new Error("名称同步位置已变化"), { code: "stale-read" });
         if (cloud) next = store.mergeCloud(snapshot, cloud, body.mode === "incremental" ? body.deleted_appids : null);
-        else if (String(snapshot.revision) === String(body.revision)) next = store.withQuota(snapshot, body.quota, device ? body.used : undefined);
+        else if (String(snapshot.revision) === String(body.revision)) next = store.withQuota(snapshot, body.quota,
+          device ? body.used : undefined, device ? { used: body.dlc_used, quota: body.dlc_quota } : undefined);
         if (checked) {
           const verified = store.compactCloud(next, checked.list);
           next = store.mergeCloud(next, verified, checked.missing_appids);
         }
         return retry || recoverRead ? { ...next, syncHold: "", readRecoveryAttempts: undefined } : next;
-      }, { sessionKey, requireCustomNames: true });
+      }, { sessionKey, requireCustomNames: true, usage: device ? { body, verifiedAt: owner.membership.updatedAt } : undefined });
       if (committed.reason === "owner-changed") {
         await logOwnerChanged(ownerId, operationId, reason);
         return { done: true, result: { ok: false, reason: "owner-changed", kept: true } };
@@ -866,6 +879,20 @@
         return { done: true, result: await pauseSync(owner, "read", operationId, reason, { recoverRead: canRecover, requestId: error?.requestId }) };
       }
       return { done: true, result: { ok: false, reason: "pull-failed", kept: true, message: error.message, requestId: error.requestId } };
+    }
+  }
+
+  function nameFailure(code) {
+    switch (code) {
+      case "quota_exhausted": return "自定义名称额度已用完";
+      case "dlc_quota_exhausted": return "DLC 自定义名称额度已用完";
+      case "dlc_not_configured": return "DLC 名称额度尚未配置";
+      case "dlc_disabled": return "当前权益未开放 DLC 名称";
+      case "game_disabled": return "当前权益未开放游戏名称";
+      case "not_allowed": return "当前权益不包含自定义名称";
+      case "verification_required": return "应用类型或归属待核验，已保留草稿";
+      case "classification_conflict": return "应用类型或归属冲突，请核对目录";
+      default: return "名称未保存，请核对云端记录后编辑";
     }
   }
 
@@ -1021,8 +1048,8 @@
             failures.push({ payload, waitingCatalog: true, code: item.error_code, message: item.error_code === "catalog_unavailable"
               ? "暂未获取到游戏资料，等待入库" : "等待游戏资料入库" });
           } else if (["rejected", "conflict", "failed"].includes(item.status)) {
-            failures.push({ payload, code: item.error_code, conflict: item.status === "conflict", message: item.error_code === "quota_exhausted"
-              ? "自定义名称额度已用完" : item.error_code === "not_allowed" ? "当前权益不包含自定义名称" : "名称未保存，请核对云端记录后编辑" });
+            const message = nameFailure(item.error_code);
+            failures.push({ payload, code: item.error_code, conflict: item.status === "conflict", message });
           } else if (["saved", "unchanged", "superseded"].includes(item.status)) {
             // 同步读回成功会自动移除匹配项，读回值又发生变化时须由本人核对
             if (snapshot.pending[payload.appid]) failures.push({ payload, conflict: true, message: "云端内容已变化，请核对后编辑" });
@@ -1063,7 +1090,7 @@
         // 只在已有 alarm 的实际运行中占用次数，休眠不消耗预算
         return { ...snapshot, readRecoveryAttempts: attempts + 1 };
       }
-      return snapshot.syncHold && !retry ? snapshot : store.applyQuotaHold(snapshot);
+      return snapshot.syncHold && !retry ? snapshot : store.applyQuotaHold(snapshot, { uploading: true });
     }, {
       sessionKey,
       requireCustomNames: true,

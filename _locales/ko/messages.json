@@ -6950,6 +6950,12 @@
       }
     }
   },
+  "settings_account_device_gameNames": {
+    "message": "게임 이름"
+  },
+  "settings_account_device_dlcNames": {
+    "message": "DLC 이름"
+  },
   "settings_account_device_usagePending": {
     "message": "새로고침하여 사용량을 확인하세요"
   },
@@ -7976,6 +7982,78 @@
   },
   "steam_nameBatch_invalidName": {
     "message": "유효한 게임 이름이 반환되지 않았습니다."
+  },
+  "steam_dlcNames_back": {
+    "message": "게임으로 돌아가기"
+  },
+  "steam_dlcNames_search": {
+    "message": "원래 이름, 사용자 지정 이름 또는 AppID 검색"
+  },
+  "steam_dlcNames_library": {
+    "message": "라이브러리"
+  },
+  "steam_dlcNames_named": {
+    "message": "변경됨"
+  },
+  "steam_dlcNames_blank": {
+    "message": "미변경"
+  },
+  "steam_dlcNames_selected": {
+    "message": "선택됨"
+  },
+  "steam_dlcNames_hidden": {
+    "message": "숨김"
+  },
+  "steam_dlcNames_select": {
+    "message": "검색 결과 모두 선택"
+  },
+  "steam_dlcNames_clear": {
+    "message": "선택 해제"
+  },
+  "steam_dlcNames_empty": {
+    "message": "라이브러리에 DLC가 없습니다"
+  },
+  "steam_dlcNames_none": {
+    "message": "일치하는 항목 없음"
+  },
+  "steam_dlcNames_changed": {
+    "message": "수정됨"
+  },
+  "steam_dlcNames_reset": {
+    "message": "Steam 원래 이름 복원"
+  },
+  "steam_dlcNames_undo": {
+    "message": "수정 취소"
+  },
+  "steam_dlcNames_disabled": {
+    "message": "현재 플랜에서 DLC 이름을 변경할 수 없습니다"
+  },
+  "steam_dlcNames_replace": {
+    "message": "기존 이름 바꾸기"
+  },
+  "steam_dlcNames_fill": {
+    "message": "빈 항목만 채우기"
+  },
+  "steam_dlcNames_pending": {
+    "message": "로컬 저장 완료, 동기화 대기 중"
+  },
+  "steam_dlcNames_missing": {
+    "message": "커뮤니티 이름 없음"
+  },
+  "steam_dlcNames_invalid": {
+    "message": "DLC 데이터가 올바르지 않습니다"
+  },
+  "steam_dlcNames_saved": {
+    "message": "동기화됨"
+  },
+  "steam_dlcNames_check": {
+    "message": "확인 필요"
+  },
+  "steam_dlcNames_name": {
+    "message": "사용자 지정 이름"
+  },
+  "steam_dlcNames_quota": {
+    "message": "DLC 사용량"
   },
   "steam_independentName_noReference": {
     "message": "커뮤니티 이름을 찾지 못했습니다"

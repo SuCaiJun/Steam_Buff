@@ -390,6 +390,56 @@
       } finally { if (token && rt.pendingSort.get(data.rid) === token) rt.pendingSort.delete(data.rid); }
     }
 
+    // 详情可能在注册返回前同步送达。每个窗口只订阅当前本体，首份有效详情后立即释放
+    const dlcReads = new Map();
+    function readDlc({ rid, appid }) {
+      if (typeof rid !== "string" || !rid || dlcReads.has(rid)) return;
+      let subscription;
+      function release() {
+        dlcReads.delete(rid);
+        window.clearTimeout(timer);
+        subscription?.unregister();
+      }
+      function fail(error) {
+        release();
+        log.error("independent-name-dlc-read", "读取库内 DLC 失败", { error, appid });
+        post(rt.ch, { type: "dlc-read-result", rid, appid, ok: false, error: error.message });
+      }
+      function receive(details) {
+        if (!dlcReads.has(rid) || details == null) return;
+        const rows = [];
+        const seen = new Set();
+        try {
+          if (details.unAppID !== appid || !Array.isArray(details.vecDLC)) throw new TypeError("Steam DLC 详情无效");
+          for (const { unAppID: id, strName: name } of details.vecDLC) {
+            if (!Number.isSafeInteger(id) || id <= 0 || id === appid || typeof name !== "string" || !name.trim()) {
+              throw new TypeError("Steam DLC 编号或原名无效");
+            }
+            if (!seen.has(id)) rows.push({ appid: id, official: name });
+            seen.add(id);
+          }
+        } catch (error) {
+          fail(error);
+          return;
+        }
+        release();
+        post(rt.ch, { type: "dlc-read-result", rid, appid, ok: true, rows });
+      }
+      // UI 所在窗口被直接销毁时不会再发取消消息，按同一读取超时结束订阅
+      const timer = window.setTimeout(release, 20000);
+      dlcReads.set(rid, release);
+      try {
+        if (!Number.isSafeInteger(appid) || appid <= 0) throw new TypeError("本体 AppID 无效");
+        const store = window.appDetailsStore;
+        const details = store.GetAppDetails(appid);
+        if (details != null) return receive(details);
+        subscription = store.RegisterForAppData(appid, receive);
+        if (!dlcReads.has(rid)) subscription.unregister();
+      } catch (error) {
+        fail(error);
+      }
+    }
+
     rt.onMessage = (event) => {
       const data = event?.data;
       if (data?.script !== ID || data.side !== "ui") {
@@ -415,6 +465,8 @@
         void sortBatch(data, token);
         return;
       }
+      if (data.type === "dlc-read") return readDlc(data);
+      if (data.type === "dlc-cancel") return dlcReads.get(data.rid)?.();
       if (data.type === "sort-read" || data.type === "sort-save") {
         void sortName(data);
         return;
@@ -449,6 +501,7 @@
     let cancelSearchStart;
 
     rt.stop = () => {
+      for (const release of dlcReads.values()) release();
       if (rt.q) { rt.q.cancelled = true; rt.q.paused = false; }
       for (const pending of rt.pendingSort.values()) pending.cancelled = true;
       rt.pendingSort.clear();

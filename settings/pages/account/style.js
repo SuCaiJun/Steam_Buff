@@ -2644,7 +2644,7 @@
       .db-bar::-webkit-progress-value { background: var(--st-color-primary); border-radius: var(--st-control-radius); }
       .db-buttons { margin-top: 18px; border-top: 1px solid var(--db-line); padding-top: 16px; gap: 8px 12px; }
       .db-buttons:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-      .db-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 20px; }
+      .db-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 20px; }
       .db-cell { padding: 0 20px; font-size: 13px; color: var(--st-color-text-secondary); }
       .db-cell:first-child { padding-inline-start: 0; }
       .db-cell:last-child { padding-inline-end: 0; }
@@ -2701,6 +2701,11 @@
       .db-links { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
       .v2-account .db-nav { justify-content: flex-start; font-size: 13px; padding: 6px 8px; }
       .db-nav .db-icon:last-child { width: 13px; height: 13px; color: var(--db-muted); }
+      @container db-account (480px < width <= 720px) {
+        .db-features .db-grid { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 16px; }
+        .db-features .db-cell:nth-child(odd) { padding-inline-start: 0; border: none; }
+        .db-features .db-cell:nth-child(even) { padding-inline-end: 0; }
+      }
       @container db-account (max-width: 650px) {
         .db-section { padding: 16px; }
         .db-links { grid-template-columns: repeat(2,minmax(0,1fr)); }

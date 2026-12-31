@@ -127,11 +127,21 @@
     return value.list;
   }
 
+  /** V2 单条回执和每页同步均按账号返回游戏和 DLC 的跨语言用量 */
+  function validNameUsage({ used, quota, dlc_used, dlc_quota }) {
+    return Number.isSafeInteger(used) && used >= 0 && Number.isSafeInteger(quota) && quota >= -1
+      && Number.isSafeInteger(dlc_used) && dlc_used >= 0
+      && (dlc_quota === null || Number.isSafeInteger(dlc_quota) && dlc_quota >= -1);
+  }
+
   function nameRecord(row, value) {
     ensure(Number.isSafeInteger(row.appid) && Array.isArray(row.aliases) && row.aliases.every(x => typeof x === "string")
       && ["custom_name", "mnemonic", "pinyin"].every(k => typeof row[k] === "string")
-      && typeof row.mnemonic_locked === "boolean" && typeof row.pinyin_locked === "boolean", "names", value);
-    return { ...namePatch(row), appid: row.appid, aliases: row.aliases, steam_name: row.steam_name ?? "", updatedAt: row.updated_at };
+      && typeof row.mnemonic_locked === "boolean" && typeof row.pinyin_locked === "boolean"
+      && (row.category === "dlc" ? Number.isSafeInteger(row.parent_appid) && row.parent_appid > 0 && row.parent_appid !== row.appid
+        : ["game", "unknown", "unverified", "conflict"].includes(row.category) && row.parent_appid === null), "names", value);
+    return { ...namePatch(row), appid: row.appid, category: row.category, parent_appid: row.parent_appid,
+      aliases: row.aliases, steam_name: row.steam_name ?? "", updatedAt: row.updated_at };
   }
 
   /** 每批独立走完游标。所有批次核对通过后，才将合并结果交给本地快照 */
@@ -156,16 +166,16 @@
     const page = { ...input };
     const remaining = sync ? null : new Set(input.appids);
     const items = [], missing = [], cursors = new Set(), received = new Set();
-    let result, mode, revision, quota, used;
+    let result, mode, revision, quota, used, dlc_quota, dlc_used;
     do {
       result = await call(bound, action, page, undefined, guard);
       if (sync) {
-        ensure(validRevision(result.revision) && Number.isSafeInteger(result.quota) && result.quota >= -1
-          && Number.isSafeInteger(result.used) && result.used >= 0, action, result);
-        if (page.cursor && (result.quota !== quota || result.used !== used))
+        ensure(validRevision(result.revision) && validNameUsage(result), action, result);
+        if (page.cursor && (result.quota !== quota || result.used !== used ||
+            result.dlc_quota !== dlc_quota || result.dlc_used !== dlc_used))
           throw Object.assign(new Error(root.STI18n.text("buff_quotaChanged", "名称额度已变化，请重新同步")), { code: "stale-read", requestId: traces.get(result) });
         if (page.cursor) ensure(result.revision === revision && result.mode === mode, action, result);
-        ({ mode, revision, quota, used } = result);
+        ({ mode, revision, quota, used, dlc_quota, dlc_used } = result);
         ensure(input.since === undefined ? mode === "full" : mode === "unchanged"
           ? revision === input.since && !page.cursor && !result.has_more
           : mode === "incremental" && BigInt(revision) > BigInt(input.since), action, result);
@@ -197,7 +207,7 @@
       return { list: items, missing_appids: missing };
     }
     ensure(mode !== "unchanged" || !items.length, action, result);
-    return { list: items, deleted_appids: missing, revision, quota, used, mode };
+    return { list: items, deleted_appids: missing, revision, quota, used, dlc_quota, dlc_used, mode };
   }
 
   /** 只读原提交编号。每个编号必须恰好对应一份回执或明确缺失，缺失不能触发自动重交 */
@@ -325,5 +335,5 @@
     return result;
   }
 
-  root.STBuff = Object.freeze({ limits, scope, call, invoke, query, statuses, aliases, namePatch, validRevision, apiLimited, ensure, rows, choose, locale, ownerChanged });
+  root.STBuff = Object.freeze({ limits, scope, call, invoke, query, statuses, aliases, namePatch, validRevision, validNameUsage, apiLimited, ensure, rows, choose, locale, ownerChanged });
 })(globalThis);

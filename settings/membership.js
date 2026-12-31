@@ -107,6 +107,7 @@
       const card = src.current;
       if (!card || !(src.validUntil > Date.now())) return { ...empty(), version: "V2", unavailable: src.unavailable };
       const permissions = normalizePermissions(card.permissions);
+      permissions.dlcNames = permissions.customNames && card.permissions.dlcNames === true;
       return { version: "V2", active: card.vip, badge: card.profile, identity: card.profile,
         level: card.profile, expire: card.expires, userId: root.STAuthSession.deviceOwner(card), archive: card.archive,
         pricesEnabled: card.pricesEnabled, usage: card.usage,
@@ -137,7 +138,8 @@
 
   function permission(name, membership) {
     const key = String(name || "");
-    return PERMISSION_KEYS.includes(key) && membership?.permissions?.[key] === true;
+    return (PERMISSION_KEYS.includes(key) || key === "dlcNames" && membership?.version === "V2")
+      && membership?.permissions?.[key] === true;
   }
 
   function canUse(item, membership) {

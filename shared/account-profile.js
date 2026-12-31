@@ -50,6 +50,7 @@
   }
 
   const PERMISSION_KEYS = ["customNames", "gameNotes", "priceMonitor", "searchSuggestions", "settingsCloud", "cloudNameFetch", "workflowAdvanced"];
+  const DEVICE_PERMISSIONS = [...PERMISSION_KEYS, "dlcNames"];
 
   function explicitPermissions(source) {
     const result = {};
@@ -316,7 +317,7 @@
   }
 
   function devicePermissions(raw) {
-    return Object.fromEntries(PERMISSION_KEYS.map(key => {
+    return Object.fromEntries(DEVICE_PERMISSIONS.map(key => {
       const value = raw?.[key.replace(/[A-Z]/g, c => "_" + c.toLowerCase())];
       if (typeof value !== "boolean") invalidOverview();
       return [key, value];
@@ -341,15 +342,25 @@
       windowLeft: raw.remaining_10m, dailyLeft: raw.remaining_daily, resetAt: raw.reset_at, nextReleaseAt: raw.next_release_at };
   }
 
+  // 未配置必须由 V2 明确返回 null，不能与禁用或缺少字段混为一谈
+  function dlcLimit(value, key, permissions) {
+    const limit = value[key];
+    if ((limit !== null && quotaValue(value, key) === null) ||
+        permissions.dlcNames !== (permissions.customNames && limit !== null && limit !== 0)) invalidOverview();
+    return limit;
+  }
+
   function deviceUsage(value, permissions) {
-    const { custom_names: names, game_notes: notes, search_suggestions: search } = value;
+    const { custom_names: names, dlc_names: dlc, game_notes: notes, search_suggestions: search } = value;
     if (usageValue(names, "used") === null || quotaValue(names) === null
+      || usageValue(dlc, "used") === null
       || usageValue(notes, "used") === null || quotaValue(notes) === null
       || usageValue(search, "used") === null || usageValue(search, "daily_used") === null
       || quotaValue(search, "daily_quota") === null || typeof search.usage_date !== "string"
       || search.enabled !== permissions.searchSuggestions) invalidOverview();
     return {
       customNames: { used: names.used, quota: names.quota },
+      dlcNames: { used: dlc.used, quota: dlcLimit(dlc, "quota", permissions) },
       gameNotes: { used: notes.used, quota: notes.quota },
       searchSuggestions: { enabled: search.enabled, used: search.used, date: search.usage_date,
         dailyUsed: search.daily_used, dailyQuota: search.daily_quota },
@@ -369,7 +380,7 @@
     } else if (!id(group?.id) || !label(group.name) || group.is_vip !== !!member || !value.usage ||
         typeof group.independent !== "boolean" || (group.independent && !member?.tier)) invalidOverview();
     if (!member && value.has_other_groups) invalidOverview();
-    const permissions = group === null ? Object.fromEntries(PERMISSION_KEYS.map(key => [key, false]))
+    const permissions = group === null ? Object.fromEntries(DEVICE_PERMISSIONS.map(key => [key, false]))
       : devicePermissions(value.permissions);
     // LightSNS 的 user.get 可返回站内头像路径，不能交给扩展按 chrome-extension 地址解析
     const avatar = account.avatar_url ? new URL(account.avatar_url, root.STConfig.origin(root.STConfig.hosts.site)) : null;
@@ -385,13 +396,26 @@
     };
   }
 
+  /** 把同一账号已核实的名称回执合入会员卡。权限遵循权益组额度，不延长核验有效期 */
+  function withNameUsage(member, { used, quota, dlc_used, dlc_quota }) {
+    const { current: card } = member;
+    const { usage, permissions } = card;
+    if (usage.customNames.used === used && usage.customNames.quota === quota &&
+        usage.dlcNames.used === dlc_used && usage.dlcNames.quota === dlc_quota) return member;
+    return { ...member, current: { ...card,
+      permissions: { ...permissions, customNames: quota !== 0, dlcNames: quota !== 0 && dlc_quota !== null && dlc_quota !== 0 },
+      usage: { ...usage, customNames: { used, quota }, dlcNames: { used: dlc_used, quota: dlc_quota } },
+    } };
+  }
+
   function plan(raw) {
     if (!raw || (raw.api !== null && typeof raw.api?.enabled !== "boolean")) invalidOverview();
     const api = raw.api === null ? null : { ...apiLimits(raw.api), enabled: raw.api.enabled };
     if (raw.profile === null && raw.permissions === null && raw.limits === null) return { permissions: null, api };
     if (!label(raw.profile) || !["custom_names", "game_notes", "search_suggestions"].every(key =>
         quotaValue(raw.limits, key) !== null)) invalidOverview();
-    return { permissions: devicePermissions(raw.permissions), api, customNames: raw.limits.custom_names,
+    const permissions = devicePermissions(raw.permissions);
+    return { permissions, api, customNames: raw.limits.custom_names, dlcNames: dlcLimit(raw.limits, "dlc_names", permissions),
       gameNotes: raw.limits.game_notes, searchSuggestions: raw.limits.search_suggestions };
   }
 
@@ -421,6 +445,7 @@
     overview,
     balance,
     comparison,
+    withNameUsage,
     first,
     num,
     clamp,

@@ -114,6 +114,18 @@
     moduleFeature("store-title-custom-name", "titleCustomName", undefined, {
       settingsIds: ["store-title-community-fallback", "store-title-community-fallback-ai"],
     }),
+    moduleFeature("store-dlc-names", "dlcNames", ["store-app", "store-other"], {
+      settingsKey: "store-title-custom-name",
+      settingsIds: ["store-title-community-fallback", "store-title-community-fallback-ai"],
+      dependencies: ["shared/dlc-title-names.js"],
+      modes: ["details", "dlc"],
+      start(api, context) { return api.features.dlcNames.start(context); },
+      gate(api) {
+        return (window.STPageContext.storePage() === "store-app" || !!window.STConfig.matchers.storeDlcAppId(location.pathname))
+          && api.settings.membership().version === "V2";
+      },
+      mountState(api) { return { target: api.features.dlcNames.target() }; },
+    }),
     moduleFeature("game-notes", "gameNotes"),
     moduleFeature("purchase-history-classifier", "purchaseHistoryClassifier"),
     moduleFeature("custom-wallet-amount", "customWalletAmount"),

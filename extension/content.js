@@ -94,6 +94,7 @@
   const SORT_TITLE_ID = "library-sort-title";
   const NAME_ID = "library-custom-name";
   const INDEPENDENT_NAME_ID = "library-independent-name";
+  const DLC_NAME_ID = "library-dlc-names";
   const FRIENDS_NAME_ID = "friends-list-custom-name";
   const NATIVE_CUSTOM_SORT_EVENTS_ID = "native-custom-sort-events";
   const NEWS_TRANSLATE_ID = "steam-news-translate";
@@ -192,6 +193,7 @@
     NAME_ID,
     NATIVE_CUSTOM_SORT_EVENTS_ID,
     INDEPENDENT_NAME_ID,
+    DLC_NAME_ID,
     FRIENDS_NAME_ID,
     DOWNLOAD_SHUTDOWN,
     "download-batch-actions",
@@ -604,7 +606,9 @@
   }
 
   function storePageType() {
-    return globalThis.STPageContext?.storePageType?.() || "other";
+    const type = globalThis.STPageContext?.storePageType?.() || "other";
+    // 专区沿用普通商店页的功能，名称分包单独记账，避免站内跳转漏载
+    return type === "other" && globalThis.STConfig.matchers.storeDlcAppId(location.pathname) ? "dlc" : type;
   }
 
   function showStoreLoadFailure(error) {
@@ -1874,6 +1878,8 @@
       settings[THIRD_PARTY_SERVICES_ID] === true;
     settings.customNamesAllowed = customNamesAllowedFrom(membership);
     const permissions = namePermissions(membership);
+    // 与商品页一致，主权限有效时可以查看已保存名称，独立额度只控制 DLC 编辑
+    settings.dlcNamesReadable = membership.version === "V2" && settings.customNamesAllowed;
     if (typeof permissions?.cloudNameFetch === "boolean") {
       settings.cloudNameFetchAllowed = permissions.cloudNameFetch;
     }
@@ -1903,6 +1909,9 @@
       if (featureId === INDEPENDENT_NAME_ID) {
         return independentModeOn(prev) && !independentModeOn(next);
       }
+      if (featureId === DLC_NAME_ID) {
+        return prev.dlcNamesReadable && independentModeOn(prev) && (!next.dlcNamesReadable || !independentModeOn(next));
+      }
       if (featureId === FRIENDS_NAME_ID) {
         return !!CFG.friendsListNameMode(prev) && !CFG.friendsListNameMode(next);
       }
@@ -1931,6 +1940,9 @@
     const isIndependent = independentModeOn(next);
     if (!wasIndependent && isIndependent) {
       out.push(INDEPENDENT_NAME_ID);
+    }
+    if (next.dlcNamesReadable && isIndependent && (!prev.dlcNamesReadable || !wasIndependent)) {
+      out.push(DLC_NAME_ID);
     }
     if (!CFG.friendsListNameMode(prev) && CFG.friendsListNameMode(next)) {
       out.push(FRIENDS_NAME_ID);
@@ -2721,6 +2733,16 @@
         if (owner !== ownerId || (snapshot.userId && snapshot.userId !== owner) ||
           data.accessRevision !== root().getAttribute(USER_NAMES_ACCESS_ATTR)) throw ownerChangedError();
         postUserNames({ type: "conversion-status-result", rid, ok: true, data: { ...snapshot, userId: ownerId, allowed: true } });
+        return;
+      }
+      if (data.type === "dlc-access") {
+        // 只在打开 DLC 编辑器时复核本地权益，不发送本体或库内清单
+        const owner = await independentNameOwner();
+        const member = await loadMembership();
+        if (owner !== data.ownerId || owner !== userNamesStore.signedInUserId(member)) throw ownerChangedError();
+        if (member.version !== "V2" || namePermissions(member)?.dlcNames !== true)
+          throw new Error(globalThis.STI18n.text("steam.dlcNames.disabled", "当前权益未开放 DLC 名称"));
+        postUserNames({ type: "dlc-access-result", rid, ok: true });
         return;
       }
       if (data.type === "snapshot") {

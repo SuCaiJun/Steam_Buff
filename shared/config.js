@@ -346,6 +346,10 @@
     isSubHost,
     isSteamLoopbackHost: (value) => isHost(value, HOSTS.steamLoopback),
     isSteamStoreHost: (value) => isHost(value, HOSTS.steamStore),
+    storeDlcAppId(path) {
+      const match = /^\/dlc\/([1-9]\d*)(?:\/|$)/.exec(path);
+      return match && Number.isSafeInteger(Number(match[1])) ? Number(match[1]) : null;
+    },
     isSteamCheckoutHost: (value) => isHost(value, HOSTS.steamCheckout),
     isSteamHelpHost: (value) => isHost(value, HOSTS.steamHelp),
     isSteamCommunityHost: (value) => isHost(value, HOSTS.steamCommunity),

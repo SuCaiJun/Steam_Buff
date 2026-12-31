@@ -156,6 +156,22 @@
       },
     },
     {
+      id: "library-dlc-names",
+      name: "库属性 DLC 名称",
+      settingsKey: nameModeConfig.key,
+      loadStrategy: "on-demand-entry",
+      modes: ["ui"],
+      pageScope: ["property-dialog"],
+      dependencies: ["shared/runtime/surface-manager.js", "steam/runtime/steam-context.js"],
+      cost: "event-driven",
+      entries: { ui: "steam/features/library-independent-name/dlc-properties.js" },
+      shouldRun(api, context, snapshot) {
+        const settings = snapshot.settingsSnapshot;
+        return context === "ui" && settings.dlcNamesReadable === true
+          && effectiveNameMode(settings) === nameModeConfig.values.INDEPENDENT && api.ctx.isPropertyDialog();
+      },
+    },
+    {
       id: "library-independent-name",
       name: "独立云端自定义名称",
       settingsKey: nameModeConfig.key,

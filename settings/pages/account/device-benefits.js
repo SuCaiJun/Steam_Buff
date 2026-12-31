@@ -15,7 +15,7 @@
   const account = key => root.STI18n.t("settings.account." + key);
   const tr = (key, params) => root.STI18n.t("settings.account.device." + key, params);
   const labels = {
-    customNames: "feature.customNames.name", gameNotes: "feature.gameNotes.name",
+    customNames: "device.gameNames", dlcNames: "device.dlcNames", gameNotes: "feature.gameNotes.name",
     searchSuggestions: "feature.searchSuggestions.name", priceMonitor: "feature.priceAlerts.name",
     cloudNameFetch: "fetchNames", workflowAdvanced: "advanced", settingsCloud: "cloud",
   };
@@ -129,7 +129,7 @@
     return row;
   }
 
-  const counted = { customNames: "tag", gameNotes: "notebook", searchSuggestions: "search" };
+  const counted = { customNames: "tag", dlcNames: "tags", gameNotes: "notebook", searchSuggestions: "search" };
   const switches = ["priceMonitor", "cloudNameFetch", "workflowAdvanced", "settingsCloud"];
   const feeds = ["api", "catalog", "priceFeed"];
 
@@ -144,7 +144,7 @@
       if (!api.enabled) return "paused";
       return key === "api" || (key === "priceFeed" ? api.prices : api.catalog) ? "enabled" : "locked";
     }
-    if (!plan.permissions) return "unconfigured";
+    if (!plan.permissions || key === "dlcNames" && plan.dlcNames === null) return "unconfigured";
     return plan.permissions[key] ? "enabled" : "locked";
   }
 
@@ -188,7 +188,7 @@
     const state = stateOf(key, plan, card?.pricesEnabled);
     if (state !== "enabled") {
       total.append(badge(key, state));
-      if (state === "locked" && !daily && (card.usage[key].used || card.usage[key].pending)) {
+      if (!daily && card && card.usage && (card.usage[key].used || card.usage[key].pending)) {
         const retained = node("small", "", card.usage[key].pending
           ? tr("usagePending") : tr("retained", { amount: number(card.usage[key].used) }));
         if (key === "gameNotes") {
@@ -418,7 +418,7 @@
 
   function currentPlan(card) {
     if (card.usage === null) return { permissions: null, api: card.apiQuota };
-    return { permissions: card.permissions, customNames: card.usage.customNames.quota,
+    return { permissions: card.permissions, customNames: card.usage.customNames.quota, dlcNames: card.usage.dlcNames.quota,
       gameNotes: card.usage.gameNotes.quota, searchSuggestions: card.usage.searchSuggestions.dailyQuota, api: card.apiQuota };
   }
 

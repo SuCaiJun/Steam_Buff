@@ -733,8 +733,8 @@
   }
 
   // 名称服务校验适用于名称、助记符和全拼，不用于 Steam 原生排序名
-  function nameFieldError(value, field, i18n) {
-    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))
+  function nameFieldError(value, field, i18n, device = false) {
+    if (device ? /\p{Cc}/u.test(value) : /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))
       return i18n("nameImport.control", "$field$包含非法控制字符", { field });
     if (/[<>]|&(?:lt|gt);|&#(?:0*(?:60|62)|x0*3[ce]);/i.test(value))
       return i18n("nameImport.angles", "$field$不能包含尖括号", { field });
@@ -1570,10 +1570,11 @@
           const name = provider === "ai" ? raw : raw.trim();
           if (provider !== "ai" && (name.length > 200 || /[\r\n]/.test(name))) {
             rejectItems(new TypeError(i18n("steam.nameBatch.invalidName", "未返回有效的游戏名称。")));
-          } else if (apply(batch[index], name)) {
-            success += 1;
           } else {
-            rejectItems(new Error(i18n("steam.libraryCustomName.aiInputChanged", "当前名称已变化，已保留你的修改，请重新生成。")));
+            const applied = apply(batch[index], name);
+            if (applied instanceof Error) rejectItems(applied);
+            else if (applied) success += 1;
+            else rejectItems(new Error(i18n("steam.libraryCustomName.aiInputChanged", "当前名称已变化，已保留你的修改，请重新生成。")));
           }
           processed += 1;
         }

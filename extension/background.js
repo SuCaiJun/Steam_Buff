@@ -301,6 +301,11 @@
     "store/api/request.js",
   ]);
   const STORE_FEATURE_CHUNKS = Object.freeze({
+    dlc: Object.freeze([
+      "shared/app-title-names.js",
+      "shared/dlc-title-names.js",
+      "store/features/dlc/dlc-names.js",
+    ]),
     details: Object.freeze([
       "shared/utils/player-stats.js",
       "shared/utils/player-stats-ui.js",
@@ -341,6 +346,8 @@
       "store/features/search/search-suggestions.js",
       "store/features/price/wishlist-dom.js",
       "shared/app-title-names.js",
+      "shared/dlc-title-names.js",
+      "store/features/dlc/dlc-names.js",
       "shared/game-info-editor.js",
       "store/features/search/title-custom-name.js",
       "shared/game-notes-api.js",
@@ -451,6 +458,8 @@
     "store/features/dlc/dlc-checkboxes.js": ["store/features/dlc/dlc-bridge.js", "store/features/dlc/dlc-scan.js"],
     "store/features/review/review-filter.js": ["store/features/review/review-filter-core.js"],
     "shared/game-info-editor.js": ["shared/app-title-names.js", "shared/ui-feedback.js"],
+    "shared/dlc-title-names.js": ["shared/app-title-names.js", "shared/buff-business.js"],
+    "store/features/dlc/dlc-names.js": ["shared/dlc-title-names.js", "store/runtime/settings-gate.js", "shared/observer-utils.js"],
     "store/features/search/title-custom-name.js": ["store/features/price/wishlist-dom.js", "shared/app-title-names.js", "shared/game-info-editor.js"],
     "store/features/notes/game-notes.js": ["store/features/price/wishlist-dom.js", "shared/game-notes-api.js"],
     "store/main.js": ["store/features/features.js"],
@@ -3258,6 +3267,7 @@
     return {
       files: [
         ...STORE_BASE_SCRIPTS,
+        ...(type === "dlc" ? STORE_FEATURE_CHUNKS.other : []),
         ...(type === "age" ? [] : STORE_FEATURE_CHUNKS[type]),
         ...STORE_START_SCRIPTS,
       ],
@@ -3507,7 +3517,7 @@
           : null;
       case "help-title-name":
         return sender.id === chrome.runtime.id && sender.frameId === 0 && MATCH.helpWizardPage(senderUrl(sender))
-          ? { files: [...PAGE_TITLE_NAME_SCRIPTS, "help/features/title-custom-name.js"] }
+          ? { files: [...PAGE_TITLE_NAME_SCRIPTS, "shared/dlc-title-names.js", "help/features/title-custom-name.js"] }
           : null;
       case "page-title-editor":
         return sender.id === chrome.runtime.id && sender.frameId === 0

@@ -6950,6 +6950,12 @@
       }
     }
   },
+  "settings_account_device_gameNames": {
+    "message": "Game names"
+  },
+  "settings_account_device_dlcNames": {
+    "message": "DLC names"
+  },
   "settings_account_device_usagePending": {
     "message": "Refresh to verify usage"
   },
@@ -7976,6 +7982,78 @@
   },
   "steam_nameBatch_invalidName": {
     "message": "No valid game title was returned."
+  },
+  "steam_dlcNames_back": {
+    "message": "Back to game"
+  },
+  "steam_dlcNames_search": {
+    "message": "Search title, custom name or AppID"
+  },
+  "steam_dlcNames_library": {
+    "message": "In library"
+  },
+  "steam_dlcNames_named": {
+    "message": "Renamed"
+  },
+  "steam_dlcNames_blank": {
+    "message": "Unnamed"
+  },
+  "steam_dlcNames_selected": {
+    "message": "Selected"
+  },
+  "steam_dlcNames_hidden": {
+    "message": "Hidden"
+  },
+  "steam_dlcNames_select": {
+    "message": "Select filtered"
+  },
+  "steam_dlcNames_clear": {
+    "message": "Deselect all"
+  },
+  "steam_dlcNames_empty": {
+    "message": "No DLC in your library"
+  },
+  "steam_dlcNames_none": {
+    "message": "No matches"
+  },
+  "steam_dlcNames_changed": {
+    "message": "Edited"
+  },
+  "steam_dlcNames_reset": {
+    "message": "Restore Steam title"
+  },
+  "steam_dlcNames_undo": {
+    "message": "Undo edit"
+  },
+  "steam_dlcNames_disabled": {
+    "message": "DLC names unavailable for this plan"
+  },
+  "steam_dlcNames_replace": {
+    "message": "Replace existing names"
+  },
+  "steam_dlcNames_fill": {
+    "message": "Fill empty only"
+  },
+  "steam_dlcNames_pending": {
+    "message": "Saved locally, awaiting sync"
+  },
+  "steam_dlcNames_missing": {
+    "message": "No community name"
+  },
+  "steam_dlcNames_invalid": {
+    "message": "Invalid DLC data"
+  },
+  "steam_dlcNames_saved": {
+    "message": "Synced"
+  },
+  "steam_dlcNames_check": {
+    "message": "Check status"
+  },
+  "steam_dlcNames_name": {
+    "message": "Custom name"
+  },
+  "steam_dlcNames_quota": {
+    "message": "DLC usage"
   },
   "steam_independentName_noReference": {
     "message": "No community name found"

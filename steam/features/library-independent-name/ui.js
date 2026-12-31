@@ -806,7 +806,13 @@
       reportEdits();
     }
 
-    function cancelSingleModal() {
+    async function cancelSingleModal() {
+      const game = state.currentGame;
+      if (game?.dlc?.changed && !state.singleBusy) {
+        const choice = await confirmLeave(game, null, true);
+        if (state.currentGame !== game || choice === "cancel") return;
+        if (choice === "continue") return saveSingle();
+      }
       if (!state.singleBusy || state.singleAiRun) discardSingle(state.currentGame);
       closeSingleModal();
     }
@@ -849,9 +855,11 @@
         root: modal,
         restore: state.opener,
         initial: () => modal.querySelector("[data-lin-single-name]:enabled") || modal.querySelector("[data-lin-single-close]"),
-        isActive: () => !state.currentGame?.prompt,
+        isActive: () => !state.currentGame?.prompt && !modal.querySelector("dialog[open]"),
         onEscape() {
-          if (!singleStatus.close(true) && !hideSources(true)) cancelSingleModal();
+          const dlc = state.currentGame?.dlc;
+          if (dlc?.active) return dlc.back();
+          if (!singleStatus.close(true) && !hideSources(true)) void cancelSingleModal();
         },
       });
       state.singleSession.focusInitial?.();
@@ -975,6 +983,160 @@
         ).join("")}</span>`;
     }
 
+    function dlcLabel(key) {
+      const fallback = {
+        "back": "返回本体",
+        "search": "搜索原名、自定义名称或 AppID",
+        "library": "库中",
+        "named": "已改名",
+        "blank": "未改名",
+        "selected": "已选",
+        "hidden": "筛选外",
+        "select": "全选筛选结果",
+        "clear": "取消选择",
+        "empty": "库中暂无 DLC",
+        "none": "没有匹配项",
+        "changed": "已修改",
+        "reset": "恢复 Steam 原名",
+        "undo": "撤销修改",
+        "disabled": "当前权益未开放 DLC 名称",
+        "replace": "替换已有名称",
+        "fill": "只填空项",
+        "pending": "已保存到本地，等待同步",
+        "missing": "未找到社区名称",
+        "invalid": "DLC 数据格式错误",
+        "saved": "已同步",
+        "check": "待核对",
+        "name": "自定义名称",
+        "quota": "DLC 用量"
+      };
+      return i18n("steam.dlcNames." + key, fallback[key]);
+    }
+
+    function dlcEntry(game) {
+      if (free || !game.owner?.startsWith("V2:")) return "";
+      const { dlc, quota } = state.snapshot;
+      const enabled = quota !== 0 && dlc && dlc.quota !== null && dlc.quota !== 0;
+      const count = game.dlc?.count;
+      const suffix = !enabled ? dlcLabel("disabled") : game.dlc?.changed
+        ? `${dlcLabel("changed")} ${game.dlc.changed}` : count === undefined ? "" : `${dlcLabel("library")} ${count}`;
+      return `<button type="button" class="st-lin-btn st-dlc-open" data-dlc-open ${!enabled || state.singleBusy ? "disabled" : ""}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h5a3 3 0 1 1 6 0h5v5a3 3 0 1 1 0 6v5h-6a3 3 0 1 0-6 0H4v-6a3 3 0 1 0 0-6z"/></svg>
+        ${esc(i18n("settings.account.device.dlcNames", "DLC 名称"))}${suffix ? `<small>${esc(suffix)}</small>` : ""} ›</button>`;
+    }
+
+    async function openDlc(game, trigger) {
+      if (state.singleBusy || trigger.disabled || game.dlcLoading) return;
+      const modal = document.getElementById(MODAL);
+      const current = () => state.currentGame === game && state.started && game.owner === state.snapshot.userId
+        && game.access === document.documentElement.getAttribute(ACCESS_ATTR);
+      if (!current() || state.singleBusy || game.prompt) return;
+      game.dlcLoading = true;
+      trigger.setAttribute("aria-busy", "true");
+      trigger.disabled = true;
+      try {
+        await request("dlc-access", { ownerId: game.owner }, 20000, game.controller.signal);
+        if (!current() || state.singleBusy || game.prompt) return;
+        if (game.dlc) return game.dlc.open();
+        if (!window.SteamBuff.createDlcEditor) await loadEditorScript("steam/features/library-independent-name/dlc-editor.js");
+        if (!current() || state.singleBusy || game.prompt) return;
+        game.showParent = scroll => {
+          renderSingleModal();
+          modal.querySelector(".st-lin-single-dialog").scrollTop = scroll;
+          modal.querySelector("[data-dlc-open]").focus({ preventScroll: true });
+        };
+        game.dlc = window.SteamBuff.createDlcEditor({
+          game, modal, current, virtual: VIRTUAL, esc, setHtml, i18n, label: dlcLabel, log,
+          read: async () => (await sortRequest("dlc-read", { appid: game.appid }, game.controller.signal)).rows,
+          baseOf: id => ({ ...cloudOf(id), ...draftBase(id) }),
+          issueOf: id => state.snapshot.syncErrors[id],
+          compare: (button, panel) => compareName(button, true, panel),
+          statusOf: id => state.snapshot.syncErrors[id]?.message || (state.snapshot.pending[id] ? syncStatus(id).text : ""),
+          usage: () => state.snapshot.dlc,
+          parentChanged: () => game.sort.edited || state.aliasPending.has(game.appid)
+            || !sameNameDraft(draftOf(game.appid), cloudOf(game.appid)),
+          save: () => saveSingle(), cancel: cancelSingleModal,
+          async generate(provider, run, rows, apply, restoreFocus) {
+            if (!current()) throw new Error(accessMessage());
+            if (provider === "reference") {
+              const ids = rows.map(row => row.appid);
+              const progress = run.progress = api.nameBatch.openCommunityProgress(modal, i18n, ids.length, {
+                restoreFocus, onCancel() {
+                  postReq({ type: "cancel-reference", rid: run.operationId });
+                  run.controller.abort();
+                },
+              });
+              try {
+                const results = await communityRows(ids, run.operationId, run.controller.signal, progress.update);
+                if (!current()) return;
+                const names = new Map(results.map(row => [row.appid, text(row.name)]));
+                for (const row of rows) apply(row, names.get(row.appid));
+              } finally {
+                progress.close();
+                if (current()) restoreFocus();
+              }
+              return;
+            }
+            await api.nameBatch.runGeneratedNames(modal, i18n, run, rows, {
+              provider, log, isCurrent: current, restoreFocus, generate: translator(provider, run),
+              apply,
+            });
+          },
+        });
+        game.dlc.open();
+      } catch (error) {
+        if (!current()) return;
+        log.error("dlc-editor-open-failed", "DLC 名称窗口打开失败", { error, appid: game.appid });
+        resultNotice(error.message, true);
+      } finally {
+        game.dlcLoading = false;
+        trigger.removeAttribute("aria-busy");
+        trigger.disabled = false;
+      }
+    }
+
+    // 库内游戏与 DLC 共用翻译服务的语言绑定、请求时限和社区结果校验
+    function translator(provider, run) {
+      let to;
+      return async (batch, accessRevision) => {
+        const { data } = await request(provider + "-translate", {
+          names: batch.map(target => target.official), to, accessRevision, operationId: run.operationId,
+        }, api.nameBatch.translationTimeout(provider, to), run.controller.signal);
+        to = data.to;
+        return data.names;
+      };
+    }
+
+    async function communityRows(appids, rid, signal, onProgress) {
+      const result = await request("reference-many", { appids, rid }, Math.max(20000, Math.ceil(appids.length / 100) * 20000), signal, onProgress);
+      const expected = new Set(appids);
+      if (!Array.isArray(result.rows) || result.rows.length !== appids.length || result.rows.some(row => !row || !expected.delete(row.appid) || typeof row.name !== "string")) throw new TypeError("社区名称响应格式错误");
+      return result.rows;
+    }
+
+    async function saveWithDlc(game, includeParent, operationId) {
+      const items = game.dlc.items();
+      if (includeParent) items.unshift({ ...savedItem(game.appid), base: state.drafts.get(game.appid).base });
+      const { data } = await request("save-all", { items, operationId, ownerId: game.owner, accessRevision: game.access });
+      if (state.currentGame !== game || game.access !== document.documentElement.getAttribute(ACCESS_ATTR)) return;
+      if (!data?.items || data.userId !== game.owner || !data.dlc) throw new TypeError(dlcLabel("invalid"));
+      if (includeParent) {
+        state.drafts.delete(game.appid);
+        state.importSelection.delete(game.appid);
+        game.before = undefined;
+      }
+      adoptSnapshot(data);
+      game.dlc.committed();
+      // 队列回执只代表本地写入。各行仍能区分待同步、拒绝和已确认
+      const pending = items.filter(({ appid }) => data.pending[appid]);
+      const saved = items.length - pending.length;
+      const blocked = pending.filter(({ appid }) => data.syncErrors[appid] && !data.syncErrors[appid].waitingCatalog);
+      const waiting = pending.length - blocked.length;
+      game.receipt = `${dlcLabel("saved")} ${saved}` + (waiting ? " · " + dlcLabel("pending") + " " + waiting : "");
+      if (blocked.length) game.receipt += " · " + dlcLabel("check") + " " + blocked.length + "\n"
+        + blocked.map(({ appid }) => appid + " · " + data.syncErrors[appid].message).join("\n");
+    }
+
     function singleModalHtml() {
       const game = state.currentGame || {};
       const appid = Number(game.appid) || 0;
@@ -1022,7 +1184,7 @@
               <button class="st-lin-btn" type="button" data-lin-single-sort-retry ${sort.error || sort.reload ? "" : "hidden"} ${state.singleBusy || sort.loading ? "disabled" : ""}>${esc(i18n("steam.nativeSortName.reload", "重新读取"))}</button>
             </div>
           </div>
-          <p class="st-lin-msg" data-lin-single-msg role="status">${esc(message)}</p>
+          <div class="st-dlc-status"><p class="st-lin-msg" data-lin-single-msg role="status">${esc(message)}</p>${dlcEntry(game)}</div>
           <button class="st-lin-btn" type="button" data-lin-compare="${appid}" hidden>${esc(i18n("steam.independentName.compare", "核对名称"))}</button>
           <div data-lin-comparison hidden></div>
           <footer class="st-lin-single-footer">
@@ -1040,6 +1202,7 @@
     }
 
     function renderSingleModal(options = {}) {
+      if (state.currentGame?.dlc?.active) return;
       const modal = document.getElementById(MODAL);
       if (!modal || !state.currentGame) {
         return;
@@ -1097,14 +1260,19 @@
           const body = event.data;
           if (body?.script !== sortChannelId || body.side !== "backend") return;
           // 两个上下文各自加载新方案。只补发一次先于后台监听发出的读取，绝不重放写入
-          if (body.type === "backend-ready" && type === "sort-read" && !resent) {
+          if (body.type === "backend-ready" && (type === "sort-read" || type === "dlc-read") && !resent) {
             resent = true;
             send();
             return;
           }
           if (body.rid !== rid || body.type !== `${type}-result`) return;
           if (body.ok === false && typeof body.error === "string" && body.error) finish(new Error(body.error));
-          else if (body.ok !== true || body.appid !== data.appid || typeof body.name !== "string") finish(new TypeError(i18n("steam.nativeSortName.invalid", "Steam 排序名称数据格式错误。")));
+          else if (type === "dlc-read") {
+            if (body.ok !== true || body.appid !== data.appid || !Array.isArray(body.rows)
+              || body.rows.some(row => !Number.isSafeInteger(row?.appid) || row.appid <= 0 || row.appid === data.appid
+                || typeof row.official !== "string" || !row.official.trim())) finish(new TypeError(dlcLabel("invalid")));
+            else finish(null, body);
+          } else if (body.ok !== true || body.appid !== data.appid || typeof body.name !== "string") finish(new TypeError(i18n("steam.nativeSortName.invalid", "Steam 排序名称数据格式错误。")));
           else finish(null, body);
         };
         function cleanup() {
@@ -1116,6 +1284,7 @@
           if (settled) return;
           settled = true;
           cleanup();
+          if (error && type === "dlc-read") state.ch.postMessage({ script: sortChannelId, side: "ui", type: "dlc-cancel", rid });
           if (error) reject(error);
           else resolve(body);
         }
@@ -2470,7 +2639,7 @@
         if (draft[key] === draft.base[key]) continue;
         const label = key === "custom_name" ? i18n("steam.independentName.colCustom", "自定义名称")
           : key === "mnemonic" ? i18n("steam.independentName.colMnemonic", "助记符") : i18n("steam.independentName.colPinyin", "拼音全拼");
-        const error = api.nameBatch.nameFieldError(draft[key], label, i18n);
+        const error = api.nameBatch.nameFieldError(draft[key], label, i18n, state.snapshot.userId.startsWith("V2:"));
         if (error) errors[key === "custom_name" ? "custom" : key] = error;
       }
       return errors;
@@ -3011,6 +3180,7 @@
       if (pending) {
         addSingleAlias(appid, pending);
         if (state.aliasPending.has(appid)) {
+          if (game.dlc?.active) game.dlc.back();
           document.getElementById(MODAL).querySelector("[data-lin-single-alias]").focus();
           return false;
         }
@@ -3021,11 +3191,14 @@
       // Steam 读写问题仍走原有重试流程，仅阻止格式错误的输入
       const { errors, invalid } = singleState(game);
       if (invalid) {
+        if (game.dlc?.active) game.dlc.back();
         resultNotice(errors[invalid], true);
         document.getElementById(MODAL).querySelector(`[data-lin-col="${invalid}"]`).focus();
         return false;
       }
-      if (!nameChanged && !sortChanged) {
+      const dlcChanged = !!game.dlc?.changed;
+      if (dlcChanged && !game.dlc.validate()) return false;
+      if (!nameChanged && !sortChanged && !dlcChanged) {
         if (close) closeSingleModal();
         return true;
       }
@@ -3041,7 +3214,11 @@
       let sortStarted = false;
       const operationId = `single-name-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       try {
-        if (nameChanged) {
+        if (game.dlc?.active) game.dlc.lock(true);
+        if (dlcChanged) {
+          await saveWithDlc(game, nameChanged, operationId);
+          nameSaved = true;
+        } else if (nameChanged) {
           await saveRow(appid);
           game.before = undefined;
           nameSaved = true;
@@ -3060,6 +3237,7 @@
           sort.edited = false;
           sort.reload = false;
         }
+        if (dlcChanged) resultNotice(game.receipt, true);
         if (nameSaved && state.snapshot.syncErrors[appid]?.waitingCatalog) {
           state.singleMessage = "";
           return;
@@ -3082,6 +3260,7 @@
       } finally {
         if (state.currentGame === game && state.started) {
           state.singleBusy = false;
+          if (game.dlc?.active) game.dlc.lock(false);
           renderSingleModal();
         }
       }
@@ -3265,19 +3444,13 @@
       refreshBatchSave();
       const isCurrent = () => state.started && state.nameRun === run;
       try {
-        let to;
+        const translate = translator(provider, run);
         const task = window.SteamBuff.nameBatch.runGeneratedNames(batchDocument().body, i18n, run, targets, {
           isCurrent, log, provider,
           restoreFocus: () => state.batchElement?.querySelector("[data-lin-actions-toggle]")?.focus({ preventScroll: true }),
           async generate(batch, accessRevision) {
             if (!valid()) throw new Error(accessMessage());
-            if (provider !== "ai") {
-              const { data } = await request(provider + "-translate", {
-                names: batch.map(target => target.official), to, accessRevision, operationId: run.operationId,
-              }, api.nameBatch.translationTimeout(provider, to), run.controller.signal);
-              to = data.to;
-              return data.names;
-            }
+            if (provider !== "ai") return translate(batch, accessRevision);
             const [{ appid, official }] = batch;
             const result = await request("ai-generate", { appid, name: official, accessRevision, operationId: run.operationId }, 30000, run.controller.signal);
             return [result.name];
@@ -3358,16 +3531,14 @@
           restoreFocus,
         });
         state.nameProgress = progress;
-        const result = await request("reference-many", { appids, rid: run.rid }, Math.max(20000, Math.ceil(appids.length / 100) * 20000), run.controller.signal, progress.update);
+        const rows = await communityRows(appids, run.rid, run.controller.signal, progress.update);
         if (state.nameRun !== run || !state.started) return;
-        const expected = new Set(appids);
-        if (!Array.isArray(result.rows) || result.rows.length !== appids.length || result.rows.some(row => !row || !expected.delete(row.appid) || typeof row.name !== "string")) throw new TypeError("社区名称响应格式错误");
         let filled = 0;
         let missing = 0;
         let preserved = 0;
-        for (let index = 0; index < result.rows.length; index += 1) {
+        for (let index = 0; index < rows.length; index += 1) {
           if (state.nameRun !== run || run.controller.signal.aborted || !state.started) return;
-          const row = result.rows[index];
+          const row = rows[index];
           const name = text(row.name);
           if (!name) missing += 1;
           else if (!state.selected.has(row.appid) || !sameNameDraft(draftOf(row.appid), before.get(row.appid))) preserved += 1;
@@ -3743,10 +3914,10 @@
     }
 
     // 双方内容只在用户点击核对后读取。确认时后台仍按原待办指纹核实，稍后处理保留输入
-    async function compareName(button, single) {
+    async function compareName(button, single, dlcPanel) {
       const game = state.currentGame;
       const modal = single ? document.getElementById(MODAL) : state.batchElement;
-      const panel = modal.querySelector("[data-lin-comparison]");
+      const panel = dlcPanel || modal.querySelector("[data-lin-comparison]");
       const ownerId = state.snapshot.userId;
       const accessRevision = single ? game.access : batchAccess;
       if (panel.querySelector("[data-choice]:disabled")) return;
@@ -3765,7 +3936,7 @@
         panel.replaceChildren();
         if (!single) rowStatus.focus(appid);
         else if (button.isConnected) button.focus();
-        else singleStatus.focus(appid);
+        else if (!dlcPanel) singleStatus.focus(appid);
       };
       // 结果不确定时撤下写操作，保留双方内容。重新核对只读待办和云端，不能沿用之前的指纹
       function recovery(error, resolving) {
@@ -3787,7 +3958,7 @@
           i18n("steam.independentName.reread", "重新读取");
         close.addEventListener("click", dismiss);
         retry.addEventListener("click", () => {
-          if (current() && retry.isConnected) void compareName(button, single);
+          if (current() && retry.isConnected) void compareName(button, single, dlcPanel);
         });
         footer.append(close, retry);
         if (!resolving) panel.textContent = "AppID " + appid;
@@ -3820,6 +3991,16 @@
               fingerprint: result.fingerprint, remote: result.remote }, 52_000);
             confirmed = true;
             if (!current() || !control.isConnected) return;
+            if (dlcPanel) {
+              // 单条核对的回执不推进同步游标，续编前取得已包含该次决议的新版本
+              const synced = await request("snapshot");
+              if (!current() || !control.isConnected) return;
+              if (synced.data.userId !== ownerId || synced.data.readError) throw new Error(synced.data.readError || accessMessage());
+              adoptSnapshot(synced.data);
+              game.dlc.resolved(appid);
+              dismiss();
+              return;
+            }
             adoptSnapshot(data);
             if (single) {
               game.syncStatus = null;
@@ -3968,7 +4149,7 @@
         resultNotice(i18n("steam.independentName.donorOnly", "捐赠版需要自定义名称权益，请在设置中心查看账号权益。"), true);
         return;
       }
-      const dirty = game.sort.edited || game.invalidCodes !== undefined || game.invalidPinyin !== undefined || game.invalidPrefix !== undefined || (!free && (
+      const dirty = !!game.dlc?.changed || game.sort.edited || game.invalidCodes !== undefined || game.invalidPinyin !== undefined || game.invalidPrefix !== undefined || (!free && (
         state.aliasPending.has(game.appid) || !sameNameDraft(draftOf(game.appid), cloudOf(game.appid))));
       try {
         if (target || dirty) {
@@ -4024,6 +4205,8 @@
         if (event.target.closest("[data-lin-single-close], [data-lin-single-cancel]")) closeSingleModal();
         return;
       }
+      const dlc = event.target.closest("[data-dlc-open]");
+      if (dlc) { hideSources(false); void openDlc(game, dlc); return; }
       const trigger = event.target.closest("[data-lin-generate]");
       if (trigger) { toggleSources(trigger); return; }
       hideSources(false);

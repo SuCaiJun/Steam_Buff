@@ -178,10 +178,11 @@
   }
 
   function view({ version, epoch, session, reason, local }) {
-    // 更新前写入的快照缺少会员分组，留给正常概览刷新重新核验，不推算档位
+    // 升级前的快照可能缺少会员分组或 DLC 权益，留给正常概览刷新重新核验
     const cached = local[MEMBER]?.current;
     const card = version === "V2" && session && local[MEMBER]?.validUntil > Date.now()
-      && cached?.apiQuota && Object.hasOwn(cached, "membership") && cached.owner === session.owner ? cached : null;
+      && cached?.apiQuota && Object.hasOwn(cached, "membership") && typeof cached.permissions?.dlcNames === "boolean"
+      && cached.owner === session.owner ? cached : null;
     let meter;
     if (version === "V2" && session) {
       if (latestMeter?.epoch === epoch) meter = latestMeter;
@@ -790,25 +791,27 @@
   }
 
   // 只更新当前登录代次的用量，不延长会员核验有效期，也不推进名册同步游标
-  async function nameUsage(input, reply) {
-    const { used, quota } = reply.data;
-    if (!Number.isSafeInteger(used) || used < 0 || !Number.isSafeInteger(quota) || quota < -1)
-      throw invalid(reply.request_id);
+  async function nameUsage(input, reply, initial) {
+    if (!root.STBuff.validNameUsage(reply.data)) throw invalid(reply.request_id);
+    const { used, quota, dlc_used, dlc_quota } = reply.data;
+    const dlc = { used: dlc_used, quota: dlc_quota };
     await client.exclusive(async () => {
       const live = await current({ version: "V2", epoch: input.epoch }, [SNAPSHOT]);
       const card = view(live).card;
-      if (!card || card.usage === null || auth.deviceOwner(card) !== input.ownerId) throw changed();
+      if (!card || auth.deviceOwner(card) !== input.ownerId) throw changed();
+      // 同一账号刷新档位不一定切换会话。旧写入仍按回执确认，但不能用旧额度恢复已撤销的权限
+      if (live.local[MEMBER].updatedAt !== initial.updatedAt ||
+          !sameUsageScope(initial.current, card, "customNames") || !sameUsageScope(initial.current, card, "dlcNames")) return;
       const updates = {};
-      const usage = card.usage;
-      if (usage.customNames.used !== used || usage.customNames.quota !== quota) {
-        updates[MEMBER] = { ...live.local[MEMBER], current: { ...card, usage: { ...usage, customNames: { used, quota } } } };
-      }
+      const member = profile.withNameUsage(live.local[MEMBER], reply.data);
+      if (member !== live.local[MEMBER]) updates[MEMBER] = member;
       const book = live.local[SNAPSHOT];
       const slot = book?.byUser?.[input.ownerId];
       // 权益重新生效后，同值写回的用量也能解除此前的权益拒绝
-      if (slot && (slot.used !== used || slot.quota !== quota ||
-          (quota !== 0 && Object.values(slot.syncErrors).some(error => error.code === "not_allowed")))) {
-        const next = root.STUserNamesSnapshot.withQuota(slot, quota, used);
+      if (slot && (slot.used !== used || slot.quota !== quota || !slot.dlc ||
+          slot.dlc.used !== dlc_used || slot.dlc.quota !== dlc_quota ||
+          Object.values(slot.syncErrors).some(error => ["not_allowed", "game_disabled", "dlc_disabled", "dlc_not_configured"].includes(error.code)))) {
+        const next = root.STUserNamesSnapshot.withQuota(slot, quota, used, dlc);
         updates[SNAPSHOT] = { ...book, byUser: { ...book.byUser, [input.ownerId]: next } };
       }
       if (Object.keys(updates).length) await write(updates);
@@ -817,7 +820,7 @@
 
   // 单条写入没有可重放的提交号。结果未知只回读该游戏，待入库时保留服务器返回的任务号
   const editing = new Set();
-  async function single(input, send, guard) {
+  async function single(input, send, guard, initial) {
     const { action, data, ownerId } = input;
     const { appid, locale } = data;
     if (!integer(appid) || locale !== root.STBuff.locale) throw invalid();
@@ -874,7 +877,7 @@
         await write({ [key]: { operation_id: reply.data.operation_id } });
       } else {
         if (reply.data.locale !== locale || (action === "names/delete" && reply.data.deleted !== true)) throw invalid(reply.request_id);
-        await nameUsage(input, reply);
+        await nameUsage(input, reply, initial);
         await clear();
       }
       return reply;
@@ -920,7 +923,7 @@
     const send = (op, values) => root.STBuffRequests.run({ ...input, action: op, data: values }, card.archive,
       payload => op === "notes/save" ? writeNote(bound, payload, operationId)
         : deviceRequest(bound, op, payload, operationId), guard);
-    if (["names/get", "names/save", "names/delete"].includes(action)) return single(input, send, guard);
+    if (["names/get", "names/save", "names/delete"].includes(action)) return single(input, send, guard, bound.local[MEMBER]);
     const result = await send(action, selected);
     // 复用编辑器已有的读取，不额外请求概览，也不改写缓存中的会员资料
     if (action === "notes/get") {

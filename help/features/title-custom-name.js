@@ -24,12 +24,24 @@
     return game?.section === "HelpWithGame" && game.appid === page.appid ? { title, appid: page.appid } : null;
   }
 
+  function dlcRows(wizard, parent) {
+    const rows = [];
+    // “显示所有 DLC”只改变行的可见性，初次读取也包括原生折叠的行
+    for (const title of wizard.querySelectorAll(":scope > .wizard_content_wrapper > .DLCLineItemRow > a.help_wizard_button.help_wizard_arrow_right[href] > span")) {
+      const page = match.helpWizardPage(title.parentElement.href);
+      if (page?.section !== "HelpWithGame" || !page.appid || page.appid === parent) continue;
+      rows.push({ appid: page.appid, title, original: root.STAppTitleNames.text(title) });
+    }
+    return { rows, container: wizard.querySelector(":scope > .wizard_content_wrapper") };
+  }
+
   const feature = root.STGameTitleDisplay.create({
     surface: "help",
     domain: "web",
     id: "help-title-custom-name",
     pageScope: ["steam-help-wizard"],
     findTarget,
+    dlcRows,
     // 封面为原生浮动元素，独立排版上下文让标题各行留在封面右侧
     titleStyle: hostClass => `.game_name.${hostClass} { display: flow-root; white-space: normal; overflow-wrap: anywhere; }`,
   });

@@ -76,7 +76,7 @@
   }
 
   /** 创建一个文档内的只读名称显示。findTarget 返回当前游戏的标题节点和 AppID，无法确认时返回 null */
-  function create({ surface, domain, id, pageScope, findTarget, titleStyle }) {
+  function create({ surface, domain, id, pageScope, findTarget, titleStyle, dlcRows }) {
     const owner = `${domain}:${id}`;
     const labelClass = `st-${surface}-title-name`;
     const hostClass = `${labelClass}-host`;
@@ -118,8 +118,11 @@
       let edit = null;
       let editor = null;
       let style = null;
+      let list = null;
 
       function clear() {
+        list?.stop();
+        list = null;
         label?.remove();
         button?.remove();
         retry?.remove();
@@ -166,7 +169,27 @@
         const buttonText = identity.canName || !identity.canNote ? root.STI18n.text("store.titleCustomName.edit", "编辑")
           : root.STI18n.text("store.titleCustomName.gameNote", "游戏备注");
         if (button.textContent !== buttonText) button.textContent = buttonText;
+        if (list && !sameBinding(displayed.identity, identity)) {
+          list.stop();
+          list = null;
+        }
         displayed = { page, identity };
+        if (list) list.resume();
+        else if (dlcRows && identity.canName && identity.ownerId.startsWith("V2:")) {
+          const { rows, container } = dlcRows(watchRoot, page.appid);
+          if (rows.length) {
+            const current = () => {
+              if (!live || suspended || host !== title || !sameBinding(displayed.identity, identity)) return false;
+              const visible = target();
+              return visible?.title === title && visible.appid === page.appid;
+            };
+            list = root.STDlcTitleNames.create({
+              domain, sources: identity.sources, container, current,
+              getDevice: () => ({ version: "V2", ownerId: identity.ownerId, epoch: identity.sessionKey }),
+            });
+            list.update(rows);
+          }
+        }
         if (error && !retry) {
           retry = document.createElement("button");
           retry.className = `st-title-custom-name-btn ${labelClass}-retry`;
@@ -393,6 +416,11 @@
         if (observer) {
           if (active()) observer.observe(watchRoot, { childList: true });
           else observer.disconnect();
+        }
+        // 切回同一卡片继续未发出的批次。设置、身份变化和离开页面仍走正常清理
+        if (list && document.hidden && !suspended) {
+          generation += 1;
+          return;
         }
         update();
       }

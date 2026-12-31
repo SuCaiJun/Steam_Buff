@@ -105,6 +105,15 @@
     return out;
   }
 
+  // 类别只用于本地展示和预检。旧站及升级前的快照没有服务端归属，不根据名称猜测
+  function classification(row) {
+    if (row.category === undefined) return {};
+    if (row.category === "dlc" ? !Number.isSafeInteger(row.parent_appid) || row.parent_appid < 1
+      : !["game", "unknown", "unverified", "conflict"].includes(row.category) || row.parent_appid !== null)
+      throw new TypeError("个人名称归属无效");
+    return { category: row.category, parent_appid: row.parent_appid };
+  }
+
   function rowFrom(raw) {
     const source = raw && typeof raw === "object" ? raw : { custom_name: raw };
     return {
@@ -115,6 +124,7 @@
       mnemonic_locked: source.mnemonic_locked === true,
       pinyin_locked: source.pinyin_locked === true,
       steam_name: text(source.steam_name),
+      ...classification(source),
     };
   }
 
@@ -203,7 +213,8 @@
   }
 
   function quotaError(current, error) {
-    if (current.userId.startsWith("V2:")) return error.code === "quota_exhausted" || error.code === "not_allowed" || error.code === "quota_local";
+    if (current.userId.startsWith("V2:")) return ["quota_exhausted", "dlc_quota_exhausted", "not_allowed",
+      "game_disabled", "dlc_disabled", "dlc_not_configured", "quota_local"].includes(error.code);
     return error.message === QUOTA_EXHAUSTED || error.message === QUOTA_DENIED;
   }
 
@@ -239,13 +250,16 @@
         entry.baseRevision = base;
         if (row.fields !== undefined) {
           if (!Array.isArray(row.fields) || !row.fields.length || !row.fields.every(k =>
-            typeof k === "string" && k !== "steam_name" && Object.hasOwn(values, k)))
+            typeof k === "string" && !["steam_name", "category", "parent_appid"].includes(k) && Object.hasOwn(values, k)))
             throw new TypeError("离线名称修改字段无效");
           entry.fields = row.fields;
         }
       }
     }
     const quota = Number(raw.quota);
+    if (raw.dlc !== undefined && (!Number.isSafeInteger(raw.dlc.used) || raw.dlc.used < 0 ||
+        raw.dlc.quota !== null && (!Number.isSafeInteger(raw.dlc.quota) || raw.dlc.quota < -1)))
+      throw new TypeError("DLC 名称用量无效");
     const syncHold = syncHoldOf(raw.syncHold);
     // 待读回的账号保留恢复预算，后台重启不能重置；旧快照可没有这个字段
     const attempts = raw.readRecoveryAttempts;
@@ -255,6 +269,7 @@
       userId: account,
       revision: revisionOf(raw.revision),
       ...(Number.isSafeInteger(raw.used) && raw.used >= 0 && { used: raw.used }),
+      ...(raw.dlc !== undefined && { dlc: { used: raw.dlc.used, quota: raw.dlc.quota } }),
       ...(raw.synced === true && { synced: true }),
       ...(raw.submission && { submission: raw.submission }),
       updatedAt: String(raw.updatedAt || ""),
@@ -350,6 +365,7 @@
     return {
       revision: revisionOf(body.revision),
       ...(body.used !== undefined && { used: body.used }),
+      ...(body.dlc_used !== undefined && { dlc: { used: body.dlc_used, quota: body.dlc_quota } }),
       updatedAt: String(body.updatedAt || ""),
       count: Object.values(items).filter((row) => !!row.custom_name).length,
       quota: Number.isInteger(quota) ? quota : -1,
@@ -446,11 +462,30 @@
     current.pending[key] = payload;
     // 内容和上次被拒绝的提交一样时保留拒绝。只有内容变了才去掉，避免原样再存把旧错误清掉后又上传
     const kept = current.syncErrors[key];
-    if (!kept || kept.fingerprint !== payloadFingerprint(payload)) {
+    if (!kept || kept.fingerprint !== payloadFingerprint(payload) || resubmittingVerified(item, kept)) {
       delete current.syncErrors[key];
     }
     current.allowed = true;
     return current;
+  }
+
+  // 重新核实目标后由用户再次保存才能释放原核验拒绝。云端合并、定时同步都不能自行重交
+  function resubmittingVerified(item, error) {
+    if (item.category !== "game" && item.category !== "dlc") return false;
+    if (error.code === "verification_required" || error.code === "classification_conflict") return true;
+    // 原类别被更正后，不用旧类别的额度拒绝阻塞用户明确提交的新归属
+    return item.category === "dlc" ? error.code === "quota_exhausted"
+      : ["dlc_quota_exhausted", "dlc_disabled", "dlc_not_configured"].includes(error.code);
+  }
+
+  function resumeVerified(current, item) {
+    const error = current.syncErrors[item.appid];
+    const pending = current.pending[item.appid];
+    if (!error || !pending || !resubmittingVerified(item, error) ||
+        error.fingerprint !== payloadFingerprint({ ...item, fields: pending.fields })) return;
+    Object.assign(pending, classification(item));
+    if (current.items[item.appid]) Object.assign(current.items[item.appid], classification(item));
+    delete current.syncErrors[item.appid];
   }
 
   function finishApply(current) {
@@ -460,8 +495,10 @@
 
   function applyLocal(snapshot, item, patch) {
     const current = normalize(snapshot);
-    if (patch) {
-      const change = { ...patch, steam_name: item.steam_name, baseRevision: item.baseRevision };
+    if (patch && Object.keys(patch).length === 1) {
+      resumeVerified(current, item);
+    } else if (patch) {
+      const change = { ...patch, ...classification(item), steam_name: item.steam_name, baseRevision: item.baseRevision };
       applyInto(current, change, Object.keys(patch).filter(k => k !== "appid"));
     } else {
       applyInto(current, item);
@@ -477,7 +514,8 @@
       if (current.userId.startsWith("V2:") && item.base) {
         const patch = root.STBuff.namePatch(item, item.base);
         const fields = Object.keys(patch).filter(k => k !== "appid");
-        if (fields.length) applyInto(current, { ...patch, steam_name: item.steam_name, baseRevision: item.baseRevision }, fields);
+        if (fields.length) applyInto(current, { ...patch, ...classification(item), steam_name: item.steam_name, baseRevision: item.baseRevision }, fields);
+        else resumeVerified(current, item);
       } else {
         applyInto(current, item);
       }
@@ -523,7 +561,13 @@
       if (row?.custom_name) current.confirmed[id] = true;
       else delete current.confirmed[id];
       const pending = current.pending[id];
-      if (pending && !cloudHasPending(pending, remote.items)) continue;
+      if (pending && !cloudHasPending(pending, remote.items)) {
+        if (row && current.userId.startsWith("V2:")) {
+          Object.assign(pending, classification(row));
+          if (current.items[id]) Object.assign(current.items[id], classification(row));
+        }
+        continue;
+      }
       delete current.pending[id];
       delete current.syncErrors[id];
       if (row) current.items[id] = row;
@@ -532,12 +576,13 @@
     current.revision = remote.revision;
     current.confirmedRevision = remote.revision;
     const usageChanged = current.quota !== remote.quota || current.used !== remote.used;
+    const dlcChanged = updateDlcUsage(current, remote.dlc);
     current.quota = remote.quota;
     if (remote.used !== undefined) current.used = remote.used;
     current.allowed = true;
     current.updatedAt = remote.updatedAt;
     if (current.userId.startsWith("V2:") && deleted === null) current.synced = true;
-    return applyQuotaHold(current, usageChanged, true);
+    return applyQuotaHold(current, { usageChanged, verified: true, dlcChanged });
   }
 
   /** 单条云端写入已有回执。全量同步游标保留，防止漏掉同一批 revision 中的其他变更 */
@@ -600,40 +645,54 @@
   }
 
   // 与提交过滤一致：额度小于 0 不限制；等于 0 时修改和清空都不收；大于 0 时只拒绝超出的新名称
-  function quotaHolds(current) {
+  function quotaHolds(current, uploading) {
     const held = new Map();
-    if (current.quota < 0) {
-      return held;
-    }
-    if (current.quota === 0) {
-      for (const payload of Object.values(current.pending)) {
-        held.set(String(payload.appid), QUOTA_DENIED);
-      }
-      return held;
-    }
-    // V2 账号跨语言计数。尚未取得同步用量时不能据中文记录解除服务端拒绝
-    let used = current.userId.startsWith("V2:") ? current.used : Object.keys(current.confirmed).length;
+    const device = current.userId.startsWith("V2:");
+    const games = { quota: current.quota, used: device ? current.used : Object.keys(current.confirmed).length };
+    const dlc = current.dlc && { ...current.dlc };
     for (const payload of Object.values(current.pending)) {
       const key = String(payload.appid);
-      // 已阻断的冲突和未入库项不占用本轮可以分配的名额
-      if (current.userId.startsWith("V2:") && current.syncErrors[key] && !quotaError(current, current.syncErrors[key])) continue;
+      const error = current.syncErrors[key];
+      if (device && error && !quotaError(current, error)) continue;
+      if (current.quota === 0) {
+        held.set(key, QUOTA_DENIED);
+        continue;
+      }
+      const denied = device && error && error.code !== "quota_local" && error.code !== "not_allowed";
+      const child = denied ? error.code.startsWith("dlc_") : device && payload.category === "dlc";
+      // 旧待办缺少类别，不能据此占用游戏额度。交给已有的服务端逐条核验
+      if (device && dlc && !denied && !["game", "dlc"].includes(payload.category)) continue;
+      const pool = child ? dlc : games;
+      if (!pool || pool.quota === -1) continue;
+      // 目录变化不推进个人版本。上传前仅放行可能被旧分类误拦的未提交项，回执拒绝和排队占用不放行
+      if (uploading && device && dlc && (!error || error.code === "quota_local")) {
+        const cached = child ? current.dlc : current;
+        const other = child ? current : current.dlc;
+        const blocked = cached.quota > 0 && cached.used >= cached.quota;
+        if (blocked && (other.quota === -1 || other.quota > 0 &&
+            (current.confirmed[key] || !payload.custom_name || other.used < other.quota))) continue;
+      }
+      if (pool.quota === null || pool.quota === 0) {
+        held.set(key, child ? (pool.quota === null ? "DLC 名称额度尚未配置" : "当前权益未开放 DLC 名称") : QUOTA_DENIED);
+        continue;
+      }
       if (!payload.custom_name || current.confirmed[key]) {
         continue;
       }
-      if (used === undefined) continue;
-      if (used >= current.quota) {
-        held.set(key, QUOTA_EXHAUSTED);
+      if (pool.used === undefined) continue;
+      if (pool.used >= pool.quota) {
+        held.set(key, child ? "DLC 自定义名称额度已用完" : QUOTA_EXHAUSTED);
         continue;
       }
-      used += 1;
+      pool.used += 1;
     }
     return held;
   }
 
-  function applyQuotaHold(snapshot, usageChanged = false, verified = false) {
+  function applyQuotaHold(snapshot, { usageChanged = false, verified = false, dlcChanged = false, uploading = false } = {}) {
     const current = normalize(snapshot);
     if (!current.userId.startsWith("V2:")) rememberConfirmed(current);
-    const held = quotaHolds(current);
+    const held = quotaHolds(current, uploading);
     // 本地排队占用可以随待办撤销而释放，不能和服务器已拒绝的条目共用恢复条件
     const code = current.userId.startsWith("V2:") ? "quota_local" : undefined;
     for (const [key, error] of Object.entries(current.syncErrors)) {
@@ -644,7 +703,11 @@
       const pending = current.pending[key];
       // 权益恢复时额度数值可能和停用前相同。只有重新核实可用权益，才能解除任务拒绝
       if (pending && current.userId.startsWith("V2:") && error.code !== "quota_local") {
-        if (current.used === undefined || (error.code === "not_allowed" ? !verified || current.quota === 0 : !usageChanged)) continue;
+        const child = error.code === "not_allowed" ? pending.category === "dlc" : error.code.startsWith("dlc_");
+        const usage = child ? current.dlc : current;
+        if (!usage || usage.used === undefined) continue;
+        const full = error.code === "quota_exhausted" || error.code === "dlc_quota_exhausted";
+        if (full ? !(child ? dlcChanged : usageChanged) : !verified || !usage.quota) continue;
       }
       if (!reason || !pending) {
         delete current.syncErrors[key];
@@ -670,12 +733,20 @@
     return current;
   }
 
-  function withQuota(snapshot, quota, used) {
+  function updateDlcUsage(current, dlc) {
+    if (dlc === undefined) return false;
+    const changed = !current.dlc || current.dlc.used !== dlc.used || current.dlc.quota !== dlc.quota;
+    current.dlc = { used: dlc.used, quota: dlc.quota };
+    return changed;
+  }
+
+  function withQuota(snapshot, quota, used, dlc) {
     const current = normalize(snapshot);
     const changed = current.quota !== quota || (used !== undefined && current.used !== used);
     current.quota = quota;
     if (used !== undefined) current.used = used;
-    return applyQuotaHold(current, changed, used !== undefined);
+    const dlcChanged = updateDlcUsage(current, dlc);
+    return applyQuotaHold(current, { usageChanged: changed, verified: used !== undefined, dlcChanged });
   }
 
   function quotaBlocked(snapshot) {

@@ -512,7 +512,7 @@
       const tab = modal.dataset.activeTab;
       const save = modal.querySelector("[data-title-custom-name-save]");
       save.hidden = tab === "community" || tab.endsWith("-locked");
-      save.disabled = save.hidden || modal._stSaving || (tab === "base" && context.ownerId.startsWith("V2:") && !modal._stAliasesReady)
+      save.disabled = save.hidden || modal._stSaving || (tab === "base" && context.ownerId.startsWith("V2:") && (!modal._stAliasesReady || modal._stDlcDenied))
         || (tab === "note" && modal.querySelector("[data-title-custom-name-note]").disabled);
     }
 
@@ -776,6 +776,7 @@
       context = { ...source, edit, steamTitle, trigger: source.trigger || document.activeElement };
       modal._stAliasesReady = false;
       modal._stNameBase = null;
+      modal._stDlcDenied = false;
       modal._stNameReadError = nameReadError;
       modal._stSaving = false;
       modal.dataset.appid = String(source.appid);
@@ -812,11 +813,20 @@
         path: location.pathname,
       });
       // 同次打开的名称、别名和备注读取完成后，只展示一份错误汇总
-      await Promise.all([source.canName && modalAlias(source.appid, source).then(({ aliases, name, previous }) => {
+      await Promise.all([source.canName && modalAlias(source.appid, source).then(({ aliases, name, previous, category }) => {
         if (!modalLoadCurrent(modal, source.appid, loadSeq)) return;
         if (source.ownerId.startsWith("V2:")) {
           // 保留真实原值，打开期间输入的草稿和撤销操作都不能替代它
           modal._stNameBase = { custom_name: name, aliases };
+          // 未建个人记录时没有可信商品分类，首次保存交由服务端核权
+          const capacity = modal.querySelector('[data-title-custom-name-panel="base"] [data-capacity]');
+          if (category === "dlc") {
+            const { used, quota } = source.usage.dlcNames;
+            modal._stDlcDenied = quota === null || quota === 0;
+            capacity.textContent = modal._stDlcDenied ? i18n("steam.dlcNames.disabled", "当前权益未开放 DLC 名称")
+              : i18n("steam.dlcNames.quota", "DLC 用量") + " " + used + " / " + (quota === -1 ? "∞" : quota);
+            capacity.hidden = false;
+          } else if (!category) capacity.hidden = true;
           const field = modal.querySelector("[data-title-custom-name-input]");
           if (!field.hasAttribute("data-title-custom-name-user-touched")) field.value = name;
           if (previous && modal.dataset.activeTab === "base") {
@@ -825,7 +835,7 @@
               : i18n("buff_unconfirmed", "上次提交尚未确认保存，请核对云端名称"));
           }
           if (modal.dataset.activeTab === "base" && !modal._stSaving)
-            modal.querySelector("[data-title-custom-name-save]").disabled = false;
+            modal.querySelector("[data-title-custom-name-save]").disabled = modal._stDlcDenied;
         }
         const input = modal.querySelector("[data-title-custom-name-alias]");
         if (!input || input.hasAttribute("data-title-custom-name-user-touched")) return;
@@ -1126,7 +1136,7 @@
         void task.catch(error => {
           root.STLoggerFactory.reportError(error, { domain, feature, event: "on-modal-click-failed", message: "处理名称编辑操作失败", level: "error", phase: "onModalClick" });
           if (!modalLoadCurrent(modal, appid, loadSeq)) return;
-          if (["api_rate_limited", "quota_exhausted", "entitlement_denied", "api_disabled"].includes(error.code)) {
+          if (["api_rate_limited", "quota_exhausted", "entitlement_denied", "api_disabled", "dlc_disabled", "dlc_not_configured", "dlc_quota_exhausted", "verification_required", "classification_conflict"].includes(error.code)) {
             return setMsg(error.message);
           }
           return toast(error?.message || String(error));
@@ -1239,7 +1249,7 @@
       if (data?.appid !== appid || !Array.isArray(data.aliases) || data.aliases.some(alias => typeof alias !== "string")) {
         throw new TypeError("游戏别名响应格式无效");
       }
-      return { name: data.custom_name, aliases: data.aliases, previous: data.previous_submission };
+      return { name: data.custom_name, aliases: data.aliases, previous: data.previous_submission, category: data.category };
     }
 
     async function submitName() {

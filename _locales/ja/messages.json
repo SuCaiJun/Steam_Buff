@@ -6950,6 +6950,12 @@
       }
     }
   },
+  "settings_account_device_gameNames": {
+    "message": "ゲーム名"
+  },
+  "settings_account_device_dlcNames": {
+    "message": "DLC 名"
+  },
   "settings_account_device_usagePending": {
     "message": "更新して使用量を確認してください"
   },
@@ -7976,6 +7982,78 @@
   },
   "steam_nameBatch_invalidName": {
     "message": "有効なゲーム名が返されませんでした。"
+  },
+  "steam_dlcNames_back": {
+    "message": "本編に戻る"
+  },
+  "steam_dlcNames_search": {
+    "message": "元の名前・カスタム名・AppID で検索"
+  },
+  "steam_dlcNames_library": {
+    "message": "ライブラリ"
+  },
+  "steam_dlcNames_named": {
+    "message": "変更済み"
+  },
+  "steam_dlcNames_blank": {
+    "message": "未変更"
+  },
+  "steam_dlcNames_selected": {
+    "message": "選択中"
+  },
+  "steam_dlcNames_hidden": {
+    "message": "絞り込み対象外"
+  },
+  "steam_dlcNames_select": {
+    "message": "検索結果をすべて選択"
+  },
+  "steam_dlcNames_clear": {
+    "message": "選択解除"
+  },
+  "steam_dlcNames_empty": {
+    "message": "ライブラリに DLC がありません"
+  },
+  "steam_dlcNames_none": {
+    "message": "該当なし"
+  },
+  "steam_dlcNames_changed": {
+    "message": "編集済み"
+  },
+  "steam_dlcNames_reset": {
+    "message": "元の Steam 名に戻す"
+  },
+  "steam_dlcNames_undo": {
+    "message": "編集を取り消す"
+  },
+  "steam_dlcNames_disabled": {
+    "message": "このプランでは DLC 名を変更できません"
+  },
+  "steam_dlcNames_replace": {
+    "message": "変更済みの名前を置き換える"
+  },
+  "steam_dlcNames_fill": {
+    "message": "空欄のみ"
+  },
+  "steam_dlcNames_pending": {
+    "message": "ローカルに保存、同期待ち"
+  },
+  "steam_dlcNames_missing": {
+    "message": "コミュニティ名なし"
+  },
+  "steam_dlcNames_invalid": {
+    "message": "DLC データが無効です"
+  },
+  "steam_dlcNames_saved": {
+    "message": "同期済み"
+  },
+  "steam_dlcNames_check": {
+    "message": "要確認"
+  },
+  "steam_dlcNames_name": {
+    "message": "カスタム名"
+  },
+  "steam_dlcNames_quota": {
+    "message": "DLC 使用数"
   },
   "steam_independentName_noReference": {
     "message": "コミュニティ名がありません"

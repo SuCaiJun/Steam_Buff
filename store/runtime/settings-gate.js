@@ -106,10 +106,10 @@
     for (const key of keys) {
       if (key === membershipStorageKey()) {
         shouldLoad = true;
-        // 只有这三个商店功能持有素材君个人数据。身份变化时卸载原视图，额度刷新不清空编辑器
+        // 持有个人数据的商店功能在身份变化时卸载原视图，额度刷新不清空编辑器
         const switched = previousMember && (previousMember.version !== membership.version
           || previousMember.userId !== membership.userId);
-        for (const id of ["store-title-custom-name", "game-notes", "search-suggestions"]) {
+        for (const id of ["store-title-custom-name", "store-dlc-names", "game-notes", "search-suggestions"]) {
           if (!current.has(id)) continue;
           ids.add(id);
           // 同一账号的私人来源权限变化时，清理仍带有旧名称或别名的搜索结果
