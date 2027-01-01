@@ -344,7 +344,8 @@
         } else cell.replaceWith(updated);
         return;
       }
-      if (rt.scope.meter?.at > meter.at) return;
+      // API 已明确停用时，旧用量通知不能把停用提示改回限流倒计时
+      if ((!rt.scope.card && rt.scope.meter?.disabled) || rt.scope.meter?.at > meter.at) return;
       schedule(meter);
       rt.scope.meter = meter;
       paintMeter(panel, meter);
@@ -594,12 +595,14 @@
       const multi = tiered(card);
       if (!multi) comparing = false;
       tabs.hidden = !multi || failed;
-      selected.setAttribute("aria-pressed", String(!comparing));
-      compare.setAttribute("aria-pressed", String(comparing));
+      // 对比暂时不可用时展示已核验的权益，重试成功后回到用户选择的对比页
+      const showComparison = comparing && (loading || info !== null);
+      selected.setAttribute("aria-pressed", String(!showComparison));
+      compare.setAttribute("aria-pressed", String(showComparison));
       if (comparing && info && !table) table = comparisonTable(card, info);
       panel.replaceChildren();
       if (failed) return;
-      if (!comparing) panel.append(currentRights(card, rt.scope));
+      if (!showComparison) panel.append(currentRights(card, rt.scope));
       else if (table) panel.append(table);
       if (info && info.other.length) panel.append(otherGroups(info.other));
       else if (!comparing && card.hasOtherGroups && !loading && !info) panel.append(others);
@@ -627,10 +630,10 @@
         if (!panel.isConnected || bound.epoch !== rt.scope.epoch) return;
         log.error("account-comparison-failed", "获取档位对比失败", { error, operationId, requestId: error.requestId });
         status.textContent = root.STAccountSession.reason(error.code) || error.message;
-        failed = error.code !== "api_rate_limited";
-        if (failed) rt.center = null;
-        else comparing = false;
-        rt.centerError = failed ? status.textContent : "";
+        // 账号页的存储通知负责更新和撤下快照，查询失败本身不改变当前权益
+        failed = !rt.center;
+        if (failed) rt.centerError = status.textContent;
+        else card = rt.center;
         retry.hidden = false;
       } finally {
         loading = false;

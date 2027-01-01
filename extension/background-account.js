@@ -101,6 +101,7 @@
   }
   const claims = new Set();
   const unknownClaim = cause => failure("claim-unknown", label("buff_claim", "未能确认领取结果，请核对登录设备后重新授权"), cause);
+  const unknownRenewal = cause => failure("renew-unknown", label("settings_account_renewUnknown", "续期结果待核对，请查看登录设备后重新登录"), cause);
 
   function watchEdit(port) {
     if (!/^buff-edit:(?:V1:[1-9]\d*|V2:[1-9]\d*:(?:new|[1-9]\d*))$/.test(port.name) || port.sender?.id !== chrome.runtime.id) return;
@@ -185,8 +186,8 @@
       && cached.owner === session.owner ? cached : null;
     let meter;
     if (version === "V2" && session) {
-      if (latestMeter?.epoch === epoch) meter = latestMeter;
-      else if (local[MEMBER]?.unavailable === "api_disabled") meter = { disabled: true };
+      if (local[MEMBER]?.unavailable === "api_disabled") meter = { disabled: true };
+      else if (latestMeter?.epoch === epoch) meter = latestMeter;
     }
     return { version, epoch, reason, logged: !!session, card, verifiedAt: card ? local[MEMBER].updatedAt : null, ...(meter && { meter }) };
   }
@@ -242,13 +243,21 @@
       archive: previous ? previous.archive : null };
   }
 
+  // 换发占用同一提交队列。排到换发之后仍有标记，才表示回执丢失或工作线程中断
+  async function afterRenewal(active) {
+    if (!active.session?.renewing) return active;
+    const latest = await client.exclusive(() => current(active));
+    if (latest.session.renewing) throw unknownRenewal();
+    return latest;
+  }
+
   // 单次换发只在工作线程中执行。先记录在途状态，断线或工作线程被回收后不重放可能已消费的刷新令牌
   async function renew(bound) {
     return client.exclusive(async () => {
       const { session } = await current(bound);
       if (!session || session.session_id !== bound.session.session_id) throw changed();
       if (session.access_token !== bound.session.access_token) return session;
-      if (session.renewing) throw failure("renew-unknown", label("settings_account_renewUnknown", "续期结果待核对，请查看登录设备后重新登录"));
+      if (session.renewing) throw unknownRenewal();
       await write({ [V2]: { ...session, renewing: true } });
       try {
         const data = await device("token/refresh", { refresh_token: session.refresh_token });
@@ -260,8 +269,8 @@
           await write({ [V2]: null, [STATE]: state(cause.code), [MEMBER]: idle() });
           throw cause;
         }
-        await write({ [MEMBER]: idle(session) });
-        throw failure("renew-unknown", label("settings_account_renewUnknown", "续期结果待核对，请查看登录设备后重新登录"), cause);
+        // 换发结果未知时保留在途标记，避免重放。已核验的本地权益仍受原截止时间约束
+        throw unknownRenewal(cause);
       }
     });
   }
@@ -275,8 +284,8 @@
   }
 
   async function overview(bound, operationId, compare) {
+    bound = await afterRenewal(bound);
     let session = bound.session;
-    if (session.renewing) throw failure("renew-unknown", label("settings_account_renewUnknown", "续期结果待核对，请查看登录设备后重新登录"));
     const url = new URL(urls.overview);
     if (compare) url.searchParams.set("include", "comparison");
     let settledNotes;
@@ -294,6 +303,8 @@
     return client.exclusive(async () => {
       const active = await current(bound);
       if (active.session?.access_token !== session.access_token) throw changed();
+      // 服务端轮换后旧访问凭据会失效。迟到的旧回执不能覆盖未决标记或据此注销设备
+      if (active.session.renewing && (reply.ok || reply.status === 401)) throw unknownRenewal();
       if (!reply.ok) {
         const code = reply.body.error_code;
         if ((reply.status === 429 && code === "api_rate_limited") || (reply.status === 403 && code === "api_disabled")) {
@@ -396,14 +407,16 @@
     try {
       return await task;
     } catch (error) {
-      // 暂时失败保留登录与个人数据，但不能把已过期或核验失败的权益当成有效
-      if (flights.get(key).task === task) await client.exclusive(async () => {
+      if (bound.version === "V2" && flights.get(key).task === task) await client.exclusive(async () => {
         const active = await current();
         if (active.epoch !== key || !active.session) return;
-        // 计量拦截发生在业务核验之前，不撤销之前仍在有效期内的登录卡，也不延长其期限
-        if (bound.version === "V2" && !(error.code === "api_rate_limited" && view(active).card)) {
-          await write({ [MEMBER]: { ...idle(active.session), unavailable: error.code === "api_disabled" ? "api_disabled" : "unverified" } });
-        }
+        // 刷新失败仍向调用方报错。只沿用同一登录和档案下未到期的快照，不回写或延长核验时间
+        const disabled = error.status === 403 && error.code === "api_disabled";
+        const deniedRight = error.status === 403 && (error.code === "entitlement_denied" || error.code === "forbidden");
+        const member = active.local[MEMBER];
+        if (!disabled && !deniedRight && error.code !== "expired" && view(active).card
+            && member.epoch === key && member.current.archive === active.session.archive) return;
+        await write({ [MEMBER]: { ...idle(active.session), unavailable: disabled ? "api_disabled" : "unverified" } });
       });
       throw error;
     } finally {
@@ -703,7 +716,7 @@
       case "overview": return inspect(await current(input), input.operationId);
       case "comparison": {
         const active = await current(input);
-        // 对比失败会清除旧快照，手动重试仍可凭同一设备会话重新核验
+        // 即使权益已到期，仍可凭同一设备会话手动重试核验
         if (active.version !== "V2" || !active.session?.owner) throw changed();
         return inspect(active, input.operationId, true);
       }
@@ -863,8 +876,9 @@
       try {
         reply = await send(action, data);
       } catch (error) {
-        // 仅明确未执行的业务拒绝可以还原原待办。断网、服务端失败或回执不明保留待核标记
-        if (error.status === 0 && error.requestId || [403, 422].includes(error.status) || root.STBuff.apiLimited(error)) {
+        // 续期未决时业务未执行，恢复原待办。业务写入本身断网或回执不明仍保留待核标记
+        if (error.code === "renew-unknown" || error.status === 0 && error.requestId
+            || [403, 422].includes(error.status) || root.STBuff.apiLimited(error)) {
           if (prior) await write({ [key]: prior });
           else await clear();
         }
@@ -890,7 +904,7 @@
   async function business(input) {
     const { action, data, epoch, ownerId, operationId } = input;
     if (!epoch || !data || typeof data !== "object" || Array.isArray(data)) throw invalid();
-    const bound = await current({ version: "V2", epoch });
+    const bound = await afterRenewal(await current({ version: "V2", epoch }));
     const card = view(bound).card;
     if (!card && bound.session) {
       const disabled = bound.local[MEMBER]?.unavailable === "api_disabled";
@@ -1086,11 +1100,11 @@
     return result;
   }
 
-  // 只撤下被服务端明确否定的那份快照，后来的主动核验和其他登录会话不受影响
-  function invalidateCard(bound, reason, ticket) {
+  // 额度回执的先后不能证明权益有更新，只撤下同一登录代次、同一次核验的快照
+  function invalidateCard(bound, reason) {
     return client.exclusive(async () => {
       const active = await current();
-      if (active.epoch !== bound.epoch || !active.session || ticket !== published
+      if (active.epoch !== bound.epoch || !active.session
           || active.local[MEMBER]?.updatedAt !== bound.local[MEMBER]?.updatedAt) return;
       await write({ [MEMBER]: { ...idle(active.session), unavailable: reason } });
     });
@@ -1148,33 +1162,36 @@
   }
 
   async function deviceRequest(bound, action, data, operationId, batch) {
-    let session = bound.session;
+    let sent;
     const endpoint = resource(action, data);
     const send = async () => {
-      await current(bound);
+      // 分批或排队期间可能发生换发，使用发送时的凭据判断后续回执归属
+      sent = await afterRenewal(await current(bound));
+      const { session } = sent;
       return metered(() => request(endpoint.url, endpoint.method, endpoint.body, session.access_token, operationId,
         client.DEFAULT_TIMEOUT_MS, publicReads.has(action) ? undefined : session.archive, endpoint.idempotencyKey));
     };
     let reply = await send();
     // 只有鉴权阶段明确未进入业务的拒绝能重放一次，未知结果沿用原操作编号查账
     if (reply.status === 401 && reply.body.error_code === "access_expired") {
-      session = await renew(bound);
+      await renew(sent);
       reply = await send();
     }
     const latest = await current(bound);
     const code = reply.body.error_code;
     // 同一代次刷新权益不会重置账号计量，只有停用等权限变化需要核对原快照
     recordMeter(bound, reply);
-    if (reply.status === 403 && code === "api_disabled") await invalidateCard(bound, code, reply.ticket);
+    if (reply.status === 403 && code === "api_disabled") await invalidateCard(sent, code);
     if ((reply.status === 401 && code === "invalid_credential") || (reply.status === 403 && denied.has(code))) {
       await client.exclusive(async () => {
         const active = await current(bound);
-        if (active.session?.access_token === session.access_token)
-          await write({ [V2]: null, [MEMBER]: idle(), [STATE]: state(code) });
+        if (active.session?.access_token !== sent.session.access_token) return;
+        if (active.session.renewing && code === "invalid_credential") throw unknownRenewal();
+        await write({ [V2]: null, [MEMBER]: idle(), [STATE]: state(code) });
       });
     } else if ((reply.status === 0 && code === "profile_changed" || reply.status === 403 && (code === "entitlement_denied"
         || (code === "forbidden" && (action === "notifications/claim" || action === "notifications/ack"))))
-        && latest.local[MEMBER]?.updatedAt === bound.local[MEMBER]?.updatedAt) {
+        && latest.local[MEMBER]?.updatedAt === sent.local[MEMBER]?.updatedAt) {
       // 档案冲突或本机仍显示已收回的权益时只刷新一次，不重放业务。额度用尽不触发刷新
       const permission = action === "names/resolve" ? "cloudNameFetch"
         : action.startsWith("names/") ? "customNames"
@@ -1183,8 +1200,8 @@
       if (code === "profile_changed" || permission && view(latest).card?.permissions[permission]) {
         try { await inspect(latest, operationId); }
         catch (error) {
-          // 已经收到权益拒绝或档案变更，复核再遇限流不能继续展示被否定的旧权益
-          if (error.code === "api_rate_limited") await invalidateCard(bound, "unverified", published);
+          // 业务已明确否定旧权益或档案，复核失败也要撤下原快照
+          await invalidateCard(sent, "unverified");
           log.warn("account-rights-refresh-failed", "权益变化后未能核实账号", { error, operationId, requestId: error.requestId });
         }
       }
