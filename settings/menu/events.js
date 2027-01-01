@@ -223,17 +223,6 @@
     async function persistModeState(id, value, dependents, operationId) {
       const meta = typeof value === "boolean" ? { enabled: value } : { value };
       try {
-        // 确认弹窗期间可能换号或被收回权益，不能用打开前的权限保存捐赠版
-        if (id === NAME_MODE_ID && value === root.STConfig.libraryNameMode.values.INDEPENDENT) {
-          const member = await api.storage.getMembership({ strict: true });
-          if (!pendingSwitches.has(id)) return;
-          const option = api.catalog.featureById(id).options.find(entry => entry.value === value);
-          if (!root.STSettingsMembership.canUse(option, member)) {
-            rollbackModeState(id, dependents);
-            notifySaveFailed(root.STSettingsMembership.lockText(option, member));
-            return;
-          }
-        }
         await saveFeature(id, value, operationId);
       } catch (error) {
         log.error("setting-save-failed", "设置模式保存异常", {
