@@ -30,7 +30,7 @@
       ["detail-layout", "详情布局", ["store-detail-compact"]],
       ["stats", "评分与统计", ["data-display-enhancements", "reviews", "player-stats", "game-sales-rank",
         "howlongtobeat", "media-score", "steam-player-stats"]],
-      ["game-links", "相关链接", ["steam-game-links", "game-links"]],
+      ["game-links", "相关链接", ["steam-game-links", "steam-soundtrack-store", "game-links"]],
       ["collections", "收藏分组", ["library-group-labels", "library-group-labels-grouped-mode", "library-group-labels-hide-collection-tags"]],
       ["notes", "游戏备注", ["game-notes"]],
     ]],

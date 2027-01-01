@@ -9420,6 +9420,15 @@
   "gameLinks_qrFailed": {
     "message": "QRコードを生成できませんでした。"
   },
+  "settings_feature_steam_soundtrack_store_name": {
+    "message": "サウンドトラックにストアボタンを表示"
+  },
+  "settings_feature_steam_soundtrack_store_desc": {
+    "message": "サウンドトラックの詳細から、選択中のアルバムのストアページを開けます。"
+  },
+  "steam_soundtrack_storePage": {
+    "message": "ストアページ"
+  },
   "settings_feature_steam_game_links_name": {
     "message": "関連リンク"
   },

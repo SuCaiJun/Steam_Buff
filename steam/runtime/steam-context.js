@@ -274,6 +274,24 @@
   }
 
   /**
+   * 从原声音轨根节点的直属组件读取专辑 AppID，节点已分离或所属分支未确定时返回 0
+   * @param {HTMLElement} album 原声音轨详情根节点
+   * @returns {number} 当前专辑自身的 ID，和所属游戏的 ID 无关
+   */
+  function soundtrackAppId(album) {
+    if (!album.isConnected) return 0;
+    let fiber = reactFiber(album)?.return;
+    // 连续选择专辑时 Steam 复用根节点，两个分支可能仍分别持有新旧专辑
+    const other = fiber?.alternate;
+    if (other && other.memoizedProps.overview !== fiber.memoizedProps.overview) {
+      if (activeFiber(other)) fiber = other;
+      else if (!activeFiber(fiber)) return 0;
+    }
+    const app = fiber?.memoizedProps.overview;
+    return app?.app_type === 8192 && Number.isSafeInteger(app.appid) && app.appid > 0 ? app.appid : 0;
+  }
+
+  /**
    * 从已确认的成就面板读取所属页面组件的 AppID；失败、已分离的旧节点或分支归属不明返回 0
    * 只读当前面板的有限 Fiber 父链，不读取封面、全局选中游戏或其他组件树
    */
@@ -507,6 +525,7 @@
     prototypeOwner, patchMethod, restorePatches,
     libraryRow,
     libraryRowItem,
+    soundtrackAppId,
     achievementAppId,
     achievementDisplayItem,
     achievementNotificationItem,

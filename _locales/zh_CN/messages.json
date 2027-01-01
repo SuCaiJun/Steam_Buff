@@ -9420,6 +9420,15 @@
   "gameLinks_qrFailed": {
     "message": "二维码暂时无法生成。"
   },
+  "settings_feature_steam_soundtrack_store_name": {
+    "message": "原声音轨显示商店按钮"
+  },
+  "settings_feature_steam_soundtrack_store_desc": {
+    "message": "在原声音轨详情页打开当前专辑的商店页面。"
+  },
+  "steam_soundtrack_storePage": {
+    "message": "商店页面"
+  },
   "settings_feature_steam_game_links_name": {
     "message": "相关链接"
   },

@@ -9420,6 +9420,15 @@
   "gameLinks_qrFailed": {
     "message": "The QR code could not be generated."
   },
+  "settings_feature_steam_soundtrack_store_name": {
+    "message": "Show store button on soundtracks"
+  },
+  "settings_feature_steam_soundtrack_store_desc": {
+    "message": "Open the current album’s store page from its soundtrack details."
+  },
+  "steam_soundtrack_storePage": {
+    "message": "Store Page"
+  },
   "settings_feature_steam_game_links_name": {
     "message": "Related links"
   },

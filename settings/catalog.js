@@ -975,6 +975,13 @@
           enabled: true,
         },
         {
+          id: "steam-soundtrack-store",
+          name: "原声音轨显示商店按钮",
+          desc: "在原声音轨详情页打开当前专辑的商店页面。",
+          area: "steam",
+          enabled: true,
+        },
+        {
           id: "steam-player-stats",
           name: "玩家统计",
           desc: "在 Steam 库游戏详情页显示在线人数、峰值和趋势图。",

@@ -9420,6 +9420,15 @@
   "gameLinks_qrFailed": {
     "message": "暫時無法產生 QR 碼。"
   },
+  "settings_feature_steam_soundtrack_store_name": {
+    "message": "原聲帶顯示商店按鈕"
+  },
+  "settings_feature_steam_soundtrack_store_desc": {
+    "message": "在原聲帶詳情頁開啟目前專輯的商店頁面。"
+  },
+  "steam_soundtrack_storePage": {
+    "message": "商店頁面"
+  },
   "settings_feature_steam_game_links_name": {
     "message": "相關連結"
   },

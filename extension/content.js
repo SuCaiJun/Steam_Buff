@@ -26,7 +26,7 @@
   const { cleanAuth } = authSession;
 
   const RUN_MARK = "steamBuffContentStarted";
-  const RUN_VERSION = "steam-buff-runtime-v87";
+  const RUN_VERSION = "steam-buff-runtime-v88";
   const RUN_PENDING = `${RUN_VERSION}:pending`;
   const EXCLUDED_STEAM_CLEANUP_SCRIPT = "steam/runtime/cleanup-stale.js";
   const SETTINGS_RAIL_LOAD_MARK = "__steamBuffSettingsRailChunk";
@@ -110,6 +110,7 @@
   const PLAYER_STATS_ID = "player-stats";
   const STEAM_PLAYER_STATS_ID = "steam-player-stats";
   const STEAM_GAME_LINKS_ID = "steam-game-links";
+  const SOUNDTRACK_STORE_ID = "steam-soundtrack-store";
   const THIRD_PARTY_SERVICES_ID = "third-party-services";
   const PLAYER_STATS_REQ_ATTRS = Object.freeze({
     gmcharts: "data-steam-buff-player-stats-request-gmcharts",
@@ -167,6 +168,7 @@
     "ai-chat-friends": true,
     [STEAM_PLAYER_STATS_ID]: true,
     [STEAM_GAME_LINKS_ID]: true,
+    [SOUNDTRACK_STORE_ID]: true,
     [THIRD_PARTY_SERVICES_ID]: false,
     [NAME_MODE_ID]: CFG.libraryNameMode.values.STEAM_SORT,
   });
@@ -185,6 +187,7 @@
     "message-center-navigation",
     ...STEAM_CHAT_SETTINGS,
     STEAM_GAME_LINKS_ID,
+    SOUNDTRACK_STORE_ID,
     THIRD_PARTY_SERVICES_ID,
     NAME_MODE_ID,
   ]);
@@ -202,6 +205,7 @@
     PLAYER_STATS_ID,
     "steam-achievement-translate",
     "game-links",
+    SOUNDTRACK_STORE_ID,
     ...STEAM_CHAT_SETTINGS,
   ]);
   const STEAM_FEATURE_SETTING_IDS = Object.freeze({
@@ -215,6 +219,7 @@
     "steam-achievement-translate": "steam-achievement-translate",
     [PLAYER_STATS_ID]: STEAM_PLAYER_STATS_ID,
     "game-links": STEAM_GAME_LINKS_ID,
+    [SOUNDTRACK_STORE_ID]: SOUNDTRACK_STORE_ID,
     "ai-chat-main": "ai-chat-main",
     "ai-chat-friends": "ai-chat-friends",
   });
@@ -2003,7 +2008,8 @@
   // 展示类设置只更新对应功能，不触发无关的云名称同步
   function steamSettingsNeedNameSync(keys) {
     return keys.includes(MEMBERSHIP_KEY) || STEAM_SETTING_IDS.some(id =>
-      id !== STEAM_PLAYER_STATS_ID && id !== STEAM_GAME_LINKS_ID && id !== "steam-achievement-translate" && id !== "message-center-navigation" && id !== THIRD_PARTY_SERVICES_ID && id !== DOWNLOAD_ENHANCEMENT && id !== DOWNLOAD_SHUTDOWN && id !== "download-batch-actions" && !STEAM_CHAT_SETTINGS.includes(id) && keys.includes(settingKey(id)));
+      id !== STEAM_PLAYER_STATS_ID && id !== STEAM_GAME_LINKS_ID && id !== SOUNDTRACK_STORE_ID &&
+      id !== "steam-achievement-translate" && id !== "message-center-navigation" && id !== THIRD_PARTY_SERVICES_ID && id !== DOWNLOAD_ENHANCEMENT && id !== DOWNLOAD_SHUTDOWN && id !== "download-batch-actions" && !STEAM_CHAT_SETTINGS.includes(id) && keys.includes(settingKey(id)));
   }
 
   const downloadToolOn = (settings, id) => settings[DOWNLOAD_ENHANCEMENT] !== false && settings[id] !== false;
@@ -2071,6 +2077,7 @@
       out.push(PLAYER_STATS_ID);
     }
     if (prev[STEAM_GAME_LINKS_ID] !== true && next[STEAM_GAME_LINKS_ID] === true) out.push("game-links");
+    if (prev[SOUNDTRACK_STORE_ID] !== true && next[SOUNDTRACK_STORE_ID] === true) out.push(SOUNDTRACK_STORE_ID);
     if (prev["steam-achievement-translate"] !== true && next["steam-achievement-translate"] === true) out.push("steam-achievement-translate");
     for (const id of STEAM_CHAT_SETTINGS) {
       if (prev[id] !== true && next[id] === true) out.push(id);

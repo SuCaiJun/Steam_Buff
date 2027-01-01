@@ -9420,6 +9420,15 @@
   "gameLinks_qrFailed": {
     "message": "QR 코드를 생성할 수 없습니다."
   },
+  "settings_feature_steam_soundtrack_store_name": {
+    "message": "사운드트랙에 상점 버튼 표시"
+  },
+  "settings_feature_steam_soundtrack_store_desc": {
+    "message": "사운드트랙 상세 화면에서 현재 앨범의 상점 페이지를 엽니다."
+  },
+  "steam_soundtrack_storePage": {
+    "message": "상점 페이지"
+  },
   "settings_feature_steam_game_links_name": {
     "message": "관련 링크"
   },

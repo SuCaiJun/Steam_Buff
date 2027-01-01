@@ -257,6 +257,20 @@
       },
     },
     {
+      id: "steam-soundtrack-store",
+      name: "原声音轨显示商店按钮",
+      settingsKey: "steam-soundtrack-store",
+      loadStrategy: "on-demand-entry",
+      modes: ["ui"],
+      pageScope: ["main-ui", "steam-about-main", "/library/app/:appid"],
+      dependencies: ["steam/runtime/context-router.js", "steam/shared/library-detail-cards.js", "shared/scheduler.js"],
+      cost: "startup-light",
+      entries: { ui: "ui.js" },
+      shouldRun(api, context, snapshot) {
+        return context === "ui" && api.ctx.isMainUi() && snapshot.settingsSnapshot["steam-soundtrack-store"] === true;
+      },
+    },
+    {
       id: "player-stats",
       name: "库详情页在线人数",
       settingsKey: "steam-player-stats",
