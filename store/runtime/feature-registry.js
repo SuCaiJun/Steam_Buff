@@ -346,6 +346,8 @@
         return this.state.pending || Promise.resolve([]);
       }
       const sequence = ++this.state.sequence;
+      api.gamepad?.close();
+      if (api.gamepad) api.features.priceHistory?.closeWishlist();
       this.stopDomWatch();
       this.state.desired = route;
       this.state.failed = false;

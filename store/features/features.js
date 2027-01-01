@@ -60,6 +60,10 @@
 
   /** 沿用 DLC 精准目标和十秒等待边界，等待任务随页面实例取消。 */
   function startDlc(api, context) {
+    if (api.gamepad) {
+      api.gamepad.labelDlc();
+      return !!api.gamepad.dlc();
+    }
     if (document.querySelector(".game_area_dlc_section")) return api.features.dlc.add();
     const deadline = performance.now() + 10000;
     window.STScheduler.register(DLC_WAIT_TASK, () => {
@@ -130,6 +134,7 @@
     moduleFeature("purchase-history-classifier", "purchaseHistoryClassifier"),
     moduleFeature("custom-wallet-amount", "customWalletAmount"),
     moduleFeature("price-history", "priceHistory", DETAILS, {
+      ...(api.gamepad && { mountState: api.gamepad.priceMount }),
       start(api, context) {
         return api.features.priceHistory.add(
           context.info.appId, context.info.type, api.ctx.subIds(), api.ctx.bundleIds(),
@@ -153,10 +158,12 @@
       },
     }),
     moduleFeature("regional-price-popover", "regionalPricePopover", ["store-app"], {
+      ...(api.gamepad && { mountState: api.gamepad.priceMount }),
       settingsKey: "price-history",
       start(api, context) { return api.features.regionalPricePopover.start(context.info.appId); },
     }),
     moduleFeature("audio-check", "audioCheck", ["store-app"], {
+      ...(api.gamepad && { mountState: () => ({ target: api.gamepad.languages() }) }),
       settingsIds: ["store-detail-reminders-unsupported-only"],
       start(api) { return api.features.audioCheck.add(); },
     }),
@@ -184,9 +191,11 @@
       mountState(api) { return api.features.gameLinks.mountState(); },
     }),
     moduleFeature("dlc-tools", "dlc", ["store-app"], {
-      prepare(api) { api.features.dlc.styles(); },
+      prepare(api) { if (!api.gamepad) api.features.dlc.styles(); },
+      ...(api.gamepad && { mountState: () => ({ target: api.gamepad.dlc() }) }),
       start: startDlc,
       stop(api) {
+        if (api.gamepad) return api.gamepad.clearDlc();
         window.STScheduler.unregister(DLC_WAIT_TASK);
         return api.features.dlc.stop();
       },

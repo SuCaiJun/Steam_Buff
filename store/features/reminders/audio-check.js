@@ -317,7 +317,7 @@
         return currentModule;
     }
 
-    const languagesTable = document.querySelector('table.game_language_options');
+    const languagesTable = api.gamepad ? api.gamepad.languages() : document.querySelector('table.game_language_options');
     if (!languagesTable) {
         log?.warn?.("audio-check-mount-target-missing", "配音检查语言表未找到", {
             appid: Number(appId) || 0,
@@ -340,9 +340,8 @@
         if (cells.length >= 3) {
             const languageName = cells[0].textContent.trim();
             if (languageName === '简体中文') {
-                // 注意：Steam 的表格结构中，th 依次是：空, 界面, 完全音频, 字幕
-                // 对应 td 依次是：语言名称, 界面勾选, 完全音频勾选, 字幕勾选
-                const audioCell = cells[2]; 
+                // 大屏表格将完全音频放在字幕后，桌面顺序相反
+                const audioCell = cells[api.gamepad ? 3 : 2];
                 if (audioCell && audioCell.querySelector('span') && audioCell.textContent.includes('✔')) {
                     hasChineseAudio = true;
                 }

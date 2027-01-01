@@ -972,10 +972,10 @@
     "message": "游戏库玩家统计"
   },
   "settings_nav_label_client_news": {
-    "message": "客户端新闻翻译入口"
+    "message": "Steam 新闻与公告翻译"
   },
   "settings_nav_label_news_enabled": {
-    "message": "允许新闻弹窗翻译"
+    "message": "允许翻译新闻与公告"
   },
   "settings_theme_label": {
     "message": "主题"
@@ -2121,10 +2121,10 @@
     "message": "在 Steam 下载页显示下载管理工具栏"
   },
   "settings_feature_steam_news_translate_name": {
-    "message": "Steam 新闻弹窗翻译"
+    "message": "Steam 新闻与公告翻译"
   },
   "settings_feature_steam_news_translate_desc": {
-    "message": "在 Steam 客户端库首页新闻弹窗中手动翻译当前新闻"
+    "message": "手动翻译游戏库、商店和社区中的当前文章，支持大屏模式手柄操作"
   },
   "settings_feature_steam_player_stats_name": {
     "message": "玩家统计"
@@ -2563,10 +2563,10 @@
     "message": "开源公共免费翻译"
   },
   "settings_field_translate_newsPopup_label": {
-    "message": "Steam 新闻弹窗翻译"
+    "message": "Steam 新闻与公告翻译"
   },
   "settings_field_translate_newsPopupService_label": {
-    "message": "新闻弹窗翻译服务"
+    "message": "新闻与公告翻译服务"
   },
   "settings_field_translate_newsPopupService_option_follow": {
     "message": "跟随[翻译服务]"
@@ -4978,6 +4978,168 @@
   "steam_newsTranslate_emptyResult": {
     "message": "翻译结果为空"
   },
+  "steam_gamepad_resolve": {
+    "message": "核对冲突"
+  },
+  "steam_gamepad_keepLatest": {
+    "message": "保留已保存的版本"
+  },
+  "steam_gamepad_keepDraft": {
+    "message": "保留草稿，稍后保存"
+  },
+  "steam_gamepad_nameSaved": {
+    "message": "名称已保存"
+  },
+  "steam_gamepad_dlc": {
+    "message": "DLC 名称翻译"
+  },
+  "steam_gamepad_dlcAll": {
+    "message": "翻译全部 DLC"
+  },
+  "steam_gamepad_storeDlc": {
+    "message": "可下载内容"
+  },
+  "steam_gamepad_storeAll": {
+    "message": "查看全部 DLC"
+  },
+  "steam_gamepad_storeTranslate": {
+    "message": "翻译当前页面"
+  },
+  "steam_gamepad_storePrice": {
+    "message": "价格与历史记录"
+  },
+  "steam_gamepad_storeProduct": {
+    "message": "商品信息不可用"
+  },
+  "steam_gamepad_showOriginal": {
+    "message": "查看原文"
+  },
+  "steam_gamepad_showTranslation": {
+    "message": "查看译文"
+  },
+  "steam_gamepad_storeChoose": {
+    "message": "选择付费 DLC"
+  },
+  "steam_gamepad_storeCartSent": {
+    "message": "已交给 Steam 处理，请在购物车核对"
+  },
+  "steam_gamepad_zoom": {
+    "message": "放大价格图表"
+  },
+  "steam_gamepad_dates": {
+    "message": "← 日期 →"
+  },
+  "steam_gamepad_prevRegion": {
+    "message": "上个地区"
+  },
+  "steam_gamepad_nextRegion": {
+    "message": "下个地区"
+  },
+  "steam_gamepad_catalog": {
+    "message": "DLC 完整列表"
+  },
+  "steam_gamepad_includeOwned": {
+    "message": "显示已拥有"
+  },
+  "steam_gamepad_excludeOwned": {
+    "message": "隐藏已拥有"
+  },
+  "steam_gamepad_ownedUnknown": {
+    "message": "Steam 所有权信息不可用"
+  },
+  "steam_gamepad_owned": {
+    "message": "已拥有"
+  },
+  "steam_gamepad_free": {
+    "message": "免费"
+  },
+  "steam_gamepad_steamPage": {
+    "message": "在 Steam 查看"
+  },
+  "steam_gamepad_claim": {
+    "message": "免费添加到库"
+  },
+  "steam_gamepad_quickTitle": {
+    "message": "快捷设置 · 与桌面共用"
+  },
+  "steam_gamepad_quick": {
+    "message": "快捷设置"
+  },
+  "steam_gamepad_info": {
+    "message": "游戏资料"
+  },
+  "steam_gamepad_removeDownloads": {
+    "message": "移除下载队列中的全部任务？"
+  },
+  "steam_gamepad_shutdownConfirm": {
+    "message": "下载完成后将关闭电脑。确认启用？"
+  },
+  "steam_gamepad_openLink": {
+    "message": "打开链接"
+  },
+  "steam_gamepad_trend": {
+    "message": "近 7 天在线趋势"
+  },
+  "steam_gamepad_nameFailed": {
+    "message": "读取游戏名称失败"
+  },
+  "steam_gamepad_editorFailed": {
+    "message": "大屏菜单不可用"
+  },
+  "steam_gamepad_contextChanged": {
+    "message": "当前游戏已变化，请重新打开"
+  },
+  "steam_gamepad_pending": {
+    "message": "已保存到本地，等待同步"
+  },
+  "steam_gamepad_manual": {
+    "message": "手动输入"
+  },
+  "steam_gamepad_clearCloud": {
+    "message": "将清除自定义名称、助记符、拼音和读音锁，保留别名。"
+  },
+  "steam_gamepad_clearSteam": {
+    "message": "将清除排序名称正文及排序前缀，保留助记符和拼音。"
+  },
+  "steam_gamepad_discard": {
+    "message": "离开将丢弃未保存的译文"
+  },
+  "steam_gamepad_discardAction": {
+    "message": "丢弃草稿"
+  },
+  "steam_gamepad_saveAll": {
+    "message": "保存全部译文"
+  },
+  "steam_gamepad_remaining": {
+    "message": "翻译剩余成就"
+  },
+  "steam_gamepad_all": {
+    "message": "翻译全部成就"
+  },
+  "steam_gamepad_review": {
+    "message": "查看和管理译文"
+  },
+  "steam_gamepad_translated": {
+    "message": "已翻译"
+  },
+  "steam_gamepad_empty": {
+    "message": "这款游戏没有成就"
+  },
+  "steam_gamepad_replaceDraft": {
+    "message": "重新翻译将替换所选成就的草稿"
+  },
+  "steam_gamepad_redo": {
+    "message": "重新翻译"
+  },
+  "steam_gamepad_overwrite": {
+    "message": "保存后将覆盖已有译文"
+  },
+  "steam_gamepad_reveal": {
+    "message": "显示隐藏内容"
+  },
+  "steam_newsTranslate_gamepadFailed": {
+    "message": "手柄翻译不可用"
+  },
   "steam_newsTranslate_failed": {
     "message": "翻译失败"
   },
@@ -6475,7 +6637,7 @@
     "message": "搜索联想词设置"
   },
   "settings_translate_newsPopup": {
-    "message": "Steam 新闻弹窗翻译"
+    "message": "Steam 新闻与公告翻译"
   },
   "settings_translate_saveError": {
     "message": "翻译设置保存异常，请稍后重试。"

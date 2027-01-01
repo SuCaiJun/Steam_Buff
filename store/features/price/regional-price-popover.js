@@ -288,6 +288,13 @@
     listen(target, "pointerleave", () => scheduleHide(state));
     listen(target, "focus", () => { void show(state); });
     listen(target, "blur", () => scheduleHide(state));
+    if (api.gamepad) {
+      const card = target.closest(".FneGtSBNXCI-, a.ufo-chn6zRk-");
+      if (card) {
+        listen(card, "vgp_onfocus", () => { void show(state); });
+        listen(card, "focusout", () => scheduleHide(state));
+      }
+    }
     ownerSession.bindings.set(target, state);
     return { started: true };
   }
@@ -300,6 +307,11 @@
 
   async function start(appid) {
     stop();
+    if (api.gamepad) {
+      const entries = api.gamepad.products().filter(item => item.type === "sub");
+      if (!entries.length && !api.gamepad.dlc()) return { started: false, reason: "target-missing" };
+      return bindPurchases(entries.map(item => ({ target: item.price, targetRef: { type: item.type, id: item.id } })));
+    }
     const id = Number(appid) || 0;
     const targets = Array.from(document.querySelectorAll(SELECTOR));
     const discountTargets = Array.from(document.querySelectorAll(DISCOUNT_SELECTOR));
@@ -322,6 +334,10 @@
       ...targets.map((target, index) => ({ target, targetRef: targetRefs[index] })),
       ...discountBindings,
     ];
+    return bindPurchases(bindings);
+  }
+
+  async function bindPurchases(bindings) {
     const ownerSession = {
       regionsTask: configuredRegions(),
       bindings: new Map(),
@@ -330,6 +346,14 @@
     current = ownerSession;
     let result;
     try {
+      if (!bindings.length) {
+        const config = await ownerSession.regionsTask;
+        if (current !== ownerSession) return { started: false, reason: "stale-start" };
+        if (!config.ok) {
+          stop();
+          return { started: false, reason: config.reason };
+        }
+      }
       const results = await Promise.all(bindings.map(({ target, targetRef }) => bindTargetForSession(ownerSession, target, targetRef)));
       result = results.find(item => !item.started) || { started: true };
     } catch (error) {

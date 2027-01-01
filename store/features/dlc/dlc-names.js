@@ -20,6 +20,7 @@
   let view;
 
   function target() {
+    if (!hubId() && api.gamepad) return api.gamepad.dlc();
     return hubId() ? document.getElementById("RecommendationsRows") : document.querySelector(section);
   }
 
@@ -50,6 +51,7 @@
 
   function readRows(node, parent) {
     const hub = hubId();
+    if (!hub && api.gamepad) return api.gamepad.dlcRows(node).filter(row => row.appid !== parent);
     const rows = node.querySelectorAll(hub ? recommendation : "a.game_area_dlc_row[href]");
     return Array.from(rows, hub ? hubRow : detailRow).filter(row => row && row.original && row.appid !== parent);
   }
@@ -84,7 +86,15 @@
       return device;
     };
     state.list = window.STDlcTitleNames.create({ domain: "store", getDevice, sources, container: node, current });
-    if (hub) {
+    if (!hub && api.gamepad) {
+      // 轮播替换卡片或补齐标题时刷新，译名属性和价格节点不触发重读
+      state.observer = new MutationObserver(records => {
+        if (!document.hidden && view === state && records.some(record => record.target === node ||
+          record.target.matches("a.ufo-chn6zRk-, .QKlzhnHROyA-, .QKlzhnHROyA- > h1")) && current()) refresh();
+      });
+      window.STObserverUtils.createVisibilityGatedObserver(state.observer, node,
+        { childList: true, subtree: true, attributeFilter: ["href"] }, { resolveTarget: target, onResume: refresh });
+    } else if (hub) {
       // 专区按页追加包装节点，两个商品链接在不同层级。只处理页面、行、标题或商品身份变化
       state.observer = new MutationObserver(records => {
         if (document.hidden || view !== state) return;
@@ -112,5 +122,7 @@
     view = null;
   }
 
-  api.features.dlcNames = Object.freeze({ start, target, stop });
+  api.features.dlcNames = Object.freeze({ start, target, stop,
+    page: (ids, visible) => view?.list.page(ids, visible),
+  });
 })();

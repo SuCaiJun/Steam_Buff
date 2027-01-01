@@ -290,6 +290,11 @@
     createGrid(svg);
     appendStepLines(svg, points, prices);
     appendTitles(svg, points);
+    api.gamepad?.chart(box, [{ size: points.length, at(index) {
+      const point = points[index];
+      return { time: point.time, x: stepX(index, points.length),
+        text: dateLabel(point.time, true) + "  ·  " + (point.amount === null ? "—" : moneyText(point.amount, point.currency)) };
+    } }]);
     area.append(svg, createXAxis(points));
     box.appendChild(area);
     return box;
@@ -1047,6 +1052,12 @@
       i18n("store.priceChart.countriesAndShops", "国家和商店"),
     );
     box.appendChild(legend);
+    api.gamepad?.chart(box, visible.filter(item => item.visibleEvents.some(event => event.price)).map(item => ({
+      id: String(item.id), size: item.visibleEvents.length, at(index) {
+        const point = item.visibleEvents[index];
+        return { time: point.time, x: xOf(point.time) / 10, text: pointLines(item, point).join("  ·  ") };
+      },
+    })));
     return box;
   }
 

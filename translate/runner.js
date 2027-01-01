@@ -94,6 +94,9 @@
   ]);
   const RUNTIME_IGNORE_CLASSES = Object.freeze([
     "translateSelectLanguage",
+    "steam-buff-news-translate-button",
+    "steam-buff-news-translated",
+    "steam-buff-news-translated-body",
     SEL_ACTION_CLASS,
     SELECT_HOST_CLASS,
   ]);
@@ -2049,6 +2052,7 @@
   function selCacheContext(options = {}) {
     const meta = options.meta && typeof options.meta === "object" ? options.meta : {};
     return JSON.stringify({
+      surface: options.surface,
       mode: options.mode || "",
       gameName: meta.gameName || "",
       appid: meta.appid || "",
@@ -2125,16 +2129,44 @@
     }
   }
 
-  function nativeRequest(trans, texts, from, to, signal) {
+  let publicTransport;
+
+  function rememberPublicTransport(request) {
+    // AI 会覆盖公共地址。测速异步回调会写回当前网页队列，独立请求只读取 vendor 的节点顺序
+    publicTransport ??= {
+      api: { ...request.api, connectTest: "" },
+      speedDetectionControl: { ...request.speedDetectionControl },
+    };
+  }
+
+  // vendor 的 translateText 按原文和目标语言共用整页缓存，无法区分服务。
+  // 公告复用其表单 post，仅在同步提交期间使用公共通道，避免命中其他服务的旧译文
+  function postPublicNews(trans, texts, from, to, resolve, fail) {
+    const { request, service } = trans;
+    rememberPublicTransport(request);
+    const name = service.name;
+    const { api, speedDetectionControl } = request;
+    try {
+      service.name = PUBLIC_SERVICE;
+      Object.assign(request, publicTransport);
+      request.post(request.api.translate, { from, to, text: encodeURIComponent(JSON.stringify(texts)) }, resolve, fail);
+    } finally {
+      service.name = name;
+      Object.assign(request, { api, speedDetectionControl });
+    }
+  }
+
+  function nativeRequest(trans, texts, from, to, signal, news = false) {
     const fn = trans.request?.translateText;
-    if (typeof fn !== "function") throw selectionError("vendorMissing", "translate.js 翻译接口未加载");
-    if (!trans.request.api?.translate) throw selectionError("serviceMissing", "翻译接口未配置");
+    if (!news && typeof fn !== "function") throw selectionError("vendorMissing", "translate.js 翻译接口未加载");
+    if (!news && !trans.request.api?.translate) throw selectionError("serviceMissing", "翻译接口未配置");
 
     let cancel;
     return new Promise((resolve, reject) => {
-      const start = () => fn.call(trans.request, { from, to, texts }, resolve, request => {
-        reject(selectionError("requestFailed", "划词翻译请求失败", request.status));
-      });
+      const fail = request => reject(selectionError("requestFailed", "划词翻译请求失败", request.status));
+      const start = () => news
+        ? postPublicNews(trans, texts, from, to, resolve, fail)
+        : fn.call(trans.request, { from, to, texts }, resolve, fail);
       if (!signal) return start();
       signal.throwIfAborted();
       const transports = [];
@@ -2233,6 +2265,9 @@
     if (service === AI_SERVICE) {
       return aiSel(text, from, to, conf, options);
     }
+    if (options.surface === "news") {
+      return nativeRequest(trans, [text], from, to, options.signal, true).then(resultText);
+    }
     return nativeSel(trans, text, from, to, options.signal);
   }
 
@@ -2300,17 +2335,17 @@
     serviceFor(trans, conf, preferred) {
       return createTextTranslator(trans, conf).serviceFor(preferred);
     },
-    /** 新闻的非 AI 文本批次。公共服务按文本哈希回填，需先合并重复项再按输入顺序展开 */
-    async translateBatch(trans, service, texts, from, to) {
+    /** 新闻的非 AI 文本批次。合并重复项后按输入顺序展开，取消信号随原请求传递 */
+    async translateBatch(trans, service, texts, from, to, signal) {
       const positions = new Map();
       for (const text of texts) if (!positions.has(text)) positions.set(text, positions.size);
       const unique = [...positions.keys()];
       let values;
       if (service === EDGE_SERVICE) {
-        const rows = await edgeRequest(trans, unique, from, to);
+        const rows = await edgeRequest(trans, unique, from, to, signal);
         values = rows.map(item => edgeText([item]));
       } else if (service === PUBLIC_SERVICE) {
-        const response = await nativeRequest(trans, unique, from, to);
+        const response = await nativeRequest(trans, unique, from, to, signal, true);
         if (response.result !== 1) throw new Error(response.info || uiText("network", "翻译服务请求失败，请检查网络或翻译服务设置"));
         values = response.text;
       } else {
@@ -2632,6 +2667,7 @@
       if (!manual) trans.language?.setDefaultTo?.(to);
     }
     if (conf.service === globalThis.STTranslateAI?.SERVICE) {
+      rememberPublicTransport(trans.request);
       globalThis.STTranslateAI.apply(trans, conf, {
         autoPage: hasMode(conf, MODE_AUTO_PAGE),
       });

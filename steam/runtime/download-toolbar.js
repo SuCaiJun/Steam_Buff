@@ -11,7 +11,7 @@
 (() => {
   "use strict";
 
-  const api = window.SteamBuff;
+  const api = window.SteamBuff = window.SteamBuff || {};
   const VERSION = "steam-buff-download-toolbar-v6";
   const OWNER = "steam:download-toolbar:main-ui";
   const DOWNLOAD_ROUTE = "/library/downloads";
@@ -71,7 +71,7 @@
     });
   }
 
-  function createBatch(panel, closeMenu, notify, routeActive) {
+  function createBatch(panel, closeMenu, notify, routeActive, changed) {
     const channel = new BroadcastChannel(BATCH_CHANNEL);
     const controller = new AbortController();
     const { signal } = controller;
@@ -108,6 +108,7 @@
           ? i18n("steam.downloadBatch.startCount", "可开始 $count$ 项", { count })
           : i18n("steam.downloadBatch.itemCount", "当前 $count$ 项", { count });
       }
+      changed?.();
     }
 
     function finish(data) {
@@ -164,10 +165,20 @@
         finish(data);
       }
     }, { signal });
-    window.STScheduler.register(BATCH_SYNC_TASK, query, routeActive, { intervalMs: 5000 });
+    function watchQueue() {
+      window.STScheduler.register(BATCH_SYNC_TASK, query, routeActive, { intervalMs: 5000 });
+    }
+    if (!changed) watchQueue();
 
     return {
       query,
+      buttons, feedback,
+      setRoute(active) {
+        if (active) {
+          watchQueue();
+          query();
+        } else window.STScheduler.unregister(BATCH_SYNC_TASK);
+      },
       stop() {
         controller.abort();
         window.clearTimeout(operation?.timer);
@@ -200,7 +211,7 @@
     }
   }
 
-  function createShutdown(panel, root) {
+  function createShutdown(panel, root, changed) {
     const channel = new BroadcastChannel(SHUTDOWN_CHANNEL);
     const controller = new AbortController();
     const { signal } = controller;
@@ -229,6 +240,7 @@
     function tick() {
       const value = Math.max(0, Math.ceil((status.deadline - Date.now()) / 1000));
       seconds.textContent = shutdownText("seconds", "$seconds$ 秒", { seconds: value });
+      changed?.();
     }
 
     function render() {
@@ -259,6 +271,7 @@
       else if (!countdown && counting) window.STScheduler.unregister(COUNTDOWN_TASK);
       counting = countdown;
       if (countdown) tick();
+      else changed?.();
     }
 
     function query() {
@@ -316,6 +329,7 @@
 
     return {
       query,
+      toggle, message, summary, seconds, cancel, setEnabled,
       setRoute(next) {
         active = next;
         if (active) query();
@@ -501,5 +515,37 @@
     toolbar.sync();
   }
 
-  api.downloadToolbar = Object.freeze({ version: VERSION, syncSettings, stop });
+  /** 大屏只改变呈现方式，按钮状态、命令、回执与倒计时由原有控制器维护 */
+  function gamepad(options, update) {
+    let active = false, queued = false, closed = false, notice = "";
+    function changed() {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (!closed) update();
+      });
+    }
+    const panel = () => document.createElement("div");
+    const batch = options.batch ? createBatch(panel(), () => {}, text => {
+      notice = text;
+      changed();
+    }, () => active, changed) : null;
+    const shutdown = options.shutdown ? createShutdown(panel(), panel(), changed) : null;
+    return {
+      batch, shutdown, label: label(),
+      get notice() { return batch?.feedback.textContent || notice; },
+      setRoute(value) {
+        active = value;
+        batch?.setRoute(active);
+        shutdown?.setRoute(active);
+      },
+      stop() {
+        closed = true;
+        batch?.stop();
+        shutdown?.stop();
+      },
+    };
+  }
+  api.downloadToolbar = Object.freeze({ version: VERSION, syncSettings, stop, gamepad });
 })();

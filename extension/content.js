@@ -572,8 +572,14 @@
       showLoadFailure(error, globalThis.STI18n.text("settings.center.openFailed", "无法打开设置中心。"), "SETTINGS_RAIL_LOAD_FAILED");
     });
     const domain = globalThis.STPageContext?.snapshot?.().domain;
+    if (window === window.top && (MATCH.isSteamStoreHost(location.hostname) || MATCH.isSteamCommunityHost(location.hostname))) {
+      watchNewsArticles(domain);
+    }
     if (domain === "store") {
       const store = globalThis.STStore = globalThis.STStore || {};
+      // 大屏愿望单没有 client 类。仅申请大屏分包，实际挂载由两侧共用的客户端识别判断
+      if (window === window.top && document.documentElement?.classList?.contains("GamepadMode"))
+        store.gamepadAction = crypto.randomUUID();
       store.loadChunk = loadStoreRuntime;
       store.showLoadFailure = showStoreLoadFailure;
       store.clearLoadFailure = clearStoreLoadFailure;
@@ -656,6 +662,7 @@
         if (storeLoadState.chunks.has(type)) break;
         const response = await injectContentBundle(CONTENT_BUNDLES.storeRuntime, {
           pageType: type, incremental: true, loadedFiles: Array.from(storeLoadState.files),
+          ...(globalThis.STStore.gamepadAction && { gamepad: globalThis.STStore.gamepadAction }),
         }, { expectSuccess: false });
         if (!Array.isArray(response?.files)) throw new TypeError("商店分包注入响应缺少 files");
         for (const file of response.files) storeLoadState.files.add(file);
@@ -830,10 +837,11 @@
   async function loadTranslateConfig() {
     const transIds = Object.keys(TRANSLATE_DEFAULTS);
     const rt = await storageGet([
-      settingKey("translate"), ...transIds.map(transKey), aiKey("enabled"), aiKey("aiConcurrency"), transKey("aiConcurrency"),
+      settingKey("translate"), settingKey(NEWS_TRANSLATE_ID), ...transIds.map(transKey), aiKey("enabled"), aiKey("aiConcurrency"), transKey("aiConcurrency"),
     ]);
     const out = {
       enabled: CFG.settingSwitch("translate", rt[settingKey("translate")], false),
+      newsFeature: decodeSteamSetting(NEWS_TRANSLATE_ID, rt[settingKey(NEWS_TRANSLATE_ID)]),
       ai: {
         enabled: CFG.settingSwitch(aiKey("enabled"), rt[aiKey("enabled")], false),
         aiConcurrency: aiConcurrency(rt[aiKey("aiConcurrency")] ?? rt[transKey("aiConcurrency")]),
@@ -988,7 +996,7 @@
     });
   }
 
-  async function ensureNewsTranslator(conf) {
+  async function ensureNewsTranslator(conf, web = false) {
     const service = String(conf.newsPopupService || "follow");
     const resolved = resolvedNewsService(conf);
     const modes = resolved === "steam-buff.ai"
@@ -1003,8 +1011,12 @@
       selectionService: service,
       newsPopupService: service,
     };
-    globalThis.STEAM_BUFF_TRANSLATE_CONFIG = rtConf;
-    const injected = await injectTranslate(rtConf);
+    // 网页复用手动入口准备依赖，不覆盖正在使用的整页翻译、划词和自动翻译配置
+    if (!web) globalThis.STEAM_BUFF_TRANSLATE_CONFIG = rtConf;
+    const injected = web
+      ? await globalThis.STMessageBus.request({ type: "TRANSLATE_INJECT", action: "manual-page" },
+        { timeoutMs: 12_000, expectSuccess: true })
+      : await injectTranslate(rtConf);
     if (!injected?.success) {
       throw new Error(injected?.error || "翻译运行时注入失败");
     }
@@ -1012,6 +1024,106 @@
       throw new Error("翻译文本 helper 未就绪");
     }
     return rtConf;
+  }
+
+  // 新入口在隔离环境内直接调用同一翻译服务，网页不能通过 postMessage 提交任意正文
+  async function translateArticle(payload, conf, signal) {
+    const texts = newsRequestTexts(payload);
+    const result = await translateNewsText(conf, Array.isArray(payload.texts) ? texts : texts[0], {
+      to: conf.to, service: conf.newsPopupService, meta: newsRequestMeta(payload), signal,
+    });
+    return { ...result, ok: true };
+  }
+
+  // 网页弹层是 body 下临时创建的 Portal。通过原生焦点识别打开动作，不观察整个网页
+  function watchNewsArticles(domain) {
+    const native = domain === "steam";
+    const owner = `${domain}:${NEWS_TRANSLATE_ID}`;
+    const runtime = globalThis.STRuntime.get({ id: "steam-buff-page-runtime" });
+    const feature = { id: NEWS_TRANSLATE_ID, domain };
+    runtime.registerFeature({ ...feature, settingsKey: NEWS_TRANSLATE_ID, loadStrategy: "on-demand",
+      modes: ["ui"], pageScope: native ? ["gamepad-news"] : ["news-modal", "announcement-detail"],
+      dependencies: ["TRANSLATE_INJECT"], cost: "observer", dispose: true });
+    const panel = native ? "#PartnerEventOverlayContainer .zy6ksfLj-E0-" : ".FullModalOverlay .ModalOverlayContent.active .CmGdbGDNSV4- > .LwJMhK0HNVM-";
+    const detail = ".EventDetail > .HWbJ1A3y1Vk- > .EventDetailsBody";
+    const detailPage = !native && (/^\/news\//.test(location.pathname) || location.pathname.includes("/announcements/detail/"));
+    const events = new AbortController();
+    const options = { capture: true, signal: events.signal };
+    let current, view, loading, generation = 0;
+    function close() {
+      generation++;
+      view?.dispose();
+      view = null;
+      current = null;
+    }
+    async function open(root, standalone, id) {
+      current = root;
+      const conf = await loadTranslateConfig();
+      if (generation !== id) return;
+      const config = newsTranslatePublicConfig(conf.newsFeature, conf);
+      if (!config.enabled) {
+        runtime.markFeature({ ...feature, status: "disabled", reason: "settings" });
+        return;
+      }
+      loading ??= injectContentBundle("news-article");
+      await loading;
+      if (generation !== id || document.hidden || !root.isConnected) return;
+      view = globalThis.STNewsSurface.open({
+        root, native, standalone, config, close: refresh,
+        prepare: () => ensureNewsTranslator(conf, !native),
+        translate: translateArticle,
+        bindGamepad: meta => injectContentBundle("news-gamepad-action", meta),
+      });
+      runtime.markFeature({ ...feature, status: "started" });
+    }
+    function refresh() {
+      const popup = !document.hidden && document.querySelector(panel);
+      const root = popup || (detailPage && !document.hidden && document.querySelector(detail));
+      if (current === root && root?.isConnected) return;
+      close();
+      if (!root) return;
+      const id = generation;
+      open(root, !popup, id).catch(error => {
+        if (generation !== id) return;
+        close();
+        loading = null;
+        runtime.markFeature({ ...feature, status: "failed", reason: "article-start" });
+        globalThis.STLoggerFactory.reportError(error, { domain, feature: NEWS_TRANSLATE_ID,
+          event: "news-article-start-failed", message: "新闻翻译入口加载失败", level: "error" });
+        showLoadFailure(error, globalThis.STI18n.text("steam.newsTranslate.failed", "翻译失败"), "NEWS_ARTICLE_LOAD_FAILED");
+      });
+    }
+    const focusRoot = native ? document.getElementById("GamepadUI_Full_Root") : document;
+    focusRoot.addEventListener("focusin", event => {
+      if (current?.isConnected && current.contains(event.target)) return;
+      // 大屏商店可直接将焦点移至公告正文的链接，面板本身不会收到独立的 focusin
+      if (native ? event.target.closest("#PartnerEventOverlayContainer") :
+        event.target.matches(".LwJMhK0HNVM-") || (domain === "store" && document.documentElement.classList.contains("GamepadMode")
+          && event.target.closest(".LwJMhK0HNVM-"))) refresh();
+    }, options);
+    // 独立文章异步渲染且不移动焦点，只在正文宿主第一次排版时通知入口
+    let signalStyle;
+    if (detailPage) {
+      signalStyle = document.createElement("style");
+      signalStyle.textContent = `@keyframes st-news-ready { from {} to {} }
+        ${detail}::after { content: ""; animation: st-news-ready 1ms; }`;
+      document.head.appendChild(signalStyle);
+      document.addEventListener("animationstart", event => {
+        if (event.animationName === "st-news-ready" && event.target.matches(detail)) refresh();
+      }, options);
+    }
+    document.addEventListener("visibilitychange", refresh, options);
+    const settings = globalThis.STSettingsBus.subscribe(() => {
+      if (current) { close(); refresh(); }
+    }, { owner, key: "article-settings", keys: [settingKey(NEWS_TRANSLATE_ID), aiKey("enabled"), aiKey("aiConcurrency"), UI_LOCALE_KEY],
+      prefixes: [TRANS_PREFIX] });
+    runtime.registerResource({ owner, key: "article-host", type: "listener", dispose() {
+      events.abort();
+      settings.dispose();
+      signalStyle?.remove();
+      close();
+    } });
+    refresh();
   }
 
   function splitLongNewsPart(text, limit) {
@@ -1097,7 +1209,7 @@
       meta: options.meta || {},
       text: encodeURIComponent(JSON.stringify(texts)),
     }, {
-      timeoutMs: NEWS_AI_TIMEOUT_MS, displayLocale: options.meta?.displayLocale,
+      timeoutMs: NEWS_AI_TIMEOUT_MS, displayLocale: options.meta?.displayLocale, signal: options.signal,
     });
     const out = Array.isArray(response?.text) ? response.text.map((text) => String(text || "")) : [];
     if (out.length !== texts.length) {
@@ -1127,7 +1239,7 @@
         return translateNewsAiTexts(rtConf, text, options);
       }
       if (!isAi && text.length > 1) {
-        const texts = await globalThis.STTranslateText.translateBatch(globalThis.translate, resolved, text, "auto", to);
+        const texts = await globalThis.STTranslateText.translateBatch(globalThis.translate, resolved, text, "auto", to, options.signal);
         return {
           text: texts.join("\n"), texts,
           meta: { service: resolved, textCount: texts.length, chunkCount: 1 },
@@ -1163,6 +1275,8 @@
         from: "auto",
         to,
         service,
+        surface: "news",
+        signal: options.signal,
         ...(isAi ? { mode: NEWS_AI_MODE, meta: options.meta || {} } : {}),
         ...(isAi ? { timeoutMs: NEWS_AI_TIMEOUT_MS, displayLocale: options.meta?.displayLocale } : {}),
       });
@@ -1196,7 +1310,7 @@
     const featureOn = await enabled(NEWS_TRANSLATE_ID);
     const conf = await loadTranslateConfig();
     if (!newsTranslateOn(featureOn, conf)) {
-      postNews(NEWS_TRANSLATE_TEXT_RES, { rid, ok: false, error: "Steam 新闻弹窗翻译未启用" });
+      postNews(NEWS_TRANSLATE_TEXT_RES, { rid, ok: false, error: "Steam 新闻与公告翻译未启用" });
       return;
     }
 
@@ -2000,6 +2114,12 @@
     }
   }
 
+  function requestPlayerStats(part, appId, route) {
+    return globalThis.STMessageBus.request({
+      type: "PLAYER_STATS_FETCH", part, appid: String(appId), route, timeoutMs: 12_000,
+    }, { timeoutMs: 12_000, dedupeKey: `player-stats:${part}:${appId}`, expectSuccess: false });
+  }
+
   async function handlePlayerStats(data) {
     const appId = Number.parseInt(String(data?.appid || ""), 10);
     const part = String(data?.part || "");
@@ -2011,17 +2131,7 @@
       return;
     }
     try {
-      const response = await globalThis.STMessageBus.request({
-        type: "PLAYER_STATS_FETCH",
-        part,
-        appid: String(appId),
-        route,
-        timeoutMs: 12_000,
-      }, {
-        timeoutMs: 12_000,
-        dedupeKey: `player-stats:${part}:${appId}`,
-        expectSuccess: false,
-      });
+      const response = await requestPlayerStats(part, appId, route);
       postPlayerStats({ part, rid: data.rid, ...response });
     } catch (error) {
       globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "content", event: "handle-player-stats-failed", message: "扩展后台或桥接处理失败", level: "error", phase: "handlePlayerStats" });
@@ -2136,6 +2246,8 @@
   }
 
   function writeUserNamesDataset(snapshot) {
+    // 大屏只订阅当前可见游戏的名称，不向大屏页面发布全库名称和搜索索引
+    if (document.getElementById("GamepadUI_Full_Root")) return;
     const el = root();
     if (!el) {
       return;
@@ -2155,6 +2267,7 @@
   }
 
   function writeUserNamesHold(snapshot) {
+    if (document.getElementById("GamepadUI_Full_Root")) return;
     const el = root();
     const stage = snapshot?.syncHold === "read-pending" ? "" : snapshot?.syncHold;
     const hold = stage ? `${snapshot.userId}:${stage}` : "";
@@ -2518,7 +2631,7 @@
       timeoutMs: 20000,
       operationId: diagnostics.operationId,
       requestId: diagnostics.requestId,
-    }, { timeoutMs: 25000, logFailures: false });
+    }, { timeoutMs: 25000, logFailures: false, signal: diagnostics.signal });
     await checkOwner();
     if (response?.success !== true) {
       throw new Error(response?.error || "AI 请求失败，请检查 AI 配置和网络后重试");
@@ -2533,8 +2646,36 @@
     return ["microsoft-translate", "cancel-microsoft-translate", "index-translate", "cancel-index-translate"].includes(type);
   }
 
+  // 桌面批次与大屏单项共用同一组授权、账号和响应校验
+  async function translateNames({ names, to, operationId, rid, accessRevision }, readOwner, index, signal) {
+    if (!Array.isArray(names) || !names.length || names.some(value => typeof value !== "string" || !value.trim())) {
+      throw new TypeError("翻译需要有效的 Steam 原名称");
+    }
+    const checkOwner = await nameRequestGuard(readOwner, accessRevision);
+    await checkOwner();
+    // 同一批首次选择服务时申请一次。后续逐款在后台重新核对授权，撤销后停止
+    if (index && to === undefined) {
+      await authorizeIndex(signal, operationId);
+      await checkOwner();
+      signal.throwIfAborted();
+    }
+    const response = await globalThis.STMessageBus.send({ type: index ? "INDEX_NAME_TRANSLATIONS" : "MICROSOFT_NAME_TRANSLATIONS", texts: names,
+      to, requestId: rid, operationId }, { signal, logFailures: false });
+    await checkOwner();
+    signal.throwIfAborted();
+    if (response?.success !== true) {
+      throw Object.assign(new Error(response?.error || "翻译未返回有效结果"), {
+        code: response?.code, status: response?.status, reported: response?.success === false,
+      });
+    }
+    if (!Array.isArray(response.texts) || response.texts.length !== names.length || typeof response.to !== "string") {
+      throw new TypeError("翻译响应格式无效");
+    }
+    return { names: response.texts, to: response.to };
+  }
+
   async function handleNameTranslation(data, readOwner, post) {
-    const { rid, operationId, accessRevision, names, to } = data;
+    const { rid, operationId } = data;
     const index = data.type === "index-translate" || data.type === "cancel-index-translate";
     const action = index ? "index-translate" : "microsoft-translate";
     const key = data.script + ":" + action + ":" + rid;
@@ -2548,30 +2689,8 @@
     translationRuns.set(key, controller);
     window.addEventListener("pagehide", abort, { once: true });
     try {
-      if (!Array.isArray(names) || !names.length || names.some(value => typeof value !== "string" || !value.trim())) {
-        throw new TypeError("翻译需要有效的 Steam 原名称");
-      }
-      const checkOwner = await nameRequestGuard(readOwner, accessRevision);
-      await checkOwner();
-      // 同一批首次选择服务时申请一次。后续逐款在后台重新核对授权，撤销后停止
-      if (index && to === undefined) {
-        await authorizeIndex(signal, operationId);
-        await checkOwner();
-        signal.throwIfAborted();
-      }
-      const response = await globalThis.STMessageBus.send({ type: index ? "INDEX_NAME_TRANSLATIONS" : "MICROSOFT_NAME_TRANSLATIONS", texts: names,
-        to, requestId: rid, operationId }, { signal, logFailures: false });
-      await checkOwner();
-      signal.throwIfAborted();
-      if (response?.success !== true) {
-        throw Object.assign(new Error(response?.error || "翻译未返回有效结果"), {
-          code: response?.code, status: response?.status, reported: response?.success === false,
-        });
-      }
-      if (!Array.isArray(response.texts) || response.texts.length !== names.length || typeof response.to !== "string") {
-        throw new TypeError("翻译响应格式无效");
-      }
-      post({ type: action + "-result", rid, ok: true, data: { names: response.texts, to: response.to } });
+      const translated = await translateNames(data, readOwner, index, signal);
+      post({ type: action + "-result", rid, ok: true, data: translated });
     } catch (error) {
       if (signal.aborted) return;
       if (!error.reported && error.code !== "INDEX_PERMISSION_DENIED") globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "translate",
@@ -2661,6 +2780,38 @@
     postUserNames({ type: "switch-name-mode-result", rid: data.rid, ok: true, target });
   }
 
+  // 单游戏编辑统一读取最新快照，沿用账号归属、首轮同步及离线编辑规则
+  async function editorNameSnapshot(diagnostics) {
+    const access = root().getAttribute(USER_NAMES_ACCESS_ATTR);
+    const snapshot = await syncUserNamesSnapshot({
+      reason: "page-open",
+      ...diagnostics,
+    });
+    if (snapshot.skipped || snapshot.reason === "owner-changed") throw ownerChangedError();
+    const local = snapshot.ok === false ? (await readNameState()).snapshot : snapshot;
+    const ownerId = await independentNameOwner();
+    if (root().getAttribute(USER_NAMES_ACCESS_ATTR) !== access || (local.userId && local.userId !== ownerId)) throw ownerChangedError();
+    // 首次加载失败不能把空白表单当作已确认记录。已有完整快照可离线编辑并明确显示读取失败
+    const device = ownerId.startsWith("V2:");
+    if (device && !local.synced) {
+      if (snapshot.ok === false) throw snapshot.error;
+      throw new Error(globalThis.STI18n.text("buff_nameSyncFailed", "名称读取未完成，请重新打开"));
+    }
+    const view = { ...local, userId: ownerId, allowed: true };
+    if (device && snapshot.ok === false) {
+      view.readError = globalThis.STI18n.text("buff_nameCached", "正在使用本地快照") + " · " + snapshot.error.message;
+    }
+    return view;
+  }
+
+  async function checkDlcAccess(ownerId) {
+    const owner = await independentNameOwner();
+    const member = await loadMembership();
+    if (owner !== ownerId || owner !== userNamesStore.signedInUserId(member)) throw ownerChangedError();
+    if (member.version !== "V2" || namePermissions(member)?.dlcNames !== true)
+      throw new Error(globalThis.STI18n.text("steam.dlcNames.disabled", "当前权益未开放 DLC 名称"));
+  }
+
   async function handleUserNames(data) {
     if (!trustedNamePage()) {
       return;
@@ -2737,34 +2888,12 @@
       }
       if (data.type === "dlc-access") {
         // 只在打开 DLC 编辑器时复核本地权益，不发送本体或库内清单
-        const owner = await independentNameOwner();
-        const member = await loadMembership();
-        if (owner !== data.ownerId || owner !== userNamesStore.signedInUserId(member)) throw ownerChangedError();
-        if (member.version !== "V2" || namePermissions(member)?.dlcNames !== true)
-          throw new Error(globalThis.STI18n.text("steam.dlcNames.disabled", "当前权益未开放 DLC 名称"));
+        await checkDlcAccess(data.ownerId);
         postUserNames({ type: "dlc-access-result", rid, ok: true });
         return;
       }
       if (data.type === "snapshot") {
-        const access = root().getAttribute(USER_NAMES_ACCESS_ATTR);
-        const snapshot = await syncUserNamesSnapshot({
-          reason: "page-open",
-          ...diagnostics,
-        });
-        if (snapshot.skipped || snapshot.reason === "owner-changed") throw ownerChangedError();
-        const local = snapshot.ok === false ? (await readNameState()).snapshot : snapshot;
-        const ownerId = await independentNameOwner();
-        if (root().getAttribute(USER_NAMES_ACCESS_ATTR) !== access || (local.userId && local.userId !== ownerId)) throw ownerChangedError();
-        // 首次加载失败不能把空白表单当作已确认记录。已有完整快照可离线编辑并明确显示读取失败
-        const device = ownerId.startsWith("V2:");
-        if (device && !local.synced) {
-          if (snapshot.ok === false) throw snapshot.error;
-          throw new Error(globalThis.STI18n.text("buff_nameSyncFailed", "名称读取未完成，请重新打开"));
-        }
-        const view = { ...local, userId: ownerId, allowed: true };
-        if (device && snapshot.ok === false) {
-          view.readError = globalThis.STI18n.text("buff_nameCached", "正在使用本地快照") + " · " + snapshot.error.message;
-        }
+        const view = await editorNameSnapshot(diagnostics);
         postUserNames({ type: "snapshot-result", rid, ok: true, data: view });
         return;
       }
@@ -3329,11 +3458,124 @@
     return globalThis.STPageContext?.shouldWaitSteamRuntimeScope?.() === true;
   }
 
+  // 大屏保留轻量入口。页面主上下文只接触游戏与焦点，账号及写入操作留在隔离域
+  function watchGamepadLibrary() {
+    const runtime = globalThis.STRuntime.get({ id: "steam-buff-page-runtime" });
+    const feature = { id: "gamepad-library", domain: "steam" };
+    const owner = "steam:gamepad-library";
+    const keys = [SORT_TITLE_ID, NAME_MODE_ID, "steam-achievement-translate", "library-group-labels",
+      STEAM_GAME_LINKS_ID, STEAM_PLAYER_STATS_ID, THIRD_PARTY_SERVICES_ID,
+      DOWNLOAD_ENHANCEMENT, DOWNLOAD_SHUTDOWN, "download-batch-actions"].map(settingKey);
+    runtime.registerFeature({ ...feature, settingsKey: SORT_TITLE_ID, loadStrategy: "on-demand",
+      modes: ["ui"], pageScope: ["gamepad-library"], dependencies: ["BroadcastChannel", "CONTENT_FILES_INJECT"],
+      cost: "lazy-visible-list", dispose: true });
+    let generation = 0, host, activeKey, activeAccount;
+    async function refresh() {
+      const version = ++generation;
+      try {
+        const [all, state] = await Promise.all([loadSettings(true),
+          storageGet([MEMBERSHIP_KEY, AUTH_KEY, UI_LOCALE_KEY, CFG.account.stateKey, CFG.account.versionKey])]);
+        if (version !== generation) return;
+        const settings = steamSettingsFrom(all, state[MEMBERSHIP_KEY]);
+        const mode = CFG.effectiveLibraryNameMode(settings);
+        const display = settings[SORT_TITLE_ID] !== false;
+        const independent = display && mode === CFG.libraryNameMode.values.INDEPENDENT;
+        const achievements = settings["steam-achievement-translate"] !== false;
+        const groups = settings["library-group-labels"];
+        const links = settings[STEAM_GAME_LINKS_ID];
+        const stats = settings[STEAM_PLAYER_STATS_ID];
+        const downloads = settings[DOWNLOAD_ENHANCEMENT] && {
+          batch: settings["download-batch-actions"], shutdown: settings[DOWNLOAD_SHUTDOWN],
+        };
+        const canFetch = independent || settings.cloudNameFetchAllowed === true;
+        const member = state[MEMBERSHIP_KEY];
+        const account = userNamesStore.signedInUserId(member, state[AUTH_KEY]);
+        // 社区查询会更新令牌使用时间。账号和有效设置没变时保留焦点、候选与草稿
+        const dlc = independent && member?.version === "V2" && namePermissions(member)?.dlcNames === true;
+        const accountKey = JSON.stringify([account, state[CFG.account.versionKey], state[CFG.account.stateKey]?.epoch,
+          member?.localOwner, member?.current?.owner, member?.current?.archive]);
+        const key = JSON.stringify([accountKey,
+          independent, display, achievements, canFetch, dlc, groups, links, stats, downloads, state[UI_LOCALE_KEY]]);
+        if (activeKey === key) return;
+        const resume = activeAccount === accountKey && host?.quickTarget();
+        activeAccount = accountKey;
+        activeKey = null;
+        host?.dispose();
+        host = null;
+        if (!display && !achievements && !links && !stats && !groups && !downloads) {
+          runtime.markFeature({ ...feature, status: "disabled", reason: "settings" });
+          return;
+        }
+        await Promise.all([globalThis.STI18n.ready(), injectContentBundle("gamepad-library")]);
+        if (version !== generation) return;
+        host = globalThis.STGamepadLibrary.mount({
+          display, independent, achievements, inject: injectContentBundle, groups, links, stats, downloads, resume,
+          playerStats: (part, id) => requestPlayerStats(part, id, "/library/app/" + id),
+          canFetch,
+          editorNameSnapshot, saveIndependentName, dlc, checkDlcAccess, saveIndependentNames,
+          async dlcCandidates(provider, rows, operationId, signal, to) {
+            const requestId = crypto.randomUUID();
+            if (provider === "reference") {
+              const result = await queryNameReferences(rows.map(row => row.appid), { operationId, requestId }, () => signal.aborted);
+              const names = new Map(result.map(row => [row.appid, row.name]));
+              return { names: rows.map(row => names.get(row.appid)) };
+            }
+            return translateNames({ names: rows.map(row => row.official), to, operationId, rid: requestId },
+              independentNameOwner, provider === "index", signal);
+          },
+          async candidate(provider, appid, official, operationId, signal) {
+            const diagnostics = { operationId, requestId: operationId };
+            const readOwner = independent ? independentNameOwner : nativeNameOwner;
+            if (provider === "reference") {
+              const rows = await queryNameReferences([appid], diagnostics, () => signal.aborted,
+                independent ? independentNameOwner : nativeCommunityOwner, independent ? API_NAME_REFERENCE : API_FREE_NAME_REFERENCE);
+              return rows[0].name;
+            }
+            if (provider === "ai") return generateGameName(appid, official, { ...diagnostics, signal }, readOwner);
+            const result = await translateNames({ names: [official], operationId, rid: operationId }, readOwner, provider === "index", signal);
+            const name = result.names[0];
+            if (typeof name !== "string" || !name.trim() || /[\r\n]/.test(name.trim())) {
+              throw new TypeError(globalThis.STI18n.t("steam.nameBatch.invalidName"));
+            }
+            return name.trim();
+          },
+        });
+        await injectContentBundle("gamepad-navigation");
+        if (version !== generation) return;
+        host.start();
+        activeKey = key;
+        runtime.markFeature({ ...feature, status: "started" });
+      } catch (error) {
+        if (version !== generation) return;
+        host?.dispose();
+        host = null;
+        activeKey = null;
+        runtime.markFeature({ ...feature, status: "failed", reason: "gamepad-library-start" });
+        globalThis.STLoggerFactory.reportError(error, { ...feature, feature: feature.id,
+          event: "gamepad-library-start-failed", message: "大屏游戏库入口加载失败", level: "error" });
+      }
+    }
+    const settings = globalThis.STSettingsBus.subscribe(refresh, { owner, key: "library-settings",
+      keys: [...keys, MEMBERSHIP_KEY, AUTH_KEY, CFG.account.stateKey, CFG.account.versionKey, UI_LOCALE_KEY] });
+    runtime.registerResource({ owner, key: "library-host", type: "listener", dispose() {
+      generation++;
+      settings.dispose();
+      host?.dispose();
+    } });
+    void refresh();
+  }
+
   function boot() {
     if (globalThis[RUN_MARK] === RUN_VERSION || globalThis[RUN_MARK] === RUN_PENDING) {
       return;
     }
 
+    if (MATCH.isSteamLoopbackHost(location.hostname) && document.getElementById("GamepadUI_Full_Root")) {
+      globalThis[RUN_MARK] = RUN_VERSION;
+      watchNewsArticles("steam");
+      watchGamepadLibrary();
+      return;
+    }
     if (shouldWaitSteamTitle()) {
       const tries = Number(globalThis[STEAM_TITLE_WAIT_TRIES]) || 0;
       if (tries < STEAM_TITLE_WAIT_MAX) {

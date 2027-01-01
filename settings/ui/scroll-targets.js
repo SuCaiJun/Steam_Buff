@@ -146,18 +146,21 @@
     });
   }
 
-  // 观察 body 上的半屏标记，滚出视口上沿时显示 button，仍在视口内或位于下沿之外时隐藏
-  // button 不是元素时返回空释放函数；body 或 IntersectionObserver 不可用时保持按钮隐藏，同样返回空释放函数
-  // dispose 先移除标记再断开观察，不改按钮当前的 hidden
-  // 注: 商店页在滚动回调里读 scrollTop 会强制整页布局，显隐不能读 scrollTop、scrollY 或矩形
-  function watchHalfViewport(button) {
+  /**
+   * 在滚动内容中放置半屏标记，只有标记滚出视口上沿才显示按钮
+   * 显隐只用观察器提供的位置，避免在商店滚动时同步读取布局
+   * @param {HTMLElement} button 回顶按钮，非元素时不挂载
+   * @param {HTMLElement|null} container 标记所在容器，省略时沿用文档滚动，容器或观察器不可用时保持隐藏
+   * @returns {{dispose: Function}} 移除标记并断开观察，不改变按钮显隐
+   */
+  function watchHalfViewport(button, container = root.document?.body) {
     if (!button || button.nodeType !== 1) {
       return { dispose() {} };
     }
     button.hidden = true;
     const doc = root.document;
     const Observer = root.IntersectionObserver;
-    if (!doc?.body || typeof Observer !== "function") {
+    if (!container || typeof Observer !== "function") {
       return { dispose() {} };
     }
     const sentinel = doc.createElement("div");
@@ -170,7 +173,7 @@
     sentinel.style.height = "1px";
     sentinel.style.pointerEvents = "none";
     sentinel.style.opacity = "0";
-    doc.body.appendChild(sentinel);
+    container.appendChild(sentinel);
     let observer = null;
     try {
       observer = new Observer((entries) => {

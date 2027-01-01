@@ -21,8 +21,14 @@
     try { display = window.STAchievementDisplay.notifications(api, client, log); }
     catch (error) { log.error("achievement-display-failed", "接入 Steam 原生成就通知失败", { error, phase: "notification-start" }); }
     let stopped = false;
-    function assertRoute(appId) {
-      if (model.routeAppId(api.ctx.routeSources().tempNav) !== appId) {
+    function assertRoute(appId, surface) {
+      const path = api.ctx.routeSources().tempNav;
+      // 大屏从当前游戏详情进入，不能用桌面成就页的路由放行普通库请求
+      const matches = surface === "gamepad-library" || surface === "gamepad-display"
+        ? window.tempNavStore.GetNavigator().type === "gamepad" &&
+          (path === "/library/app/" + appId || (surface === "gamepad-display" && model.routeAppId(path) === appId))
+        : model.routeAppId(path) === appId;
+      if (!matches) {
         const error = new Error("成就页面归属已变化或尚未就绪，请刷新后重试");
         error.name = "AchievementContextError"; throw error;
       }
@@ -33,14 +39,14 @@
       pending.add(data.rid);
       const replyType = data.type === "check" ? "checked" : "loaded";
       try {
-        assertRoute(data.appId);
+        assertRoute(data.appId, data.surface);
         if (data.type === "check") {
           if (!stopped) channel.postMessage({ type: replyType, rid: data.rid, appId: data.appId, success: true });
           return;
         }
         const response = await window.SteamClient.Apps.GetMyAchievementsForApp(String(data.appId));
         if (stopped) return;
-        assertRoute(data.appId);
+        assertRoute(data.appId, data.surface);
         const items = model.nativeItems(response);
         const app = window.appStore.GetAppOverviewByAppID(data.appId);
         const gameName = window.STSteamAppNames.cachedName(app) || String(app?.display_name || "");

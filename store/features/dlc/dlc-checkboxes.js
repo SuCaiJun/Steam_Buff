@@ -497,6 +497,53 @@ async function claimAllFreeDLC(dlcSection) {
     await claimFreeDLCsBatch(resolved.freeDLCs, resolved.skipped);
 }
 
+// 桌面批次与大屏单项保留相同的部分成功、未执行、待核验和真实错误语义
+function summarizeClaim(outcome, results, count, checking, startedAt) {
+    const confirmed = results.filter(item => item.status === 'confirmed').length;
+    const owned = results.filter(item => item.status === 'owned').length;
+    const failed = results.filter(item => item.status === 'failed').length;
+    const unconfirmed = results.filter(item => item.status === 'unconfirmed').length;
+    const unattempted = count - confirmed - owned - failed - unconfirmed;
+    const partial = !!(failed || unconfirmed || unattempted || outcome.error);
+    const meta = { count, successCount: confirmed, ownedCount: owned, failCount: failed,
+        unconfirmedCount: unconfirmed, unattemptedCount: unattempted, durationMs: Date.now() - startedAt };
+    if (partial) {
+        const stopped = results.find(item => item.stop);
+        log.warn("dlc-free-claim-incomplete", "免费 DLC 批次未全部确认入库", {
+            ...meta, reason: outcome.labelId || stopped?.labelId, status: stopped?.http,
+            error: outcome.error || stopped?.error,
+            ...(outcome.error && stopped?.error ? { requestError: stopped.error } : {}),
+        });
+    } else {
+        log.info("dlc-free-claim-success", "免费 DLC 批次已确认入库", meta);
+    }
+    const counts = [
+        [confirmed, 'dlcClaim_confirmed', '已确认在库：$count$'],
+        [owned, 'dlcClaim_owned', '此前已拥有：$count$'],
+        [failed, 'store_dlc_claimFailedCount', '失败：$count$'],
+        [unconfirmed, 'dlcClaim_unconfirmedCount', '无法确认：$count$'],
+        [unattempted, 'dlcClaim_unattempted', '未执行：$count$'],
+    ];
+    const lines = [];
+    for (const [total, key, label] of counts) {
+        if (total) lines.push(t(key, label, { count: total }));
+    }
+    if (unconfirmed) lines.push(t("dlcClaim_unknownResponse", "无法确认是否已领取，请到 Steam 库核对。"));
+    if (outcome.labelId) lines.push(t('dlcClaim.' + outcome.labelId, ''));
+    const error = outcome.error && (checking ? t("dlcClaim_checkFailed", "无法读取 Steam 库。") : outcome.error.message);
+    const problems = results.filter(item => item.status === 'unconfirmed' || item.status === 'failed' || item.labelId === 'noButton')
+        .map(item => {
+            const reason = item.labelId ? t('dlcClaim.' + item.labelId, '', { status: item.http }) : '';
+            return reason ? `${item.name} · ${reason}` : item.name;
+        });
+    return { lines, error, problems };
+}
+
+function claimReceipt(outcome, checking, startedAt) {
+    const { lines, error, problems } = summarizeClaim(outcome, outcome.results, 1, checking, startedAt);
+    return [...lines, error, ...problems].filter(Boolean).join('\n');
+}
+
 async function claimFreeDLCsBatch(freeDLCs, skipped = []) {
     const startedAt = Date.now();
     const count = freeDLCs.length + skipped.length;
@@ -526,47 +573,14 @@ async function claimFreeDLCsBatch(freeDLCs, skipped = []) {
     }
 
     const results = [...outcome.results, ...skipped];
-    const confirmed = results.filter(item => item.status === 'confirmed').length;
-    const owned = results.filter(item => item.status === 'owned').length;
-    const failed = results.filter(item => item.status === 'failed').length;
-    const unconfirmed = results.filter(item => item.status === 'unconfirmed').length;
-    const unattempted = count - confirmed - owned - failed - unconfirmed;
-    const partial = !!(failed || unconfirmed || unattempted || outcome.error);
-    const meta = { count, successCount: confirmed, ownedCount: owned, failCount: failed,
-        unconfirmedCount: unconfirmed, unattemptedCount: unattempted, durationMs: Date.now() - startedAt };
-    if (partial) {
-        const stopped = results.find(item => item.stop);
-        log.warn("dlc-free-claim-incomplete", "免费 DLC 批次未全部确认入库", {
-            ...meta, reason: outcome.labelId || stopped?.labelId, status: stopped?.http,
-            error: outcome.error || stopped?.error,
-            ...(outcome.error && stopped?.error ? { requestError: stopped.error } : {}),
-        });
-    } else {
-        log.info("dlc-free-claim-success", "免费 DLC 批次已确认入库", meta);
-    }
+    const { lines, error, problems } = summarizeClaim(outcome, results, count, checking, startedAt);
     progress.remove();
     heading.textContent = t("dlcClaim_results", "领取结果");
-    const counts = [
-        [confirmed, 'dlcClaim_confirmed', '已确认在库：$count$'],
-        [owned, 'dlcClaim_owned', '此前已拥有：$count$'],
-        [failed, 'store_dlc_claimFailedCount', '失败：$count$'],
-        [unconfirmed, 'dlcClaim_unconfirmedCount', '无法确认：$count$'],
-        [unattempted, 'dlcClaim_unattempted', '未执行：$count$'],
-    ];
-    for (const [count, key, label] of counts) {
-        if (count) appendDLCText(statusDiv, '', t(key, label, { count }));
-    }
-    if (unconfirmed) appendDLCText(statusDiv, '', t("dlcClaim_unknownResponse", "无法确认是否已领取，请到 Steam 库核对。"));
-    if (outcome.labelId) appendDLCText(statusDiv, '', t('dlcClaim.' + outcome.labelId, ''));
-    if (outcome.error) appendDLCText(statusDiv, 'es_free_dlc_error', checking ?
-        t("dlcClaim_checkFailed", "无法读取 Steam 库。") : outcome.error.message);
-    const problems = results.filter(item => item.status === 'unconfirmed' || item.status === 'failed' || item.labelId === 'noButton');
+    for (const line of lines) appendDLCText(statusDiv, '', line);
+    if (error) appendDLCText(statusDiv, 'es_free_dlc_error', error);
     if (problems.length) {
         const list = appendDLCText(statusDiv, 'es_free_dlc_failed_items', '');
-        for (const item of problems) {
-            const reason = item.labelId ? t('dlcClaim.' + item.labelId, '', { status: item.http }) : '';
-            appendDLCText(list, '', reason ? `${item.name} · ${reason}` : item.name);
-        }
+        for (const problem of problems) appendDLCText(list, '', problem);
     }
     const footer = appendDLCText(statusDiv, 'es_free_dlc_footer', '');
     const closeBtn = document.createElement('button');
@@ -771,6 +785,8 @@ if (typeof module !== 'undefined' && module.exports) {
 }
 
   api.features.dlc = Object.freeze({
+    claimReceipt,
+    fetchSubidFromDLCPage,
     add: addDLCCheckboxes,
     styles: addDLCCheckboxesStyles,
     stop: stopDLCCheckboxes,

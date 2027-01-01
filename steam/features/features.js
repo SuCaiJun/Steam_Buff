@@ -213,7 +213,7 @@
     },
     {
       id: "steam-news-translate",
-      name: "Steam 新闻弹窗翻译",
+      name: "Steam 新闻与公告翻译",
       settingsKey: "steam-news-translate",
       loadStrategy: "on-demand-entry",
       modes: ["ui"],

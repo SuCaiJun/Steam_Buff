@@ -323,6 +323,7 @@
 
   /* 候选渲染 */
   function clear(input) {
+    if (api.gamepad) delete input.dataset.stPadMatches;
     const state = states.get(input);
     if (state) {
       clearTimeout(state.timer);
@@ -460,6 +461,7 @@
     applyNativeResults(input);
     bindThumbFallbacks(layer);
     bindClicks(layer, input, keyword, items);
+    if (api.gamepad) api.gamepad.suggestions(input, list);
   }
 
   function fallbackSearch(input, item) {

@@ -45,11 +45,11 @@
     const pageInfo = api.ctx?.pageInfo?.();
     if (!pageInfo || pageInfo.type !== "app") return false;
     if (document.querySelector(".game_area_comingsoon")) return false;
-    const purchaseTargets = Array.from(document.querySelectorAll("#game_area_purchase"));
+    const purchaseTargets = api.gamepad ? [api.gamepad.purchase()] : Array.from(document.querySelectorAll("#game_area_purchase"));
     if (!purchaseTargets.some(target => isUsableInsertTarget(target, "game_area_purchase"))) return false;
 
     if (api.settings?.on?.("family-sharing") && api.features.familySharing.needsRestore(pageInfo.appId)) return true;
-    const languagesTable = document.querySelector("table.game_language_options");
+    const languagesTable = api.gamepad ? api.gamepad.languages() : document.querySelector("table.game_language_options");
     if (api.settings?.on?.("audio-check") && languagesTable && !hasUsableModule(MODULE_CLASSES.AUDIO_CHECK)) return true;
     if (api.settings?.on?.("workshop-check") && api.features.workshopCheck.needsRestore(pageInfo.appId)) return true;
 
@@ -111,6 +111,7 @@
   function observerTarget() {
     const pageInfo = api.ctx?.pageInfo?.();
     if (!pageInfo || pageInfo.type !== "app") return null;
+    if (api.gamepad) return api.gamepad.purchase();
     return document.querySelector("#game_area_purchase")?.parentElement || null;
   }
 

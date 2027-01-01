@@ -48,6 +48,9 @@ function addDRMWarnings() {
     }
 
     function getTextFromDRMNotices() {
+        if (api.gamepad) return Array.from(document.querySelectorAll(
+            ".rightcol.game_meta_data .Sl0-0gWyXH4- .jzzyZV9Ndlw- > span.oDEFTUumdv8-"
+        ), node => node.textContent.trim());
         const value = [];
         for (const node of document.querySelectorAll(".DRM_notice")) {
             if (node.querySelector("a[onclick^=ShowEULA]")) { continue; }

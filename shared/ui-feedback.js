@@ -116,6 +116,7 @@
       }, { once: true });
       try {
         layer.showModal();
+        globalThis.STStore?.gamepad?.bindForm(layer);
         // showModal 会移动焦点，所属页面可能在焦点事件里同步结束操作
         if (options.signal?.aborted) dismiss();
         else options.signal?.addEventListener("abort", dismiss, { once: true });

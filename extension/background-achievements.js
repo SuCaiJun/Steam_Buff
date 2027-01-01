@@ -126,10 +126,10 @@
     return { page, per_page: size, ...result };
   }
   /** 按游戏读取唯一译文；language 只校验请求上下文，不参与存储分区；没有 TTL */
-  async function load(appId, language, entityKind = "achievement") {
+  async function load(appId, language, entityKind = "achievement", connection) {
     model.scope(appId, language);
     const name = model.kind(entityKind) === "group" ? GROUP_STORE : STORE;
-    const { db } = await localDatabase();
+    const { db } = connection ?? await localDatabase();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(name, "readonly");
       const request = transaction.objectStore(name).index("game").getAll(root.IDBKeyRange.only(appId));
@@ -146,9 +146,9 @@
     });
   }
   /** 显示链路按实际成就 ID 读取，单批复用现有大小限制，不读取整款游戏或分组记录 */
-  async function lookup(appId, language, items) {
+  async function lookup(appId, language, items, connection) {
     model.scope(appId, language);
-    const rows = model.batch(items), { db } = await localDatabase();
+    const rows = model.batch(items), { db } = connection ?? await localDatabase();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE, "readonly"), store = transaction.objectStore(STORE);
       const requests = rows.map(item => store.get([appId, item.id]));
@@ -161,10 +161,10 @@
     });
   }
   /** 单个 readwrite 事务比较修订号再写入；AI 迟到或另一窗口修改只能产生冲突，不能覆盖新值。 */
-  async function save(appId, language, entries, entityKind = "achievement") {
+  async function save(appId, language, entries, entityKind = "achievement", connection) {
     model.scope(appId, language);
     const name = model.kind(entityKind) === "group" ? GROUP_STORE : STORE;
-    const rows = model.saveEntries(entries), { db, owner } = await localDatabase();
+    const rows = model.saveEntries(entries), { db, owner } = connection ?? await localDatabase();
     if (entityKind === "group") groupItems(rows);
     const result = await cloudTransaction([name, CLOUD_PENDING, CLOUD_META], "readwrite", async transaction => {
       if (owner) requireOwner(await databaseOwner(transaction.objectStore(CLOUD_META)), owner);
@@ -296,7 +296,7 @@
   }
   /**
    * 执行有限的读取、保存或翻译操作。settings 必须由后台从正式配置读取；complete 复用现有 AI 请求器。
-   * 页面只获得语言、可用状态、译文及保存结果；失败抛出原始异常，由后台消息入口统一记录。
+   * 大屏编辑会话额外绑定本机译文库摘要，不向页面传递账号或会话标识。失败由后台消息入口统一记录
    * 保存返回 saved/conflicts：只有事务完成后才包含成功项，冲突项保留数据库里的较新修订。
    */
   async function execute(request, settings, complete) {
@@ -304,9 +304,15 @@
     const language = settings.translate?.to || "chinese_simplified";
     const entityKind = model.kind(request.kind);
     model.scope(request.appId, language);
+    // 大屏可在桌面账号切换期间保持打开。校验和读写共用同一连接，避免检查后切库
+    const gamepad = request.surface === "gamepad-library";
+    const connection = gamepad ? await localDatabase() : undefined;
+    const scope = gamepad ? await root.STAuthSession.hashText(JSON.stringify([connection.db.name, connection.owner])) : undefined;
+    if (gamepad && request.action !== "load" && request.gamepadScope !== scope)
+      throw Object.assign(new Error("账号已切换，请重新读取成就译文"), { code: "ACHIEVEMENT_ACCOUNT_CHANGED" });
     if (request.action === "lookup") {
       if (entityKind !== "achievement") throw new TypeError("显示查询只接受成就");
-      return { language, records: await lookup(request.appId, language, request.items) };
+      return { language, records: await lookup(request.appId, language, request.items, connection) };
     }
     if (request.action !== "load" && request.language !== language) throw new Error("翻译目标语言已改变，请重新打开成就翻译");
     if (request.action === "load") {
@@ -325,10 +331,11 @@
       const aiErrors = Object.fromEntries(Object.entries(issues).map(([kind, issue]) => [kind, issue?.message || ""]));
       const aiErrorCodes = Object.fromEntries(Object.entries(issues).map(([kind, issue]) => [kind, issue?.code || ""]));
       const aiReadyByKind = { achievement: !aiErrors.achievement, group: !aiErrors.group };
-      const [records, groupRecords] = await Promise.all([load(request.appId, language), load(request.appId, language, "group")]);
-      return { language, aiReady: aiReadyByKind.achievement || aiReadyByKind.group, aiReadyByKind, aiErrors, aiErrorCodes, records, groupRecords };
+      const [records, groupRecords] = await Promise.all([load(request.appId, language, "achievement", connection), load(request.appId, language, "group", connection)]);
+      return { language, aiReady: aiReadyByKind.achievement || aiReadyByKind.group, aiReadyByKind, aiErrors, aiErrorCodes, records, groupRecords,
+        ...(gamepad && { gamepadScope: scope }) };
     }
-    if (request.action === "save") return save(request.appId, language, request.entries, entityKind);
+    if (request.action === "save") return save(request.appId, language, request.entries, entityKind, connection);
     if (request.action !== "translate") throw new TypeError("成就翻译操作无效");
     request.signal?.throwIfAborted();
     const items = model.batch(request.items);

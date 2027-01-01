@@ -278,6 +278,7 @@
     document.body.append(dialog);
     dialog.showModal();
     exit.focus();
+    root.STStore?.gamepad?.bindForm(dialog, shadow);
 
     function reportFailure(target, error, inputError = false) {
       target.textContent = error.message;
@@ -581,6 +582,7 @@
     editions.addEventListener("change", selected);
     range.addEventListener("change", draw);
     void start();
+    return dialog;
   }
 
   root.STBuffHistory = Object.freeze({ open, close });

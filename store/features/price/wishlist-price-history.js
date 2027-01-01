@@ -971,6 +971,10 @@
     if (boundObserverTarget) {
       boundObserverTarget.removeEventListener("mouseover", handleMouseOver);
       boundObserverTarget.removeEventListener("mouseout", handleMouseOut);
+      if (api.gamepad) {
+        boundObserverTarget.removeEventListener("focusin", handleMouseOver);
+        boundObserverTarget.removeEventListener("focusout", handleMouseOut);
+      }
       boundObserverTarget = null;
     }
     if (boundScroller) {
@@ -1001,6 +1005,10 @@
     boundScroller = scrollContainer();
     observerTarget.addEventListener("mouseover", handleMouseOver);
     observerTarget.addEventListener("mouseout", handleMouseOut);
+    if (api.gamepad) {
+      observerTarget.addEventListener("focusin", handleMouseOver);
+      observerTarget.addEventListener("focusout", handleMouseOut);
+    }
     boundScroller?.addEventListener("scroll", handleViewportChange, { passive: true });
     window.addEventListener("resize", handleViewportChange);
     document.addEventListener("keydown", handleKeyDown);
@@ -1054,6 +1062,19 @@
   }
 
   api.features.wishlistPriceHistory = Object.freeze({
+    async chartForRow(row, current) {
+      const appid = appIdFromRow(row);
+      const details = await loadAppDetails(appid);
+      if (!current()) return null;
+      const charts = api.features.dataDisplayCharts;
+      if (details.ok === true && details.hasPrice === false) {
+        return charts.createEmpty(i18n("store.wishlistPrice.historySkippedNoSteamPrice", "Steam 当前未提供价格，未查询历史价格。"));
+      }
+      const result = await loadHistory(appid);
+      if (!current()) return null;
+      if (!result.ok) return charts.createEmpty(result.userMessage);
+      return charts.createPriceChart(result.data.events, { months: ITAD_HISTORY_MONTHS });
+    },
     start,
     sync: syncRows,
     stop,

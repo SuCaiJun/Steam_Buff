@@ -805,6 +805,7 @@
       const initialFocus = modal.querySelector(activeTab === "note" ? "[data-title-custom-name-note]" : "[data-title-custom-name-input]");
       (initialFocus.disabled || modal.dataset.activeTab !== activeTab
         ? modal.querySelector(".st-title-custom-name-tabs .active") : initialFocus).focus();
+      if (domain === "store") root.STStore?.gamepad?.bindForm(modal);
       log.info("title-custom-name-modal-open-success", "游戏信息弹窗已打开", {
         appid: source.appid,
         mode: source.mode || "detail",

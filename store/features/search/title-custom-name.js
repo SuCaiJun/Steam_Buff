@@ -130,6 +130,7 @@
   }
 
   function titleEl() {
+    if (api.gamepad) return api.gamepad.title();
     return Array.from(document.querySelectorAll(TITLE_SEL))
       .find(visibleTitleElement);
   }
@@ -646,6 +647,7 @@
   }
 
   function observeTarget() {
+    if (api.gamepad) return api.gamepad.title()?.parentElement;
     return document.getElementById("game_highlights")
       || document.querySelector(".apphub_AppName")?.parentElement
       || null;

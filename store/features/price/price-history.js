@@ -31,6 +31,7 @@
   const calculateDaysDiff = api.format?.calculateDaysDiff;
   let seq = 0;
   let monitorSubscription = null;
+  let wishlistContext;
 
   function normalizeSteamText(value) {
     return String(value || "").replace(/\s+/g, " ").trim();
@@ -160,6 +161,32 @@
     return button;
   }
 
+  async function monitorIdentity(storage) {
+    const { auth, priceMonitor, version, pricesEnabled, unavailable, usage } =
+      await storage.getAuthIdentity({ withPriceMonitor: true, withEditor: true });
+    const bound = version === "V2" ? await window.STBuff.scope() : null;
+    if (bound && (bound.version !== version || bound.ownerId !== auth?.ownerId || (auth && bound.epoch !== auth.epoch)))
+      throw window.STBuff.ownerChanged();
+    return bound && { ...bound, priceMonitor, pricesEnabled, unavailable, unconfigured: usage === null };
+  }
+
+  function monitorUnavailable(identity) {
+    if (identity.pricesEnabled === false) return t("settings.account.device.pausedPrice", "价格服务暂时停用");
+    if (identity.unavailable) return identity.unavailable === "api_disabled" ? t("buff_apiDisabled", "账号 API 已停用")
+      : t("settings.account.device.unverified", "已登录，尚未核实当前权益");
+  }
+
+  function sameMonitor(prior, bound) {
+    return prior && bound && prior.epoch === bound.epoch && prior.ownerId === bound.ownerId && prior.priceMonitor === bound.priceMonitor
+      && prior.pricesEnabled === bound.pricesEnabled && prior.unavailable === bound.unavailable && prior.unconfigured === bound.unconfigured;
+  }
+
+  function closeWishlist() {
+    if (!wishlistContext) return;
+    window.STBuffHistory.close(wishlistContext);
+    wishlistContext = null;
+  }
+
   // 每个游戏只挂一个 V2 入口，刷新同一设备的会员快照时保留编辑窗口
   function mountPriceHistory(slot, appid, cc) {
     api.styles?.ensureFeatureStyle?.("price-monitor");
@@ -173,23 +200,17 @@
       const request = ++generation;
       const current = () => host.isConnected && request === generation;
       try {
-        const { auth, priceMonitor, version, pricesEnabled, unavailable, usage } =
-          await storage.getAuthIdentity({ withPriceMonitor: true, withEditor: true });
-        const unconfigured = usage === null;
-        const bound = version === "V2" ? await window.STBuff.scope() : null;
+        const bound = await monitorIdentity(storage);
         if (!current()) return;
-        if (bound && (bound.version !== version || bound.ownerId !== auth?.ownerId || (auth && bound.epoch !== auth.epoch)))
-          throw window.STBuff.ownerChanged();
         const prior = context.identity;
-        if (prior && bound && prior.epoch === bound.epoch && prior.ownerId === bound.ownerId && prior.priceMonitor === priceMonitor
-            && prior.pricesEnabled === pricesEnabled && prior.unavailable === unavailable && prior.unconfigured === unconfigured) return;
+        if (sameMonitor(prior, bound)) return;
         window.STBuffHistory.close(context);
-        context.identity = bound && { ...bound, priceMonitor, pricesEnabled, unavailable, unconfigured };
+        context.identity = bound;
         slot.hidden = !bound;
         host.replaceChildren();
-        if (bound && (pricesEnabled === false || unavailable)) {
-          host.textContent = pricesEnabled === false ? t("settings.account.device.pausedPrice", "价格服务暂时停用")
-            : unavailable === "api_disabled" ? t("buff_apiDisabled", "账号 API 已停用") : t("settings.account.device.unverified", "已登录，尚未核实当前权益");
+        const reason = bound && monitorUnavailable(bound);
+        if (reason) {
+          host.textContent = reason;
           return;
         }
         if (bound) host.append(monitorTrigger(t("buff_trigger", "Steam Buff 价格历史 · 价格监控"),
@@ -238,6 +259,11 @@
 
   // 优化: DLC 行只在精准 DLC 容器内做一次 O(n) 收集，不启动观察器，也不退回整页扫描。
   function dlcTargets() {
+    if (api.gamepad) {
+      const node = api.gamepad.dlc();
+      return node ? api.gamepad.dlcRows(node).filter(item => item.link.querySelector(".StoreSalePriceWidgetContainer"))
+        .map(({ link, appid }) => ({ row: link, id: appid })) : [];
+    }
     const section = document.querySelector?.(DLC_SECTION_SELECTOR);
     if (!section) return [];
     return Array.from(section.querySelectorAll?.(DLC_ROW_SELECTOR) || [])
@@ -271,7 +297,7 @@
     } else {
       idsFrom(subIds).forEach(id => add("sub", id));
       idsFrom(bundleids).forEach(id => add("bundle", id));
-      if (!out.length) add("app", appId);
+      if (!out.length && !api.gamepad) add("app", appId);
     }
 
     if (type === "app") {
@@ -309,6 +335,7 @@
   }
 
   function dlcPriceAnchor(row) {
+    if (api.gamepad) return row.querySelector(".StoreSalePriceWidgetContainer");
     return row?.querySelector?.(".game_area_dlc_price") || null;
   }
 
@@ -318,15 +345,18 @@
     return price?.parentNode ? { parent: price.parentNode, before: price } : null;
   }
 
-  function mountPointForTarget(target) {
+  function mountPointForTarget(target, products) {
     if (target.surface === "dlc") {
       return dlcMountPoint(target.row);
     }
-    const section = sectionForTarget(target);
+    const section = products ? products.get(targetKey(target)) : sectionForTarget(target);
     return section ? { parent: section, before: null } : null;
   }
 
   function sectionForTarget(target) {
+    if (api.gamepad && api.ctx.pageInfo()?.type === "app") {
+      return api.gamepad.purchase();
+    }
     if (target.type === "app") {
       return visibleSections().find(section => !isDemoPurchaseSection(section)) || null;
     }
@@ -375,8 +405,10 @@
 
   function mountNodes(targets, queryId) {
     const nodes = {};
+    const products = api.gamepad && api.ctx.pageInfo()?.type === "app"
+      ? new Map(api.gamepad.products().map(item => [targetKey(item), item.el])) : null;
     targets.forEach((target) => {
-      const mount = mountPointForTarget(target);
+      const mount = mountPointForTarget(target, products);
       if (!mount?.parent) return;
       const node = document.createElement(target.surface === "dlc" ? "span" : "div");
       const key = targetKey(target);
@@ -661,7 +693,7 @@
         mountPriceHistory(slot, Number(appId), cc);
       }
     }
-    if (type === "app" && skipPrice()) {
+    if (type === "app" && !api.gamepad && skipPrice()) {
       log.info("price-history-query-skipped", "免费游戏跳过价格历史查询", {
         appid: Number(appId) || 0,
         type,
@@ -733,6 +765,35 @@
   }
 
   api.features.priceHistory = Object.freeze({
+    closeWishlist,
+    async wishlistMonitor(appid, host, current) {
+      const storage = window.STSettings.storage;
+      const identity = await monitorIdentity(storage);
+      if (!current()) return;
+      const reason = identity ? monitorUnavailable(identity) : t("settings.myData.v2Required", "需要 V2 账号");
+      if (reason) throw new Error(reason);
+      return () => {
+        const context = { appid, cc: api.ctx.country(), host, identity };
+        const dialog = window.STBuffHistory.open(context);
+        wishlistContext = context;
+        // 愿望单虚拟行不持有弹窗。按本次弹窗订阅身份，额度更新不会让用户丢失编辑内容
+        const watch = window.STSettingsBus.subscribe(async () => {
+          try {
+            const bound = await monitorIdentity(storage);
+            if (wishlistContext === context && !sameMonitor(identity, bound)) closeWishlist();
+          } catch (error) {
+            if (wishlistContext !== context) return;
+            closeWishlist();
+            log.warn("price-monitor-auth-failed", "愿望单价格监控鉴权检查失败", { error });
+            void STFeedback.show(host.parentElement, { message: error.message });
+          }
+        }, { owner: "store:price-history", key: "wishlist-session", keys: [storage.AUTH_KEY, storage.MEMBERSHIP_KEY] });
+        dialog.addEventListener("close", () => {
+          watch.dispose();
+          if (wishlistContext === context) wishlistContext = null;
+        }, { once: true });
+      };
+    },
     add: addPriceHistoryTag,
     shouldSkip: skipPrice,
     stop() {

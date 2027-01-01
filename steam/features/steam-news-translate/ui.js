@@ -78,6 +78,7 @@
   const LIBRARY_EVENT_BODY_CONTAINER = "._32mHvRSmD7AVK9OIOPlaFu, .Dw62Gq5AJZE-";
   const LIBRARY_EVENT_BODY = ".A_A2B6fTn_MPLlGCmsLtd._3NW5vEM9HgfQrgR4W-Xy_s, .aFhUTUuEGZ4-._3aW3Mxt8m1Q-";
   const mounted = new WeakMap();
+  const articleRequests = new WeakMap();
   const buttonMotion = new WeakMap();
   const styles = window.SteamBuff?.styles;
 
@@ -155,6 +156,7 @@
   }
 
   function assetUrl(path) {
+    if (globalThis.STNewsSurface) return chrome.runtime.getURL(path);
     return window.SteamBuff?.path?.url ? window.SteamBuff.path.url(path) : path;
   }
 
@@ -200,6 +202,18 @@
       surface.reason = !surface.list ? "news-list-mismatch" : "news-toolbar-mismatch";
       return surface;
     }
+    surface.card = visibleCard(panel, surface.list.children);
+    if (!surface.card) {
+      surface.reason = "news-card-missing";
+      return surface;
+    }
+    surface.contract = newsContentSurface(surface.card);
+    return surface;
+  }
+
+  // 只比较宿主确认的文章，避免上一条的尾部或预加载的下一条抢占翻译
+  function visibleCard(panel, candidates) {
+    let card = null;
     const panelRect = panel.getBoundingClientRect();
     const top = Math.max(0, panelRect.top);
     const bottom = Math.min(window.innerHeight, panelRect.bottom);
@@ -207,7 +221,7 @@
     const right = Math.min(window.innerWidth, panelRect.right);
     let largestArea = 0;
     // 选择面板与窗口交集内显示最多的卡片，等面积时保留原生顺序
-    for (const candidate of surface.list.children) {
+    for (const candidate of candidates) {
       if (!candidate.matches(NEWS_CARD)) {
         continue;
       }
@@ -217,15 +231,10 @@
       const area = width * height;
       if (area > largestArea) {
         largestArea = area;
-        surface.card = candidate;
+        card = candidate;
       }
     }
-    if (!surface.card) {
-      surface.reason = "news-card-missing";
-      return surface;
-    }
-    surface.contract = newsContentSurface(surface.card);
-    return surface;
+    return card;
   }
 
   function newsContentResult(valid, reason, nodes = {}) {
@@ -244,6 +253,8 @@
 
   // 挂载、整卡翻译与划词共用卡片归属和内容契约，不根据正文链接反推文章
   function newsContentSurface(card) {
+    // 隔离环境的文章由所在页面在激活时重新解析，桌面库及划词仍按原生列表验证归属
+    if (globalThis.STNewsSurface) return mounted.get(card).contract;
     const list = card?.parentElement || null;
     const panel = list?.parentElement || null;
     const nodes = { card, panel };
@@ -287,6 +298,7 @@
     if (el.closest?.("[aria-hidden='true'],[hidden]")) {
       return true;
     }
+    if (globalThis.STNewsSurface && el.classList.contains("steam-buff-translated-content")) return true;
     return !visible(el);
   }
 
@@ -378,11 +390,14 @@
     return slots.map((slot) => slot.text).join("\n").trim();
   }
 
+  const articleEdits = new WeakMap();
   function setTextNode(node, text) {
     const original = String(node.nodeValue || "");
     const leading = original.match(/^\s*/)?.[0] || "";
     const trailing = original.match(/\s*$/)?.[0] || "";
     node.nodeValue = `${leading}${text}${trailing}`;
+    const edit = articleEdits.get(node);
+    if (edit) edit.translation = node.nodeValue;
   }
 
   function aiServiceOn(rt) {
@@ -805,7 +820,7 @@
   }
 
   function newsContentMeta(contract) {
-    const newsMeta = contract.valid ? newsEntryMeta(contract.link) : null;
+    const newsMeta = contract.valid ? contract.meta || newsEntryMeta(contract.link) : null;
     const steamTypeLabel = contract.valid ? nodeText(contract.typeHost) : "";
     return {
       title: contract.valid ? nodeText(contract.link) : "",
@@ -824,7 +839,7 @@
     const host = contract.valid ? contract.bodyHost : null;
     const titleHost = contract.valid ? contract.link : null;
     const meta = newsContentMeta(contract);
-    const titleText = meta.title;
+    const titleText = globalThis.STNewsSurface && titleHost?.classList.contains("steam-buff-translated-content") ? "" : meta.title;
     const parts = host ? textParts(host) : [];
     const text = parts.map(part => part.text).join("\n");
     return {
@@ -872,13 +887,20 @@
       : i18n("steam.newsTranslate.cardUnrecognized", "未识别当前新闻卡");
   }
 
+  function releaseJob(record) {
+    record.pending = false;
+    delete record.jobId;
+    record.controller?.abort();
+    delete record.controller;
+  }
+
   // 宿主替换时更换任务记录并保留按钮，旧异步结果不能取得新记录的所有权
-  function syncButtonContract(record, contract) {
+  function syncButtonContract(record, contract, rt, card) {
     const previous = record.contract;
     const replaced = previous && (previous.link !== contract.link || previous.bodyHost !== contract.bodyHost);
     if (replaced) {
-      record.pending = false;
-      delete record.jobId;
+      if (record.edits) resetArticle(rt, card, record);
+      releaseJob(record);
       record = { button: record.button, target: record.target, contract: null };
     }
     record.contract = contract;
@@ -886,8 +908,7 @@
       return record;
     }
     if (!contract.valid || replaced) {
-      record.pending = false;
-      delete record.jobId;
+      releaseJob(record);
       setButton(record.button, contract.valid ? "idle" : "unavailable", contract.valid ? "" : unavailableContentMessage(contract));
     } else if (previous?.valid === false) {
       setButton(record.button, "idle");
@@ -911,11 +932,17 @@
 
   function removeButtonRecord(rt, card) {
     const record = mounted.get(card);
-    if (record) {
-      record.pending = false;
-      delete record.jobId;
+    if (record?.edits) {
+      const finished = rt.translated.get(card);
+      if (finished && ["done", "original"].includes(record.button.dataset.state)) {
+        // 原生轮播会重挂相邻卡片。译文和原文共用卡片的弱引用，保留返回时的语言
+        finished.edits = record.edits;
+        finished.state = record.button.dataset.state;
+      } else resetArticle(rt, card, record);
     }
+    if (record) releaseJob(record);
     stopButtonMotion(record?.button);
+    if (record && rt.article) rt.article.detach(record.button);
     record?.button?.remove?.();
     mounted.delete(card);
     rt.cards.delete(card);
@@ -1012,7 +1039,7 @@
 
   // 优化: Steam CEF 对这个侧边按钮的 CSS animation 不推进，loading 期间只更新单个 CSS 变量。
   function startButtonMotion(button) {
-    if (!button?.style || buttonMotion.has(button)) {
+    if (!button?.style || buttonMotion.has(button) || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       return;
     }
     const motion = { timer: 0, start: 0 };
@@ -1044,10 +1071,22 @@
     } else {
       delete button.dataset.busy;
     }
-    button.disabled = disabled;
+    // 新页面的导航树依赖 DOM 焦点。加载时用 aria-disabled 和 pending 拦截重复操作，保留返回键目标
+    button.disabled = disabled && !(loading && globalThis.STNewsSurface);
     button.setAttribute("aria-busy", loading ? "true" : "false");
-    button.setAttribute("aria-disabled", disabled ? "true" : "false");
+    const gamepad = button.dataset.newsPlacement === "gamepad";
+    button.setAttribute("aria-disabled", disabled && !(loading && gamepad) ? "true" : "false");
     button.title = message || i18n("steam.newsTranslate.buttonTitle", "Steam Buff 翻译");
+    if (gamepad) {
+      const action = loading ? i18n("common.cancel", "取消") : state === "done" ? i18n("steam.gamepad.showOriginal", "查看原文")
+        : state === "original" ? i18n("steam.gamepad.showTranslation", "查看译文") : state === "error" ? i18n("common.retry", "重试")
+        : i18n("settings.nav.page.translate", "翻译");
+      if (!message) button.title = action;
+      if (button.dataset.newsAction !== action) {
+        button.dataset.newsAction = action;
+        button.dispatchEvent(new Event("st-news-action"));
+      }
+    }
     button.setAttribute("aria-label", button.title);
     if (loading) {
       startButtonMotion(button);
@@ -1057,10 +1096,12 @@
   }
 
   function stopControlEvent(event) {
+    if (globalThis.STNewsSurface && event.type === "mousedown") event.preventDefault();
     event.stopPropagation();
   }
 
   function request(type, responseType, payload = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+    if (globalThis.STNewsSurface) return articleRequests.get(payload.meta)(payload, timeoutMs);
     const rid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     return new Promise((resolve, reject) => {
       const timer = window.setTimeout(() => {
@@ -1487,6 +1528,37 @@
     };
   }
 
+  // 大屏只保留本次实际写过的文本节点，切换原文时不克隆链接、媒体或 Steam 的焦点控件
+  function trackArticle(record, data) {
+    const edits = new Map();
+    function track(node) {
+      const edit = { original: node.nodeValue };
+      articleEdits.set(node, edit);
+      edits.set(node, edit);
+    }
+    for (const part of data.parts) track(part.node);
+    if (data.titleHost) {
+      const walker = document.createTreeWalker(data.titleHost, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) track(walker.currentNode);
+    }
+    record.edits = edits;
+  }
+
+  function switchArticle(record, original) {
+    for (const [node, edit] of record.edits) {
+      if (edit.translation === undefined) continue;
+      if (node.nodeValue === (original ? edit.translation : edit.original))
+        node.nodeValue = original ? edit.original : edit.translation;
+    }
+  }
+
+  function resetArticle(rt, card, record) {
+    switchArticle(record, true);
+    for (const node of record.edits.keys()) articleEdits.delete(node);
+    rt.translated.delete(card);
+    delete record.edits;
+  }
+
   async function translateCard(rt, card, record) {
     const button = record.button;
     if (record.pending === true) {
@@ -1508,6 +1580,7 @@
       setButton(button, "error", i18n("steam.newsTranslate.noContent", "没有可翻译内容"));
       return;
     }
+    if (button.dataset.newsPlacement === "gamepad") trackArticle(record, data);
     if (rt.config.resolvedService === "steam-buff.ai") data.meta.displayLocale = globalThis.STI18n.locale();
     const cacheKey = JSON.stringify([data.hash, rt.config.resolvedService, rt.config.to, data.meta.displayLocale]);
     // AI 适配器按完整服务、提示词修订和目标复用译文。
@@ -1537,6 +1610,24 @@
     });
 
     try {
+      if (rt.article) {
+        const conf = await rt.article.prepare();
+        if (!jobActive(card, record, jobId)) return;
+        // 整卡撤销与单次请求超时相互独立，保留桌面桥接的每批超时语义
+        const controller = record.controller = new AbortController();
+        articleRequests.set(data.meta, async (payload, timeoutMs) => {
+          if (!jobActive(card, record, jobId)) throw staleJobError();
+          const deadline = new AbortController();
+          const timer = window.setTimeout(() => {
+            deadline.abort(new Error(i18n("steam.newsTranslate.requestTimedOut", "翻译请求超时")));
+          }, timeoutMs);
+          try {
+            return await rt.article.translate(payload, conf, AbortSignal.any([controller.signal, deadline.signal]));
+          } finally {
+            window.clearTimeout(timer);
+          }
+        });
+      }
       const aiProgressive = aiServiceOn(rt);
       const result = aiProgressive
         ? await translateAiNeededText(rt, card, data, needs, record, jobId)
@@ -1601,8 +1692,7 @@
     } finally {
       // 旧请求只能释放自己的任务，不能修改恢复后新按钮的状态。
       if (record.jobId === jobId) {
-        record.pending = false;
-        delete record.jobId;
+        releaseJob(record);
       }
     }
   }
@@ -1617,10 +1707,26 @@
       return;
     }
     const record = mounted.get(surface.card);
-    if (!record || record.button.disabled || record.pending === true) {
+    if (!record || record.button.disabled) {
       return;
     }
+    if (record.edits && button.dataset.newsPlacement === "gamepad") {
+      const state = button.dataset.state;
+      if (record.pending || state === "error") {
+        const cancel = record.pending;
+        releaseJob(record);
+        resetArticle(rt, surface.card, record);
+        setButton(button, "idle");
+        if (cancel) return;
+      } else if (state === "done" || state === "original") {
+        switchArticle(record, state === "done");
+        setButton(button, state === "done" ? "original" : "done");
+        return;
+      }
+    }
+    if (record.pending) return;
     translateCard(rt, surface.card, record).catch((error) => {
+      if (mounted.get(surface.card) === record) setButton(record.button, "error", i18n("steam.newsTranslate.failed", "翻译失败"));
       globalThis.STLoggerFactory.reportError(error, { domain: "steam", feature: "steam-news-translate", event: "activate-button-failed", message: "处理新闻翻译失败", level: "error", phase: "activateButton" });});
   }
 
@@ -1628,7 +1734,7 @@
     const { card, target, contract } = surface;
     const existing = mounted.get(card);
     if (existing?.button?.isConnected && existing.target === target) {
-      mounted.set(card, syncButtonContract(existing, contract));
+      mounted.set(card, syncButtonContract(existing, contract, rt, card));
       rt.activeCard = card;
       return;
     }
@@ -1660,12 +1766,14 @@
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      if (button.disabled || button.dataset.busy === "1" || button.dataset.state === "loading") {
+      if ((rt.article && !event.isTrusted) || button.disabled || (button.dataset.newsPlacement !== "gamepad" &&
+          (button.dataset.busy === "1" || button.dataset.state === "loading"))) {
         return;
       }
       activateButton(rt, button);
     });
     button.addEventListener("keydown", (event) => {
+      if (rt.article) return;
       if (event.key !== "Enter" && event.key !== " ") {
         return;
       }
@@ -1675,10 +1783,18 @@
     });
     target.appendChild(button);
     const record = { button, target, contract: null };
-    syncButtonContract(record, contract);
+    syncButtonContract(record, contract, rt, card);
     mounted.set(card, record);
     rt.cards.add(card);
     rt.activeCard = card;
+    if (rt.article) rt.article.attach(button, () => activateButton(rt, button));
+    if (button.dataset.newsPlacement === "gamepad") {
+      const prior = rt.translated.get(card);
+      if (prior?.edits && prior.host === contract.bodyHost && prior.titleHost === contract.link) {
+        record.edits = prior.edits;
+        setButton(button, prior.state);
+      }
+    }
     log.info("news-popup-button-mounted", "新闻弹窗翻译按钮已挂载", {
       contentReady: contract.valid,
     });
@@ -2032,6 +2148,16 @@
       clearMounted(rt);
       return null;
     }
+    if (rt.article) {
+      const article = rt.article.resolve();
+      if (!article) {
+        clearMounted(rt);
+        return null;
+      }
+      mount(rt, article);
+      pruneMounted(rt, new Set([article.card]));
+      return article;
+    }
     const surface = activeNewsSurface(rt.newsPanel);
     rt.surface = surface;
     reportNewsSurface(rt, surface);
@@ -2283,5 +2409,20 @@
     return { started: true, stop: rt.stop };
   }
 
-  window.SteamBuff.reg.addEntry(ID, "ui.js", start);
+  if (globalThis.STNewsSurface) {
+    // 只在已匹配的隔离环境创建文章状态，桌面库的注册器和 Surface Host 保持原有生命周期
+    const translated = new WeakMap();
+    globalThis.STNewsSurface.register((article, config) => {
+      const rt = { article, config, cards: new Set(), translated, cache: new Map(), selSeq: 0, stopped: false };
+      return {
+        refresh: () => refreshMountedSurface(rt),
+        dispose() {
+          rt.stopped = true;
+          clearMounted(rt);
+        },
+      };
+    }, visibleCard);
+  } else {
+    window.SteamBuff.reg.addEntry(ID, "ui.js", start);
+  }
 })();

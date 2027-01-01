@@ -149,13 +149,16 @@
   }
   const scroll = scrollModule.create();
 
-  function toTop() {
-    const targets = scroll.scrollTargets();
-    try {
-      root.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (error) {
-      globalThis.STLoggerFactory.reportError(error, { domain: "settings", feature: "floating-rail", event: "to-top-failed", message: "设置中心处理失败", level: "warn", phase: "toTop" });
-      root.scrollTo(0, 0);
+  function toTop(container) {
+    const scrollPage = container === document.body;
+    const targets = scrollPage ? scroll.scrollTargets() : [container];
+    if (scrollPage) {
+      try {
+        root.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (error) {
+        globalThis.STLoggerFactory.reportError(error, { domain: "settings", feature: "floating-rail", event: "to-top-failed", message: "设置中心处理失败", level: "warn", phase: "toTop" });
+        root.scrollTo(0, 0);
+      }
     }
 
     for (const el of targets) {
@@ -178,11 +181,6 @@
   function rememberScrollTarget(event) {
     // 优化: 滚动只记录真实容器。半屏显隐由标记观察负责，这里不读位置或排绘制任务
     scroll.rememberScrollTarget(event?.target);
-  }
-
-  function bindTopWatch() {
-    const release = scrollModule.watchHalfViewport(topBtn);
-    addDisposer(() => release.dispose());
   }
 
   function reviewCountBadge(count) {
@@ -314,6 +312,13 @@
 
     const style = document.createElement("style");
     style.textContent = root.STSettingsRailStyles;
+    if (document.documentElement.classList.contains("GamepadMode")) {
+      // 仅收起按钮，保留翻译状态、过滤结果和错误提示
+      style.textContent += `
+        :host-context(html.GamepadMode[data-st-store-shortcut]) .rail button,
+        :host-context(html.GamepadMode[data-st-news-pad]) .rail button {display:none}
+      `;
+    }
 
     rail = document.createElement("div");
     rail.className = "rail";
@@ -355,7 +360,7 @@
     host.dataset[RAIL_MARK] = "1";
   }
 
-  function bindDrag() {
+  function bindDrag(topContainer) {
     const drag = {
       active: false,
       moved: false,
@@ -391,7 +396,7 @@
         } else if (drag.target === "review-filter") {
           openReviews();
         } else if (drag.target === "top") {
-          toTop();
+          toTop(topContainer);
         } else if (drag.target === "page-translate" && !translateBtn.disabled) {
           root.STSettingsPageTranslate.run();
         }
@@ -460,7 +465,7 @@
         drag.moved = false;
         return;
       }
-      toTop();
+      toTop(topContainer);
     });
     listen(reviewBtn, "click", (event) => {
       event.preventDefault();
@@ -483,13 +488,26 @@
   }
 
   function bind() {
-    bindDrag();
+    // 愿望单在 StoreTemplate 内滚动。显隐和点击共用同一容器，恢复滚动位置后无需等下一次滚动
+    const topContainer = root.STPageContext.storePage() === "store-wishlist"
+      ? document.getElementById("StoreTemplate")
+      : document.body;
+    bindDrag(topContainer);
     // 注: 窗口/Steam UI 尺寸变化只重排，不写入存储，避免覆盖用户手动拖动的位置。
     listen(root, "resize", () => applyRailPos(railTop, railSide, false));
-    // 优化: Document 捕获覆盖文档和内层容器，避免文档事件在 Window 再执行一次
-    listen(document, "scroll", rememberScrollTarget, { passive: true, capture: true });
+    if (topContainer === document.body) {
+      // 文档滚动页还需要记录内层容器，愿望单只回到列表顶部
+      listen(document, "scroll", rememberScrollTarget, { passive: true, capture: true });
+    }
     listen(root, REVIEW_UPDATE_EVT, (event) => updateReviewButton(event.detail || {}));
-    bindTopWatch();
+    if (!topContainer) {
+      // hidden 只影响显示，禁用后脚本调用 click() 也不会触发无目标的回顶操作
+      topBtn.disabled = true;
+      log.warn("floating-rail-top-target-missing", "愿望单缺少 StoreTemplate，回到顶部不可用");
+      return;
+    }
+    const release = scrollModule.watchHalfViewport(topBtn, topContainer);
+    addDisposer(() => release.dispose());
   }
 
   function dispose() {
@@ -571,6 +589,18 @@
     version: VERSION,
     dispose,
     mount,
+    // 只向扩展隔离上下文中的大屏菜单提供当前启用的操作，保留鼠标入口原有的信任检查
+    gamepadActions() {
+      if (!mounted) return [];
+      const actions = [];
+      for (const button of [translateBtn, reviewBtn, topBtn]) {
+        if (button && !button.hidden) actions.push({
+          label: button.title, translate: button === translateBtn, run: button.disabled ? null : () => button.click(),
+        });
+      }
+      actions.push({ label: settingsBtn.title, run: requestOpen });
+      return actions;
+    },
   });
 
   if (typeof module === "object" && module.exports) {

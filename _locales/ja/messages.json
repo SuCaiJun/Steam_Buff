@@ -972,10 +972,10 @@
     "message": "ライブラリのプレイヤー統計"
   },
   "settings_nav_label_client_news": {
-    "message": "Steam クライアントのニュース翻訳"
+    "message": "Steamニュースとお知らせの翻訳"
   },
   "settings_nav_label_news_enabled": {
-    "message": "ニュースポップアップの翻訳を許可"
+    "message": "ニュースとお知らせの翻訳を許可"
   },
   "settings_theme_label": {
     "message": "テーマ"
@@ -2121,10 +2121,10 @@
     "message": "Steam のダウンロード画面にダウンロードツールバーを表示"
   },
   "settings_feature_steam_news_translate_name": {
-    "message": "Steamニュースポップアップ翻訳"
+    "message": "Steamニュースとお知らせの翻訳"
   },
   "settings_feature_steam_news_translate_desc": {
-    "message": "Steamライブラリのニュースポップアップで、現在のニュース記事を手動で翻訳します。"
+    "message": "ライブラリ、ストア、コミュニティの表示中の記事を手動で翻訳します。Big Picture モードのコントローラー操作にも対応します。"
   },
   "settings_feature_steam_player_stats_name": {
     "message": "プレイヤー統計"
@@ -2563,10 +2563,10 @@
     "message": "オープンソースの公開翻訳"
   },
   "settings_field_translate_newsPopup_label": {
-    "message": "Steamニュースポップアップの翻訳"
+    "message": "Steamニュースとお知らせの翻訳"
   },
   "settings_field_translate_newsPopupService_label": {
-    "message": "ニュースポップアップ翻訳サービス"
+    "message": "ニュースとお知らせの翻訳サービス"
   },
   "settings_field_translate_newsPopupService_option_follow": {
     "message": "翻訳サービスに従う"
@@ -4978,6 +4978,168 @@
   "steam_newsTranslate_emptyResult": {
     "message": "翻訳結果が空です"
   },
+  "steam_gamepad_resolve": {
+    "message": "競合を確認"
+  },
+  "steam_gamepad_keepLatest": {
+    "message": "保存済みの内容を残す"
+  },
+  "steam_gamepad_keepDraft": {
+    "message": "下書きを残して後で保存"
+  },
+  "steam_gamepad_nameSaved": {
+    "message": "名前を保存しました"
+  },
+  "steam_gamepad_dlc": {
+    "message": "DLC 名を翻訳"
+  },
+  "steam_gamepad_dlcAll": {
+    "message": "すべての DLC を翻訳"
+  },
+  "steam_gamepad_storeDlc": {
+    "message": "ダウンロードコンテンツ"
+  },
+  "steam_gamepad_storeAll": {
+    "message": "すべての DLC を表示"
+  },
+  "steam_gamepad_storeTranslate": {
+    "message": "このページを翻訳"
+  },
+  "steam_gamepad_storePrice": {
+    "message": "価格と履歴"
+  },
+  "steam_gamepad_storeProduct": {
+    "message": "商品情報を取得できません"
+  },
+  "steam_gamepad_showOriginal": {
+    "message": "原文を表示"
+  },
+  "steam_gamepad_showTranslation": {
+    "message": "翻訳を表示"
+  },
+  "steam_gamepad_storeChoose": {
+    "message": "有料 DLC を選択"
+  },
+  "steam_gamepad_storeCartSent": {
+    "message": "Steam に送信しました。カートをご確認ください"
+  },
+  "steam_gamepad_zoom": {
+    "message": "価格グラフを拡大"
+  },
+  "steam_gamepad_dates": {
+    "message": "← 日付 →"
+  },
+  "steam_gamepad_prevRegion": {
+    "message": "前の地域"
+  },
+  "steam_gamepad_nextRegion": {
+    "message": "次の地域"
+  },
+  "steam_gamepad_catalog": {
+    "message": "DLC 一覧"
+  },
+  "steam_gamepad_includeOwned": {
+    "message": "所有済みを表示"
+  },
+  "steam_gamepad_excludeOwned": {
+    "message": "所有済みを隠す"
+  },
+  "steam_gamepad_ownedUnknown": {
+    "message": "所有状況を取得できません"
+  },
+  "steam_gamepad_owned": {
+    "message": "所有済み"
+  },
+  "steam_gamepad_free": {
+    "message": "無料"
+  },
+  "steam_gamepad_steamPage": {
+    "message": "Steam で見る"
+  },
+  "steam_gamepad_claim": {
+    "message": "無料でライブラリに追加"
+  },
+  "steam_gamepad_quickTitle": {
+    "message": "クイック設定 · デスクトップと共有"
+  },
+  "steam_gamepad_quick": {
+    "message": "クイック設定"
+  },
+  "steam_gamepad_info": {
+    "message": "ゲーム情報"
+  },
+  "steam_gamepad_removeDownloads": {
+    "message": "ダウンロードキューからすべてのタスクを削除しますか？"
+  },
+  "steam_gamepad_shutdownConfirm": {
+    "message": "ダウンロード完了後に PC をシャットダウンしますか？"
+  },
+  "steam_gamepad_openLink": {
+    "message": "リンクを開く"
+  },
+  "steam_gamepad_trend": {
+    "message": "過去7日間のプレイヤー数"
+  },
+  "steam_gamepad_nameFailed": {
+    "message": "ゲーム名を読み込めませんでした"
+  },
+  "steam_gamepad_editorFailed": {
+    "message": "Big Picture メニューを利用できません"
+  },
+  "steam_gamepad_contextChanged": {
+    "message": "ゲームが変わりました。開き直してください"
+  },
+  "steam_gamepad_pending": {
+    "message": "ローカルに保存済み・同期待ち"
+  },
+  "steam_gamepad_manual": {
+    "message": "名前を入力"
+  },
+  "steam_gamepad_clearCloud": {
+    "message": "名前、頭文字、ピンインと読みの固定を解除します。別名は保持します。"
+  },
+  "steam_gamepad_clearSteam": {
+    "message": "並べ替え名と接頭辞を消去します。頭文字とピンインは保持します。"
+  },
+  "steam_gamepad_discard": {
+    "message": "未保存の翻訳を破棄しますか？"
+  },
+  "steam_gamepad_discardAction": {
+    "message": "下書きを破棄"
+  },
+  "steam_gamepad_saveAll": {
+    "message": "翻訳をすべて保存"
+  },
+  "steam_gamepad_remaining": {
+    "message": "残りを翻訳"
+  },
+  "steam_gamepad_all": {
+    "message": "すべての実績を翻訳"
+  },
+  "steam_gamepad_review": {
+    "message": "翻訳を確認・管理"
+  },
+  "steam_gamepad_translated": {
+    "message": "翻訳済み"
+  },
+  "steam_gamepad_empty": {
+    "message": "このゲームには実績がありません"
+  },
+  "steam_gamepad_replaceDraft": {
+    "message": "選択した実績の下書きを置き換えますか？"
+  },
+  "steam_gamepad_redo": {
+    "message": "再翻訳"
+  },
+  "steam_gamepad_overwrite": {
+    "message": "保存すると既存の翻訳を上書きします"
+  },
+  "steam_gamepad_reveal": {
+    "message": "隠し実績を表示"
+  },
+  "steam_newsTranslate_gamepadFailed": {
+    "message": "コントローラーで翻訳できません"
+  },
   "steam_newsTranslate_failed": {
     "message": "翻訳に失敗しました"
   },
@@ -6475,7 +6637,7 @@
     "message": "検索候補設定"
   },
   "settings_translate_newsPopup": {
-    "message": "Steamニュースポップアップの翻訳"
+    "message": "Steamニュースとお知らせの翻訳"
   },
   "settings_translate_saveError": {
     "message": "翻訳設定の保存中にエラーが発生しました。後でもう一度お試しください。"

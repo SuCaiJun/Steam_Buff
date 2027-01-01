@@ -93,6 +93,7 @@
   }
 
   function titleEl() {
+    if (api.gamepad) return api.gamepad.title();
     return Array.from(document.querySelectorAll(TITLE_SEL))
       .find(visibleTitleElement);
   }

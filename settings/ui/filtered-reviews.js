@@ -261,6 +261,7 @@
       try {
         layer.showModal();
         update(items);
+        root.STStore?.gamepad?.bindForm(layer, layer, list);
       } catch (error) {
         dispose();
         throw error;

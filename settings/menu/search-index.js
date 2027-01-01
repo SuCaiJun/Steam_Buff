@@ -144,7 +144,7 @@
       const titles = {
         page: tr("settings.translate.wholePage", "整页翻译"),
         selection: tr("settings.translate.selection", "划词翻译"),
-        news: tr("settings.translate.newsPopup", "Steam 新闻弹窗翻译"),
+        news: tr("settings.translate.newsPopup", "Steam 新闻与公告翻译"),
       };
       for (const field of root.STSettingsDirectory.panel("translate")) {
         const path = [titles[selection.has(field.key) ? "selection" : news.has(field.key) ? "news" : "page"]];

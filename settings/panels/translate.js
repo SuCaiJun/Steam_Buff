@@ -214,7 +214,7 @@
           <div class="translate-grid">
             ${fields.map((field) => `
               <div class="translate-row form-row" data-translate-row="${escAttr(field.key)}" ${fieldVisible(field) ? "" : "hidden"}>
-                <span class="translate-label label">${esc(field.key === "newsPopup" ? uiText("settings.nav.label.news-enabled", "允许新闻弹窗翻译") : (root.STSettingsFields?.label?.(field) || field.label))}</span>
+                <span class="translate-label label">${esc(field.key === "newsPopup" ? uiText("settings.nav.label.news-enabled", "允许翻译新闻与公告") : (root.STSettingsFields?.label?.(field) || field.label))}</span>
                 <span class="translate-value control">${input(field)}</span>
               </div>
               ${field.key === bindings[surface].method ? bindingRows(surface) : ""}
@@ -245,7 +245,7 @@
         <div class="translate-form">
           ${section(uiText("settings.translate.wholePage", "整页翻译"), base, "page")}
           ${section(uiText("settings.translate.selection", "划词翻译"), selection, "selection")}
-          ${section(uiText("settings.translate.newsPopup", "Steam 新闻弹窗翻译"), news, "news", newsFeature)}
+          ${section(uiText("settings.translate.newsPopup", "Steam 新闻与公告翻译"), news, "news", newsFeature)}
         </div>
       `;
     }

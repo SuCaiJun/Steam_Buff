@@ -79,6 +79,7 @@
   }
 
   function mountAnchor() {
+    if (api.gamepad && api.ctx.pageInfo()?.type === "app") return api.gamepad.purchase();
     const root = usablePurchaseRoot();
     if (root) return root;
     return Array.from(document.querySelectorAll(".game_area_purchase_game"))

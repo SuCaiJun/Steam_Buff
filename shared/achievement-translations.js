@@ -13,6 +13,7 @@
   if (root.STAchievementTranslations) return;
   const FEATURE = "steam-achievement-translate";
   const CHANNEL = "steam-buff-achievement-source-v1";
+  const DISPLAY_CHANNEL = "steam-buff-achievement-display-v1";
   const BRIDGE = "steam-buff-achievement-translations-v1";
   const MESSAGE = "ACHIEVEMENT_TRANSLATIONS";
   const BATCH_SIZE = 20;
@@ -182,5 +183,5 @@
    * routeAppId 仅解析原生成就路由，其他路径返回 0；systemPrompt 提供预置方案正文，parseResult 核验稳定 ID。
    * 格式错误抛出异常，不请求网络或修改存储。
    */
-  root.STAchievementTranslations = Object.freeze({ FEATURE, CHANNEL, BRIDGE, MESSAGE, BATCH_SIZE, kind, scope, routeAppId, source, sourceKey, current, nativeItems, grouped, batch, batches, saveEntries, records, systemPrompt, parseResult });
+  root.STAchievementTranslations = Object.freeze({ FEATURE, CHANNEL, DISPLAY_CHANNEL, BRIDGE, MESSAGE, BATCH_SIZE, kind, scope, routeAppId, source, sourceKey, current, nativeItems, grouped, batch, batches, saveEntries, records, systemPrompt, parseResult });
 })(globalThis);

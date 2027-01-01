@@ -368,6 +368,8 @@ function findInsertTarget(moduleClass) {
     }
     
     for (const targetClass of priorities) {
+        if (api.gamepad && targetClass === "game_area_purchase" && api.ctx.pageInfo()?.type === "app")
+            return api.gamepad.purchase();
         const targets = [];
         
         if (targetClass.startsWith('#') || targetClass.includes('_')) {

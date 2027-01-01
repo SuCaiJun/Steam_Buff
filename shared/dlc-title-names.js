@@ -70,6 +70,27 @@
       return [...new Set(rows.map(row => row.appid).filter(id => !results.has(id)))];
     }
 
+    async function query(device, appids) {
+      const result = await root.STBuff.invoke(device, "names/store", { sources, body: { appids } });
+      if (!active()) return;
+      for (const row of result.list) results.set(row.appid, names.decorateName(row));
+    }
+
+    // 完整目录和轮播共用当前游戏的身份、来源与译名结果。目录关闭后停止后续分批
+    async function page(appids, visible) {
+      const ids = appids.filter(id => !results.has(id));
+      if (ids.length && active()) {
+        const device = await getDevice();
+        while (ids.length && active() && visible()) await query(device, ids.splice(0, root.STBuff.limits.appids));
+      }
+      const translated = new Map();
+      if (active() && visible()) for (const id of appids) {
+        const value = results.get(id);
+        if (names.shouldShowName(value, "")) translated.set(id, value.name);
+      }
+      return translated;
+    }
+
     async function load() {
       if (loading || retry || !active() || !missing().length) return;
       loading = true;
@@ -79,9 +100,8 @@
         while (active() && !document.hidden) {
           const appids = missing().slice(0, root.STBuff.limits.appids);
           if (!appids.length) break;
-          const result = await root.STBuff.invoke(device, "names/store", { sources, body: { appids } });
+          await query(device, appids);
           if (!active()) return;
-          for (const row of result.list) results.set(row.appid, names.decorateName(row));
           if (!document.hidden) paint();
         }
       } catch (error) {
@@ -133,7 +153,7 @@
       rows = [];
     }
 
-    return { update, resume, stop };
+    return { update, resume, stop, page };
   }
 
   root.STDlcTitleNames = Object.freeze({ create });

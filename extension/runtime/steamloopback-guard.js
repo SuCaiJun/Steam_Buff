@@ -13,7 +13,7 @@
 
   const MARK = "__steamBuffLoopbackGuard";
   const LIFECYCLE = "__steamBuffLoopbackGuardLifecycle";
-  const VERSION = "steam-loopback-guard-v26";
+  const VERSION = "steam-loopback-guard-v27";
   const REQUEST_TYPE = "STEAM_LOOPBACK_INJECT_REQUEST";
   const ROOT_MENU_TITLE = "Steam Root Menu";
   const ROOT_MENU_TARGET_SELECTOR = "#popup_target";
@@ -405,7 +405,7 @@
     requestCompleted = true;
   }
 
-  function requestRuntime(propertyDialog = false) {
+  function requestRuntime(propertyDialog = false, gamepadNews = false) {
     if (requestPending || requestCompleted || requestRetryTimer) {
       return;
     }
@@ -430,7 +430,9 @@
             ...(requestLocalRetryDelay ? { delayMs: requestLocalRetryDelay } : {}),
           },
         };
-      sendMessage.call(chrome.runtime, {
+      sendMessage.call(chrome.runtime, gamepadNews ? {
+        type: "CONTENT_FILES_INJECT", bundle: "gamepad-news-content",
+      } : {
         type: REQUEST_TYPE,
         title: title(),
         url: href(),
@@ -454,6 +456,12 @@
     const currentHref = href();
     if (currentTitle === ROOT_MENU_TITLE) {
       initRootMenu();
+      return;
+    }
+    // 大屏复用已有的窗口就绪检查，只申请公告和游戏库的轻量入口
+    if (!excludedTitle(currentTitle) && isSteamLoopback(currentHref) &&
+        document.getElementById("GamepadUI_Full_Root")) {
+      requestRuntime(false, true);
       return;
     }
     // 主窗口身份可能晚于 document_start，识别成功时再绑定且仅绑定一次

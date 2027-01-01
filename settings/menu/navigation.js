@@ -83,7 +83,7 @@
     "steam-game-links": ["library-links", "游戏库显示相关链接"],
     "player-stats": ["store-online", "商店当前在线"],
     "steam-player-stats": ["library-stats", "游戏库玩家统计"],
-    "steam-news-translate": ["client-news", "客户端新闻翻译入口"],
+    "steam-news-translate": ["client-news", "Steam 新闻与公告翻译"],
   };
 
   // 在此按 category:<分类 ID> 或 feature:<功能 ID> 填入已确认的文章 ID

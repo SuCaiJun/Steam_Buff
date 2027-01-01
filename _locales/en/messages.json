@@ -972,10 +972,10 @@
     "message": "Player statistics in the library"
   },
   "settings_nav_label_client_news": {
-    "message": "News translation in the Steam client"
+    "message": "Steam News and Announcement Translation"
   },
   "settings_nav_label_news_enabled": {
-    "message": "Allow news pop-up translation"
+    "message": "Translate news and announcements"
   },
   "settings_theme_label": {
     "message": "Theme"
@@ -2121,10 +2121,10 @@
     "message": "Show the download toolbar on the Steam Downloads page"
   },
   "settings_feature_steam_news_translate_name": {
-    "message": "Steam News Pop-up Translation"
+    "message": "Steam News and Announcement Translation"
   },
   "settings_feature_steam_news_translate_desc": {
-    "message": "Manually translate the current news article in Steam library news pop-ups."
+    "message": "Translate the current Library, Store or Community article, including with a controller in Big Picture Mode."
   },
   "settings_feature_steam_player_stats_name": {
     "message": "Player Statistics"
@@ -2563,10 +2563,10 @@
     "message": "Open-source public translation"
   },
   "settings_field_translate_newsPopup_label": {
-    "message": "Steam news pop-up translation"
+    "message": "Steam News and Announcement Translation"
   },
   "settings_field_translate_newsPopupService_label": {
-    "message": "News pop-up translation service"
+    "message": "News and announcement translation service"
   },
   "settings_field_translate_newsPopupService_option_follow": {
     "message": "Follow Translation Service"
@@ -4978,6 +4978,168 @@
   "steam_newsTranslate_emptyResult": {
     "message": "The translation result is empty"
   },
+  "steam_gamepad_resolve": {
+    "message": "Review conflicts"
+  },
+  "steam_gamepad_keepLatest": {
+    "message": "Keep saved version"
+  },
+  "steam_gamepad_keepDraft": {
+    "message": "Keep draft for later"
+  },
+  "steam_gamepad_nameSaved": {
+    "message": "Name saved"
+  },
+  "steam_gamepad_dlc": {
+    "message": "Translate DLC names"
+  },
+  "steam_gamepad_dlcAll": {
+    "message": "Translate all DLC"
+  },
+  "steam_gamepad_storeDlc": {
+    "message": "Downloadable content"
+  },
+  "steam_gamepad_storeAll": {
+    "message": "View all DLC"
+  },
+  "steam_gamepad_storeTranslate": {
+    "message": "Translate this page"
+  },
+  "steam_gamepad_storePrice": {
+    "message": "Prices and history"
+  },
+  "steam_gamepad_storeProduct": {
+    "message": "Product information unavailable"
+  },
+  "steam_gamepad_showOriginal": {
+    "message": "Show original"
+  },
+  "steam_gamepad_showTranslation": {
+    "message": "Show translation"
+  },
+  "steam_gamepad_storeChoose": {
+    "message": "Select paid DLC"
+  },
+  "steam_gamepad_storeCartSent": {
+    "message": "Sent to Steam. Check your cart."
+  },
+  "steam_gamepad_zoom": {
+    "message": "Enlarge price chart"
+  },
+  "steam_gamepad_dates": {
+    "message": "← Date →"
+  },
+  "steam_gamepad_prevRegion": {
+    "message": "Previous region"
+  },
+  "steam_gamepad_nextRegion": {
+    "message": "Next region"
+  },
+  "steam_gamepad_catalog": {
+    "message": "All DLC"
+  },
+  "steam_gamepad_includeOwned": {
+    "message": "Show owned"
+  },
+  "steam_gamepad_excludeOwned": {
+    "message": "Hide owned"
+  },
+  "steam_gamepad_ownedUnknown": {
+    "message": "Steam ownership unavailable"
+  },
+  "steam_gamepad_owned": {
+    "message": "Owned"
+  },
+  "steam_gamepad_free": {
+    "message": "Free"
+  },
+  "steam_gamepad_steamPage": {
+    "message": "View on Steam"
+  },
+  "steam_gamepad_claim": {
+    "message": "Add to library for free"
+  },
+  "steam_gamepad_quickTitle": {
+    "message": "Quick settings · Shared with desktop"
+  },
+  "steam_gamepad_quick": {
+    "message": "Quick settings"
+  },
+  "steam_gamepad_info": {
+    "message": "Game details"
+  },
+  "steam_gamepad_removeDownloads": {
+    "message": "Remove all tasks from the download queue?"
+  },
+  "steam_gamepad_shutdownConfirm": {
+    "message": "Shut down the computer when downloads finish?"
+  },
+  "steam_gamepad_openLink": {
+    "message": "Open link"
+  },
+  "steam_gamepad_trend": {
+    "message": "Players over 7 days"
+  },
+  "steam_gamepad_nameFailed": {
+    "message": "Couldn’t load game titles"
+  },
+  "steam_gamepad_editorFailed": {
+    "message": "Big Picture menu unavailable"
+  },
+  "steam_gamepad_contextChanged": {
+    "message": "Game changed. Reopen the menu."
+  },
+  "steam_gamepad_pending": {
+    "message": "Saved locally, pending sync"
+  },
+  "steam_gamepad_manual": {
+    "message": "Enter a name"
+  },
+  "steam_gamepad_clearCloud": {
+    "message": "Clears the name, initials, pinyin and reading locks. Keeps aliases."
+  },
+  "steam_gamepad_clearSteam": {
+    "message": "Clears the sort title and prefix. Keeps initials and pinyin."
+  },
+  "steam_gamepad_discard": {
+    "message": "Discard unsaved translations?"
+  },
+  "steam_gamepad_discardAction": {
+    "message": "Discard drafts"
+  },
+  "steam_gamepad_saveAll": {
+    "message": "Save all translations"
+  },
+  "steam_gamepad_remaining": {
+    "message": "Translate remaining"
+  },
+  "steam_gamepad_all": {
+    "message": "Translate all achievements"
+  },
+  "steam_gamepad_review": {
+    "message": "Review translations"
+  },
+  "steam_gamepad_translated": {
+    "message": "Translated"
+  },
+  "steam_gamepad_empty": {
+    "message": "This game has no achievements"
+  },
+  "steam_gamepad_replaceDraft": {
+    "message": "Replace drafts for these achievements?"
+  },
+  "steam_gamepad_redo": {
+    "message": "Translate again"
+  },
+  "steam_gamepad_overwrite": {
+    "message": "Saving will overwrite existing translations"
+  },
+  "steam_gamepad_reveal": {
+    "message": "Reveal details"
+  },
+  "steam_newsTranslate_gamepadFailed": {
+    "message": "Controller translation unavailable"
+  },
   "steam_newsTranslate_failed": {
     "message": "Translation failed"
   },
@@ -6475,7 +6637,7 @@
     "message": "Search suggestion settings"
   },
   "settings_translate_newsPopup": {
-    "message": "Steam news popup translation"
+    "message": "Steam News and Announcement Translation"
   },
   "settings_translate_saveError": {
     "message": "An error occurred while saving translation settings. Try again later."

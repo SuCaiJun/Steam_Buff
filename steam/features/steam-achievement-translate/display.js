@@ -11,7 +11,7 @@
 ((root) => {
   "use strict";
   const model = root.STAchievementTranslations;
-  const CHANNEL = "steam-buff-achievement-display-v1";
+  const CHANNEL = model.DISPLAY_CHANNEL;
   const ACTIVITY = "._26QliGU0MSP6WN4r-RtI5q, .Gx7eqwMln4w-";
   const SUMMARY = "._14U8eM1W6Z4uJhCc5zvbKC, ._7mJocCW7zqE-";
   const CARD = `${ACTIVITY},${SUMMARY}`;

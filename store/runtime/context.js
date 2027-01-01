@@ -31,12 +31,14 @@
   }
 
   function subIds() {
+    if (api.gamepad && pageInfo()?.type === "app") return api.gamepad.ids("sub");
     return Array.from(document.querySelectorAll("input[name=subid]"))
       .map((item) => item.value)
       .filter(Boolean);
   }
 
   function bundleIds() {
+    if (api.gamepad && pageInfo()?.type === "app") return api.gamepad.ids("bundle");
     return Array.from(document.querySelectorAll("input[name=bundleid]"))
       .map((item) => item.value)
       .filter(Boolean);

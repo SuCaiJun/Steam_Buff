@@ -117,6 +117,7 @@
       if (!signal.aborted) {
         renderRows();
         setSelectionControlsDisabled();
+        api.gamepad?.refreshCart();
         flushScan();
       }
     }
@@ -546,10 +547,7 @@
   function updateSideSummary() {
     const box = ensureSideSummary();
     if (!box) return;
-    const selected = selectedItems();
-    const prices = new Map(items.map(item => [item.lineId, item.cents]));
-    const countReady = !!model;
-    const amountReady = countReady && selected.every(item => prices.get(item.lineId) != null);
+    const { countReady, amountReady, amount, count } = selectionSummary();
     box.hidden = countReady && !model.lines.length;
     const totalNode = box.querySelector("[data-st-cart-side-total]");
     const countNode = box.querySelector("[data-st-cart-side-count]");
@@ -557,9 +555,19 @@
       node.parentElement.classList.toggle("st_cart_select_side_loading", !ready);
       node.parentElement.setAttribute("aria-busy", String(!ready));
     }
+    setText(totalNode, amount);
+    setText(countNode, count);
+  }
+
+  // 侧栏和手柄菜单都只展示当前回执能确认的合计
+  function selectionSummary() {
+    const selected = selectedItems();
+    const prices = new Map(items.map(item => [item.lineId, item.cents]));
+    const countReady = !!model;
+    const amountReady = countReady && selected.every(item => prices.get(item.lineId) != null);
     const total = amountReady ? selected.reduce((sum, item) => sum + prices.get(item.lineId), 0) : 0;
-    setText(totalNode, amountReady ? money(total) : "");
-    setText(countNode, countReady ? `${selected.length}/${model.lines.length}` : "");
+    return { countReady, amountReady, amount: amountReady ? money(total) : "",
+      count: countReady ? `${selected.length}/${model.lines.length}` : "" };
   }
 
   function observeSummarySize() {
@@ -1096,6 +1104,7 @@
   }
 
   api.features.cartSelect = Object.freeze({
+    selectionSummary,
     start,
     stop,
     styles: addStyles,

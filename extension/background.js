@@ -1672,7 +1672,8 @@
     const pageUrl = senderUrlObject(sender);
     const storePageMatch = storeAppDetailsPath(pageUrl);
     const storeAllowed = isStoreAppDetailsSender(sender) && !!storePageMatch && Number.parseInt(storePageMatch[1], 10) === appId;
-    const loopbackAllowed = isSteamLoopbackAppDetailsSender(sender, appId, request?.route);
+    const loopbackAllowed = isSteamLoopbackAppDetailsSender(sender, appId, request?.route) ||
+      (request.route === "/library/app/" + appId && isGamepadWindow(sender));
     if (!storeAllowed && !loopbackAllowed) {
       sendResponse({ success: false, code: "PLAYER_STATS_SENDER_REJECTED", error: "在线人数请求来源或路由无效" });
       return;
@@ -1743,7 +1744,7 @@
   function isAiGatewayPermissionSender(request, sender) {
     // Steam 名称弹窗只可为固定翻译端点打开现有授权页，不能把该入口用作任意站点授权
     if (request.purpose === "index-translate") {
-      return sender.id === chrome.runtime.id && isSteamRuntimeSender(sender)
+      return sender.id === chrome.runtime.id && (isSteamRuntimeSender(sender) || isGamepadWindow(sender))
         && request.host === globalThis.STConfig.urls.indexTranslate
         && [AI_GATEWAY_PERMISSION_CHECK, AI_GATEWAY_PERMISSION_OPEN, AI_GATEWAY_PERMISSION_CANCEL].includes(request.type);
     }
@@ -2712,7 +2713,7 @@
     if (sender?.id !== chrome.runtime.id || !Object.hasOwn(globalThis.STAI.TRANSLATION, surface))
       throw new Error("AI 翻译请求来源无效");
     if (surface === "news") {
-      if (!isSteamRuntimeSender(sender)) throw new Error("新闻翻译只允许 Steam 客户端访问");
+      if (!isSteamRuntimeSender(sender) && !newsSender(sender)) throw new Error("当前页面不支持 Steam 新闻翻译");
       return "steam-news";
     }
     const url = senderUrlObject({ url: sender.url });
@@ -2728,7 +2729,8 @@
   }
 
   function requireAiTask(sender, scene) {
-    const allowed = Object.hasOwn(globalThis.STAI.MANUAL_TASKS, scene) && isSteamRuntimeSender(sender);
+    const allowed = Object.hasOwn(globalThis.STAI.MANUAL_TASKS, scene) && (isSteamRuntimeSender(sender)
+      || (["game-name", "achievement"].includes(scene) && isGamepadWindow(sender)));
     if (sender?.id !== chrome.runtime.id || !allowed) throw new Error("当前入口无权执行此 AI 操作");
   }
 
@@ -3267,6 +3269,9 @@
     return {
       files: [
         ...STORE_BASE_SCRIPTS,
+        ...(typeof meta.gamepad === "string" && meta.gamepad && type !== "age" && newsSender(sender) === "web" && isStoreSender(sender)
+          ? ["shared/gamepad-settings.js", "store/runtime/gamepad.js", ...(type === "wishlist" ? ["shared/dialog-lifecycle.js", "shared/buff-prices.js",
+            "store/features/price/buff-history.js", "store/features/price/price-history.js"] : [])] : []),
         ...(type === "dlc" ? STORE_FEATURE_CHUNKS.other : []),
         ...(type === "age" ? [] : STORE_FEATURE_CHUNKS[type]),
         ...STORE_START_SCRIPTS,
@@ -3303,6 +3308,10 @@
 
   function isStoreFetchSender(request, sender) {
     if (isStoreSender(sender) || isSettingsSender(sender) || isWebSettingsUrl(senderUrlObject(sender))) return true;
+    // 旧站社区候选仅需这两个已有的只读名称请求
+    if (request.type === "STORE_FETCH" && request.method === "POST" && isGamepadWindow(sender)) {
+      return ["/store/names", "/names/resolve"].some(path => request.url === CFG.steamBuff(path) + "?sources=community");
+    }
     // 向导的账号读写统一经 BUFF_ACCOUNT，页面不再直接请求令牌
     return !isOnboardingSender(sender) && isSteamRuntimeSender(sender);
   }
@@ -3498,9 +3507,65 @@
     "shared/utils/dom.js", "shared/styles/components.js", "shared/ui-feedback.js", "shared/game-notes-api.js", "shared/game-info-editor.js",
   ]);
 
+  // 大屏的顶层 about:blank 继承 Steam 源，按功能授权，不扩展通用客户端权限
+  function newsSender(sender) {
+    if (sender?.id !== chrome.runtime.id || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id) ||
+        typeof sender.documentId !== "string" || !sender.url) return null;
+    const url = senderUrlObject(sender);
+    if (sender.origin === `https://${CFG.hosts.steamLoopback}` &&
+        (steamAboutBlankParams(sender.url)?.get("browserType") === "3" || url?.origin === sender.origin)) return "gamepad";
+    if (url?.protocol !== "https:" || sender.origin !== url.origin) return null;
+    return MATCH.isSteamStoreHost(url.hostname) || MATCH.isSteamCommunityHost(url.hostname) ? "web" : null;
+  }
+
+  function isGamepadWindow(sender) {
+    return newsSender(sender) === "gamepad" && steamAboutBlankParams(sender.url)?.get("browserType") === "3";
+  }
+
+  // Steam 有时仍以创建窗口的 about:blank 标识文档，大屏就绪后当前页面为 /index.html
+  function gamepadDocument(sender) {
+    return newsSender(sender) === "gamepad" && (steamAboutBlankParams(sender.url)?.get("browserType") === "3"
+      || senderUrlObject(sender).pathname === "/index.html");
+  }
+
   function contentBundle(request, sender) {
     const bundle = String(request?.bundle || "").trim();
     switch (bundle) {
+      case "gamepad-news-content":
+        return newsSender(sender) === "gamepad" ? { files: [
+          "shared/config.js", "shared/i18n.js", "shared/logger-schema.js", "extension/runtime/logger.js",
+          "shared/logger-factory.js", "shared/runtime/kernel.js", "shared/runtime/message-bus.js", "shared/settings-bus.js",
+          "shared/auth-session.js", "shared/auth-client.js", "shared/user-names-snapshot.js", "extension/content.js",
+        ] } : null;
+      case "gamepad-library":
+        return gamepadDocument(sender) ? { files: ["shared/styles/theme.js", "shared/scheduler.js", "steam/runtime/download-toolbar.js",
+          "shared/achievement-translations.js", "steam/features/gamepad-library/achievements.js", "steam/features/gamepad-library/host.js"] } : null;
+      case "gamepad-navigation":
+        return gamepadDocument(sender) ? { files: ["steam/features/gamepad-library/native.js"], nativeLibrary: true } : null;
+      case "gamepad-editor":
+        return gamepadDocument(sender) ? { files: [
+          "shared/achievement-translations.js", "steam/features/gamepad-library/data.js", "steam/features/gamepad-library/editor.js",
+        ] } : null;
+      case "gamepad-tools":
+        return gamepadDocument(sender) ? { files: [
+          "ai/config.js", "shared/client-environment.js", "shared/price-comparison-catalog.js", "shared/game-links.js",
+          "settings/catalog.js", "settings/storage.js", "shared/gamepad-settings.js", "shared/utils/player-stats.js",
+          "vendor/qrcode-generator/qrcode-generator.js", "extension/runtime/qrcode.js",
+        ] } : null;
+      case "gamepad-names":
+        return gamepadDocument(sender) && typeof request.meta?.independent === "boolean" ? { files: [
+          "shared/client-environment.js", "shared/buff-business.js", "vendor/pinyin-pro/index.js",
+          "steam/features/library-custom-name/mnemonic.js",
+          ...(request.meta.independent ? ["shared/workflow-fields.js", "steam/shared/name-batch.js"] : []),
+        ] } : null;
+      case "news-article":
+        return newsSender(sender) ? { files: [
+          "shared/client-environment.js", "shared/styles/theme.js", "steam/features/steam-news-translate/surfaces.js",
+          "steam/features/steam-news-translate/ui.js",
+        ] } : null;
+      case "news-gamepad-action":
+        return newsSender(sender) && typeof request.meta?.action === "string" && typeof request.meta.mount === "string"
+          ? { gamepad: true } : null;
       case "steam-content-deps":
         return isSteamRuntimeSender(sender) ? { files: STEAM_CONTENT_SHARED_SCRIPTS } : null;
       case "game-links-library":
@@ -3718,10 +3783,76 @@
     }
   }
 
+  // 在公告自身的 MAIN 导航树上注册。Steam 先分发原生逻辑事件，只有未处理的按钮才到达根回调
+  function bindNewsGamepad(mount, action) {
+    const button = document.querySelector(`.steam-buff-news-translate-button[data-news-mount="${CSS.escape(mount)}"]`);
+    if (!button) return true;
+    const panel = button.parentElement;
+    const host = button.closest("#PartnerEventOverlayContainer, [id^='ModalDialogOverlay_Modal_']");
+    const tree = host?.__nav_tree;
+    if (!tree) return false;
+    const secondary = 3;
+    let label = button.dataset.newsAction;
+    const node = tree.CreateNode(tree.Root, null);
+    node.SetProperties({ focusable: true, navKey: "steam-buff-news-translate", noFocusRing: true });
+    const removeNode = tree.RegisterNavigationItem(node, button);
+    let removeShortcut;
+    const events = new AbortController();
+    const activate = () => button.dispatchEvent(new Event(action));
+    button.addEventListener("steam-buff-news-detach", () => {
+      events.abort();
+      removeShortcut?.();
+      removeNode();
+    }, { once: true });
+    button.addEventListener("vgp_onok", event => {
+      if (!node.BHasFocus() || !tree.BIsActive() || document.hidden || event.defaultPrevented || event.detail.is_repeat) return;
+      event.stopPropagation();
+      event.preventDefault();
+      activate();
+    }, { signal: events.signal });
+    function occupied(current) {
+      const descriptions = current.GetActiveActionDescriptions();
+      return (secondary in descriptions && (!removeShortcut || descriptions[secondary] !== label)) ||
+        tree.m_rgGlobalButtonHandlers.some(handler => handler.button === secondary && handler.fnCallback !== onTranslate) ||
+        current.Element.closest("input,textarea,select,[contenteditable=true]");
+    }
+    function onTranslate(event) {
+      const current = tree.GetLastFocusedNode();
+      if (event.defaultPrevented || event.detail.is_repeat || !tree.BIsActive() || !current ||
+          event.target !== current.Element || !button.isConnected || button.getAttribute("aria-disabled") === "true" || document.hidden ||
+          !panel.contains(event.target) || occupied(current)) return false;
+      activate();
+      return true;
+    }
+    function syncShortcut() {
+      if (events.signal.aborted) return;
+      const focused = tree.GetLastFocusedNode();
+      if (!focused || !panel.contains(focused.Element) || occupied(focused)) {
+        removeShortcut?.();
+        removeShortcut = null;
+      } else if (!removeShortcut) {
+        removeShortcut = tree.RegisterGlobalButtonHandler(secondary, onTranslate, label);
+      }
+    }
+    // Steam 派发 vgp_onfocus 后才更新当前节点，等本次焦点切换完成再核对原生按键
+    host.addEventListener("vgp_onfocus", () => queueMicrotask(syncShortcut), { signal: events.signal });
+    button.addEventListener("st-news-action", () => {
+      if (button.dataset.newsAction === label) return;
+      removeShortcut?.();
+      removeShortcut = null;
+      label = button.dataset.newsAction;
+      syncShortcut();
+    }, { signal: events.signal });
+    syncShortcut();
+    return true;
+  }
+
   async function injectContentFiles(request, sender, sendResponse) {
     const incremental = request.bundle === "store-runtime" && request.meta?.incremental === true;
     const documentScoped = incremental || request.bundle === "community-title-name" || request.bundle === "help-title-name"
-      || request.bundle === "page-title-editor";
+      || request.bundle === "page-title-editor" || request.bundle === "gamepad-news-content"
+      || ["gamepad-library", "gamepad-navigation", "gamepad-editor", "gamepad-names", "gamepad-tools"].includes(request.bundle)
+      || request.bundle === "news-article" || request.bundle === "news-gamepad-action";
     const target = documentScoped
       ? (typeof sender?.tab?.id === "number" && typeof sender.documentId === "string"
         ? { tabId: sender.tab.id, documentIds: [sender.documentId] } : null)
@@ -3735,7 +3866,7 @@
       });
       return;
     }
-    if (bundle.skipped || !files.length) {
+    if (bundle.skipped || (!files.length && !bundle.gamepad)) {
       sendResponse({
         success: incremental ? !bundle.skipped : true,
         skipped: true, reason: bundle.reason || "empty-bundle",
@@ -3751,6 +3882,12 @@
           throw new TypeError("商店分包请求缺少有效的 loadedFiles");
         }
         const pending = new Set(files.filter(file => !request.meta.loadedFiles.includes(file)));
+        // 大屏商店一个文档只建立一次导航桥，先于购买区读取，不改变桌面分包
+        if (pending.has("store/runtime/gamepad.js")) {
+          await execScript({ target, world: "MAIN", files: ["shared/client-environment.js", "steam/features/gamepad-library/native.js", "store/page/gamepad.js"] });
+          await execScript({ target, world: "MAIN", func: action => globalThis.STStartStoreNavigation(action),
+            args: [request.meta.gamepad] });
+        }
         const base = new Set(STORE_BASE_SCRIPTS);
         const starts = new Set(STORE_START_SCRIPTS);
         while (pending.size) {
@@ -3774,6 +3911,13 @@
           injected.push(...batch);
           batch.forEach(file => pending.delete(file));
         }
+      } else if (bundle.nativeLibrary) {
+        await execScript({ target, world: "MAIN", files });
+        const result = await execScript({ target, world: "MAIN", func: () => globalThis.STGamepadNavigation.start() });
+        if (result[0]?.result !== true) throw new Error("Steam 大屏导航未就绪");
+      } else if (bundle.gamepad) {
+        const result = await execScript({ target, world: "MAIN", func: bindNewsGamepad, args: [request.meta.mount, request.meta.action] });
+        if (result[0]?.result !== true) throw new Error("Steam 公告手柄操作注册失败");
       } else {
         await execScript({ target, world: "ISOLATED", files });
       }
@@ -4021,7 +4165,7 @@
   }
 
   async function achievementTranslations(request, sender, sendResponse) {
-    if (sender?.id !== chrome.runtime.id || !isSteamRuntimeSender(sender)) {
+    if (sender?.id !== chrome.runtime.id || !(isSteamRuntimeSender(sender) || isGamepadWindow(sender))) {
       sendResponse({ success: false, error: "成就翻译只允许 Steam 客户端访问" });
       return;
     }
@@ -4030,7 +4174,12 @@
       const [features, translate] = await Promise.all([storage.getAll({ strict: true }), storage.getTranslate()]);
       if (translate.aiTarget === "display")
         translate.to = globalThis.STI18n.translationLanguage(await storage.getUiLocale({ strict: true }));
-      const settings = { features, translate };
+      // 大屏临时选择只作用于本次操作，不改变桌面或其他游戏的目标语言
+      const language = request.gamepadLanguage;
+      if (request.surface === "gamepad-library" && !gamepadDocument(sender)) throw new Error("大屏成就翻译来源无效");
+      if (language !== undefined && (request.surface !== "gamepad-library" ||
+        !CFG.translationLanguages.some(([id]) => id === language))) throw new TypeError("大屏成就翻译语言无效");
+      const settings = { features, translate: language === undefined ? translate : { ...translate, to: language } };
       if (request.action === "load") {
         await globalThis.STBackgroundAutomation.ready();
         [settings.ai, settings.workflow] = await Promise.all([storage.getAi(), storage.getWorkflow()]);
@@ -4062,7 +4211,7 @@
 
   // 商店页、设置页和客户端运行时共用这一条写入。读、判断和写都在服务工作线程的队列里完成
   function commitAuthMessage(request, sender, sendResponse) {
-    if (request.kind === "replace" || !authCommitSender(sender)) {
+    if (request.kind === "replace" || !(authCommitSender(sender) || request.kind === "touch" && isGamepadWindow(sender))) {
       backgroundLogger("auth-commit").warn(
         "auth-commit-rejected",
         "登录状态写入入口拒绝该页面",
@@ -4107,7 +4256,13 @@
 
   function commitUserNames(request, sender, sendResponse) {
     const cloudEdit = request?.op?.op === "cloud-edit";
-    if (!(cloudEdit ? isSettingsSender(sender) : isSteamRuntimeSender(sender))) {
+    // 大屏只提交同一本体下带编辑基线的 DLC，批量导入仍限原有入口
+    const dlcEdit = () => request.op?.op === "apply-many" && Array.isArray(request.op.items) &&
+      request.op.items.length > 0 && request.op.items.every(item => item?.category === "dlc" && item.base &&
+        Number.isSafeInteger(item.parent_appid) && item.parent_appid > 0 && item.parent_appid !== item.appid &&
+        item.parent_appid === request.op.items[0].parent_appid);
+    if (!(cloudEdit ? isSettingsSender(sender) : isSteamRuntimeSender(sender) ||
+      (isGamepadWindow(sender) && (["pull", "apply"].includes(request.op?.op) || dlcEdit())))) {
       backgroundLogger("library-independent-name").warn(
         "user-names-commit-rejected",
         "独立名称写入入口拒绝该页面",
@@ -4124,7 +4279,7 @@
 
   async function translateGameNames(request, sender, respond) {
     const index = request.type === "INDEX_NAME_TRANSLATIONS";
-    if (sender.id !== chrome.runtime.id || !isSteamRuntimeSender(sender)) throw new Error("游戏名称翻译只允许 Steam 客户端访问");
+    if (sender.id !== chrome.runtime.id || !(isSteamRuntimeSender(sender) || isGamepadWindow(sender))) throw new Error("游戏名称翻译只允许 Steam 客户端访问");
     try {
       const to = request.to ?? (await globalThis.STSettings.storage.getTranslate()).to;
       let texts;
@@ -4400,7 +4555,7 @@
     USER_NAMES_COMMIT: commitUserNames,
     AUTH_COMMIT: commitAuthMessage,
     async AUTH_REFRESH(request, sender, sendResponse) {
-      if (!authCommitSender(sender)) throw new Error("登录刷新来源无效");
+      if (!authCommitSender(sender) && !isGamepadWindow(sender)) throw new Error("登录刷新来源无效");
       sendResponse({ success: true, decision: await accounts.refreshLegacy(request) });
     },
     async AUTH_MIGRATED(request, sender, sendResponse) {
@@ -4409,7 +4564,8 @@
       sendResponse({ success: true });
     },
     async BUFF_BUSINESS(request, sender, sendResponse) {
-      if (sender?.id !== chrome.runtime.id || !isStoreFetchSender(request, sender)) throw new Error("业务操作来源无效");
+      const nameRead = ["names/resolve", "names/store"].includes(request.action) && isGamepadWindow(sender);
+      if (sender?.id !== chrome.runtime.id || !(nameRead || isStoreFetchSender(request, sender))) throw new Error("业务操作来源无效");
       if (["notifications/claim", "notifications/ack"].includes(request.action)) throw new Error("价格提醒由后台接收");
       const settings = isSettingsSender(sender);
       if (["names/list", "notes/list", "monitors/list"].includes(request.action) && !settings)

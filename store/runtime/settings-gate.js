@@ -125,6 +125,8 @@
       if (key.startsWith(SEARCH_SUGGESTION_PREFIX)) continue;
       const settingId = settingIdFromKey(key);
       if (!settingId) continue;
+      if (api.gamepad && current.has("wishlist-price-history") &&
+          (settingId === "price-history" || settingId === "price-related-enhancements")) shouldLoad = true;
       const targets = api.reg.settingIds(settingId);
       for (const id of targets) {
         if (!current.has(id)) continue;
@@ -178,11 +180,15 @@
         if (previous[id] !== settings[id]) actualKeys.add(SETTINGS_PREFIX + id + SETTINGS_SUFFIX);
       }
       const plan = planChange(actualKeys, previousMember);
+      if (api.gamepad && !on("price-history")) api.features.priceHistory?.closeWishlist();
       const current = api.reg.pageIds();
       for (const id of api.reg.state.dirty) {
         if (current.has(id)) plan.ids.add(id);
       }
-      if (plan.ids.size) return refreshActiveFeatureSet(reason, plan);
+      if (plan.ids.size) {
+        if (api.gamepad && (actualKeys.has(membershipStorageKey()) || !api.gamepad.quickOpen())) api.gamepad.close();
+        return refreshActiveFeatureSet(reason, plan);
+      }
     };
     // 后续独立事件仍可排队，本次失败保留在原任务中
     refreshQueue = refreshQueue.then(apply, apply);

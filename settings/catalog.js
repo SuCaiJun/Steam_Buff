@@ -145,12 +145,12 @@
     {
       type: "checkbox",
       key: TRANSLATE_KEYS.newsPopup,
-      label: "Steam 新闻弹窗翻译",
+      label: "Steam 新闻与公告翻译",
     },
     {
       type: "select",
       key: TRANSLATE_KEYS.newsPopupService,
-      label: "新闻弹窗翻译服务",
+      label: "新闻与公告翻译服务",
       options: Object.freeze([
         { value: "follow", label: "跟随[翻译服务]" },
         { value: "client.edge", label: "微软免费翻译" },
@@ -953,8 +953,8 @@
         },
         {
           id: "steam-news-translate",
-          name: "Steam 新闻弹窗翻译",
-          desc: "在 Steam 客户端库首页新闻弹窗中手动翻译当前新闻",
+          name: "Steam 新闻与公告翻译",
+          desc: "手动翻译游戏库、商店和社区中的当前文章，支持大屏模式手柄操作",
           area: "steam",
           enabled: true,
           deps: depAll(["translate"]),

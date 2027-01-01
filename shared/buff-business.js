@@ -91,6 +91,7 @@
       const closed = new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true }));
       dialog.showModal();
       footer.firstElementChild.focus();
+      root.STStore?.gamepad?.bindForm(dialog, shadow);
       return await closed;
     } finally {
       dialog.remove();

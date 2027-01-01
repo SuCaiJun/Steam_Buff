@@ -972,10 +972,10 @@
     "message": "라이브러리의 플레이어 통계"
   },
   "settings_nav_label_client_news": {
-    "message": "Steam 클라이언트 뉴스 번역"
+    "message": "Steam 뉴스 및 공지 번역"
   },
   "settings_nav_label_news_enabled": {
-    "message": "뉴스 팝업 번역 허용"
+    "message": "뉴스 및 공지 번역 허용"
   },
   "settings_theme_label": {
     "message": "테마"
@@ -2121,10 +2121,10 @@
     "message": "Steam 다운로드 페이지에 다운로드 도구 모음 표시"
   },
   "settings_feature_steam_news_translate_name": {
-    "message": "Steam 뉴스 팝업 번역"
+    "message": "Steam 뉴스 및 공지 번역"
   },
   "settings_feature_steam_news_translate_desc": {
-    "message": "Steam 라이브러리 뉴스 팝업에서 현재 뉴스 기사를 수동으로 번역합니다."
+    "message": "라이브러리, 상점, 커뮤니티에서 보고 있는 글을 수동으로 번역합니다. Big Picture 모드에서는 컨트롤러도 사용할 수 있습니다."
   },
   "settings_feature_steam_player_stats_name": {
     "message": "플레이어 통계"
@@ -2563,10 +2563,10 @@
     "message": "오픈 소스 공개 번역"
   },
   "settings_field_translate_newsPopup_label": {
-    "message": "Steam 뉴스 팝업 번역"
+    "message": "Steam 뉴스 및 공지 번역"
   },
   "settings_field_translate_newsPopupService_label": {
-    "message": "뉴스 팝업 번역 서비스"
+    "message": "뉴스 및 공지 번역 서비스"
   },
   "settings_field_translate_newsPopupService_option_follow": {
     "message": "번역 서비스 설정 따르기"
@@ -4978,6 +4978,168 @@
   "steam_newsTranslate_emptyResult": {
     "message": "번역 결과가 비어 있습니다"
   },
+  "steam_gamepad_resolve": {
+    "message": "충돌 검토"
+  },
+  "steam_gamepad_keepLatest": {
+    "message": "저장된 버전 유지"
+  },
+  "steam_gamepad_keepDraft": {
+    "message": "초안 유지 후 나중에 저장"
+  },
+  "steam_gamepad_nameSaved": {
+    "message": "이름 저장됨"
+  },
+  "steam_gamepad_dlc": {
+    "message": "DLC 이름 번역"
+  },
+  "steam_gamepad_dlcAll": {
+    "message": "모든 DLC 번역"
+  },
+  "steam_gamepad_storeDlc": {
+    "message": "다운로드 콘텐츠"
+  },
+  "steam_gamepad_storeAll": {
+    "message": "모든 DLC 보기"
+  },
+  "steam_gamepad_storeTranslate": {
+    "message": "현재 페이지 번역"
+  },
+  "steam_gamepad_storePrice": {
+    "message": "가격 및 내역"
+  },
+  "steam_gamepad_storeProduct": {
+    "message": "상품 정보를 사용할 수 없습니다"
+  },
+  "steam_gamepad_showOriginal": {
+    "message": "원문 보기"
+  },
+  "steam_gamepad_showTranslation": {
+    "message": "번역 보기"
+  },
+  "steam_gamepad_storeChoose": {
+    "message": "유료 DLC 선택"
+  },
+  "steam_gamepad_storeCartSent": {
+    "message": "Steam에 보냈습니다. 장바구니를 확인하세요"
+  },
+  "steam_gamepad_zoom": {
+    "message": "가격 차트 확대"
+  },
+  "steam_gamepad_dates": {
+    "message": "← 날짜 →"
+  },
+  "steam_gamepad_prevRegion": {
+    "message": "이전 지역"
+  },
+  "steam_gamepad_nextRegion": {
+    "message": "다음 지역"
+  },
+  "steam_gamepad_catalog": {
+    "message": "DLC 전체 목록"
+  },
+  "steam_gamepad_includeOwned": {
+    "message": "보유 항목 표시"
+  },
+  "steam_gamepad_excludeOwned": {
+    "message": "보유 항목 숨기기"
+  },
+  "steam_gamepad_ownedUnknown": {
+    "message": "보유 정보 없음"
+  },
+  "steam_gamepad_owned": {
+    "message": "보유 중"
+  },
+  "steam_gamepad_free": {
+    "message": "무료"
+  },
+  "steam_gamepad_steamPage": {
+    "message": "Steam에서 보기"
+  },
+  "steam_gamepad_claim": {
+    "message": "라이브러리에 무료 추가"
+  },
+  "steam_gamepad_quickTitle": {
+    "message": "빠른 설정 · 데스크톱과 공유"
+  },
+  "steam_gamepad_quick": {
+    "message": "빠른 설정"
+  },
+  "steam_gamepad_info": {
+    "message": "게임 정보"
+  },
+  "steam_gamepad_removeDownloads": {
+    "message": "다운로드 대기열의 모든 작업을 제거할까요?"
+  },
+  "steam_gamepad_shutdownConfirm": {
+    "message": "다운로드 완료 후 컴퓨터를 종료할까요?"
+  },
+  "steam_gamepad_openLink": {
+    "message": "링크 열기"
+  },
+  "steam_gamepad_trend": {
+    "message": "최근 7일간 접속자 추이"
+  },
+  "steam_gamepad_nameFailed": {
+    "message": "게임 이름을 불러오지 못했습니다"
+  },
+  "steam_gamepad_editorFailed": {
+    "message": "빅 픽처 메뉴를 사용할 수 없습니다"
+  },
+  "steam_gamepad_contextChanged": {
+    "message": "게임이 변경되었습니다. 메뉴를 다시 여세요"
+  },
+  "steam_gamepad_pending": {
+    "message": "로컬에 저장됨 · 동기화 대기 중"
+  },
+  "steam_gamepad_manual": {
+    "message": "직접 입력"
+  },
+  "steam_gamepad_clearCloud": {
+    "message": "이름, 약어, 병음 및 발음 잠금을 지웁니다. 별칭은 유지됩니다."
+  },
+  "steam_gamepad_clearSteam": {
+    "message": "정렬 이름과 접두어를 지웁니다. 약어와 병음은 유지됩니다."
+  },
+  "steam_gamepad_discard": {
+    "message": "저장하지 않은 번역을 버릴까요?"
+  },
+  "steam_gamepad_discardAction": {
+    "message": "초안 버리기"
+  },
+  "steam_gamepad_saveAll": {
+    "message": "번역 모두 저장"
+  },
+  "steam_gamepad_remaining": {
+    "message": "남은 도전 과제 번역"
+  },
+  "steam_gamepad_all": {
+    "message": "모든 도전 과제 번역"
+  },
+  "steam_gamepad_review": {
+    "message": "번역 확인 및 관리"
+  },
+  "steam_gamepad_translated": {
+    "message": "번역됨"
+  },
+  "steam_gamepad_empty": {
+    "message": "이 게임에는 도전 과제가 없습니다"
+  },
+  "steam_gamepad_replaceDraft": {
+    "message": "선택한 도전 과제의 초안을 바꿀까요?"
+  },
+  "steam_gamepad_redo": {
+    "message": "다시 번역"
+  },
+  "steam_gamepad_overwrite": {
+    "message": "저장하면 기존 번역을 덮어씁니다"
+  },
+  "steam_gamepad_reveal": {
+    "message": "숨겨진 내용 보기"
+  },
+  "steam_newsTranslate_gamepadFailed": {
+    "message": "컨트롤러 번역을 사용할 수 없습니다"
+  },
   "steam_newsTranslate_failed": {
     "message": "번역에 실패했습니다"
   },
@@ -6475,7 +6637,7 @@
     "message": "검색어 추천 설정"
   },
   "settings_translate_newsPopup": {
-    "message": "Steam 뉴스 팝업 번역"
+    "message": "Steam 뉴스 및 공지 번역"
   },
   "settings_translate_saveError": {
     "message": "번역 설정을 저장하는 중 오류가 발생했습니다. 나중에 다시 시도하세요."

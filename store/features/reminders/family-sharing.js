@@ -87,7 +87,7 @@ function addFamilySharingNotice(appId, protocol) {
         return;
     }
 
-    const anchor = document.querySelector("#game_area_purchase");
+    const anchor = api.gamepad ? api.gamepad.purchase() : document.querySelector("#game_area_purchase");
     if (!anchor || !anchor.parentElement) {
         log?.warn?.("family-sharing-mount-target-missing", "家庭共享检查挂载目标未找到", {
             appid: Number(appId) || 0,
