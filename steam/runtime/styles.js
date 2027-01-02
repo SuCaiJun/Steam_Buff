@@ -2017,6 +2017,17 @@
         text-align: start;
         padding: 8px 12px;
       }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-sources.st-lin-edit-menu:popover-open {
+        position: fixed; inset: auto; margin: 0; width: max-content; max-width: calc(100vw - 8px);
+        max-height: calc(100vh - 8px); min-width: min(220px, 90vw); color: var(--st-dialog-text-color);
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-edit-menu:not(:popover-open) { display: none; }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-edit-menu button {
+        display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 12px;
+      }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-edit-menu button:disabled { opacity: .45; cursor: default; }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-edit-menu kbd { font: inherit; color: var(--st-dialog-muted-color); }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-edit-menu hr { margin: 4px; border: 0; border-top: 1px solid var(--st-dialog-divider); }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-code-row {
         display: grid;
         align-items: center;
@@ -2046,6 +2057,7 @@
         display: flex; flex-direction: column; max-width: 100%; min-width: 0;
         box-sizing: border-box; max-height: calc(100vh - 48px);
       }
+      #${LIBRARY_INDEPENDENT_NAME_MODAL} dialog.st-lin-switch { margin: auto; width: min(400px, 90vw); }
       ${SWITCH} h3 { font-size: 16px; font-weight: 700; }
       ${SWITCH} .st-lin-switch-body {
         display: grid; gap: 8px; overflow: auto; overflow-wrap: anywhere;
@@ -2113,6 +2125,7 @@
         opacity: .45;
       }
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-code-row > input,
+      ${SWITCH} input,
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-form > input,
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-name-field > input,
       #${LIBRARY_INDEPENDENT_NAME_MODAL} .st-lin-single-sort-field > input,

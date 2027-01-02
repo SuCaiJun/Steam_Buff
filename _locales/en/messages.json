@@ -47,6 +47,72 @@
   "translate_microsoftInvalidName": {
     "message": "Microsoft Translate returned an invalid game name."
   },
+  "steam_libraryCustomName_clearConsequence": {
+    "message": "Saving clears the name, display order, mnemonics and full pinyin."
+  },
+  "steam_independentName_bulk_sortClearWarning": {
+    "message": "Saving clears Steam sort names. Cloud names, aliases and readings are kept."
+  },
+  "steam_nameMenu_ai": {
+    "message": "Generate name with AI"
+  },
+  "steam_nameMenu_microsoft": {
+    "message": "Translate with Microsoft"
+  },
+  "steam_nameMenu_index": {
+    "message": "Translate with Index-Translate"
+  },
+  "steam_nameMenu_cut": {
+    "message": "Cut"
+  },
+  "steam_nameMenu_copy": {
+    "message": "Copy"
+  },
+  "steam_nameMenu_paste": {
+    "message": "Paste"
+  },
+  "steam_nameMenu_select": {
+    "message": "Select all"
+  },
+  "steam_nameMenu_undo": {
+    "message": "Undo"
+  },
+  "steam_nameMenu_redo": {
+    "message": "Redo"
+  },
+  "steam_nameMenu_fill": {
+    "message": "Use original Steam name"
+  },
+  "steam_nameMenu_clear": {
+    "message": "Clear this field"
+  },
+  "steam_nameMenu_appid": {
+    "message": "Copy AppID"
+  },
+  "steam_nameMenu_original": {
+    "message": "Copy original Steam name"
+  },
+  "steam_nameMenu_both": {
+    "message": "Copy AppID and original name"
+  },
+  "steam_nameMenu_copyAlias": {
+    "message": "Copy alias"
+  },
+  "steam_nameMenu_editAlias": {
+    "message": "Edit alias"
+  },
+  "steam_nameMenu_removeAlias": {
+    "message": "Remove alias"
+  },
+  "steam_nameMenu_useAlias": {
+    "message": "Use as custom name"
+  },
+  "steam_nameMenu_empty": {
+    "message": "Enter an alias"
+  },
+  "steam_nameMenu_failed": {
+    "message": "Edit failed"
+  },
   "achievementManager_aiTranslate": {
     "message": "AI Translate"
   },
@@ -8981,7 +9047,7 @@
     "message": "Generate full pinyin"
   },
   "steam_independentName_bulk_clear_name": {
-    "message": "Clear names"
+    "message": "Clear custom name"
   },
   "steam_independentName_bulk_clear_aliases": {
     "message": "Clear aliases"
@@ -9120,7 +9186,7 @@
     "message": "The original Steam name is unavailable."
   },
   "steam_independentName_bulk_clearWarning": {
-    "message": "Clearing names also clears mnemonics, pinyin and their locks. Aliases are retained."
+    "message": "Clearing custom names also clears mnemonics, pinyin and their locks. Aliases are retained."
   },
   "steam_independentName_bulk_overwriteWarning": {
     "message": "Review the result. Applying replaces existing target fields, including manually locked content."
@@ -9898,7 +9964,7 @@
     "message": "Use the original Steam name when the pending sort name is empty"
   },
   "steam_libraryCustomName_sortClearUseAction": {
-    "message": "Use Clear or Name only to clear names."
+    "message": "Use Clear custom sort name or Clear custom name."
   },
   "steam_libraryCustomName_batchSummary": {
     "message": "Total $total$ · Filtered $filtered$ · Selected $selected$ · Pending $write$ · Skipped $skipped$ · Entries $limit$ · Capacity $capacity$",
@@ -9938,13 +10004,13 @@
     }
   },
   "steam_libraryCustomName_clearAllParts": {
-    "message": "Clear"
+    "message": "Clear custom sort name"
   },
   "steam_libraryCustomName_clearOnlyName": {
-    "message": "Name only"
+    "message": "Clear custom name"
   },
   "steam_libraryCustomName_clearOnlyMnemonic": {
-    "message": "Mnemonic only"
+    "message": "Clear mnemonics"
   },
   "steam_libraryCustomName_clearDraftApplied": {
     "message": "Updated $count$ drafts. Click Save changes to write them to Steam.",

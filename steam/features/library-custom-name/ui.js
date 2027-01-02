@@ -2281,7 +2281,7 @@
         return action(key === "ai" ? "ai-generate" : key + "-translate", label, locked || batch.searching || !selected);
       }).join("")+action('mnemonic',bulk('generate-mnemonic','生成助记符'),locked||!mnemonicCount)
         +action('pinyin',bulk('generate-pinyin','生成拼音全拼'),locked||!mnemonicCount)],
-      ['clear',action('clear-selected',i18n('steam.libraryCustomName.clearAllParts','清空'),locked||!batch.selectedCount)+action('clear-name',i18n('steam.libraryCustomName.clearOnlyName','只清名称'),locked||!batch.selectedCount)+action('clear-mnemonic',i18n('steam.libraryCustomName.clearOnlyMnemonic','只清助记符'),locked||!batch.mnemonicPresentCount)
+      ['clear',action('clear-selected',i18n('steam.libraryCustomName.clearAllParts','清空自定义排序名称'),locked||!batch.selectedCount)+action('clear-name',i18n('steam.libraryCustomName.clearOnlyName','清空自定义名称'),locked||!batch.selectedCount)+action('clear-mnemonic',i18n('steam.libraryCustomName.clearOnlyMnemonic','清空助记符'),locked||!batch.mnemonicPresentCount)
         +action('clear-pinyin',bulk('clear-pinyin','清空拼音全拼'),locked||!mnemonicCount)
         +(simple ? action('clear-prefix',i18n('steam.libraryCustomName.clearPrefix','清空显示排序'),locked||!batch.selectedCount) : '')],
       ['selection',[['all','common.selectAll','全选'],['invert','common.invertSelection','反选'],['none','common.clearSelection','取消全选']].map(([value,key,label])=>'<button class="st-lcn-btn st-lin-btn" type="button" data-lcn-select="'+value+'" '+(locked?'disabled':'')+'>'+esc(i18n(key,label))+'</button>').join('')],
@@ -2479,7 +2479,7 @@
         : window.STNameEdit.transform({ source, tab: bulk.tab, params, index, manual: bulk.manual.get(row.appid) });
       if (value !== undefined && text(value) !== row.previous) {
         display = text(value);
-        if (!display) error = i18n("steam.libraryCustomName.sortClearUseAction", "清空名称请使用“清空”或“只清名称”操作。");
+        if (!display) error = i18n("steam.libraryCustomName.sortClearUseAction", "请使用“清空自定义排序名称”或“清空自定义名称”。");
         else if (!bulk.simple) next = display;
         else {
           const editor = core.sortDraft(row.before);
@@ -3770,12 +3770,12 @@
         if (!s.started || seq !== batch.previewSeq) return;
         const row = rows[index];
         let next;
-        if (batch.mode === "simple" && (part === "name" || part === "prefix")) {
+        if (part === "name" || part === "prefix") {
           const editor = core.sortDraft(row.want);
           setField(editor, part === "name" ? "custom" : "prefix", "");
           next = editor.value;
         } else {
-          next = part === "name" ? core.clearName(row.want) : part === "mnemonic" ? core.stripMnemonic(row.want)
+          next = part === "mnemonic" ? core.stripMnemonic(row.want)
             : part === "pinyin" ? core.stripPinyin(row.want) : "";
         }
         if (next !== row.want || (part === "all" ? row.invalid : row.invalid?.[part] !== undefined)) {
@@ -3793,7 +3793,8 @@
         if ((index + 1) % 100 === 0) await yieldUI();
       }
       batch.viewRows = null;
-      setMessage(i18n("steam.libraryCustomName.clearDraftApplied", "已更新 $count$ 项草稿，点击“保存修改”后写入 Steam。", { count: changed }), "result");
+      const warning = part === "all" && changed ? " " + i18n("steam.libraryCustomName.clearConsequence", "保存后将同时清空自定义名称、显示排序、助记符和拼音全拼。") : "";
+      setMessage(i18n("steam.libraryCustomName.clearDraftApplied", "已更新 $count$ 项草稿，点击“保存修改”后写入 Steam。", { count: changed }) + warning, "result");
       log.info("steam-sort-clear-draft-applied", "选中排序名称已清空至草稿", { operationId, action: part, count: changed });
     } catch (error) {
       log.error("steam-sort-clear-draft-failed", "清空排序名称草稿失败", { error, operationId, action: part });

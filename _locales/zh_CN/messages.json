@@ -47,6 +47,72 @@
   "translate_microsoftInvalidName": {
     "message": "微软翻译未返回有效的游戏名称。"
   },
+  "steam_libraryCustomName_clearConsequence": {
+    "message": "保存后将同时清空自定义名称、显示排序、助记符和拼音全拼。"
+  },
+  "steam_independentName_bulk_sortClearWarning": {
+    "message": "保存后将清空 Steam 自定义排序名称，保留云端名称、别名和读音。"
+  },
+  "steam_nameMenu_ai": {
+    "message": "AI 生成名称"
+  },
+  "steam_nameMenu_microsoft": {
+    "message": "微软翻译生成名称"
+  },
+  "steam_nameMenu_index": {
+    "message": "Index-Translate 生成名称"
+  },
+  "steam_nameMenu_cut": {
+    "message": "剪切"
+  },
+  "steam_nameMenu_copy": {
+    "message": "复制"
+  },
+  "steam_nameMenu_paste": {
+    "message": "粘贴"
+  },
+  "steam_nameMenu_select": {
+    "message": "全选"
+  },
+  "steam_nameMenu_undo": {
+    "message": "撤销"
+  },
+  "steam_nameMenu_redo": {
+    "message": "重做"
+  },
+  "steam_nameMenu_fill": {
+    "message": "填入 Steam 原名称"
+  },
+  "steam_nameMenu_clear": {
+    "message": "清空当前字段"
+  },
+  "steam_nameMenu_appid": {
+    "message": "复制 AppID"
+  },
+  "steam_nameMenu_original": {
+    "message": "复制 Steam 原名称"
+  },
+  "steam_nameMenu_both": {
+    "message": "复制 AppID 和原名称"
+  },
+  "steam_nameMenu_copyAlias": {
+    "message": "复制别名"
+  },
+  "steam_nameMenu_editAlias": {
+    "message": "编辑别名"
+  },
+  "steam_nameMenu_removeAlias": {
+    "message": "移除别名"
+  },
+  "steam_nameMenu_useAlias": {
+    "message": "设为自定义名称"
+  },
+  "steam_nameMenu_empty": {
+    "message": "请输入别名"
+  },
+  "steam_nameMenu_failed": {
+    "message": "编辑操作失败"
+  },
   "achievementManager_aiTranslate": {
     "message": "AI翻译"
   },
@@ -8981,7 +9047,7 @@
     "message": "生成拼音全拼"
   },
   "steam_independentName_bulk_clear_name": {
-    "message": "清空名称"
+    "message": "清空自定义名称"
   },
   "steam_independentName_bulk_clear_aliases": {
     "message": "清空别名"
@@ -9120,7 +9186,7 @@
     "message": "Steam 原名称不可用。"
   },
   "steam_independentName_bulk_clearWarning": {
-    "message": "清空名称会同时清空助记符、拼音及其锁状态，保留别名。"
+    "message": "清空自定义名称会同时清空助记符、拼音及其锁状态，保留别名。"
   },
   "steam_independentName_bulk_overwriteWarning": {
     "message": "请核对修改后内容；应用会替换已有目标字段，包括手工锁定的内容。"
@@ -9898,7 +9964,7 @@
     "message": "待写入排序名称为空时使用 Steam 原名称"
   },
   "steam_libraryCustomName_sortClearUseAction": {
-    "message": "清空名称请使用“清空”或“只清名称”操作。"
+    "message": "请使用“清空自定义排序名称”或“清空自定义名称”。"
   },
   "steam_libraryCustomName_batchSummary": {
     "message": "总 $total$ 款 · 筛选后 $filtered$ 款 · 已选 $selected$ 项 · 待写入 $write$ 项 · 跳过 $skipped$ 项 · 上限 $limit$ 项 · 容量 $capacity$",
@@ -9938,13 +10004,13 @@
     }
   },
   "steam_libraryCustomName_clearAllParts": {
-    "message": "清空"
+    "message": "清空自定义排序名称"
   },
   "steam_libraryCustomName_clearOnlyName": {
-    "message": "只清名称"
+    "message": "清空自定义名称"
   },
   "steam_libraryCustomName_clearOnlyMnemonic": {
-    "message": "只清助记符"
+    "message": "清空助记符"
   },
   "steam_libraryCustomName_clearDraftApplied": {
     "message": "已更新 $count$ 项草稿，点击“保存修改”后写入 Steam。",

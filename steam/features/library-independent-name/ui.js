@@ -40,7 +40,7 @@
     menu: "批量操作", add: "添加", generate: "生成", clear: "清空", selection: "选择", other: "其他",
     name: "修改名称", aliases: "添加别名", mnemonic: "添加助记符", pinyin: "添加拼音全拼",
     "generate-mnemonic": "生成助记符", "generate-pinyin": "生成拼音全拼",
-    "clear-name": "清空名称", "clear-aliases": "清空别名", "clear-mnemonic": "清空助记符", "clear-pinyin": "清空拼音全拼",
+    "clear-name": "清空自定义名称", "clear-sort": "清空自定义排序名称", "clear-aliases": "清空别名", "clear-mnemonic": "清空助记符", "clear-pinyin": "清空拼音全拼",
     cancelSelection: "取消全选", selectFirst: "请先勾选游戏", replace: "查找替换", sequence: "序号格式", insert: "新增内容", manual: "手动编辑",
     find: "查找关键词", value: "新增内容", replacement: "替换为", type: "序号类型", start: "起始序号", prefix: "前缀", suffix: "后缀",
     number: "数字", chinese: "中文数字", lower: "英文小写", upper: "英文大写", insertType: "新增类型", text: "文本", position: "新增位置", before: "名称前", after: "名称后",
@@ -49,12 +49,14 @@
     applied: "已修改 $n$ 款，请点击保存修改。", updated: "目标内容已更新，请关闭后重新打开操作窗。",
     invalidSequence: "起始序号必须是正整数，且整个序号范围不能超出精确整数范围。", tooLong: "内容超过输入长度上限。",
     aliasLimit: "每个游戏最多 10 个别名，请先处理满额游戏。", nameRequired: "请先设置自定义名称，再保存助记符或拼音。",
-    originalMissing: "Steam 原名称不可用。", clearWarning: "清空名称会同时清空助记符、拼音及其锁状态，保留别名。",
+    sortClearWarning: "保存后将清空 Steam 自定义排序名称，保留云端名称、别名和读音。",
+    originalMissing: "Steam 原名称不可用。", clearWarning: "清空自定义名称会同时清空助记符、拼音及其锁状态，保留别名。",
     overwriteWarning: "请核对修改后内容；应用会替换已有目标字段，包括手工锁定的内容。", noGeneration: "未生成内容，保留原值。",
     failed: "批量操作失败，请重试。", clearedLock: "清空后锁定该辅助字段，名称变化时不自动补回。",
   });
 
   function bulkText(key, params) {
+    if (key === "clear-sort") return i18n("steam.libraryCustomName.clearAllParts", BULK_LABELS[key]);
     if(key === "sort") return i18n("steam.libraryCustomName.editSortNames","修改自定义排序名称");
     return i18n(`steam.independentName.bulk.${key}`, BULK_LABELS[key], params);
   }
@@ -855,7 +857,7 @@
         root: modal,
         restore: state.opener,
         initial: () => modal.querySelector("[data-lin-single-name]:enabled") || modal.querySelector("[data-lin-single-close]"),
-        isActive: () => !state.currentGame?.prompt && !modal.querySelector("dialog[open]"),
+        isActive: () => !state.currentGame?.prompt && !modal.querySelector("dialog[open], .st-lin-edit-menu:popover-open"),
         onEscape() {
           const dlc = state.currentGame?.dlc;
           if (dlc?.active) return dlc.back();
@@ -1440,6 +1442,7 @@
         modal.id = MODAL;
         singleStatus = api.nameBatch.createRowStatus(modal, i18n, esc, describeSingle, { cloudSync: !free });
         modal.addEventListener("click", onSingleClick);
+        modal.addEventListener("contextmenu", singleContext);
         modal.addEventListener("keydown", onSingleKey);
         modal.addEventListener("input", onSingleInput);
         modal.addEventListener("compositionend", free ? onSingleInput : scheduleSingleReadings);
@@ -1886,7 +1889,7 @@
       return group("add", ["name", "sort", "aliases", "mnemonic", "pinyin"].map(action).join(""))
         + group("generate", Object.entries(api.nameBatch.nameSources(i18n)).map(([key, label]) =>
           `<button class="st-lin-btn" type="button" data-lin-${key}-many disabled>${esc(label)}</button>`).join("") + ["generate-mnemonic", "generate-pinyin"].map(action).join(""))
-        + group("clear", ["clear-name", "clear-aliases", "clear-mnemonic", "clear-pinyin"].map(action).join(""))
+        + group("clear", ["clear-name", "clear-sort", "clear-aliases", "clear-mnemonic", "clear-pinyin"].map(action).join(""))
         + group("selection", `<button class="st-lin-btn" type="button" data-lin-selection="all">${esc(i18n("steam.independentName.selectAll", "全选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="invert">${esc(i18n("steam.independentName.invertSelection", "反选"))}</button><button class="st-lin-btn" type="button" data-lin-selection="clear">${esc(bulkText("cancelSelection"))}</button>`)
         + group("other", `<button class="st-lin-btn" type="button" data-lin-import>${esc(i18n("steam.independentName.import", "导入"))}</button><button class="st-lin-btn" type="button" data-lin-export disabled>${esc(i18n("steam.independentName.export", "导出"))}</button><button class="st-lin-btn" type="button" data-lin-convert disabled>${esc(i18n("steam.independentName.convert.title", "免费版转为捐赠版"))}</button>`);
     }
@@ -1966,7 +1969,7 @@
       applySearch();
       const rows = state.filtered.filter(row => state.selected.has(row.appid));
       if(rows.length<state.selected.size){const included=new Set(rows.map(row=>row.appid));for(const row of state.rows)if(state.selected.has(row.appid)&&!included.has(row.appid))rows.push(row);}
-      if(kind === "sort" && rows.some(row => !state.nativeSort.get(row.appid)?.ready || state.nativeSort.get(row.appid).error)) throw new Error(tableText("sortUnavailable","部分 Steam 排序名称尚未读取成功，请先重新读取。"));
+      if(bulkField(kind) === "native_sort_name" && rows.some(row => !state.nativeSort.get(row.appid)?.ready || state.nativeSort.get(row.appid).error)) throw new Error(tableText("sortUnavailable","部分 Steam 排序名称尚未读取成功，请先重新读取。"));
       if (!rows.length) { refreshBatchSave(); return; }
       if (typeof state.snapshot.userId !== "string" || !state.snapshot.userId) throw new TypeError("名称快照缺少当前账号");
       closeActionsMenu(false);
@@ -1998,7 +2001,7 @@
     }
 
     function bulkField(kind) {
-      return kind === "sort" ? "native_sort_name" : kind === "name" || kind === "clear-name" ? "custom_name" : kind.replace(/^(generate|clear)-/, "");
+      return kind === "sort" || kind === "clear-sort" ? "native_sort_name" : kind === "name" || kind === "clear-name" ? "custom_name" : kind.replace(/^(generate|clear)-/, "");
     }
 
     // 只产生目标字段补丁。名称派生字段复用 fillGenerated，并先用既有读音契约校验生成结果。
@@ -2066,7 +2069,7 @@
       root.querySelector("[data-lin-bulk-apply]").disabled = bulk.running || bulk.composing || !!bulk.error || bulk.invalid > 0 || !bulk.changed;
       for (const field of root.querySelectorAll("input, select, [data-lin-bulk-tab]")) field.disabled = bulk.committing === true;
       const clearsName = bulk.kind === "clear-name" || bulk.clearedNames > 0;
-      const warning = clearsName ? bulkText("clearWarning") : ["clear-mnemonic", "clear-pinyin"].includes(bulk.kind) ? bulkText("clearedLock") : bulk.kind !== "name" && bulk.kind !== "aliases" ? bulkText("overwriteWarning") : "";
+      const warning = bulk.kind === "clear-sort" ? bulkText("sortClearWarning") : clearsName ? bulkText("clearWarning") : ["clear-mnemonic", "clear-pinyin"].includes(bulk.kind) ? bulkText("clearedLock") : bulk.kind !== "name" && bulk.kind !== "aliases" ? bulkText("overwriteWarning") : "";
       root.querySelector("[data-lin-bulk-warning]").textContent = warning;
     }
 
@@ -2199,7 +2202,7 @@
       bulk.running = true;
       bulk.committing = true;
       refreshBulkStatus();
-      if(bulk.kind === "sort") { await applySortBulk(bulk); return; }
+      if(bulkField(bulk.kind) === "native_sort_name") { await applySortBulk(bulk); return; }
       const prepared = [];
       const unchanged = (appid, base) => sameNameDraft(draftOf(appid), base) && sameNameDraft(cloudOf(appid), base.saved);
       for (let index = 0; index < bulk.preview.length; index += 1) {
@@ -3902,7 +3905,8 @@
       }
     }
 
-    function onLibraryContextMenu() {
+    function onLibraryContextMenu(event) {
+      if (event.target.closest?.("#" + MODAL)) return;
       observeMenus();
       state.contextMenuGeneration += 1;
       cancelMenuFrame();
@@ -4196,6 +4200,126 @@
           renderSingleModal();
         }
       }
+    }
+
+    // 菜单只属于当前表单。保留右键时的选区，编辑仍由浏览器触发 input 和撤销记录
+    function singleContext(event) {
+      const game = state.currentGame, modal = event.currentTarget;
+      const target = event.target.closest("input[data-lin-col], output, .st-lin-single-official, [data-lin-single-alias-del]");
+      if (!target?.closest(".st-lin-single-form") || event.target.closest("[data-lin-generate]") || !game || game.prompt || game.switching) return;
+      event.preventDefault();
+      hideSources(false);
+      modal.querySelector(".st-lin-edit-menu")?.remove();
+      const menu = document.createElement("div");
+      menu.className = "st-lin-sources st-lin-edit-menu";
+      menu.popover = "auto";
+      menu.addEventListener("toggle", () => { if (!menu.matches(":popover-open")) menu.remove(); });
+      menu.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); });
+      menu.addEventListener("keydown", e => {
+        if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+        e.preventDefault();
+        const items = [...menu.querySelectorAll("button:enabled")];
+        const index = items.indexOf(document.activeElement);
+        items[(index + items.length + (e.key === "ArrowDown" ? 1 : -1)) % items.length].focus();
+      });
+      const t = (key, fallback) => i18n("steam.nameMenu." + key, fallback);
+      const add = (label, run, shortcut, disabled = false) => {
+        const button = document.createElement("button");
+        button.type = "button"; button.disabled = disabled; button.textContent = label;
+        if (shortcut) {
+          const key = document.createElement("kbd"); key.textContent = "Ctrl+" + shortcut;
+          button.append(key);
+        }
+        button.onclick = async e => {
+          e.stopPropagation();
+          menu.hidePopover();
+          if (state.currentGame !== game || !target.isConnected) return;
+          target.focus({ preventScroll: true });
+          try {
+            await run();
+          } catch (error) {
+            log.error("single-name-command-failed", "名称右键操作失败", { error, appid: game.appid });
+            if (state.currentGame === game) resultNotice(error.message, true);
+          }
+        };
+        menu.append(button);
+      };
+      const divider = () => menu.append(document.createElement("hr"));
+      const copy = value => navigator.clipboard.writeText(value);
+      const replace = (input, value) => {
+        input.focus({ preventScroll: true }); input.select();
+        if (input.value !== value && !document.execCommand(value ? "insertText" : "delete", false, value)) throw new Error(t("failed", "编辑操作失败"));
+      };
+      if (target.matches("input")) {
+        const { selectionStart: start, selectionEnd: end, value } = target;
+        const locked = target.disabled || state.singleBusy;
+        if (target.matches("[data-lin-single-name]")) {
+          for (const [id, label] of [["ai", t("ai", "AI 生成名称")], ["reference", api.nameBatch.nameSources(i18n).reference],
+            ["microsoft", t("microsoft", "微软翻译生成名称")], ["index", t("index", "Index-Translate 生成名称")]]) {
+            add(label, () => generateSingleName(id), "", locked);
+          }
+          divider();
+        }
+        for (const [id, name, key] of [["cut","剪切","X"], ["copy","复制","C"], ["paste","粘贴","V"], ["select","全选","A"], ["undo","撤销","Z"], ["redo","重做","Y"]]) {
+          add(t(id, name), async () => {
+            if (id === "select") return target.select();
+            if (id === "copy") return copy(value.slice(start, end));
+            if (id === "paste") {
+              const text = await navigator.clipboard.readText();
+              if (!text || !target.isConnected || state.currentGame !== game || target.disabled || document.activeElement !== target ||
+                target.value !== value || target.selectionStart !== start || target.selectionEnd !== end) return;
+              if (!document.execCommand("insertText", false, text)) throw new Error(t("failed", "编辑操作失败"));
+              return;
+            }
+            target.setSelectionRange(start, end);
+            if (!document.execCommand(id)) throw new Error(t("failed", "编辑操作失败"));
+          }, key, (id !== "copy" && id !== "select" && locked) || (["cut","copy"].includes(id) && start === end) ||
+            (["undo","redo"].includes(id) && !document.queryCommandEnabled(id)));
+        }
+        divider();
+        add(t("fill", "填入 Steam 原名称"), () => replace(target, game.official_name), "", locked || !["custom","alias","sort"].includes(target.dataset.linCol));
+        add(t("clear", "清空当前字段"), () => replace(target, ""), "", locked || !value);
+      } else if (target.hasAttribute("data-lin-single-alias-del")) {
+        const alias = target.dataset.linSingleAliasDel;
+        add(t("copyAlias", "复制别名"), () => copy(alias));
+        add(t("useAlias", "设为自定义名称"), () => replace(modal.querySelector("[data-lin-single-name]"), alias), "", state.singleBusy);
+        add(t("editAlias", "编辑别名"), () => {
+          const editor = document.createElement("dialog");
+          editor.className = "st-lin-switch";
+          editor.setAttribute("aria-labelledby", "st-lin-rename-title");
+          setHtml(editor, `<header><h3 id="st-lin-rename-title">${esc(t("editAlias", "编辑别名"))}</h3></header>
+            <form><div class="st-lin-switch-body"><input type="text" required aria-labelledby="st-lin-rename-title"></div>
+            <footer><button type="button">${esc(i18n("common.cancel","取消"))}</button>
+            <button type="submit" data-choice="continue">${esc(i18n("common.confirm","确认"))}</button></footer></form>`, "library-name-alias-rename");
+          const input = editor.querySelector("input");
+          input.value = alias;
+          input.oninput = e => { e.stopPropagation(); input.setCustomValidity(""); };
+          editor.querySelector("button").onclick = () => editor.close();
+          editor.onclose = () => editor.remove();
+          editor.querySelector("form").onsubmit = e => {
+            e.preventDefault();
+            const aliases = draftOf(game.appid).aliases, index = aliases.indexOf(alias), next = text(input.value);
+            const error = pendingAliasError(aliases, next, index);
+            if (!next || error) { input.setCustomValidity(error || t("empty", "请输入别名")); input.reportValidity(); return; }
+            editor.close();
+            if (next === alias) return;
+            ensureEdited(game.appid).aliases[index] = next;
+            renderSingleModal();
+            modal.querySelectorAll("[data-lin-single-alias-del]")[index].focus();
+          };
+          modal.append(editor); editor.showModal(); input.select();
+        }, "", state.singleBusy);
+        add(t("removeAlias", "移除别名"), () => target.click(), "", state.singleBusy);
+      } else {
+        add(t("appid", "复制 AppID"), () => copy(String(game.appid)));
+        add(t("original", "复制 Steam 原名称"), () => copy(game.official_name));
+        add(t("both", "复制 AppID 和原名称"), () => copy(game.appid + "\t" + game.official_name));
+      }
+      modal.append(menu); menu.showPopover();
+      const rect = target.getBoundingClientRect();
+      menu.style.left = Math.max(4, Math.min(event.clientX || rect.left, innerWidth - menu.offsetWidth - 4)) + "px";
+      menu.style.top = Math.max(4, Math.min(event.clientY || rect.bottom, innerHeight - menu.offsetHeight - 4)) + "px";
+      if (!event.clientX && !event.clientY) menu.querySelector("button:enabled")?.focus();
     }
 
     function onSingleClick(event) {

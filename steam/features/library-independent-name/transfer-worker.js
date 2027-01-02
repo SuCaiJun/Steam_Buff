@@ -35,16 +35,17 @@ self.onmessage = async ({ data: { id, job, base, labels } }) => {
       if (job.format === "json") result = { blob: new Blob([JSON.stringify({ type: "steam-buff-names", version: 2, mode: core.mode, items: job.items }, null, 2)], { type: "application/json" }) };
       else if (job.format === "xlsx") {
         const fields=core.fields.filter(field=>core.mode!=="independent" || job.includeSort!==false || field!=="native_sort_name");
-        const headers=["APPID",...fields.map(field=>core.headers[core.fields.indexOf(field)+1])];
-        const donorSort = core.mode === "independent" && fields.includes("native_sort_name");
+        // 原名称仅供核对，不加入可导入字段映射
+        const headers=["APPID","Steam 原名称",...fields.map(field=>core.headers[core.fields.indexOf(field)+1])];
         let sharedStrings = false;
-        const rows = [headers, ...job.items.map(item => [String(item.appid), ...fields.map(field => {
-          const value = field === "aliases" ? core.quoteAliases(item.aliases) : item[field];
-          if (!donorSort || typeof value !== "string" || !/[<&\r]|_x[\da-f]{4}_/i.test(value)) return value;
-          // 共享字符串只解码一次；SpreadsheetML 保留字样中的下划线必须转义。
+        function cell(value) {
+          if (typeof value !== "string" || !/[<&\r]|_x[\da-f]{4}_/i.test(value)) return value;
+          // 共享字符串只解码一次；SpreadsheetML 保留字样中的下划线必须转义
           sharedStrings = true;
           return value.replace(/_(?=x[\da-f]{4}_)/gi, "_x005F_");
-        })])];
+        }
+        const rows = [headers, ...job.items.map(item => [String(item.appid), cell(item.name),
+          ...fields.map(field => cell(field === "aliases" ? core.quoteAliases(item.aliases) : item[field]))])];
         const sheet = XLSX.utils.aoa_to_sheet(rows);
         sheet["!cols"] = headers.map((_,index)=>({wch:index?34:14}));
         const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "自定义名称");

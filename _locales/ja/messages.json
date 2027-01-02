@@ -47,6 +47,72 @@
   "translate_microsoftInvalidName": {
     "message": "Microsoft 翻訳から有効なゲーム名が返されませんでした。"
   },
+  "steam_libraryCustomName_clearConsequence": {
+    "message": "保存するとカスタム名、表示順、略字、ピンインが消去されます。"
+  },
+  "steam_independentName_bulk_sortClearWarning": {
+    "message": "保存すると Steam の並べ替え名を消去し、クラウド名、別名、読みは保持します。"
+  },
+  "steam_nameMenu_ai": {
+    "message": "AI で名前を生成"
+  },
+  "steam_nameMenu_microsoft": {
+    "message": "Microsoft で翻訳"
+  },
+  "steam_nameMenu_index": {
+    "message": "Index-Translate で翻訳"
+  },
+  "steam_nameMenu_cut": {
+    "message": "切り取り"
+  },
+  "steam_nameMenu_copy": {
+    "message": "コピー"
+  },
+  "steam_nameMenu_paste": {
+    "message": "貼り付け"
+  },
+  "steam_nameMenu_select": {
+    "message": "すべて選択"
+  },
+  "steam_nameMenu_undo": {
+    "message": "元に戻す"
+  },
+  "steam_nameMenu_redo": {
+    "message": "やり直す"
+  },
+  "steam_nameMenu_fill": {
+    "message": "Steam の元の名前を入力"
+  },
+  "steam_nameMenu_clear": {
+    "message": "この欄をクリア"
+  },
+  "steam_nameMenu_appid": {
+    "message": "AppID をコピー"
+  },
+  "steam_nameMenu_original": {
+    "message": "Steam の元の名前をコピー"
+  },
+  "steam_nameMenu_both": {
+    "message": "AppID と元の名前をコピー"
+  },
+  "steam_nameMenu_copyAlias": {
+    "message": "別名をコピー"
+  },
+  "steam_nameMenu_editAlias": {
+    "message": "別名を編集"
+  },
+  "steam_nameMenu_removeAlias": {
+    "message": "別名を削除"
+  },
+  "steam_nameMenu_useAlias": {
+    "message": "カスタム名に設定"
+  },
+  "steam_nameMenu_empty": {
+    "message": "別名を入力"
+  },
+  "steam_nameMenu_failed": {
+    "message": "編集に失敗しました"
+  },
   "achievementManager_aiTranslate": {
     "message": "AI 翻訳"
   },
@@ -8981,7 +9047,7 @@
     "message": "ピンインを生成"
   },
   "steam_independentName_bulk_clear_name": {
-    "message": "名前をクリア"
+    "message": "カスタム名をクリア"
   },
   "steam_independentName_bulk_clear_aliases": {
     "message": "別名をクリア"
@@ -9120,7 +9186,7 @@
     "message": "Steamの元の名前を取得できません。"
   },
   "steam_independentName_bulk_clearWarning": {
-    "message": "名前をクリアすると略称、ピンイン、両方のロックもクリアされます。別名は保持されます。"
+    "message": "カスタム名とともに略字、ピンイン、ロック状態を消去します。別名は保持されます。"
   },
   "steam_independentName_bulk_overwriteWarning": {
     "message": "変更後の内容を確認してください。適用すると手動ロックされた内容を含め対象の項目を置き換えます。"
@@ -9898,7 +9964,7 @@
     "message": "入力予定の並び替え名が空の場合は Steam の元の名前を使用"
   },
   "steam_libraryCustomName_sortClearUseAction": {
-    "message": "名前を消すには「すべてクリア」または「名前のみ」を使ってください."
+    "message": "カスタム並べ替え名またはカスタム名をクリアしてください。"
   },
   "steam_libraryCustomName_batchSummary": {
     "message": "合計 $total$ 件 · 絞り込み後 $filtered$ 件 · 選択 $selected$ 件 · 書込待ち $write$ 件 · スキップ $skipped$ 件 · 件数上限 $limit$ · 容量 $capacity$",
@@ -9938,13 +10004,13 @@
     }
   },
   "steam_libraryCustomName_clearAllParts": {
-    "message": "すべてクリア"
+    "message": "カスタム並べ替え名をクリア"
   },
   "steam_libraryCustomName_clearOnlyName": {
-    "message": "名前のみ"
+    "message": "カスタム名をクリア"
   },
   "steam_libraryCustomName_clearOnlyMnemonic": {
-    "message": "略称のみ"
+    "message": "略字をクリア"
   },
   "steam_libraryCustomName_clearDraftApplied": {
     "message": "$count$ 件の下書きを更新しました。「変更を保存」で Steam に反映されます.",
