@@ -1359,11 +1359,16 @@
   }
 
   /** Chrome 权限为唯一来源；站点清单只暴露可撤销权限，检查同时覆盖生效的固定权限 */
-  async function sitePermissions(hosts = [], workflow) {
+  async function siteGrants() {
     const manifest = chrome.runtime.getManifest();
-    const fixed = new Set([...(manifest.host_permissions || []), ...(manifest.content_scripts || []).flatMap(entry => entry.matches)]);
+    const fixed = [...new Set([...(manifest.host_permissions || []), ...(manifest.content_scripts || []).flatMap(entry => entry.matches)])];
     const { origins = [] } = await chrome.permissions.getAll();
-    const removable = origins.filter(pattern => /^(https?|\*):\/\//.test(pattern) && !fixed.has(pattern)).sort();
+    const removable = origins.filter(pattern => /^(https?|\*):\/\//.test(pattern) && !root.STAI.fixedHostPermission(pattern, fixed)).sort();
+    return { removable, fixed };
+  }
+
+  async function sitePermissions(hosts = [], workflow) {
+    const { removable } = await siteGrants();
     if (!Array.isArray(hosts)) throw new TypeError("站点清单无效");
     const recent = await recentSiteIssues(workflow);
     const patterns = [...new Set([...hosts, ...recent.map(([, origin]) => origin)]
@@ -4545,6 +4550,7 @@
   const sameJobEpoch = (job, binding) => job.ownerBinding.runtime !== binding.runtime || job.ownerBinding.accountEpoch === binding.accountEpoch;
   root.STBackgroundAutomation = Object.freeze({
     ALARM,
+    siteGrants,
     execute,
     checkReset,
     invalidateNativeFrame,

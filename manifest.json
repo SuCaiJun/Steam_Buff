@@ -27,7 +27,8 @@
     "storage",
     "alarms",
     "activeTab",
-    "offscreen"
+    "offscreen",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "https://steamloopback.host/*",

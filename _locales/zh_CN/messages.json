@@ -6511,6 +6511,12 @@
   "aiPermissionPageOriginLabel": {
     "message": "授权域名"
   },
+  "aiPermissionOriginSaveFailed": {
+    "message": "域名已授权，但未能保存「移除 Origin」。请在「自动化 → 域名授权」中检查此设置。"
+  },
+  "aiPermissionOriginHint": {
+    "message": "部分 API 会拒绝携带 Origin 的请求，开启后可改善兼容性。"
+  },
   "aiPermissionPageAction": {
     "message": "申请授权"
   },
@@ -14658,6 +14664,12 @@
   },
   "settings_ai_addModel": {
     "message": "添加模型"
+  },
+  "settings_site_removeOrigin": {
+    "message": "移除 Origin"
+  },
+  "settings_site_originHint": {
+    "message": "同一协议和域名共用，授权、获取模型、测试或保存时生效"
   },
   "settings_ai_connectionOptions": {
     "message": "自定义设置"

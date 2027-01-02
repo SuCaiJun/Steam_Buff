@@ -145,6 +145,17 @@
     return url.toString();
   }
 
+  /** 固定站点包括清单中显式授权的子域通配符，精确授权不能覆盖其兄弟域名 */
+  function fixedHostPermission(pattern, fixed) {
+    return fixed.some(entry => {
+      if (entry === pattern) return true;
+      const parts = entry.split("://*.");
+      if (parts.length !== 2 || !pattern.startsWith(parts[0] + "://")) return false;
+      const host = pattern.slice(parts[0].length + 3);
+      return host === parts[1] || host.endsWith("." + parts[1]);
+    });
+  }
+
   function hostPermissionPattern(value) {
     const raw = typeof value === "object" && value !== null ? value.host : value;
     try {
@@ -1226,7 +1237,7 @@
     presetConnection,
     detectModels,
     modelListIssue,
-    hostPermissionPattern,
+    hostPermissionPattern, fixedHostPermission,
     chatRequest,
     CHAT_TOOLS, CHAT_APPROVAL_MODES, CHAT_APPROVAL_VERSION, ACCOUNT_TOOLS, PROVIDER_TOOL_IDS, STEAM_QUERY_DEFAULTS, TOOL_APP_ID_MAX, isToolAppId, STORE_SEARCH_TOOL_ID, storeTool, steamProvider, isDirectSteamTool,
     FACTORY_TOOL_CATALOG_VERSION, factoryTool, factoryToolForProvider, isReplacedFactoryTool,

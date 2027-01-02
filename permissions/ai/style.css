@@ -44,6 +44,7 @@ code {
 }
 
 .authorization-panel {
+  min-width: 0;
   width: min(560px, 100%);
   overflow: hidden;
   border: 1px solid #d7dde3;
@@ -129,9 +130,109 @@ h1 {
   line-height: 1.5;
 }
 
+.origin-option {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 5px;
+  padding: 12px 4px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.origin-option label {
+  cursor: pointer;
+}
+
+.origin-info {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #62717e;
+  cursor: help;
+}
+
+.origin-info:is(:hover, :focus-visible) {
+  background: #e6f3f7;
+  color: #176f8a;
+}
+
+#origin-hint {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  inset-inline-start: 0;
+  max-width: min(324px, 100%);
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: #172331;
+  color: white;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity .14s ease;
+}
+
+.origin-info:is(:hover, :focus) + #origin-hint {
+  visibility: visible;
+  opacity: 1;
+}
+
+#remove-origin {
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  margin: 8px 0;
+  margin-inline-start: auto;
+  border-radius: 10px;
+  flex-shrink: 0;
+  background: #788796;
+  cursor: pointer;
+  transition: background-color .16s ease;
+}
+
+#remove-origin::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 2px;
+  border-radius: 50%;
+  background: white;
+  transition: transform .16s ease;
+}
+
+#remove-origin:checked {
+  background: #1f8aa8;
+}
+
+#remove-origin:checked::before {
+  transform: translateX(16px);
+}
+
+#remove-origin:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #remove-origin, #remove-origin::before, #origin-hint {
+    transition: none;
+  }
+}
+
+.authorization-status:empty {
+  display: none;
+}
+
 .authorization-status {
-  min-height: 22px;
-  margin: 18px 0 0;
+  margin: 10px 0 0;
   color: #53616f;
   font-size: 13px;
   line-height: 1.55;
@@ -167,6 +268,7 @@ h1 {
   background: #176f8a;
 }
 
+.origin-option :focus-visible,
 .authorize-button:focus-visible {
   outline: 3px solid rgb(31 138 168 / 28%);
   outline-offset: 2px;

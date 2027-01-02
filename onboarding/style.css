@@ -1379,15 +1379,34 @@ a.step-tutorial:focus-visible {
   transition: transform 0.18s ease;
 }
 
+.form-switch > .switch-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.form-switch:has(.switch-input:focus-visible) {
+  outline: 2px solid var(--ob-primary);
+  outline-offset: 2px;
+}
+
+.switch:has(.switch-input:checked),
 .switch[aria-checked="true"] {
   border-color: var(--ob-primary);
   background: var(--ob-primary);
 }
 
+.switch:has(.switch-input:checked) .switch-knob,
 .switch[aria-checked="true"] .switch-knob {
   transform: translateX(18px);
 }
 
+.form-switch:has(.switch-input:disabled),
 .switch:disabled {
   cursor: not-allowed;
   opacity: 0.58;

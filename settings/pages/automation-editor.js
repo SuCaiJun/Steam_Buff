@@ -223,6 +223,8 @@
     .aw-trigger-form .aw-trigger-row{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;align-items:center;min-width:0}
     .aw-trigger-form input:is([type=date],[type=time],[type=datetime-local]){color-scheme:dark}
     .aw-param-dialog .aw-trigger-form .aw-trigger-check{display:flex;align-items:center;gap:8px;cursor:pointer}
+    .aw .aw-site-origin{display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+    .aw .aw-site-origin .switch-input{width:100%;height:100%;padding:0;margin:0}
     .aw-trigger-check input{width:16px;height:16px;margin:0;accent-color:var(--st-color-steam-blue)}
     .aw-trigger-form .aw-trigger-summary{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center}
     .aw-trigger-summary>span{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -1054,7 +1056,7 @@
     });
   }
   const usesNativePermissionRequest = () => root.location.protocol === "chrome-extension:" && typeof root.chrome.permissions?.request === "function";
-  async function authorizeSite(origin, closeSignal) {
+  async function authorizeSite(origin, closeSignal, removeOrigin) {
     if (usesNativePermissionRequest()) {
       return root.chrome.permissions.request({ origins: [root.STAI.hostPermissionPattern(origin)] });
     }
@@ -1072,12 +1074,14 @@
     try {
       if (!subscription) throw new Error(tr("workflow_ui_this_page_cannot_receive_the_authorization_result", "当前页面无法接收站点授权结果"));
       signal.addEventListener("abort", stop, { once: true });
-      const operation = await permissionMessage("OPEN", { host: origin, requestId });
+      const operation = await permissionMessage("OPEN", { host: origin, requestId, removeOrigin });
       opened = operation.opened === true;
       if (!opened) throw new Error(tr("workflow_ui_could_not_open_the_authorization_page", "无法打开站点授权页"));
       const outcome = await result;
       if (closeSignal?.aborted) return false;
       if (!outcome) throw new Error(tr("workflow_ui_authorization_timed_out_try_again", "等待站点授权超时，请重新操作"));
+      if (outcome.code === "AI_HOST_PERMISSION_ORIGIN_FAILED")
+        throw new Error(tr("aiPermissionOriginSaveFailed", outcome.error));
       return outcome.granted === true;
     } finally {
       signal.removeEventListener("abort", stop);
@@ -1095,7 +1099,7 @@
       `<button type="button" class="aw-variable-name" data-aw="instruction-locate" data-node-id="${esc(row.node.id)}" aria-label="${esc(tr("workflow_format_locate", "定位第 $count$ 行", { count: number }))}">${number}</button>`
     ).join("、") || "—";
   }
-  function diagnosticRow(entry, index, lines) {
+  function diagnosticRow(entry, index, lines, siteChoices) {
     const related = [...new Set(entry.nodeIds || [entry.nodeId])].map(id => lines.get(id)).filter(Boolean);
     const names = [...new Set(related.map(({ row }) => instructions.name(instructions.key(row))))];
     const instruction = names.join(" / ") || (entry.instruction ? instructions.name(entry.instruction) : "—");
@@ -1103,6 +1107,11 @@
     if (entry.origin && entry.nodeIds) {
       content = `${esc(entry.origin)} ${esc(tr("workflow_site_not_granted", "未授权"))}${button("site-authorize",
         "[" + tr("workflow_click_authorize", "点我授权") + "]", `class="aw-variable-name" data-origin="${esc(entry.origin)}"`)}`;
+      if (!usesNativePermissionRequest()) {
+        const pattern = root.STAI.hostPermissionPattern(entry.origin);
+        const checked = siteChoices.get(entry.origin) ?? (pattern === root.STAI.hostPermissionPattern(root.STConfig.urls.indexTranslate));
+        content += originField({ pattern, checked });
+      }
     } else {
       const message = esc(view().errorCaption(entry));
       const caption = entry.severity === "warning" ? `<span class="aw-diagnostic-warning">${esc(tr("messageCenter_level_warning", "警告"))}</span> ${message}` : message;
@@ -1177,7 +1186,10 @@
       const { checked, recent } = groups.size || workflow ? await view().rpc("site-permissions", { hosts: [...groups.keys()], workflow }) : { checked: [], recent: [] };
       for (const [nodeId, origin] of recent) add(nodeId, origin);
       if (sequence !== editor.siteSequence || definitions !== editor.definitionSequence || editor.signal.aborted || !editor.root.isConnected) return false;
-      editor.siteIssues = checked.filter(([, granted]) => !granted).map(([origin]) => {
+      // 授权前会重绘整张诊断表，仅保留仍在等待授权的域名选择
+      const pending = new Set(checked.filter(([, granted]) => !granted).map(([origin]) => origin));
+      for (const origin of editor.siteChoices.keys()) if (!pending.has(origin)) editor.siteChoices.delete(origin);
+      editor.siteIssues = [...pending].map(origin => {
         const nodeIds = [...groups.get(origin)];
         return { origin, nodeIds, nodeId: nodeIds[0], severity: "warning", message: origin + " " + tr("workflow_site_not_granted", "未授权") };
       });
@@ -1424,7 +1436,7 @@
     html(panel.querySelector("tbody"), variable ? draft.variables.map(item => {
       const uses = [...new Set((references.get(item.id) || []).map(use => use.nodeId))].map(id => lines.get(id)).filter(Boolean);
       return `<tr data-variable-id="${esc(item.id)}"><td><button type="button" class="aw-variable-name" data-aw="variable-edit">${esc(item.name)}</button></td><td>${esc(tools.typeNames[item.type])}</td><td>${instructionPositions(uses)}</td><td>${iconButton("variable-delete", tr("workflow_ui_delete_variable", "删除变量") + " " + item.name, "trash")}</td></tr>`;
-    }).join("") : entries.map((entry, index) => diagnosticRow(entry, index, lines)).join(""));
+    }).join("") : entries.map((entry, index) => diagnosticRow(entry, index, lines, editor.siteChoices)).join(""));
     const input = panel.querySelector(".aw-inspector-search"), query = editor.searches[editor.panel].query;
     if (input.value !== query) input.value = query;
     if (!variable) panel.querySelector("[data-editor-error]").textContent = "";
@@ -2163,28 +2175,39 @@
     }
     return { bundle, current, checked: refreshEditorLibraries(editor, bundle.libraries ?? [], true) };
   }
-  async function authorizeCheckedSite(state, origin, signal) {
-    if (!usesNativePermissionRequest()) return authorizeSite(origin, signal);
+  async function authorizeCheckedSite(state, origin, signal, removeOrigin) {
+    if (!usesNativePermissionRequest()) return authorizeSite(origin, signal, removeOrigin);
     let granted = false;
-    let cancel;
+    let cancel, choice;
     const close = () => cancel?.click();
     signal.addEventListener("abort", close, { once: true });
     try {
       await state.ctx.dialog(state.shadow, {
-        title: tr("workflow_site_permissions", "域名授权"), message: origin,
+        title: tr("workflow_site_permissions", "域名授权"),
+        render(node) {
+          formHtml(node, `<div class="aw aw-form"><strong>${esc(origin)}</strong>${originField()}</div>`);
+          choice = root.STSettingsFields.bindSiteOrigin(node, () => origin);
+        },
         actions: [{ id: "cancel", label: tr("common_cancel", "取消") },
           { id: "authorize", label: tr("workflow_click_authorize", "点我授权"), primary: true }],
         renderFooter: footer => { cancel = footer.querySelector('[data-dialog-action="cancel"]'); },
         async onAction(action) {
           // Chrome 要求在确认按钮的点击回调中直接发起权限请求
-          if (action === "authorize" && !signal.aborted) granted = await authorizeSite(origin, signal);
+          if (action === "authorize" && !signal.aborted) {
+            const apply = choice.pending();
+            granted = await authorizeSite(origin, signal);
+            if (granted && !signal.aborted && apply) await apply();
+          }
           return true;
         },
       });
     } finally { signal.removeEventListener("abort", close); }
     return granted;
   }
-  async function authorizeEditorSite(state, editor, origin) {
+  async function authorizeEditorSite(state, editor, control) {
+    const origin = control.dataset.origin;
+    // 外部授权页直接打开，先取出本行的选择，避免异步复查重绘诊断行后丢失
+    const removeOrigin = control.parentNode.querySelector("[data-site-origin]")?.checked;
     const changed = new AbortController();
     const signal = AbortSignal.any([editor.signal, changed.signal]);
     // 从首次读配置起跟踪当前确认，设置变更时结束旧确认并刷新错误列表
@@ -2194,7 +2217,7 @@
     try {
       const config = await loadEditorDefinitions(state, editor, { signal });
       if (config && await config.checked && config.current() && editor.siteIssues.some(issue => issue.origin === origin))
-        granted = await authorizeCheckedSite(state, origin, signal);
+        granted = await authorizeCheckedSite(state, origin, signal, removeOrigin);
     } finally { subscription.dispose(); }
     if (editor.signal.aborted) return;
     if (changed.signal.aborted) await loadEditorDefinitions(state, editor);
@@ -2382,7 +2405,7 @@
               <button type="button" role="tab" id="aw-inspector-errors" data-inspector-tab="errors" aria-controls="aw-inspector-panel">${esc(tr("workflow_ui_errors", "错误列表"))}</button>
               <button type="button" role="tab" id="aw-inspector-variables" data-inspector-tab="variables" aria-controls="aw-inspector-panel">${esc(tr("workflow_ui_variables", "变量列表"))}</button>
             </div><span data-count></span>${iconButton("panel-toggle", tr("workflow_ui_toggle_inspector", "折叠或展开检查面板"), "layout-bottombar", 'aria-expanded="true" aria-controls="aw-inspector-panel"')}</div><div class="aw-inspector-panel" id="aw-inspector-panel" role="tabpanel" tabindex="-1"></div></section></div>`);
-          editor = { draft, root: node, registry, membership, plans: state.bundle.prompts, inTool, context, builtin, customLibraries: state.bundle.libraries ?? [], toolLibrary: state.bundle.tools || [], importing: !!importIssue && importIssue.importing !== false, undo: [], redo: [], selected: "root-gap", rows: [], collapsed: new Set(), cursor: null, insertion: null, panel: "errors", panelClosed: false, diagnostics: null, signal: controller.signal, siteIssues: [], runtimeSites: new Map(), originalId: !importIssue && original?.id, epoch: state.bundle.epoch,
+          editor = { draft, root: node, registry, membership, plans: state.bundle.prompts, inTool, context, builtin, customLibraries: state.bundle.libraries ?? [], toolLibrary: state.bundle.tools || [], importing: !!importIssue && importIssue.importing !== false, undo: [], redo: [], selected: "root-gap", rows: [], collapsed: new Set(), cursor: null, insertion: null, panel: "errors", panelClosed: false, diagnostics: null, signal: controller.signal, siteIssues: [], siteChoices: new Map(), runtimeSites: new Map(), originalId: !importIssue && original?.id, epoch: state.bundle.epoch,
             searches: { debug: { open: false, query: "" }, errors: { open: false, query: "" }, variables: { open: false, query: "" } },
             savedRequests: original && !importIssue ? new Map([...flow.walk(original.steps)].map(item => [item.id, requestFingerprint(item)])) : null };
           paintEditor(editor); bindEditor(state, editor, controller.signal);
@@ -2540,6 +2563,11 @@
       }, () => closeInsertion(editor));
     }
     node.addEventListener("input", event => {
+      if (event.target.hasAttribute("data-site-origin")) {
+        const button = event.target.closest("td").querySelector('[data-aw="site-authorize"]');
+        editor.siteChoices.set(button.dataset.origin, event.target.checked);
+        return;
+      }
       if (event.target.hasAttribute("data-tool-chat-enabled")) {
         snapshot(editor);
         if (event.target.checked || editor.builtin) editor.draft.chatEnabled = event.target.checked;
@@ -2676,7 +2704,7 @@
           editor.authorizingSite = true;
           control.disabled = true;
           try {
-            await authorizeEditorSite(state, editor, control.dataset.origin);
+            await authorizeEditorSite(state, editor, control);
           } finally {
             editor.authorizingSite = false;
             control.disabled = false;
@@ -4966,7 +4994,7 @@
     else if (tab === "site-permissions") {
       content = `<div class="aw-toolbar"><span>${esc(tr("workflow_site_grants", "已授权站点"))}</span>${button("site-add", tr("workflow_site_add", "新增域名"), 'class="aw-primary"', "plus")}</div>` +
         (state.sites ? state.sites.length ? `<div class="aw-list">${state.sites.map(pattern =>
-          `<div class="aw-card" data-id="${esc(pattern)}"><div><strong>${esc(pattern.replace(/\/\*$/, ""))}</strong></div>${button("site-remove", tr("workflow_site_remove", "移除授权"))}</div>`).join("")}</div>` :
+          `<div class="aw-card" data-id="${esc(pattern)}"><div><strong>${esc(pattern.replace(/\/\*$/, ""))}</strong></div>${siteControls(state, pattern)}</div>`).join("")}</div>` :
           `<div class="aw-empty">${esc(tr("workflow_site_empty", "暂无已授权站点"))}</div>` :
           `<div class="aw-empty" role="status">${esc(tr("workflow_site_loading", "正在读取站点权限…"))}</div>`);
     }
@@ -4974,32 +5002,50 @@
       `<div class="aw-list">${state.jobs.map(job => `<div class="aw-card" data-id="${esc(job.id)}"><div><strong>${esc(job.workflowName)}</strong><small>${esc(job.triggerName)} · ${esc(new Date(job.createdAt).toLocaleString(root.STI18n.intlLocale()))} · ${esc(runStatus(job))}</small></div>${button("job", tr("messageCenter_view", "查看"))}</div>`).join("")}</div>${state.next ? button("history-more", tr("workflow_ui_load_more", "加载更多")) : !state.jobs.length ? `<div class="aw-empty">${esc(tr("workflow_ui_no_runs_yet", "暂无运行记录"))}</div>` : ""}`);
     html(panel, content); panel.tabIndex = panel.querySelector("button,input,select,textarea") ? -1 : 0;
   }
+  function originField(options) {
+    return `<label class="aw-site-origin">${esc(root.STSettingsFields.siteOriginLabel())}${root.STSettingsFields.siteOriginInput(options)}</label>`;
+  }
+  function siteControls(state, pattern) {
+    const checked = state.siteOrigins.enabled.includes(pattern);
+    const toggle = state.siteOrigins.sites.includes(pattern) ? originField({ pattern, checked, immediate: true }) : "";
+    return `<div class="aw-tools">${toggle}${button("site-remove", tr("workflow_site_remove", "移除授权"))}</div>`;
+  }
   async function loadSites(state) {
-    const { removable } = await view().rpc("site-permissions");
-    state.sites = removable;
+    state.siteOrigins = await root.STSettingsFields.siteOriginPolicy();
+    state.sites = state.siteOrigins.removable;
     if (state.tab === "site-permissions") renderPage(state);
   }
   async function addSite(state) {
     const lifetime = new AbortController();
+    const address = node => {
+      const value = node.querySelector("[data-domain]").value.trim();
+      return value && /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : "https://" + value;
+    };
+    let choice;
     try {
       await state.ctx.dialog(state.shadow, {
         title: tr("workflow_site_add", "新增域名"), form: true, native: true,
-        render: node => formHtml(node, `<div class="aw aw-form"><label>${esc(tr("workflow_site_domain", "域名"))}<input data-domain type="text" autocapitalize="off" spellcheck="false"></label><div class="aw-error" role="alert"></div></div>`),
+        render(node) {
+          formHtml(node, `<div class="aw aw-form"><label>${esc(tr("workflow_site_domain", "域名"))}<input data-domain type="text" autocapitalize="off" spellcheck="false"></label>${originField()}<div class="aw-error" role="alert"></div></div>`);
+          choice = root.STSettingsFields.bindSiteOrigin(node, () => address(node));
+          node.querySelector("[data-domain]").addEventListener("input", choice.refresh, { signal: lifetime.signal });
+        },
         actions: [{ id: "cancel", label: tr("common_cancel", "取消") }, { id: "authorize", label: tr("workflow_click_authorize", "点我授权"), primary: true }],
         async onAction(action, node) {
           if (action !== "authorize") return true;
-          const value = node.querySelector("[data-domain]").value.trim();
-          const address = value && /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : "https://" + value;
-          const url = flow.httpUrl(address);
+          const url = flow.httpUrl(address(node));
           if (!url) {
             node.querySelector(".aw-error").textContent = tr("workflow_error_http_url", "请输入有效的 HTTP 或 HTTPS URL");
             return false;
           }
           try {
-            if (!await authorizeSite(url.origin, lifetime.signal)) {
+            // 原生提示没有开关，只有这条路径由当前表单提交选择
+            const apply = usesNativePermissionRequest() && choice.pending();
+            if (!await authorizeSite(url.origin, lifetime.signal, choice.value())) {
               node.querySelector(".aw-error").textContent = tr("workflow_site_not_granted", "未授权");
               return false;
             }
+            if (apply) await apply();
             await loadSites(state);
             return true;
           } catch (error) { reportFailure(error, node.querySelector(".aw-error")); return false; }
@@ -5027,6 +5073,15 @@
       return;
     }
     if (action === "site-add") return addSite(state);
+    if (action === "site-origin") {
+      const enabled = control.checked;
+      try {
+        state.siteOrigins = await root.STSettingsFields.siteOriginPolicy({ pattern: id, enabled });
+      } finally {
+        control.checked = state.siteOrigins.enabled.includes(id);
+      }
+      return;
+    }
     if (action === "site-remove") {
       const answer = await state.ctx.dialog(state.shadow, { title: tr("workflow_site_remove", "移除授权"), native: true,
         message: tr("workflow_site_remove_prompt", "移除 $site$ 的授权后，使用它的 AI 服务和工作流需要重新授权。", { site: id.replace(/\/\*$/, "") }),

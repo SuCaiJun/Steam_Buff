@@ -325,7 +325,71 @@
     return editor;
   }
 
-  const api = Object.freeze({ fieldInput, label, localizedField, optionHtml, credentialMask, showCredentialMask, setSavedCredential, credentialValue,
+  const siteOriginLabel = () => text("settings_site_removeOrigin", "移除 Origin");
+  function siteOriginInput({ pattern, checked, immediate } = {}) {
+    const hint = text("settings_site_originHint", "同一协议和域名共用，授权、获取模型、测试或保存时生效");
+    const attrs = pattern
+      ? `${immediate ? 'data-aw="site-origin"' : "data-site-origin"} aria-label="${escAttr(siteOriginLabel() + " " + pattern.slice(0, -2))}" ${checked ? "checked" : ""}`
+      : `data-site-origin disabled title="${escAttr(hint)}"`;
+    return `<span class="switch form-switch"><input class="switch-input" type="checkbox" role="switch" ${attrs}><span class="knob switch-knob" aria-hidden="true"></span></span>${pattern ? "" : '<small role="alert" data-site-origin-error></small>'}`;
+  }
+
+  async function siteOriginPolicy(change) {
+    const result = await globalThis.STMessageBus.request({
+      type: "SITE_ORIGIN_POLICY", action: change ? "set" : "read", ...change,
+    }, { expectSuccess: true, logFailures: false });
+    return result.value;
+  }
+
+  /** 表单只暂存当前域名的显式选择，授权成功才写入，避免用旧表单覆盖其他入口的新设置 */
+  function bindSiteOrigin(node, address) {
+    const input = node.querySelector("[data-site-origin]");
+    const pattern = () => globalThis.STAI.hostPermissionPattern(address());
+    const problem = node.querySelector("[data-site-origin-error]");
+    problem.textContent = "";
+    let current, policy, initial;
+    const confirmed = new Map();
+    function refresh() {
+      const next = pattern();
+      if (policy && current === next) return;
+      current = next;
+      initial = confirmed.get(next) ?? (policy && (policy.enabled.includes(next) || (next === policy.index && !policy.sites.includes(next))));
+      input.checked = Boolean(initial);
+      input.disabled = !policy || !next || globalThis.STAI.fixedHostPermission(next, policy.fixed);
+      input.toggleAttribute("data-site-unavailable", input.disabled);
+    }
+    async function load() {
+      try {
+        policy = await siteOriginPolicy();
+        current = undefined;
+        refresh();
+      } catch (error) {
+        globalThis.STLoggerFactory.createLogger("settings", "site-origin").error("site-origin-read-failed", "读取域名 Origin 设置失败", { error });
+        problem.textContent = error.message;
+      }
+    }
+    refresh();
+    void load();
+    const changed = () => Boolean(policy) && input.checked !== initial;
+    const value = () => policy ? input.checked : undefined;
+    // 独立授权页已在后台提交，回填确认值时不能重放原表单的提交
+    function accept(pattern, enabled) {
+      confirmed.set(pattern, enabled);
+      if (current === pattern) input.checked = initial = enabled;
+    }
+    function pending() {
+      if (!changed()) return;
+      const change = { pattern: current, enabled: input.checked };
+      return async () => {
+        policy = await siteOriginPolicy(change);
+        confirmed.delete(change.pattern);
+        if (current === change.pattern) initial = change.enabled;
+      };
+    }
+    return { refresh, changed, pending, input, value, accept };
+  }
+
+  const api = Object.freeze({ siteOriginLabel, siteOriginInput, siteOriginPolicy, bindSiteOrigin, fieldInput, label, localizedField, optionHtml, credentialMask, showCredentialMask, setSavedCredential, credentialValue,
     recordEdit, acceptEdit, hasEdits, bindAutoApply, waitForAutoApply, editableCredential });
   globalThis.STSettingsFields = api;
 

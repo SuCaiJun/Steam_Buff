@@ -89,6 +89,7 @@
   importScripts(chrome.runtime.getURL("extension/automation-schedule.js"));
   importScripts(chrome.runtime.getURL("extension/workflow-script/client.js"));
   importScripts(chrome.runtime.getURL("extension/background-automation.js"));
+  importScripts(chrome.runtime.getURL("extension/background-site-origins.js"));
   importScripts(chrome.runtime.getURL("settings/panel-snapshot.js"));
   importScripts(chrome.runtime.getURL("settings/settings-cloud.js"));
   importScripts(chrome.runtime.getURL("extension/settings-cloud-vault.js"));
@@ -1736,7 +1737,8 @@
           reject(next);
           return;
         }
-        resolve(granted === true);
+        // 首次授权后可能先收到翻译请求，必须等 Index 的规则生效再放行
+        resolve(granted && value === CFG.urls.indexTranslate ? globalThis.STSiteOrigins.ready() : granted === true);
       });
     });
   }
@@ -2049,6 +2051,7 @@
       operationId: session.operationId,
       origin: session.origin,
       granted: details.granted === true,
+      ...(details.granted && { removeOrigin: details.removeOrigin }),
       ...(details.code ? { code: details.code } : {}),
       ...(details.error ? { error: details.error } : {}),
     };
@@ -2127,12 +2130,18 @@
       sendResponse({ success: false, code: "AI_HOST_PERMISSION_REQUEST_DUPLICATE", error: "AI 网关授权请求已存在" });
       return;
     }
+    if (request.removeOrigin !== undefined && (typeof request.removeOrigin !== "boolean" || request.purpose === "index-translate")) {
+      sendResponse({ success: false, code: "AI_HOST_PERMISSION_REQUEST_INVALID", error: "授权请求中的 Origin 选项无效" });
+      return;
+    }
+    const removeOrigin = await globalThis.STSiteOrigins.initial(origin, request.removeOrigin);
     const createdAt = Date.now();
     const session = {
       state: "pending",
       requestId,
       operationId,
       origin,
+      removeOrigin,
       ...(["workflow-http", "index-translate"].includes(request.purpose) ? { purpose: request.purpose } : {}),
       sourceTabId,
       sourceFrameId,
@@ -2225,7 +2234,8 @@
         sendResponse({ success: false, code: "AI_HOST_PERMISSION_SESSION_EXPIRED", error: "授权请求已失效，请返回设置中心重新发起" });
         return;
       }
-      sendResponse({ success: true, requestId, origin: session.origin, expiresAt: session.expiresAt, ...(session.purpose ? { purpose: session.purpose } : {}) });
+      sendResponse({ success: true, requestId, origin: session.origin, expiresAt: session.expiresAt,
+        removeOrigin: session.removeOrigin, ...(session.purpose ? { purpose: session.purpose } : {}) });
     } catch (error) {
       logError("ai", "ai-permission-session-bind-failed", "AI 授权页面绑定失败", error, {
         operationId: session.operationId,
@@ -2536,15 +2546,29 @@
       sendResponse({ success: false, granted: false, code: "AI_HOST_PERMISSION_SESSION_EXPIRED", error: "授权请求已失效，请返回设置中心重新发起" });
       return;
     }
+    if (typeof request.granted !== "boolean" || typeof request.removeOrigin !== "boolean") {
+      sendResponse({ success: false, granted: false, code: "AI_HOST_PERMISSION_REQUEST_INVALID", error: "授权结果参数无效" });
+      return;
+    }
     // 先抢占终态再检查权限，避免用户点击授权后立即关页时同时回传成功和关闭失败。
     if (!claimAiPermissionSession(requestId)) {
       sendResponse({ success: false, granted: false, code: "AI_HOST_PERMISSION_SESSION_SETTLED", error: "授权请求已经结束" });
       return;
     }
+    let applyingOrigin = false;
     try {
-      const granted = await hasAiGatewayPermission(session.origin);
+      const granted = request.granted && await hasAiGatewayPermission(session.origin);
+      if (aiPermissionSessionExpired(session)) {
+        throw Object.assign(new Error("授权请求已失效，请重新发起"), { code: "AI_HOST_PERMISSION_SESSION_EXPIRED" });
+      }
+      // 只使用后台绑定的精确域名，先提交最终选择，再通知发起页继续首个请求
+      if (granted && session.removeOrigin !== null) {
+        applyingOrigin = true;
+        await globalThis.STSiteOrigins.settings({ action: "set", pattern: session.origin, enabled: request.removeOrigin });
+        applyingOrigin = false;
+      }
       const details = granted
-        ? { granted: true }
+        ? { granted: true, removeOrigin: session.removeOrigin === null ? null : request.removeOrigin }
         : { granted: false, code: "AI_HOST_PERMISSION_DENIED", error: "未获得当前 AI 网关的访问权限" };
       await removeAiPermissionSession(session);
       const notifyError = await notifyAiPermissionSource(session, aiPermissionResult(session, details));
@@ -2558,10 +2582,15 @@
       });
       if (!notifyError) closeAiPermissionTab(sender.tab.id);
     } catch (error) {
-      const code = error?.code || (session.state === "settled"
+      if (applyingOrigin) logError("ai", "ai-permission-origin-failed", "授权域名的 Origin 设置保存失败", error, {
+        operationId: session.operationId, requestId,
+      });
+      const code = applyingOrigin ? "AI_HOST_PERMISSION_ORIGIN_FAILED" : error?.code || (session.state === "settled"
         ? "AI_HOST_PERMISSION_SESSION_CLEANUP_FAILED"
         : "AI_HOST_PERMISSION_CHECK_FAILED");
-      const message = error?.message || "AI 网关权限检查失败";
+      const message = applyingOrigin
+        ? "域名已授权，但未能保存「移除 Origin」。请在「自动化 → 域名授权」中检查此设置。"
+        : error?.message || "AI 网关权限检查失败";
       try {
         await removeAiPermissionSession(session);
       } catch (cleanupError) {
@@ -4528,6 +4557,10 @@
     [ONBOARDING_OPEN_SETTINGS_MESSAGE]: openOnboardingSettings,
     [SETTINGS_OPEN_MESSAGE]: openSettingsFromWeb,
     SETTINGS_CENTER_READY: settingsCenterReady,
+    async SITE_ORIGIN_POLICY(request, sender, respond) {
+      if (!isSettingsSender(sender) && !isTopOnboardingSender(sender)) throw new Error("域名设置请求来源无效");
+      respond({ success: true, value: await globalThis.STSiteOrigins.settings(request) });
+    },
     async SETTINGS_LOCAL_DATA(request, sender, respond) {
       if (!isSettingsSender(sender)) throw new Error("我的数据请求来源无效");
       const { action, page, search, appId } = request;
@@ -4846,7 +4879,19 @@
     domain: "extension", feature: "background-runtime", event: "background-unhandled-rejection", message: "后台未处理异步异常",
   }));
 
+  function syncSiteOrigins(options) {
+    void globalThis.STSiteOrigins.sync(options).catch(error => {
+      backgroundLogger("background-runtime").error("site-origins-failed", "同步授权域名的 Origin 规则失败", { error });
+    });
+  }
+  chrome.permissions.onAdded.addListener(({ origins }) => {
+    if (origins?.includes(globalThis.STAI.hostPermissionPattern(CFG.urls.indexTranslate))) syncSiteOrigins();
+  });
+  chrome.permissions.onRemoved.addListener(({ origins }) => {
+    if (origins?.length) syncSiteOrigins({ removed: origins });
+  });
   chrome.runtime.onInstalled.addListener((details) => {
+    syncSiteOrigins({ reinstall: true });
     // 初始化需要在生命周期写入安装标记之前读取原存储，避免将全新安装误判为升级
     const lifecycleReady = accounts.initialize(details.reason)
       .catch(error => {
@@ -4877,6 +4922,7 @@
       });
   });
   chrome.runtime.onStartup.addListener(() => {
+    syncSiteOrigins();
     void accounts.resume().catch(error => {
       backgroundLogger("buff-account").error("account-resume-failed", "恢复账号到期核验失败", { error });
     });

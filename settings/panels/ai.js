@@ -114,7 +114,9 @@
 
     function permissionError(response, fallbackKey = "settings.ai.permissionFailed") {
       const denied = response?.code === "AI_HOST_PERMISSION_DENIED";
-      const error = new Error(response?.error || (denied
+      const reason = response?.code === "AI_HOST_PERMISSION_ORIGIN_FAILED"
+        ? uiText("aiPermissionOriginSaveFailed", response.error) : response?.error;
+      const error = new Error(reason || (denied
         ? uiText("settings.ai.permissionDenied", "未获得当前 AI 网关的访问权限，请允许访问后重试。")
         : uiText(fallbackKey, "AI 网关访问权限申请失败，请稍后重试。")));
       error.code = response?.code || "AI_HOST_PERMISSION_REQUEST_FAILED";
@@ -161,12 +163,12 @@
         subscription?.dispose?.();
         subscription = null;
       };
-      const finish = (error) => {
+      const finish = (error, result) => {
         if (settled) return;
         settled = true;
         dispose();
         if (error) rejectPromise(error);
-        else resolvePromise(true);
+        else resolvePromise(result);
       };
       subscription = globalThis.STMessageBus?.ready
         ? globalThis.STMessageBus.listen?.(AI_GATEWAY_PERMISSION_RESULT, (message, _sender, sendResponse) => {
@@ -174,7 +176,7 @@
           return false;
         }
         sendResponse?.({ success: true, received: true });
-        finish(message?.granted === true ? null : permissionError(message));
+        finish(message?.granted === true ? null : permissionError(message), message);
         return false;
       }, {
         owner: "settings-ai",
@@ -280,15 +282,16 @@
         try {
           const response = await sendPermissionMessage({
             type: AI_GATEWAY_PERMISSION_OPEN,
+            removeOrigin: ai.removeOrigin,
             requestId,
             operationId,
             host,
           }, 10_000);
           if (response?.opened !== true) throw permissionError(response);
           opened = true;
-          await waiter.promise;
+          const result = await waiter.promise;
           signal?.throwIfAborted();
-          return true;
+          return result;
         } catch (error) {
           waiter.cancel();
           if (opened && (signal?.aborted || error?.code === "AI_HOST_PERMISSION_TIMEOUT")) {
@@ -367,7 +370,7 @@
         return row(label, input, `data-ai-field="${key}" ${hide ? "hidden" : ""}`);
       };
       return `<div class="settings-grid" data-ai-editor>
-          ${row(providerText, chooser)}${row(uiText("settings_ai_connectionName", "连接名称"), name)}${field("key")}
+          ${row(providerText, chooser)}${row(uiText("settings_ai_connectionName", "连接名称"), name)}${field("host")}${field("key")}
           <section class="ai-connection-models" aria-label="${esc(uiText("settings_ai_modelList", "模型列表"))}">
             <header class="ai-model-heading"><strong>${esc(uiText("settings_ai_modelList", "模型列表"))}</strong>
               <button type="button" class="btn btn-secondary" data-ai-editor-action="fetch">${esc(uiText("settings_ai_fetchModels", "获取可用模型"))}</button>
@@ -380,7 +383,8 @@
             <span class="ai-model-announcement" role="status" data-ai-model-status></span>
           </section>
           <details class="ai-connection-settings"><summary>${esc(uiText("settings_ai_connectionOptions", "自定义设置"))}</summary>
-            ${field("host")}${field("keyMode")}${field("keyName")}
+            ${row(root.STSettingsFields.siteOriginLabel(), root.STSettingsFields.siteOriginInput())}
+            ${field("keyMode")}${field("keyName")}
             ${row(uiText("settings_ai_customHeaders", "自定义请求头"), `<textarea class="settings-control ai-connection-headers" data-ai="headers" rows="3" maxlength="65536" placeholder="X-Client: Steam Buff" autocomplete="off" spellcheck="false"></textarea>`)}
             ${concurrency === undefined ? "" : row(uiText("settings_field_ai_aiConcurrency_label", "AI 并发上限"),
               `<input class="settings-control" type="number" min="1" max="10" step="1" data-ai-concurrency value="${concurrency}">`)}
@@ -944,7 +948,7 @@
     async function testConnection(item, authorize, operationId, signal, aiConcurrency) {
       checkConnection(item);
       const test = { ...item, enabled: true, aiConcurrency };
-      await authorize(test, operationId, signal);
+      const removeOrigin = await authorize(test, operationId, signal);
       signal?.throwIfAborted();
       const runChat = async () => {
         const response = await sendAiTest(test, operationId, signal);
@@ -959,7 +963,7 @@
       if (chat.status === "fulfilled") log.info("ai-test-success", "AI 连接测试成功", { operationId });
       if (models.status === "rejected" && !ai.modelListIssue(models.reason?.code))
         log.warn("ai-models-test-failed", "测试连接时刷新模型失败", { operationId, error: models.reason });
-      return { chat, models };
+      return { chat, models, removeOrigin };
     }
 
     function showTestResult(status, { chat, models }, signal) {
@@ -1074,7 +1078,7 @@
     }
 
     /** 保存与页面导航由宿主负责，编辑器统一维护连接、目录和模型草稿 */
-    function createEditor(registry, savedConnection, { ask, notice, authorize, onChange, wizard = false, defaultName }) {
+    function createEditor(registry, savedConnection, { ask, notice, authorize: requestAccess, onChange, wizard = false, defaultName }) {
       const providers = root.STConfig.aiProviders;
       const draft = savedConnection || {
         id: ai.newServiceId(), name: "", enabled: true, protocol: ai.DEFAULTS.protocol,
@@ -1116,7 +1120,22 @@
       const actionButton = (row, action) => row.querySelector(`[data-ai-editor-action="${action}"]`);
       const reasoningKey = row => JSON.stringify([control("host").value.trim(), field(row, "model").value.trim()]);
       const origin = ai.connectionOrigin;
-      let hostOrigin = origin(values.host);
+      let hostOrigin = origin(values.host), siteOrigin;
+      async function authorize(item, operationId, signal) {
+        const apply = siteOrigin.pending();
+        if (!item.enabled && !apply) return;
+        const result = await requestAccess({ ...item, enabled: true, removeOrigin: siteOrigin.value() }, operationId, signal);
+        signal.throwIfAborted();
+        if (result === true) {
+          if (apply) await apply();
+        } else {
+          if (typeof result.removeOrigin !== "boolean" || result.origin !== ai.hostPermissionPattern(item.host))
+            throw new Error(uiText("aiPermissionPageInvalid", "授权请求无效，请返回设置页重新操作。"));
+          siteOrigin.accept(result.origin, result.removeOrigin);
+          onChange?.();
+        }
+        return siteOrigin.input.checked;
+      }
       const connectionKey = () => {
         const v = draftValues(form);
         return JSON.stringify([v.provider, v.host.trim(), v.keyMode, v.keyName.trim(), v.key, v.headers.trim()]);
@@ -1132,10 +1151,10 @@
         .find(row => row?.parentNode === list);
       const concurrencyField = () => form.querySelector("[data-ai-concurrency]");
       const aiConcurrency = () => wizard ? readConcurrency(concurrencyField().valueAsNumber) : registry.aiConcurrency;
-      const testKey = (row = selectedRow()) => row && JSON.stringify([connectionKey(), row.dataset.aiModelRow,
-        field(row, "model").value.trim(), field(row, "temperature").value.trim(), field(row, "maxOutputTokens").value.trim(),
-        concurrencyField()?.value]);
-      const snapshot = () => JSON.stringify([draftValues(form), defaultModelId, rows().map(row => {
+      const testFields = row => [connectionKey(), row.dataset.aiModelRow, field(row, "model").value.trim(),
+        field(row, "temperature").value.trim(), field(row, "maxOutputTokens").value.trim(), concurrencyField()?.value];
+      const testKey = (row = selectedRow()) => row && JSON.stringify([...testFields(row), siteOrigin.input.checked]);
+      const snapshot = () => JSON.stringify([siteOrigin.changed(), draftValues(form), defaultModelId, rows().map(row => {
         const directory = directoryFor(row);
         return [row.dataset.aiModelRow, directory?.reasoning, directory?.contextWindow, directory?.maxOutputTokens,
           ...[...row.querySelectorAll("input,select")].map(input => input.type === "checkbox" ? input.checked : input.value)];
@@ -1271,6 +1290,7 @@
           }
         }
         hostOrigin = origin(control("host").value);
+        siteOrigin.refresh();
         handleChange({ target: control("keyMode") });
       }
       function mount(node) {
@@ -1279,6 +1299,7 @@
         node.dataset.aiModal = "";
         root.STDomUtils.setTrustedHTML(node, root.STDomUtils.trustedHTML(
           editorHtml(values, providers, provider, wizard ? registry.aiConcurrency : undefined), "settings-ai-services"));
+        siteOrigin = root.STSettingsFields.bindSiteOrigin(node, () => control("host").value);
         resetKey(draft.key);
         setHeaders(draft.headers);
         list = node.querySelector("[data-ai-model-list]");
@@ -1302,6 +1323,7 @@
               setHeaders();
             }
             hostOrigin = next;
+            siteOrigin.refresh();
           }
           if (name === "key") syncKeyClear();
           if (["host", "key", "keyName", "headers"].includes(name)) catalog = undefined;
@@ -1414,12 +1436,14 @@
       async function test(operationId, signal = life.signal) {
         const row = selectedRow();
         if (!row) throw new Error(uiText("settings_ai_modelIdRequired", "请填写模型 ID"));
-        const key = testKey(row);
+        const inputs = testFields(row);
         const connection = readConnection(form, draft, maskedHeaders);
         const item = { ...connection, ...read(row, connection) };
         if (wizard && item.keyMode !== "none" && !item.key)
           throw new Error(uiText("onboarding_enterAnAccessKey", "请填写访问密钥。"));
         const result = await testConnection(item, authorize, operationId, signal, aiConcurrency());
+        // 授权页可能改动开关，测试实际使用的是授权后生效的值
+        const key = JSON.stringify([...inputs, result.removeOrigin]);
         if (!form.isConnected || row !== selectedRow() || key !== testKey()) return null;
         if (result.models.status === "fulfilled") {
           catalog = result.models.value;
@@ -1444,11 +1468,11 @@
       }
 
       return {
-        mount, test, testKey, candidate, control, syncRows, requiresTest,
+        mount, test, testKey, candidate, control, syncRows, requiresTest, authorize,
         isDirty: () => snapshot() !== initial,
         usesDefaultName: () => seedName,
         revealGateway() {
-          if (!control("host").value.trim()) form.querySelector(".ai-connection-settings").open = true;
+          if (!control("host").value.trim()) control("host").focus();
         },
         cancelCatalog() { catalogRequest?.abort(); },
         dispose() { life.abort(); },
@@ -1523,7 +1547,7 @@
             }
             if (editor.requiresTest && verified !== editor.testKey()) return false;
             const { value, connection } = editor.candidate();
-            if (connection.enabled) await authorize(connection, operationId, life.signal);
+            await editor.authorize(connection, operationId, life.signal);
             life.signal.throwIfAborted();
             await persist(value, operationId);
             savedId = connection.id;

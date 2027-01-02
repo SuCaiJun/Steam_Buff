@@ -808,9 +808,11 @@
 
   function aiPermissionError(response) {
     const denied = response?.code === "AI_HOST_PERMISSION_DENIED";
-    const error = new Error(denied
-      ? t("settings_ai_permissionDenied", "未获得当前 AI 网关的访问权限，请允许访问后重试。")
-      : t("settings_ai_permissionFailed", "AI 网关访问权限申请失败，请稍后重试。"), { cause: response?.error });
+    const message = response?.code === "AI_HOST_PERMISSION_ORIGIN_FAILED"
+      ? t("aiPermissionOriginSaveFailed", response.error)
+      : denied ? t("settings_ai_permissionDenied", "未获得当前 AI 网关的访问权限，请允许访问后重试。")
+        : t("settings_ai_permissionFailed", "AI 网关访问权限申请失败，请稍后重试。");
+    const error = new Error(message, { cause: response?.error });
     error.code = response?.code || "AI_HOST_PERMISSION_REQUEST_FAILED";
     return error;
   }
@@ -825,14 +827,14 @@
     let cancel;
     const promise = new Promise((resolve, reject) => {
       let settled = false;
-      const finish = (error) => {
+      const finish = (error, result) => {
         if (settled) return;
         settled = true;
         window.clearTimeout(timer);
         api.runtime.onMessage.removeListener(onMessage);
         signal?.removeEventListener("abort", abort);
         if (error) reject(error);
-        else resolve(true);
+        else resolve(result);
       };
       const abort = () => finish(signal.reason);
       const onMessage = (message, _sender, sendResponse) => {
@@ -844,7 +846,7 @@
           globalThis.STLoggerFactory.reportError(error, { domain: "onboarding", feature: "script", event: "wait-ai-permission-result-failed", message: "安装引导处理失败", level: "warn", phase: "waitAiPermissionResult", requestId });
           // 忽略响应通道错误
         }
-        finish(message?.granted === true ? null : aiPermissionError(message));
+        finish(message?.granted === true ? null : aiPermissionError(message), message);
         return false;
       };
       const timer = window.setTimeout(() => {
@@ -896,6 +898,7 @@
     const waiter = waitAiPermissionResult(requestId, signal);
     const opening = runtimeSend({
       type: AI_GATEWAY_PERMISSION_OPEN,
+      removeOrigin: ai.removeOrigin,
       requestId,
       operationId,
       host: ai.host,
@@ -908,8 +911,8 @@
     };
     try {
       // 结果可能早于打开窗口的回执，两者都从本次操作开始时接管。
-      await Promise.all([opening, waiter.promise]);
-      return true;
+      const [, result] = await Promise.all([opening, waiter.promise]);
+      return result;
     } catch (error) {
       if (signal?.aborted) {
         // 等授权窗口确认已创建，再按请求号清理，以免取消早于后台登记

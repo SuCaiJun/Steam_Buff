@@ -27,6 +27,16 @@
           <code id="permission-origin">-</code>
         </div>
 
+        <div class="origin-option">
+          <label for="remove-origin" id="origin-label"></label>
+          <button type="button" class="origin-info" aria-labelledby="origin-label" aria-describedby="origin-hint">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.1"/>
+            </svg>
+          </button>
+          <span role="tooltip" id="origin-hint"></span>
+          <input type="checkbox" role="switch" id="remove-origin" aria-describedby="origin-hint" disabled>
+        </div>
         <p class="authorization-status" id="authorization-status" role="status" aria-live="polite"></p>
 
         <div class="authorization-actions">

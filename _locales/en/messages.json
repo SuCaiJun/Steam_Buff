@@ -6511,6 +6511,12 @@
   "aiPermissionPageOriginLabel": {
     "message": "Domain to authorize"
   },
+  "aiPermissionOriginSaveFailed": {
+    "message": "Site access was granted, but the Remove Origin setting could not be saved. Check it under Automation → Site permissions."
+  },
+  "aiPermissionOriginHint": {
+    "message": "Some APIs reject requests with an Origin header. Removing it can improve compatibility."
+  },
   "aiPermissionPageAction": {
     "message": "Request access"
   },
@@ -14658,6 +14664,12 @@
   },
   "settings_ai_addModel": {
     "message": "Add model"
+  },
+  "settings_site_removeOrigin": {
+    "message": "Remove Origin"
+  },
+  "settings_site_originHint": {
+    "message": "Shared by protocol and host. Applies when granting access, fetching models, testing or saving."
   },
   "settings_ai_connectionOptions": {
     "message": "Custom settings"

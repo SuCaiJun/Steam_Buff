@@ -30,6 +30,7 @@
     PLAYER_STATS_FETCH: { timeoutMs: 12 * 1000, owner: "store" },
     TRANSLATE_INJECT: { timeoutMs: 12 * 1000, owner: "translate" },
     UPDATE_CHECK: { timeoutMs: 10 * 1000, owner: "settings" },
+    SITE_ORIGIN_POLICY: { timeoutMs: 10 * 1000, owner: "settings" },
     SETTINGS_CLOUD_SYNC: { timeoutMs: 60 * 1000, owner: "settings" },
     USER_NAMES_COMMIT: { timeoutMs: 30 * 1000, owner: "library-independent-name" },
     AUTH_COMMIT: { timeoutMs: 8 * 1000, owner: "auth" },

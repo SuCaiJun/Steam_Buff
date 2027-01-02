@@ -40,7 +40,7 @@
   let busy = false;
   let prompting = false;
   let openRev = 0;
-  let testedDavForm = null;
+  let testedDavForm = null, davOrigin;
 
   function tr(key, fallback, params) {
     return root.STI18n.text(key, fallback, params);
@@ -133,6 +133,10 @@
               <span class="settings-value control"><input class="settings-control" id="st-cloud-dav-directory" name="directory" type="url"
                 autocomplete="url" autocapitalize="none" spellcheck="false" required></span>
             </div>
+            <label class="settings-row form-row">
+              <span class="settings-label label">${t("settings_site_removeOrigin", "移除 Origin")}</span>
+              <span class="settings-value control">${root.STSettingsFields.siteOriginInput()}</span>
+            </label>
             <div class="settings-row form-row">
               <label for="st-cloud-dav-user" class="settings-label label">${t("settings.cloud.webdavUser", "用户名")}</label>
               <span class="settings-value control"><input class="settings-control" id="st-cloud-dav-user" name="username" type="text"
@@ -202,11 +206,11 @@
     form.hidden = !webdav;
     const formChannel = available && !form.hidden ? state.channel : null;
     const formChannelId = formChannel?.id ?? "";
-    if (form.dataset.channelId !== formChannelId) {
+    if (form.dataset.channelId !== formChannelId || (formChannel && !davOrigin)) {
       form.dataset.channelId = formChannelId;
       fillWebdav(form, formChannel?.dav);
     }
-    for (const control of form.elements) control.disabled = busy || !formChannel;
+    for (const control of form.elements) control.disabled = busy || !formChannel || control.hasAttribute("data-site-unavailable");
     test.hidden = save.hidden = !webdav;
     test.disabled = busy || !formChannel;
     save.disabled = test.disabled || testedDavForm !== form;
@@ -715,6 +719,7 @@
     testedDavForm = null;
     const { directory, username, password } = form.elements;
     directory.value = dav?.directory ?? "";
+    davOrigin = form.dataset.channelId ? root.STSettingsFields.bindSiteOrigin(form, () => directory.value) : undefined;
     username.value = dav?.username ?? "";
     password.value = "";
     root.STSettingsFields.showCredentialMask(password, dav?.passwordLength);
@@ -758,12 +763,15 @@
       webdavFeedback(form, "");
       if (!saving) {
         // 原生提交的用户手势在这里传给后台，授予站点权限后才提交凭据进行测试
+        const apply = davOrigin.pending();
         const permission = await request("authorize-webdav", { directory: dav.directory }, id);
         if (!pending()) return;
         if (!permission.success) {
           webdavFeedback(form, prompt.resultText(permission), "error");
           return;
         }
+        if (apply) await apply();
+        if (!pending()) return;
         webdavFeedback(form, tr("settings.cloud.webdavTesting", "正在测试 WebDAV 连接…"));
       }
       const action = saving ? "configure-webdav" : "test-webdav";
@@ -819,6 +827,7 @@
     for (const release of releases.splice(0)) release();
     panelShadow = null;
     testedDavForm = null;
+    davOrigin = undefined;
     openRev += 1;
   }
 
@@ -830,6 +839,7 @@
       const input = event.target;
       if (!event.isTrusted || !input.matches("[data-cloud-dav-form] input")) return;
       const form = input.form;
+      if (input.name === "directory") davOrigin.refresh();
       root.STSettingsFields.recordEdit(input);
       if (input.name === "password") root.STSettingsFields.showCredentialMask(input, 0);
       testedDavForm = null;

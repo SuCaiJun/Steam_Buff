@@ -6511,6 +6511,12 @@
   "aiPermissionPageOriginLabel": {
     "message": "授權網域"
   },
+  "aiPermissionOriginSaveFailed": {
+    "message": "網域已授權，但未能儲存「移除 Origin」。請在「自動化 → 網域授權」中檢查此設定。"
+  },
+  "aiPermissionOriginHint": {
+    "message": "部分 API 會拒絕帶有 Origin 的請求，開啟後可改善相容性。"
+  },
   "aiPermissionPageAction": {
     "message": "申請授權"
   },
@@ -14658,6 +14664,12 @@
   },
   "settings_ai_addModel": {
     "message": "新增模型"
+  },
+  "settings_site_removeOrigin": {
+    "message": "移除 Origin"
+  },
+  "settings_site_originHint": {
+    "message": "相同通訊協定和網域共用，授權、取得模型、測試或儲存時生效"
   },
   "settings_ai_connectionOptions": {
     "message": "自訂設定"

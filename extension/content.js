@@ -2606,7 +2606,11 @@
       if (result.code === "AI_HOST_PERMISSION_DENIED" || result.code === "AI_HOST_PERMISSION_PAGE_CLOSED") {
         throw Object.assign(new Error("未获得 Index-Translate 访问权限"), { code: "INDEX_PERMISSION_DENIED" });
       }
-      if (result.granted !== true) throw Object.assign(new Error(result.error || "Index-Translate 授权检查失败"), { code: result.code });
+      if (result.granted !== true) {
+        const reason = result.code === "AI_HOST_PERMISSION_ORIGIN_FAILED"
+          ? globalThis.STI18n.text("aiPermissionOriginSaveFailed", result.error) : result.error;
+        throw Object.assign(new Error(reason || "Index-Translate 授权检查失败"), { code: result.code });
+      }
     } finally {
       wait.removeEventListener("abort", stop);
       subscription.dispose();

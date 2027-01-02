@@ -6511,6 +6511,12 @@
   "aiPermissionPageOriginLabel": {
     "message": "認証するドメイン"
   },
+  "aiPermissionOriginSaveFailed": {
+    "message": "サイトへのアクセスは許可されましたが、「Origin を削除」を保存できませんでした。「自動化 → ドメイン権限」で設定を確認してください。"
+  },
+  "aiPermissionOriginHint": {
+    "message": "Origin ヘッダーを含むリクエストを拒否する API では、オンにすると互換性が向上する場合があります。"
+  },
   "aiPermissionPageAction": {
     "message": "アクセスをリクエスト"
   },
@@ -14658,6 +14664,12 @@
   },
   "settings_ai_addModel": {
     "message": "モデルを追加"
+  },
+  "settings_site_removeOrigin": {
+    "message": "Origin を削除"
+  },
+  "settings_site_originHint": {
+    "message": "同じプロトコルとホストで共有され、許可、モデル取得、テスト、保存時に反映されます"
   },
   "settings_ai_connectionOptions": {
     "message": "詳細設定"

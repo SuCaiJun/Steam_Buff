@@ -58,8 +58,8 @@
     return sendMessage({ type: CONTEXT_MESSAGE, requestId });
   }
 
-  function sendCompletion(requestId) {
-    return sendMessage({ type: COMPLETE_MESSAGE, requestId });
+  function sendCompletion(requestId, granted, removeOrigin) {
+    return sendMessage({ type: COMPLETE_MESSAGE, requestId, granted, removeOrigin });
   }
 
   function requestPermission(context) {
@@ -81,6 +81,9 @@
     const button = doc.getElementById("authorize-button");
     const status = doc.getElementById("authorization-status");
     const origin = doc.getElementById("permission-origin");
+    const toggle = doc.getElementById("remove-origin");
+    doc.getElementById("origin-label").textContent = text("settings_site_removeOrigin", "移除 Origin");
+    doc.getElementById("origin-hint").textContent = text("aiPermissionOriginHint", "部分 API 会拒绝携带 Origin 的请求，开启后可改善兼容性。");
     const labels = {
       product: doc.getElementById("product-section"),
       eyebrow: doc.getElementById("authorization-eyebrow"),
@@ -102,6 +105,7 @@
 
     function showInvalid(message, manual = false) {
       context.valid = false;
+      toggle.disabled = true;
       context.origin = "";
       context.expiresAt = 0;
       button.disabled = true;
@@ -118,12 +122,14 @@
 
     const refreshContext = () => loadContext(request.requestId).then((response) => {
       const nextOrigin = permissionOrigin(response?.origin);
-      if (response?.success !== true || !nextOrigin) {
+      if (response?.success !== true || !nextOrigin || (response.removeOrigin !== null && typeof response.removeOrigin !== "boolean")) {
         const error = new Error(response?.error || text("aiPermissionPageExpired", "授权请求已失效，请返回设置中心重新发起。"));
         error.code = response?.code || "AI_HOST_PERMISSION_SESSION_EXPIRED";
         throw error;
       }
       context.valid = true;
+      context.editable = response.removeOrigin !== null;
+      toggle.checked = response.removeOrigin === true;
       context.origin = nextOrigin;
       context.expiresAt = Number(response.expiresAt) || 0;
       origin.textContent = nextOrigin;
@@ -131,7 +137,7 @@
         doc.title = "Steam Buff · Index-Translate";
         labels.product.textContent = "Index-Translate";
         labels.title.textContent = text("indexPermissionHeading", "允许使用 Index-Translate 翻译");
-        labels.copy.textContent = text("indexPermissionDescription", "仅在选择此翻译时，将游戏原名称和目标语言发送至以下站点。");
+        labels.copy.textContent = text("indexPermissionDescription", "仅在使用此翻译时，按所选操作发送游戏原名称或成就原文（含分组和说明）及目标语言。");
       }
       if (response.purpose === "workflow-http") {
         doc.title = text("aiPermissionHttp.title", "Steam Buff - HTTP 请求授权");
@@ -143,6 +149,7 @@
     });
 
     refreshContext().then(() => {
+      toggle.disabled = !context.editable;
       button.disabled = false;
       button.textContent = text("aiPermissionPageAction", "申请授权");
       status.className = "authorization-status";
@@ -158,18 +165,22 @@
         return;
       }
       // 权限申请必须直接承接本次点击；后台绑定已在页面启用按钮前完成。
+      const removeOrigin = toggle.checked;
+      toggle.disabled = true;
       button.disabled = true;
       button.textContent = text("aiPermissionPageRequesting", "正在申请...");
       status.className = "authorization-status";
       status.textContent = "";
       requestPermission(context)
-        .then((granted) => sendCompletion(context.requestId).then((response) => ({ granted, response })))
-        .then(({ granted, response }) => {
-          if (response?.notified !== true) {
-            showInvalid(response?.error || text("aiPermissionPageFailed", "授权失败，请稍后重试。"), true);
+        .then(granted => sendCompletion(context.requestId, granted, removeOrigin))
+        .then(response => {
+          if (response?.success !== true || response.notified !== true) {
+            const reason = response?.code === "AI_HOST_PERMISSION_ORIGIN_FAILED"
+              ? text("aiPermissionOriginSaveFailed", response.error) : response?.error;
+            showInvalid(reason || text("aiPermissionPageFailed", "授权失败，请稍后重试。"), true);
             return;
           }
-          if (granted) {
+          if (response.granted) {
             status.className = "authorization-status is-success";
             status.textContent = text("aiPermissionPageSuccess", "授权成功，正在返回设置页。");
             return;
@@ -186,6 +197,7 @@
           status.className = "authorization-status is-error";
           status.textContent = "";
           void root.STFeedback.show(document.body, { message: error?.message || text("aiPermissionPageFailed", "授权失败，请稍后重试。") });
+          toggle.disabled = !context.editable;
           button.disabled = false;
           button.textContent = text("aiPermissionPageAction", "申请授权");
         });
