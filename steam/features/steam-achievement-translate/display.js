@@ -83,7 +83,7 @@
             catch (error) { reject(error); return; }
             reject(signal.reason);
           };
-          timer = setTimeout(() => finish(rid, { success: false, error: "成就翻译请求超时，请重试" }), action === "lookup" ? 12000 : 95000);
+          timer = setTimeout(() => finish(rid, { success: false, error: "成就翻译请求超时，请重试" }), action === "lookup" ? 12000 : data.authorize && data.provider === "index" ? 395000 : 95000);
           pending.set(rid, { resolve, reject });
           signal?.addEventListener("abort", cancel, { once: true });
           root.postMessage({ ...data, ...envelope, action }, root.location.origin);

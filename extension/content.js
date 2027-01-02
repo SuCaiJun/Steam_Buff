@@ -1477,12 +1477,17 @@
         window.addEventListener("pagehide", onPageHide, { once: true });
       }
       try {
+        if (controller && data.provider === "index" && data.authorize) await authorizeIndex(controller.signal, data.operationId);
         const response = await globalThis.STMessageBus.send({ type: "ACHIEVEMENT_TRANSLATIONS", action: data.action, kind: data.kind, appId: data.appId, language: data.language, entries: data.entries, items: data.items, gameName: data.gameName, provider: data.provider, operationId: data.operationId, requestId: data.rid }, { timeoutMs: 90000, logFailures: false, signal: controller?.signal });
         reply(response);
       } catch (error) {
         if (controller?.signal.aborted && error.name === "AbortError") return;
+        if (error.code === "INDEX_PERMISSION_DENIED") {
+          reply({ success: false, code: error.code, error: error.message, reported: true });
+          return;
+        }
         globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "steam-achievement-translate", event: "achievement-bridge-failed", message: "成就翻译后台通信失败", level: "error", phase: data.action, operationId: data.operationId, requestId: data.rid });
-        reply({ success: false, error: "成就翻译后台通信失败，请重试", reported: true });
+        reply({ success: false, error: data.provider === "index" ? error.message : "成就翻译后台通信失败，请重试", reported: true });
       } finally {
         if (controller) {
           translations.delete(data.rid);

@@ -344,6 +344,7 @@
         "steam/shared/native-window.js",
         "steam/shared/ai-chat.js",
         "ai/chat-launcher.js",
+        "images/tabler/refresh.svg",
         "images/tabler/square-minus.svg",
         "images/tabler/arrows-diagonal.svg",
         "images/tabler/x.svg",

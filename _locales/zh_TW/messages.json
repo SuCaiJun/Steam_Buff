@@ -113,6 +113,253 @@
   "steam_nameMenu_failed": {
     "message": "編輯操作失敗"
   },
+  "achievementTools_addFilter": {
+    "message": "＋ 新增篩選"
+  },
+  "achievementTools_field": {
+    "message": "篩選欄位"
+  },
+  "achievementTools_operator": {
+    "message": "比對方式"
+  },
+  "achievementTools_applyFilter": {
+    "message": "套用篩選"
+  },
+  "achievementTools_saveState": {
+    "message": "儲存狀態"
+  },
+  "achievementTools_clean": {
+    "message": "無待儲存修改"
+  },
+  "achievementTools_source": {
+    "message": "翻譯來源"
+  },
+  "achievementTools_manual": {
+    "message": "手動翻譯"
+  },
+  "achievementTools_ai": {
+    "message": "AI 翻譯"
+  },
+  "achievementTools_unlock": {
+    "message": "解鎖狀態"
+  },
+  "achievementTools_unlocked": {
+    "message": "已解鎖"
+  },
+  "achievementTools_locked": {
+    "message": "未解鎖"
+  },
+  "achievementTools_visibility": {
+    "message": "隱藏狀態"
+  },
+  "achievementTools_visible": {
+    "message": "非隱藏成就"
+  },
+  "achievementTools_selection": {
+    "message": "勾選狀態"
+  },
+  "achievementTools_checked": {
+    "message": "已勾選"
+  },
+  "achievementTools_unchecked": {
+    "message": "未勾選"
+  },
+  "achievementTools_kind": {
+    "message": "項目類型"
+  },
+  "achievementTools_group": {
+    "message": "分組名稱"
+  },
+  "achievementTools_originalName": {
+    "message": "原文名稱"
+  },
+  "achievementTools_originalDesc": {
+    "message": "原文說明"
+  },
+  "achievementTools_id": {
+    "message": "成就 ID"
+  },
+  "achievementTools_regex": {
+    "message": "正規表示式"
+  },
+  "achievementTools_badRegex": {
+    "message": "正規表示式無效"
+  },
+  "achievementTools_clearTranslations": {
+    "message": "清空譯文"
+  },
+  "achievementTools_clearItems": {
+    "message": "清空成就譯文"
+  },
+  "achievementTools_clearGroups": {
+    "message": "清空分組譯名"
+  },
+  "achievementTools_revert": {
+    "message": "放棄選取的修改"
+  },
+  "achievementTools_indexDraft": {
+    "message": "Index-Translate · 尚未儲存"
+  },
+  "achievementTools_stats": {
+    "message": "共 $total$ 項 · 篩選後 $filtered$ 項 · 已翻譯 $translated$ 項",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      },
+      "filtered": {
+        "content": "$2"
+      },
+      "translated": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementTools_nothing": {
+    "message": "所選項目沒有可清空的譯文"
+  },
+  "achievementTools_undoPrompt": {
+    "message": "放棄所選 $n$ 項未儲存修改？無法復原。",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_clearPrompt": {
+    "message": "清空所選 $n$ 項譯文？這將取代未儲存草稿，儲存後恢復顯示原文。",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_reverted": {
+    "message": "已放棄 $n$ 項修改",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_cleared": {
+    "message": "已更新 $n$ 項草稿，儲存選取項目後生效",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_export": {
+    "message": "匯出成就翻譯"
+  },
+  "achievementTools_import": {
+    "message": "匯入成就翻譯"
+  },
+  "achievementTools_loading": {
+    "message": "載入中…"
+  },
+  "achievementTools_imported": {
+    "message": "已匯入 $n$ 項草稿，儲存選取項目後生效",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_apply": {
+    "message": "套用到草稿"
+  },
+  "achievementTools_fileError": {
+    "message": "檔案格式或欄名無效，請使用匯出的成就檔案"
+  },
+  "achievementTools_worker": {
+    "message": "檔案處理元件載入失敗"
+  },
+  "achievementTools_changedContext": {
+    "message": "遊戲或目標語言已變更，請重新整理後再試"
+  },
+  "achievementTools_filtered": {
+    "message": "目前篩選結果"
+  },
+  "achievementTools_includeDraft": {
+    "message": "包含未儲存草稿"
+  },
+  "achievementTools_spoilers": {
+    "message": "包含隱藏成就詳情（可能劇透）"
+  },
+  "achievementTools_fileCount": {
+    "message": "將匯出 $n$ 項",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_policy": {
+    "message": "匯入策略"
+  },
+  "achievementTools_blank": {
+    "message": "僅填補未翻譯"
+  },
+  "achievementTools_overwrite": {
+    "message": "覆寫已有譯文"
+  },
+  "achievementTools_blankSkip": {
+    "message": "空白譯文略過，匯入的修改作為手動草稿"
+  },
+  "achievementTools_otherGame": {
+    "message": "AppID 與目前遊戲不符"
+  },
+  "achievementTools_unknown": {
+    "message": "找不到對應 ID"
+  },
+  "achievementTools_duplicate": {
+    "message": "檔案中 ID 重複"
+  },
+  "achievementTools_languageChanged": {
+    "message": "目標語言不同"
+  },
+  "achievementTools_conflict": {
+    "message": "已有未儲存草稿"
+  },
+  "achievementTools_emptyFile": {
+    "message": "檔案中沒有成就記錄"
+  },
+  "achievementTools_preserve": {
+    "message": "保留已有譯文"
+  },
+  "achievementTools_unchanged": {
+    "message": "無修改"
+  },
+  "achievementTools_invalidGroup": {
+    "message": "分組不能包含說明"
+  },
+  "achievementTools_counts": {
+    "message": "共 $n$ 項 · 已選 $checked$ 項 · 已略過 $skip$ 項",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "checked": {
+        "content": "$2"
+      },
+      "skip": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementTools_reveal": {
+    "message": "檢視隱藏詳情"
+  },
+  "achievementTools_previous": {
+    "message": "修改前"
+  },
+  "achievementTools_after": {
+    "message": "修改後"
+  },
+  "achievementTools_keepPrevious": {
+    "message": "留空保留原值"
+  },
   "achievementManager_aiTranslate": {
     "message": "AI 翻譯"
   },
@@ -8177,7 +8424,7 @@
     "message": "允許使用 Index-Translate 翻譯"
   },
   "indexPermissionDescription": {
-    "message": "僅在選擇此翻譯時，將遊戲原名稱和目標語言傳送至以下網站。"
+    "message": "僅在使用此翻譯時，依所選操作傳送遊戲原名稱或成就原文（含分組和說明）及目標語言。"
   },
   "steam_libraryCustomName_simpleMode": {
     "message": "簡單模式"

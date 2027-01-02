@@ -113,6 +113,253 @@
   "steam_nameMenu_failed": {
     "message": "Edit failed"
   },
+  "achievementTools_addFilter": {
+    "message": "＋ Add filter"
+  },
+  "achievementTools_field": {
+    "message": "Field"
+  },
+  "achievementTools_operator": {
+    "message": "Match"
+  },
+  "achievementTools_applyFilter": {
+    "message": "Apply filter"
+  },
+  "achievementTools_saveState": {
+    "message": "Save status"
+  },
+  "achievementTools_clean": {
+    "message": "No pending changes"
+  },
+  "achievementTools_source": {
+    "message": "Translation source"
+  },
+  "achievementTools_manual": {
+    "message": "Manual"
+  },
+  "achievementTools_ai": {
+    "message": "AI translation"
+  },
+  "achievementTools_unlock": {
+    "message": "Unlock status"
+  },
+  "achievementTools_unlocked": {
+    "message": "Unlocked"
+  },
+  "achievementTools_locked": {
+    "message": "Locked"
+  },
+  "achievementTools_visibility": {
+    "message": "Visibility"
+  },
+  "achievementTools_visible": {
+    "message": "Visible achievements"
+  },
+  "achievementTools_selection": {
+    "message": "Selection"
+  },
+  "achievementTools_checked": {
+    "message": "Selected"
+  },
+  "achievementTools_unchecked": {
+    "message": "Not selected"
+  },
+  "achievementTools_kind": {
+    "message": "Item type"
+  },
+  "achievementTools_group": {
+    "message": "Group name"
+  },
+  "achievementTools_originalName": {
+    "message": "Original name"
+  },
+  "achievementTools_originalDesc": {
+    "message": "Original description"
+  },
+  "achievementTools_id": {
+    "message": "Achievement ID"
+  },
+  "achievementTools_regex": {
+    "message": "Regular expression"
+  },
+  "achievementTools_badRegex": {
+    "message": "Invalid regular expression"
+  },
+  "achievementTools_clearTranslations": {
+    "message": "Clear translations"
+  },
+  "achievementTools_clearItems": {
+    "message": "Clear achievement translations"
+  },
+  "achievementTools_clearGroups": {
+    "message": "Clear group translations"
+  },
+  "achievementTools_revert": {
+    "message": "Discard selected edits"
+  },
+  "achievementTools_indexDraft": {
+    "message": "Index-Translate · Unsaved"
+  },
+  "achievementTools_stats": {
+    "message": "$total$ total · $filtered$ filtered · $translated$ translated",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      },
+      "filtered": {
+        "content": "$2"
+      },
+      "translated": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementTools_nothing": {
+    "message": "No translations to clear in the selection."
+  },
+  "achievementTools_undoPrompt": {
+    "message": "Discard $n$ unsaved edits? This cannot be undone.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_clearPrompt": {
+    "message": "Clear $n$ translations? This replaces drafts. Saving restores the original text.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_reverted": {
+    "message": "Discarded $n$ edits",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_cleared": {
+    "message": "Updated $n$ drafts. Save selected to apply.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_export": {
+    "message": "Export achievement translations"
+  },
+  "achievementTools_import": {
+    "message": "Import achievement translations"
+  },
+  "achievementTools_loading": {
+    "message": "Loading…"
+  },
+  "achievementTools_imported": {
+    "message": "Imported $n$ drafts. Save selected to apply.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_apply": {
+    "message": "Apply to drafts"
+  },
+  "achievementTools_fileError": {
+    "message": "Invalid format or headers. Use an exported achievements file."
+  },
+  "achievementTools_worker": {
+    "message": "File processor failed to load"
+  },
+  "achievementTools_changedContext": {
+    "message": "Game or language changed. Refresh and try again."
+  },
+  "achievementTools_filtered": {
+    "message": "Filtered items"
+  },
+  "achievementTools_includeDraft": {
+    "message": "Include unsaved drafts"
+  },
+  "achievementTools_spoilers": {
+    "message": "Include hidden details (spoilers)"
+  },
+  "achievementTools_fileCount": {
+    "message": "Exporting $n$ items",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_policy": {
+    "message": "Import mode"
+  },
+  "achievementTools_blank": {
+    "message": "Fill untranslated only"
+  },
+  "achievementTools_overwrite": {
+    "message": "Overwrite existing translations"
+  },
+  "achievementTools_blankSkip": {
+    "message": "Empty translations are skipped. Edits become manual drafts."
+  },
+  "achievementTools_otherGame": {
+    "message": "AppID does not match"
+  },
+  "achievementTools_unknown": {
+    "message": "Unknown ID"
+  },
+  "achievementTools_duplicate": {
+    "message": "Duplicate ID"
+  },
+  "achievementTools_languageChanged": {
+    "message": "Different target language"
+  },
+  "achievementTools_conflict": {
+    "message": "Existing unsaved draft"
+  },
+  "achievementTools_emptyFile": {
+    "message": "No achievements in the file"
+  },
+  "achievementTools_preserve": {
+    "message": "Keep existing translation"
+  },
+  "achievementTools_unchanged": {
+    "message": "Unchanged"
+  },
+  "achievementTools_invalidGroup": {
+    "message": "Group cannot have a description"
+  },
+  "achievementTools_counts": {
+    "message": "$n$ total · $checked$ selected · $skip$ skipped",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "checked": {
+        "content": "$2"
+      },
+      "skip": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementTools_reveal": {
+    "message": "Reveal spoilers"
+  },
+  "achievementTools_previous": {
+    "message": "Before"
+  },
+  "achievementTools_after": {
+    "message": "After"
+  },
+  "achievementTools_keepPrevious": {
+    "message": "Leave blank to keep the previous value"
+  },
   "achievementManager_aiTranslate": {
     "message": "AI Translate"
   },
@@ -8177,7 +8424,7 @@
     "message": "Allow Index-Translate"
   },
   "indexPermissionDescription": {
-    "message": "Only when you select this service, the original game title and target language are sent to the site below."
+    "message": "When you use this service, the original game title or achievement text (including group names and descriptions) and the target language are sent to this site."
   },
   "steam_libraryCustomName_simpleMode": {
     "message": "Simple"

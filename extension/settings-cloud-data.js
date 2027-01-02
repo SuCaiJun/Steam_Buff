@@ -94,8 +94,9 @@
 
   function achievementValue(row) {
     if (!row) return "";
+    const provider = model.providerOf(row);
     return cloud.canonical([row.language, row.sourceTitle, row.sourceDescription, row.translatedTitle, row.translatedDescription,
-      row.origin, row.cleared === true, ...(row.provider ? [row.provider] : [])]);
+      row.origin, row.cleared === true, ...(provider ? [provider] : [])]);
   }
 
   function normalizeGame(game, appId) {

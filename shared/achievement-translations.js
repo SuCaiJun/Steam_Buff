@@ -111,7 +111,7 @@
     return rows.map((item, index) => {
       const entry = entries[index];
       if (!["manual", "ai"].includes(entry.origin) || !Number.isSafeInteger(entry.expectedRevision) || entry.expectedRevision < 0) throw new TypeError("成就译文来源或修订号无效");
-      if (entry.provider !== undefined && (entry.provider !== "microsoft" || entry.origin !== "ai")) throw new TypeError("成就译文服务无效");
+      if (entry.provider !== undefined && (!["microsoft", "index"].includes(entry.provider) || entry.origin !== "ai")) throw new TypeError("成就译文服务无效");
       if (entry.clear === true) {
         if (entry.origin !== "manual") throw new TypeError("只有用户保存操作可以清除译文");
         return { ...item, translatedTitle: "", translatedDescription: "", clear: true, origin: "manual", expectedRevision: entry.expectedRevision };
@@ -119,6 +119,10 @@
       return { ...item, translatedTitle: text(entry.translatedTitle, 2000, "译文名称"), translatedDescription: text(entry.translatedDescription, 24000, "译文说明", !item.description), origin: entry.origin, expectedRevision: entry.expectedRevision,
         ...(entry.provider && { provider: entry.provider }) };
     });
+  }
+  // 旧版持久记录的 provider 只接受 microsoft，Index 使用可忽略的可选标记，旧客户端仍按机器译文读取
+  function providerOf(row) {
+    return row.indexTranslated === true ? "index" : row.provider;
   }
   function records(rows, appId, language) {
     scope(appId, language);
@@ -131,15 +135,16 @@
       scope(row.appId, row.language);
       if (row.cleared !== undefined && typeof row.cleared !== "boolean") throw new Error("译文清除状态无效");
       if (row.cleared === true && (row.translatedTitle !== "" || row.translatedDescription !== "")) throw new Error("已清除的译文记录仍包含内容");
+      if (row.indexTranslated !== undefined && (row.indexTranslated !== true || row.provider !== undefined)) throw new TypeError("成就译文服务无效");
       let record = row;
       // 旧客户端同步清除译文时展开原记录，可能留下新版的来源标记
-      if (row.cleared === true && row.origin === "manual" && row.provider === "microsoft") {
-        const { provider: _provider, ...cleared } = row;
+      if (row.cleared === true && row.origin === "manual" && (row.provider === "microsoft" || row.indexTranslated)) {
+        const { provider: _provider, indexTranslated: _index, ...cleared } = row;
         record = cleared;
         if (normalized === rows) normalized = rows.slice();
         normalized[index] = record;
       }
-      saveEntries([{ id: record.id, title: record.sourceTitle, description: record.sourceDescription, translatedTitle: record.translatedTitle, translatedDescription: record.translatedDescription, origin: record.origin, provider: record.provider, expectedRevision: record.revision, clear: record.cleared === true }]);
+      saveEntries([{ id: record.id, title: record.sourceTitle, description: record.sourceDescription, translatedTitle: record.translatedTitle, translatedDescription: record.translatedDescription, origin: record.origin, provider: providerOf(record), expectedRevision: record.revision, clear: record.cleared === true }]);
       ids.add(row.id);
     }
     return normalized;
@@ -183,5 +188,5 @@
    * routeAppId 仅解析原生成就路由，其他路径返回 0；systemPrompt 提供预置方案正文，parseResult 核验稳定 ID。
    * 格式错误抛出异常，不请求网络或修改存储。
    */
-  root.STAchievementTranslations = Object.freeze({ FEATURE, CHANNEL, DISPLAY_CHANNEL, BRIDGE, MESSAGE, BATCH_SIZE, kind, scope, routeAppId, source, sourceKey, current, nativeItems, grouped, batch, batches, saveEntries, records, systemPrompt, parseResult });
+  root.STAchievementTranslations = Object.freeze({ FEATURE, CHANNEL, DISPLAY_CHANNEL, BRIDGE, MESSAGE, BATCH_SIZE, kind, scope, routeAppId, source, sourceKey, current, nativeItems, grouped, batch, batches, saveEntries, records, providerOf, systemPrompt, parseResult });
 })(globalThis);

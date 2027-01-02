@@ -113,9 +113,9 @@
         const picked = matchesPage.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id) || a.store.localeCompare(b.store))
           .slice(offset, offset + size);
         const rows = await Promise.all(picked.map(row => cloudRequest(tx.objectStore(row.store).get([appId, row.id]))));
-        const data = rows.map(({ id, language, sourceTitle, sourceDescription, translatedTitle, translatedDescription, updatedAt, origin, provider }, index) =>
+        const data = rows.map(({ id, language, sourceTitle, sourceDescription, translatedTitle, translatedDescription, updatedAt, origin }, index) =>
           ({ kind: picked[index].store === GROUP_STORE ? "group" : "achievement", id, language, sourceTitle,
-            sourceDescription, translatedTitle, translatedDescription, updatedAt, origin, ...(provider && { provider }) }));
+            sourceDescription, translatedTitle, translatedDescription, updatedAt, origin, ...(model.providerOf(rows[index]) && { provider: model.providerOf(rows[index]) }) }));
         return { total: matchesPage.length, data };
       }
       const entries = [...games.values()].filter(game => game.matches).sort((a, b) => b.updatedAt - a.updatedAt || a.appId - b.appId);
@@ -176,8 +176,9 @@
         if (revision !== row.expectedRevision) { conflicts.push(row.id); continue; }
         const now = Date.now();
         const record = { version: 1, appId, language, id: row.id, sourceTitle: row.title, sourceDescription: row.description, translatedTitle: row.translatedTitle, translatedDescription: row.translatedDescription, origin: row.origin, revision: revision + 1, createdAt: prior?.createdAt || now, updatedAt: now };
-        // 旧版通过 origin 读取机器译文，provider 是可选来源标记
-        if (row.provider) record.provider = row.provider;
+        // 旧版只接受 provider=microsoft，来源读取统一使用 model.providerOf
+        if (row.provider === "index") record.indexTranslated = true;
+        else if (row.provider) record.provider = row.provider;
         // 保留递增修订的清除记录，防止其他窗口的旧保存复活已清除译文。
         if (row.clear) record.cleared = true;
         store.put(record);
@@ -284,7 +285,7 @@
               store.put({ ...row, revision: Math.max(prior?.revision ?? 0, row.revision) + 1 });
           }
           for (const [id, prior] of rows) if (!keep.has(id) && !prior.cleared) {
-            const { provider: _provider, ...cleared } = prior;
+            const { provider: _provider, indexTranslated: _index, ...cleared } = prior;
             store.put({ ...cleared, cleared: true, origin: "manual", translatedTitle: "", translatedDescription: "",
               revision: prior.revision + 1, updatedAt: Date.now() });
           }
@@ -340,6 +341,15 @@
     request.signal?.throwIfAborted();
     const items = model.batch(request.items);
     if (entityKind === "group") groupItems(items);
+    if (request.provider === "index") {
+      // 一条成就最多两次顺序请求，保留 ID 和说明边界，任一失败不回写半条译文
+      if (items.length !== 1) throw new TypeError("Index-Translate 每批处理一项成就或分组");
+      const [item] = items;
+      const translate = (text, field) => root.STIndexTranslate.translate(text, { field, to: language, signal: request.signal });
+      const translatedTitle = await translate(item.title, entityKind === "group" ? "成就分组名称" : "成就名称");
+      const translatedDescription = item.description ? await translate(item.description, "成就说明") : "";
+      return { items: model.saveEntries([{ ...item, translatedTitle, translatedDescription, origin: "ai", provider: "index", expectedRevision: 0 }]) };
+    }
     if (request.provider === "microsoft") {
       const translated = await root.STMicrosoftTranslate.translate(items.flatMap(item => [item.title, item.description]),
         { from: "auto", to: language, signal: request.signal });

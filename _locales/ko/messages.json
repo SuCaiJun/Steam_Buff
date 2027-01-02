@@ -113,6 +113,253 @@
   "steam_nameMenu_failed": {
     "message": "편집 실패"
   },
+  "achievementTools_addFilter": {
+    "message": "＋ 필터 추가"
+  },
+  "achievementTools_field": {
+    "message": "필드"
+  },
+  "achievementTools_operator": {
+    "message": "일치 방식"
+  },
+  "achievementTools_applyFilter": {
+    "message": "필터 적용"
+  },
+  "achievementTools_saveState": {
+    "message": "저장 상태"
+  },
+  "achievementTools_clean": {
+    "message": "저장할 변경 없음"
+  },
+  "achievementTools_source": {
+    "message": "번역 출처"
+  },
+  "achievementTools_manual": {
+    "message": "수동 번역"
+  },
+  "achievementTools_ai": {
+    "message": "AI 번역"
+  },
+  "achievementTools_unlock": {
+    "message": "달성 상태"
+  },
+  "achievementTools_unlocked": {
+    "message": "달성"
+  },
+  "achievementTools_locked": {
+    "message": "미달성"
+  },
+  "achievementTools_visibility": {
+    "message": "숨김 상태"
+  },
+  "achievementTools_visible": {
+    "message": "공개 도전 과제"
+  },
+  "achievementTools_selection": {
+    "message": "선택 상태"
+  },
+  "achievementTools_checked": {
+    "message": "선택됨"
+  },
+  "achievementTools_unchecked": {
+    "message": "선택 안 됨"
+  },
+  "achievementTools_kind": {
+    "message": "항목 유형"
+  },
+  "achievementTools_group": {
+    "message": "그룹 이름"
+  },
+  "achievementTools_originalName": {
+    "message": "원래 이름"
+  },
+  "achievementTools_originalDesc": {
+    "message": "원래 설명"
+  },
+  "achievementTools_id": {
+    "message": "도전 과제 ID"
+  },
+  "achievementTools_regex": {
+    "message": "정규식"
+  },
+  "achievementTools_badRegex": {
+    "message": "잘못된 정규식"
+  },
+  "achievementTools_clearTranslations": {
+    "message": "번역 지우기"
+  },
+  "achievementTools_clearItems": {
+    "message": "도전 과제 번역 지우기"
+  },
+  "achievementTools_clearGroups": {
+    "message": "그룹 번역 지우기"
+  },
+  "achievementTools_revert": {
+    "message": "선택한 변경 취소"
+  },
+  "achievementTools_indexDraft": {
+    "message": "Index-Translate · 저장 안 됨"
+  },
+  "achievementTools_stats": {
+    "message": "전체 $total$개 · 필터 결과 $filtered$개 · 번역됨 $translated$개",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      },
+      "filtered": {
+        "content": "$2"
+      },
+      "translated": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementTools_nothing": {
+    "message": "선택 항목에 지울 번역이 없습니다"
+  },
+  "achievementTools_undoPrompt": {
+    "message": "선택한 변경 $n$개를 삭제할까요? 되돌릴 수 없습니다.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_clearPrompt": {
+    "message": "번역 $n$개를 지울까요? 초안을 덮어쓰고 저장 후 원문이 표시됩니다.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_reverted": {
+    "message": "변경 $n$개 취소됨",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_cleared": {
+    "message": "초안 $n$개 수정됨. 저장하면 적용됩니다",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_export": {
+    "message": "도전 과제 번역 내보내기"
+  },
+  "achievementTools_import": {
+    "message": "도전 과제 번역 가져오기"
+  },
+  "achievementTools_loading": {
+    "message": "불러오는 중…"
+  },
+  "achievementTools_imported": {
+    "message": "초안 $n$개 가져옴. 저장하면 적용됩니다",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_apply": {
+    "message": "초안에 적용"
+  },
+  "achievementTools_fileError": {
+    "message": "잘못된 형식 또는 열 이름입니다. 내보낸 파일을 사용하세요"
+  },
+  "achievementTools_worker": {
+    "message": "파일 처리 모듈을 불러오지 못했습니다"
+  },
+  "achievementTools_changedContext": {
+    "message": "게임 또는 언어가 바뀌었습니다. 새로 고침하세요"
+  },
+  "achievementTools_filtered": {
+    "message": "필터 결과"
+  },
+  "achievementTools_includeDraft": {
+    "message": "저장하지 않은 초안 포함"
+  },
+  "achievementTools_spoilers": {
+    "message": "숨겨진 세부 정보 포함(스포일러 주의)"
+  },
+  "achievementTools_fileCount": {
+    "message": "$n$개 항목 내보내기",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_policy": {
+    "message": "가져오기 방식"
+  },
+  "achievementTools_blank": {
+    "message": "미번역 항목만"
+  },
+  "achievementTools_overwrite": {
+    "message": "기존 번역 덮어쓰기"
+  },
+  "achievementTools_blankSkip": {
+    "message": "빈 번역은 건너뛰고 변경 사항은 수동 초안으로 적용합니다"
+  },
+  "achievementTools_otherGame": {
+    "message": "AppID 불일치"
+  },
+  "achievementTools_unknown": {
+    "message": "알 수 없는 ID"
+  },
+  "achievementTools_duplicate": {
+    "message": "중복 ID"
+  },
+  "achievementTools_languageChanged": {
+    "message": "대상 언어가 다름"
+  },
+  "achievementTools_conflict": {
+    "message": "저장하지 않은 초안 있음"
+  },
+  "achievementTools_emptyFile": {
+    "message": "파일에 도전 과제가 없습니다"
+  },
+  "achievementTools_preserve": {
+    "message": "기존 번역 유지"
+  },
+  "achievementTools_unchanged": {
+    "message": "변경 없음"
+  },
+  "achievementTools_invalidGroup": {
+    "message": "그룹에 설명을 추가할 수 없습니다"
+  },
+  "achievementTools_counts": {
+    "message": "전체 $n$개 · 선택 $checked$개 · 건너뜀 $skip$개",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "checked": {
+        "content": "$2"
+      },
+      "skip": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementTools_reveal": {
+    "message": "숨겨진 정보 보기"
+  },
+  "achievementTools_previous": {
+    "message": "변경 전"
+  },
+  "achievementTools_after": {
+    "message": "변경 후"
+  },
+  "achievementTools_keepPrevious": {
+    "message": "비워 두면 기존 값 유지"
+  },
   "achievementManager_aiTranslate": {
     "message": "AI 번역"
   },
@@ -8177,7 +8424,7 @@
     "message": "Index-Translate 번역 허용"
   },
   "indexPermissionDescription": {
-    "message": "이 번역을 선택할 때만 게임 원제와 대상 언어를 아래 사이트로 보냅니다."
+    "message": "번역 시 원래 게임 이름 또는 도전 과제 원문(그룹 및 설명 포함)과 대상 언어를 전송합니다."
   },
   "steam_libraryCustomName_simpleMode": {
     "message": "간단 모드"

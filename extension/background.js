@@ -4213,13 +4213,16 @@
         await globalThis.STBackgroundAutomation.ready();
         [settings.ai, settings.workflow] = await Promise.all([storage.getAi(), storage.getWorkflow()]);
       }
+      if (request.action === "translate" && request.provider === "index" && !await hasAiGatewayPermission(CFG.urls.indexTranslate)) {
+        throw new Error("尚未授权 Index-Translate 翻译");
+      }
       const data = await globalThis.STAchievementTranslationStore.execute(request, settings,
         input => new Promise((resolve, reject) => { aiChat(input, sender, resolve).catch(reject); }));
       sendResponse({ success: true, data });
     } catch (error) {
       const cancelled = request.signal?.aborted && error === request.signal.reason && error.name === "AbortError";
       if (!cancelled) globalThis.STLoggerFactory.reportError(error, { domain: "extension", feature: "steam-achievement-translate", event: "achievement-request-failed", message: "处理成就翻译操作失败", level: "error", phase: request.action, appid: request.appId, operationId: request.operationId, requestId: request.requestId });
-      const message = error.message || "成就翻译操作失败";
+      const message = request.provider === "index" && error instanceof SyntaxError ? "Index-Translate 返回数据格式错误" : error.message || "成就翻译操作失败";
       sendResponse({ success: false, error: message, reported: !cancelled });
     }
   }

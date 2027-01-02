@@ -113,6 +113,253 @@
   "steam_nameMenu_failed": {
     "message": "編集に失敗しました"
   },
+  "achievementTools_addFilter": {
+    "message": "＋ フィルターを追加"
+  },
+  "achievementTools_field": {
+    "message": "対象"
+  },
+  "achievementTools_operator": {
+    "message": "条件"
+  },
+  "achievementTools_applyFilter": {
+    "message": "適用"
+  },
+  "achievementTools_saveState": {
+    "message": "保存状態"
+  },
+  "achievementTools_clean": {
+    "message": "変更なし"
+  },
+  "achievementTools_source": {
+    "message": "翻訳元"
+  },
+  "achievementTools_manual": {
+    "message": "手動翻訳"
+  },
+  "achievementTools_ai": {
+    "message": "AI 翻訳"
+  },
+  "achievementTools_unlock": {
+    "message": "解除状態"
+  },
+  "achievementTools_unlocked": {
+    "message": "解除済み"
+  },
+  "achievementTools_locked": {
+    "message": "未解除"
+  },
+  "achievementTools_visibility": {
+    "message": "表示状態"
+  },
+  "achievementTools_visible": {
+    "message": "表示中の実績"
+  },
+  "achievementTools_selection": {
+    "message": "選択状態"
+  },
+  "achievementTools_checked": {
+    "message": "選択済み"
+  },
+  "achievementTools_unchecked": {
+    "message": "未選択"
+  },
+  "achievementTools_kind": {
+    "message": "項目の種類"
+  },
+  "achievementTools_group": {
+    "message": "グループ名"
+  },
+  "achievementTools_originalName": {
+    "message": "元の名前"
+  },
+  "achievementTools_originalDesc": {
+    "message": "元の説明"
+  },
+  "achievementTools_id": {
+    "message": "実績 ID"
+  },
+  "achievementTools_regex": {
+    "message": "正規表現"
+  },
+  "achievementTools_badRegex": {
+    "message": "正規表現が無効です"
+  },
+  "achievementTools_clearTranslations": {
+    "message": "翻訳をクリア"
+  },
+  "achievementTools_clearItems": {
+    "message": "実績の翻訳をクリア"
+  },
+  "achievementTools_clearGroups": {
+    "message": "グループの翻訳をクリア"
+  },
+  "achievementTools_revert": {
+    "message": "選択した変更を破棄"
+  },
+  "achievementTools_indexDraft": {
+    "message": "Index-Translate · 未保存"
+  },
+  "achievementTools_stats": {
+    "message": "全 $total$ 件 · 絞り込み $filtered$ 件 · 翻訳済み $translated$ 件",
+    "placeholders": {
+      "total": {
+        "content": "$1"
+      },
+      "filtered": {
+        "content": "$2"
+      },
+      "translated": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementTools_nothing": {
+    "message": "選択した項目に消去できる翻訳がありません"
+  },
+  "achievementTools_undoPrompt": {
+    "message": "未保存の変更 $n$ 件を破棄しますか？元に戻せません。",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_clearPrompt": {
+    "message": "翻訳 $n$ 件を消去しますか？下書きを上書きし、保存後は原文を表示します。",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_reverted": {
+    "message": "変更 $n$ 件を破棄しました",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_cleared": {
+    "message": "下書き $n$ 件を更新しました。保存すると反映されます",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_export": {
+    "message": "実績翻訳のエクスポート"
+  },
+  "achievementTools_import": {
+    "message": "実績翻訳のインポート"
+  },
+  "achievementTools_loading": {
+    "message": "読み込み中…"
+  },
+  "achievementTools_imported": {
+    "message": "下書き $n$ 件を取り込みました。保存すると反映されます",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_apply": {
+    "message": "下書きに反映"
+  },
+  "achievementTools_fileError": {
+    "message": "形式または列名が無効です。エクスポートした実績ファイルを使用してください"
+  },
+  "achievementTools_worker": {
+    "message": "ファイル処理の読み込みに失敗しました"
+  },
+  "achievementTools_changedContext": {
+    "message": "ゲームまたは言語が変わりました。更新してください"
+  },
+  "achievementTools_filtered": {
+    "message": "絞り込み結果"
+  },
+  "achievementTools_includeDraft": {
+    "message": "未保存の下書きを含める"
+  },
+  "achievementTools_spoilers": {
+    "message": "非表示の実績の詳細を含める（ネタバレ注意）"
+  },
+  "achievementTools_fileCount": {
+    "message": "$n$ 件を出力します",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "achievementTools_policy": {
+    "message": "取り込み方法"
+  },
+  "achievementTools_blank": {
+    "message": "未翻訳のみ"
+  },
+  "achievementTools_overwrite": {
+    "message": "翻訳を上書き"
+  },
+  "achievementTools_blankSkip": {
+    "message": "空欄はスキップし、変更は手動の下書きになります"
+  },
+  "achievementTools_otherGame": {
+    "message": "AppID が一致しません"
+  },
+  "achievementTools_unknown": {
+    "message": "不明な ID"
+  },
+  "achievementTools_duplicate": {
+    "message": "ID が重複しています"
+  },
+  "achievementTools_languageChanged": {
+    "message": "翻訳先言語が異なります"
+  },
+  "achievementTools_conflict": {
+    "message": "未保存の下書きあり"
+  },
+  "achievementTools_emptyFile": {
+    "message": "実績データがありません"
+  },
+  "achievementTools_preserve": {
+    "message": "翻訳を保持"
+  },
+  "achievementTools_unchanged": {
+    "message": "変更なし"
+  },
+  "achievementTools_invalidGroup": {
+    "message": "グループに説明は指定できません"
+  },
+  "achievementTools_counts": {
+    "message": "全 $n$ 件 · 選択 $checked$ 件 · スキップ $skip$ 件",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "checked": {
+        "content": "$2"
+      },
+      "skip": {
+        "content": "$3"
+      }
+    }
+  },
+  "achievementTools_reveal": {
+    "message": "詳細を表示"
+  },
+  "achievementTools_previous": {
+    "message": "変更前"
+  },
+  "achievementTools_after": {
+    "message": "変更後"
+  },
+  "achievementTools_keepPrevious": {
+    "message": "空欄の場合は元の値を保持"
+  },
   "achievementManager_aiTranslate": {
     "message": "AI 翻訳"
   },
@@ -8177,7 +8424,7 @@
     "message": "Index-Translate による翻訳を許可"
   },
   "indexPermissionDescription": {
-    "message": "この翻訳を選択した場合のみ、元のゲーム名と翻訳先の言語を以下のサイトに送信します。"
+    "message": "この翻訳を使用すると、元のゲーム名または実績の原文（グループ名・説明を含む）と翻訳先言語を送信します。"
   },
   "steam_libraryCustomName_simpleMode": {
     "message": "シンプル"
